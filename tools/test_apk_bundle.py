@@ -1,0 +1,102 @@
+"""Fail-closed artifact policy tests. No device or signing credentials used."""
+
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from apk_bundle import manifest_policy, prepare, signature_policy, source_context
+
+BADGING = """package: name='com.precisioncam.app' versionCode='1' versionName='0.0.1-p0-dev'
+minSdkVersion:'23'
+targetSdkVersion:'37'
+uses-permission: name='com.precisioncam.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
+application-label:'Precision Cam Dev Preview'
+application-debuggable
+native-code: 'arm64-v8a' 'armeabi-v7a' 'x86' 'x86_64'
+"""
+SIGNING = """Verified using v1 scheme (JAR signing): true
+Verified using v2 scheme (APK Signature Scheme v2): true
+Signer #1 certificate SHA-256 digest: """ + "ab" * 32 + "\n"
+
+
+class ApkPolicyTest(unittest.TestCase):
+    def test_debug_manifest_reports_identity_and_internal_permission(self):
+        result = manifest_policy(BADGING, "", "debug")
+        self.assertEqual(result["version_code"], 1)
+        self.assertEqual(len(result["permissions"]), 1)
+        self.assertEqual(result["native_abis"], ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"])
+
+    def test_wrong_identity_sdk_label_and_version_are_rejected(self):
+        for old, new in [("com.precisioncam.app'", "com.other.app'"), ("minSdkVersion:'23'", "minSdkVersion:'24'"),
+                         ("targetSdkVersion:'37'", "targetSdkVersion:'38'"), ("versionCode='1'", "versionCode='0'"),
+                         ("0.0.1-p0-dev", "0.0.1"), ("Precision Cam Dev Preview", "Precision Cam")]:
+            with self.subTest(change=new), self.assertRaises(ValueError):
+                manifest_policy(BADGING.replace(old, new), "", "debug")
+
+    def test_camera_network_and_new_permission_types_are_rejected(self):
+        for permission in ["uses-permission", "uses-permission-sdk-23"]:
+            for name in ["android.permission.CAMERA", "android.permission.INTERNET", "android.permission.RECORD_AUDIO"]:
+                with self.subTest(permission=permission, name=name), self.assertRaises(ValueError):
+                    manifest_policy(BADGING + f"{permission}: name='{name}'\n", "", "debug")
+
+    def test_android_studio_test_only_apk_is_rejected(self):
+        with self.assertRaises(ValueError):
+            manifest_policy(BADGING, ":testOnly(0x01010272)=true", "debug")
+
+    def test_debug_flag_is_required_only_for_debug(self):
+        with self.assertRaises(ValueError):
+            manifest_policy(BADGING.replace("application-debuggable\n", ""), "", "debug")
+        with self.assertRaises(ValueError):
+            manifest_policy(BADGING, "", "internalTesting")
+
+    def test_controlled_manifest_is_separate_non_debuggable_preview(self):
+        internal = BADGING.replace("-dev", "-internal").replace("Dev Preview", "Internal Preview")
+        internal = internal.replace("versionCode='1'", "versionCode='2'").replace("application-debuggable\n", "")
+        self.assertFalse(manifest_policy(internal, "", "internalTesting")["debuggable"])
+        with self.assertRaises(ValueError):
+            manifest_policy(internal.replace("versionCode='2'", "versionCode='1'"), "", "internalTesting")
+
+    def test_owner_fingerprint_pin_accepts_colon_separated_hex(self):
+        signature_policy(SIGNING, ":".join(["AB"] * 32))
+
+    def test_wrong_or_incomplete_fingerprint_is_rejected(self):
+        for value in ["cd" * 32, "ab12"]:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                signature_policy(SIGNING, value)
+
+    def test_missing_or_multiple_signers_are_rejected(self):
+        for value in ["", SIGNING + "Signer #2 certificate SHA-256 digest: " + "cd" * 32 + "\n"]:
+            with self.assertRaises(ValueError):
+                signature_policy(value)
+
+    def test_api23_and_whole_apk_signatures_are_required(self):
+        for scheme in ["v1", "v2"]:
+            with self.subTest(scheme=scheme), self.assertRaises(ValueError):
+                signature_policy(SIGNING.replace(f"Verified using {scheme} scheme", "Unavailable scheme"))
+
+    def test_dirty_source_requires_explicit_local_experiment(self):
+        with patch("apk_bundle.run", side_effect=[("a" * 40, ""), (" M app/build.gradle.kts", "")]):
+            with self.assertRaises(ValueError):
+                source_context("a" * 40, False)
+        with patch("apk_bundle.run", side_effect=[("a" * 40, ""), (" M app/build.gradle.kts", "")]):
+            self.assertTrue(source_context("a" * 40, True)["source_dirty"])
+
+    def test_a_different_commit_cannot_be_attributed_to_head(self):
+        with patch("apk_bundle.run", return_value=("b" * 40, "")):
+            with self.assertRaises(ValueError):
+                source_context("a" * 40, False)
+
+    def test_controlled_signing_without_owner_pin_is_blocked_before_output(self):
+        args = SimpleNamespace(commit="a" * 40, allow_dirty=False,
+                               variant="internalTesting", expected_certificate_sha256=None)
+        with patch("apk_bundle.source_context", return_value={}), self.assertRaisesRegex(ValueError, "BLOCKED"):
+            prepare(args)
+
+    def test_controlled_channel_cannot_override_dirty_source(self):
+        args = SimpleNamespace(commit="a" * 40, allow_dirty=True, variant="internalTesting")
+        with patch("apk_bundle.source_context", return_value={}), self.assertRaisesRegex(ValueError, "clean committed"):
+            prepare(args)
+
+
+if __name__ == "__main__":
+    unittest.main()

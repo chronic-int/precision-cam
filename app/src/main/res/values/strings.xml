@@ -1,7 +1,7 @@
 <resources>
-    <string name="app_name">Precision Cam</string>
+    <string name="app_name">Precision Cam Dev Preview</string>
     <string name="foundation_title">Precision Cam</string>
-    <string name="foundation_status">P0 · Foundation</string>
+    <string name="foundation_status">P0 · Development preview</string>
     <string name="foundation_description">Camera preview, capture and processing are planned for a later milestone.</string>
     <string name="foundation_notice">This foundation build does not access your camera, microphone or photos.</string>
 </resources>

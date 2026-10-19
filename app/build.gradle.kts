@@ -3,6 +3,15 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
+val previewVersionCode = providers.gradleProperty("precisionVersionCode").map { value ->
+    value.toIntOrNull()?.also { require(it in 1..2_100_000_000) { "Invalid precisionVersionCode" } }
+        ?: error("precisionVersionCode must be a positive integer")
+}.getOrElse(1)
+val previewVersionName = providers.gradleProperty("precisionVersionName").getOrElse("0.0.1-p0")
+require(Regex("[0-9]+\\.[0-9]+\\.[0-9]+(?:-[A-Za-z0-9.-]+)?").matches(previewVersionName)) {
+    "precisionVersionName must be a filename-safe semantic preview version"
+}
+
 android {
     namespace = "com.precisioncam.app"
     compileSdk = 37
@@ -11,8 +20,21 @@ android {
         applicationId = "com.precisioncam.app"
         minSdk = 23
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.0.1-p0"
+        versionCode = previewVersionCode
+        versionName = previewVersionName
+    }
+    buildTypes {
+        getByName("debug") { versionNameSuffix = "-dev" }
+        create("internalTesting") {
+            initWith(getByName("release"))
+            isDebuggable = false
+            isMinifyEnabled = false
+            versionNameSuffix = "-internal"
+            // An unsigned candidate, signed separately with an owner-supplied stable key.
+            // Never inherit the ephemeral debug identity or load secrets during CI builds.
+            signingConfig = null
+            matchingFallbacks += listOf("release")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -20,6 +42,17 @@ android {
     }
     buildFeatures { compose = true }
     lint { warningsAsErrors = true }
+}
+
+val verifyInternalTestingVersion = tasks.register("verifyInternalTestingVersion") {
+    doLast {
+        check(providers.gradleProperty("precisionVersionCode").isPresent && previewVersionCode > 1) {
+            "Controlled testing requires an explicitly allocated precisionVersionCode greater than 1; signing is a separate owner-controlled step"
+        }
+    }
+}
+tasks.matching { it.name == "preInternalTestingBuild" }.configureEach {
+    dependsOn(verifyInternalTestingVersion)
 }
 
 dependencies {

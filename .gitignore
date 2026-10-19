@@ -8,3 +8,9 @@ local.properties
 .verification/
 *.jks
 *.keystore
+*.p12
+*.pfx
+*.key
+keystore.properties
+signing.properties
+__pycache__/
