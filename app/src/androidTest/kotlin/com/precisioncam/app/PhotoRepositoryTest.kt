@@ -111,13 +111,16 @@ class PhotoRepositoryTest {
         assertTrue(outcome is CaptureOutcome.Retained)
         ownedTokens += (outcome as CaptureOutcome.Retained).media.token
         assertTrue(outcome.media.decodable)
-        val grant = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
-            "pm grant ${context.packageName} ${Manifest.permission.WRITE_EXTERNAL_STORAGE}"
-        )
-        ParcelFileDescriptor.AutoCloseInputStream(grant).use { it.readBytes() }
-        assertEquals(PackageManager.PERMISSION_GRANTED, context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE))
+        // This is a storage fixture, independent of a camera and of permission UI.
+        // URI readback also needs the manifest's bounded implied READ permission;
+        // never assume a shell WRITE grant grants other permissions in its group.
+        listOf(Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE).forEach { permission ->
+            val grant = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("pm grant ${context.packageName} $permission")
+            ParcelFileDescriptor.AutoCloseInputStream(grant).use { it.readBytes() }
+            assertEquals(PackageManager.PERMISSION_GRANTED, context.checkSelfPermission(permission))
+        }
         val published = repository.retry(outcome.media.token).outcome
-        assertTrue(published is CaptureOutcome.Published)
+        assertTrue("Legacy publication result: ${published::class.simpleName}", published is CaptureOutcome.Published)
         val uri = (published as CaptureOutcome.Published).media.uri.value.toUri().also { ownedUris += it }
         context.contentResolver.query(uri, arrayOf(MediaStore.Images.Media.SIZE), null, null, null)!!.use {
             assertTrue(it.moveToFirst()); assertTrue(it.getLong(0) > 0)
