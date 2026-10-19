@@ -153,7 +153,9 @@ class PhotoRepository(private val context: Context) {
     } catch (error: Exception) { PhotoWriteResult(CaptureOutcome.Failed(classify(error)), classify(error)) }
     }
 
-    private fun publishEntry(entry: Entry): PhotoWriteResult = when (StoragePolicy.destination(Build.VERSION.SDK_INT, legacyGranted())) {
+    private fun publishEntry(entry: Entry): PhotoWriteResult = when (StoragePolicy.destination(
+        Build.VERSION.SDK_INT, permissionGranted(Manifest.permission.WRITE_EXTERNAL_STORAGE), permissionGranted(Manifest.permission.READ_EXTERNAL_STORAGE),
+    )) {
         PhotoDestination.PRIVATE_RETENTION -> PhotoWriteResult(CaptureOutcome.Retained(entry.retained()))
         PhotoDestination.PENDING_MEDIASTORE -> if (Build.VERSION.SDK_INT >= 29) publishModern(entry) else error("Invalid storage plan")
         PhotoDestination.LEGACY_GALLERY -> publishLegacy(entry)
@@ -283,7 +285,8 @@ class PhotoRepository(private val context: Context) {
     }
 
     fun privateViewUri(token: String): Uri = FileProvider.getUriForFile(context, "${context.packageName}.retained", image(token))
-    private fun legacyGranted(): Boolean = Build.VERSION.SDK_INT >= 29 || ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+    private fun permissionGranted(permission: String) = ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+    private fun legacyGranted(): Boolean = permissionGranted(Manifest.permission.WRITE_EXTERNAL_STORAGE) && permissionGranted(Manifest.permission.READ_EXTERNAL_STORAGE)
 
     private fun sanitize(file: File, rotation: Int) {
         val exif = ExifInterface(file)

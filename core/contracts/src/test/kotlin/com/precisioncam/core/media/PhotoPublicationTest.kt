@@ -22,8 +22,17 @@ class PhotoPublicationTest {
     @Test fun `legacy denial retains privately and grant selects gallery`() {
         for (sdk in listOf(23, 28)) {
             assertEquals(PhotoDestination.PRIVATE_RETENTION, StoragePolicy.destination(sdk, false))
-            assertEquals(PhotoDestination.LEGACY_GALLERY, StoragePolicy.destination(sdk, true))
+            assertEquals(PhotoDestination.LEGACY_GALLERY, StoragePolicy.destination(sdk, true, true))
         }
+    }
+    @Test fun `partial legacy grants retain privately`() {
+        for (sdk in listOf(23, 26, 28)) {
+            assertEquals(PhotoDestination.PRIVATE_RETENTION, StoragePolicy.destination(sdk, true, false))
+            assertEquals(PhotoDestination.PRIVATE_RETENTION, StoragePolicy.destination(sdk, false, true))
+        }
+    }
+    @Test fun `omitted legacy read permission is never assumed`() {
+        assertEquals(PhotoDestination.PRIVATE_RETENTION, StoragePolicy.destination(28, true))
     }
     @Test fun `publication follows write close validation commit and confirmation`() {
         val port = Port()

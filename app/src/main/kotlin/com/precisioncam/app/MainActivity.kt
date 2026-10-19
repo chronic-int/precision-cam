@@ -61,6 +61,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
 
 class MainActivity : ComponentActivity() {
     private lateinit var model: CameraViewModel
+    private val legacyStoragePermissions = arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         model = ViewModelProvider(this)[CameraViewModel::class.java]
@@ -72,9 +73,9 @@ class MainActivity : ComponentActivity() {
             val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
                 model.camera.permissionChanged(shouldShowRequestPermissionRationale(Manifest.permission.CAMERA))
             }
-            val legacyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val legacyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
                 val token = model.legacyToken; model.legacyToken = null
-                if (granted && token != null) model.camera.retrySave(token)
+                if (token != null && legacyStoragePermissions.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) model.camera.retrySave(token)
             }
             val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/jpeg")) { uri ->
                 val token = model.exportToken; model.exportToken = null
@@ -96,8 +97,8 @@ class MainActivity : ComponentActivity() {
                     settings = { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri())) },
                     review = ::review,
                     save = { token ->
-                        if (Build.VERSION.SDK_INT < 29 && ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-                            model.legacyToken = token; legacyPermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                        if (Build.VERSION.SDK_INT < 29 && legacyStoragePermissions.any { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }) {
+                            model.legacyToken = token; legacyPermission.launch(legacyStoragePermissions)
                         } else model.camera.retrySave(token)
                     },
                     export = { photo -> model.exportToken = photo.token; export.launch(photo.displayName) },

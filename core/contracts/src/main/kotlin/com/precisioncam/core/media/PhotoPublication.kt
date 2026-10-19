@@ -7,11 +7,11 @@ import com.precisioncam.core.processing.PhotoProfile
 enum class PhotoDestination { PENDING_MEDIASTORE, LEGACY_GALLERY, PRIVATE_RETENTION }
 
 object StoragePolicy {
-    fun destination(sdk: Int, legacyWriteGranted: Boolean): PhotoDestination {
+    fun destination(sdk: Int, legacyWriteGranted: Boolean, legacyReadGranted: Boolean = false): PhotoDestination {
         require(sdk >= 23)
         return when {
             sdk >= 29 -> PhotoDestination.PENDING_MEDIASTORE
-            legacyWriteGranted -> PhotoDestination.LEGACY_GALLERY
+            legacyWriteGranted && legacyReadGranted -> PhotoDestination.LEGACY_GALLERY
             else -> PhotoDestination.PRIVATE_RETENTION
         }
     }

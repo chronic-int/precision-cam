@@ -118,6 +118,10 @@ class PhotoRepositoryTest {
             val grant = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("pm grant ${context.packageName} $permission")
             ParcelFileDescriptor.AutoCloseInputStream(grant).use { it.readBytes() }
             assertEquals(PackageManager.PERMISSION_GRANTED, context.checkSelfPermission(permission))
+            if (permission == Manifest.permission.WRITE_EXTERNAL_STORAGE && context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                assertTrue(repository.retry(outcome.media.token).outcome is CaptureOutcome.Retained)
+                assertTrue(original(outcome.media.token).exists())
+            }
         }
         val published = repository.retry(outcome.media.token).outcome
         assertTrue("Legacy publication result: ${published::class.simpleName}", published is CaptureOutcome.Published)
