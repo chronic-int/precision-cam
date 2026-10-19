@@ -2,8 +2,10 @@
 
 Proposed 2026-10-19; numeric thresholds require owner/device-cohort approval.
 These are targets, not achieved results. Antigravity owns the detailed QA test
-cases and device matrix in its separate branch; this lead document defines the
-technical measurement contract. Actual evidence: coordination/BUILD_AND_TEST_RESULTS.md.
+cases and device matrix, now preserved in integration/p0; this lead document
+defines the technical measurement contract. Earlier evidence is retained in
+coordination/BUILD_AND_TEST_RESULTS.md; current alignment evidence belongs to the
+[final technical handoff](../coordination/P0_CODEX_FINAL_HANDOFF.md).
 
 ## Release acceptance targets
 
