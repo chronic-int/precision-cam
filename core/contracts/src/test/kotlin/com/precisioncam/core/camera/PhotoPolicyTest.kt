@@ -164,4 +164,14 @@ class PhotoPolicyTest {
         assertEquals(PhotoDecision.Unavailable(UnavailableReason.OUTPUT_NOT_VERIFIED),
             decide(F.camera(listOf(OutputFormat.YUV_420_888)), recipes = listOf(F.registered())))
     }
+    @Test fun `advanced profile with RAW explains its processing bypass without changing output`() {
+        for (profile in listOf(PhotoProfile.PRECISION_ADAPTIVE, PhotoProfile.MAXIMUM_QUALITY)) {
+            val result = decide(F.camera(listOf(OutputFormat.RAW_SENSOR), Support.VERIFIED), profile = profile, output = StillOutput.RAW_DNG) as PhotoDecision.Available
+            assertEquals(PhotoPipeline.BASELINE_RAW, result.pipeline)
+            assertEquals(profile, result.requestedProfile)
+            assertEquals(PhotoProfile.NATURAL, result.plannedProfile)
+            assertEquals(setOf(FallbackReason.RAW_BYPASSES_PROCESSING), result.fallbackReasons)
+            assertNull(result.recipe)
+        }
+    }
 }

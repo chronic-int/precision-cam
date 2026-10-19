@@ -22,7 +22,7 @@ enum class UnavailableReason { CAMERA_PERMISSION, CRITICAL_THERMAL, RECORDING_AC
 enum class FallbackReason {
     PROFILE_NOT_QUALIFIED, PIPELINE_NOT_IMPLEMENTED, ENGINE_UNAVAILABLE, SYNTHETIC_QUALIFICATION,
     QUALIFICATION_MISMATCH, PROFILE_RECIPE_IDENTICAL, RUNTIME_UNAVAILABLE, YUV_SESSION_NOT_VERIFIED,
-    MEMORY_LIMIT, TIME_LIMIT, FRAME_LIMIT, THERMAL_UNKNOWN, THERMAL_UNQUALIFIED, THERMAL_THROTTLED,
+    MEMORY_LIMIT, TIME_LIMIT, FRAME_LIMIT, THERMAL_UNKNOWN, THERMAL_UNQUALIFIED, THERMAL_THROTTLED, RAW_BYPASSES_PROCESSING,
 }
 sealed interface PhotoDecision {
     /** This is a plan, not a claim that processing or a neural model has run. */
@@ -48,7 +48,8 @@ object PhotoPolicy {
             ?: return PhotoDecision.Unavailable(UnavailableReason.OUTPUT_NOT_VERIFIED)
         if (output == StillOutput.RAW_DNG) {
             if (!camera.supports(Feature.RAW, current)) return PhotoDecision.Unavailable(UnavailableReason.OUTPUT_NOT_VERIFIED)
-            return PhotoDecision.Available(PhotoPipeline.BASELINE_RAW, baseline, profile)
+            return PhotoDecision.Available(PhotoPipeline.BASELINE_RAW, baseline, profile,
+                fallbackReasons = if (profile == PhotoProfile.NATURAL) emptySet() else setOf(FallbackReason.RAW_BYPASSES_PROCESSING))
         }
         fun fallback(reasons: Set<FallbackReason>) = PhotoDecision.Available(
             PhotoPipeline.BASELINE_JPEG, baseline, profile, fallbackReasons = reasons,
