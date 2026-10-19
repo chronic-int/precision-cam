@@ -1,0 +1,96 @@
+# Precision Cam
+
+A native Android camera foundation focused on reliable capture, truthful image
+processing, runtime feature detection and offline privacy.
+
+**Current stage: Prompt A / P0 foundation.** The app is an explicitly labelled
+Compose shell. It does not open a camera, capture media, record video, run a
+model or simulate those features. P0 product approval and Antigravity's supporting
+work are pending; P1 has not been authorized.
+
+## Repository
+
+```text
+app/                          Android entry point and foundation screen
+core/contracts/               Pure Kotlin capability/policy and interface module
+  .../device/                 Per-camera support and session evidence
+  .../camera/                 Capture and photo admission contracts
+  .../processing/             Precision Engine and frame ownership
+  .../neural/                 Optional backend qualification
+  .../video/                  Independent recording lifecycle
+  .../performance/            Memory/time/thermal admission
+gradle/                       Version catalog and pinned wrapper
+docs/product/                 Scope and experience requirements
+docs/architecture/            System, capability, engine, ADRs, research and gates
+docs/roadmap/                 Sequenced P1 proposal
+docs/coordination/            Ownership, results, file list and reproducible handoff
+```
+
+Antigravity owns future docs/ux/, docs/modes/ and docs/qa/ on a separate branch.
+feature/camera-ui is reserved and intentionally uncreated. No Prompt B work is
+included here.
+
+## Build and test
+
+Use a JDK compatible with Gradle 9.6.1; the verified local host is Temurin 25.0.1.
+Set JAVA_HOME to its JDK directory. Bare java on this machine points to Java 8,
+so do not rely on PATH alone. Source/bytecode target is Java 17; see ADR 0001 for
+the pinned AGP's JDK 17 lint issue and the separate build-runtime requirement.
+
+Android: install base platform API 37 (package platforms;android-37.0), Build
+Tools 36.0.0 and platform-tools through Android Studio/official Android CLI.
+Set ANDROID_HOME or an ignored local.properties containing sdk.dir pointing to
+that SDK. Use base API 37, not a preview/canary platform. No NDK is needed.
+
+With the current Android CLI, replace <SDK> with the absolute SDK path:
+
+```powershell
+android --no-metrics --sdk '<SDK>' sdk install 'platforms/android-37.0'
+android --no-metrics --sdk '<SDK>' sdk install 'build-tools/36.0.0'
+android --no-metrics --sdk '<SDK>' sdk install 'platform-tools'
+.\gradlew.bat :app:assembleDebug :app:lintDebug :core:contracts:test --console=plain --max-workers=2
+```
+
+On macOS/Linux use ./gradlew with the same tasks. The wrapper downloads Gradle
+9.6.1 and verifies its pinned distribution SHA-256. Dependencies need network on
+first build. This does not introduce a network dependency into the installed app.
+Versions are in gradle/libs.versions.toml; rationale and retrieval evidence are
+in docs/architecture/RESEARCH.md and ADR 0001.
+
+Core contracts can be tested without an Android SDK:
+
+```powershell
+.\gradlew.bat -PcoreOnly=true :core:contracts:test --console=plain
+```
+
+Core-only mode intentionally excludes app from Gradle settings; it never verifies
+Android resources, dexing, Compose or platform compatibility. Android tasks use
+the default settings without coreOnly. Test report: core/contracts/build/reports/
+tests/test/index.html. Debug APK: app/build/outputs/apk/debug/app-debug.apk.
+
+Observed results and NOT RUN device checks are recorded in
+[BUILD_AND_TEST_RESULTS.md](docs/coordination/BUILD_AND_TEST_RESULTS.md). All physical
+camera/quality/latency/thermal claims remain unverified until device testing.
+
+## Architecture and workflow
+
+Start with [product scope](docs/product/PRODUCT_REQUIREMENTS.md),
+[system architecture](docs/architecture/SYSTEM_ARCHITECTURE.md),
+[capability contract](docs/architecture/CAPABILITY_CONTRACT.md), and
+[Precision Engine contract](docs/architecture/PRECISION_ENGINE_CONTRACT.md).
+Core has no Android or app dependency. App assembles adapters in future milestones.
+CameraX 1.6.2 is the planned mainstream stack, with narrowly justified Camera2 use.
+No runtime camera probe, media adapter, lifecycle reducer or image processor exists
+in this shell. Capability examples/tests are synthetic and marked accordingly.
+
+Use p0/codex-foundation for the lead work. Antigravity starts its own worktree
+and p0/antigravity-ux-qa branch from the exact handoff SHA. Never let two agents
+edit/commit the same working tree or silently change ownership. Review the
+[coordination contract](docs/coordination/P0_CONTRACT.md) before contributing.
+Commit related units; include commands and observed results. No force pushes,
+protected/default branch integration or P1 transition without owner approval.
+
+No accounts, telemetry SDKs, INTERNET permission, model downloads, proprietary
+SDKs, signing keys or production release are part of P0. Package/application ID
+is provisional. SDKs, build caches, local paths and verification artifacts are
+ignored. Do not commit secrets, personal device identifiers or private images.

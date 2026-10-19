@@ -72,3 +72,21 @@ Record repository URL/path, branch, exact base/head SHAs, files changed, command
 and observed results, NOT RUN hardware tests, blockers, outstanding decisions,
 ownership changes (if any), and the next person's precise tasks. Never include
 credentials, image content or personal device identifiers in reports.
+
+## Lead implementation update (2026-10-19)
+
+Initial handoff SHA: 92ec8a7ef7adbe8e933ef9a08cafdcaa318b5985. The owner subsequently
+asked to create a GitHub repository; a private chronic-int/precision-cam repository
+was created and configured as origin. Only p0/codex-foundation is to be pushed.
+No main/protected branch or merge is part of this task.
+
+The selected physical layout is app + core:contracts. Its six logical packages
+preserve the initial ownership boundaries; ADR 0003 explains the smaller layout.
+feature/camera-ui and all Antigravity documentation paths remain untouched.
+Build versions, capability rules, local SDK provisioning and observed results
+are recorded in the architecture and BUILD_AND_TEST_RESULTS documents. The original
+inspection above describes starting conditions; it is not the final SDK state.
+The local SDK/cache/build outputs are ignored and are not repository deliverables.
+
+Overall P0 remains partial until Antigravity's documents, independent review and
+owner approval exist. Prompt A's delivered scope is listed in FILES_CHANGED.md.
