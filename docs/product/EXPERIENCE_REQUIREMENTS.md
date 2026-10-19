@@ -2,8 +2,10 @@
 
 2026-10-19. Lead feasibility constraints, not Antigravity's design system or full
 mode specifications. Final UX, tokens and state maps remain Prompt B deliverables.
-Antigravity's branch now contains those independent deliverables; integration and
-reconciliation with contract 0.2 require the separate owner-authorized step.
+Antigravity's independent deliverables are preserved in integration/p0. Final
+supporting alignment uses the canonical APIs and open corrections in the
+[technical truth ledger](../coordination/P0_TECHNICAL_TRUTH_LEDGER.md); independent
+review and owner acceptance remain outstanding.
 
 - Daily-use Photo should prioritize a real viewfinder and reachable shutter over
   advanced controls. Keep the basic path understandable with autofocus/autoexposure.
