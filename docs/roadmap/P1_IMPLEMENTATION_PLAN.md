@@ -1,8 +1,11 @@
 # P1 implementation plan
 
-2026-10-19. Planned, not authorized. Objective: reliable real preview and JPEG
-capture with truthful per-camera discovery. Begin only after owner approves P0
-integration and Antigravity/independent review. No advanced image pipeline in P1.
+2026-10-19. P1 is explicitly authorized by the owner's camera-runtime assignment,
+from approved P0 SHA 5030c2648eedda8e81121e0ebd9c9cfcb7878990. Objective: reliable
+real preview and JPEG capture with truthful per-camera discovery. Implementation
+and evidence are tracked in ../coordination/P1_CODEX_IMPLEMENTATION_REPORT.md;
+this plan's acceptance criteria still require physical testing and owner review.
+No advanced image pipeline in P1.
 
 | Order | Small deliverable / owner | Acceptance and verification |
 | --- | --- | --- |
@@ -13,7 +16,7 @@ integration and Antigravity/independent review. No advanced image pipeline in P1
 | 4 | Real baseline viewfinder / Codex | Preview + ImageCapture JPEG at negotiated supported size. Bind then mark exact generation VERIFIED; first frame drives readiness. Front/rear only when accessible. Physical first-frame evidence |
 | 5 | Capture and orientation / Codex | Actual acquisition-complete event separate from processing/publication; preserve preview while saving. Test targetRotation/display updates, surface recreation, fold/unfold/multi-window and 0/90/180/270 saved orientation without portrait locks or invented blackout targets |
 | 6 | Media repository / Codex | API 29+ pending MediaStore; API 23–28 WRITE maxSdk 28/SAF. Durable private retention journal/count/uninstall warning, typed retained versus published outcomes, safe EXIF preservation and sanitized diagnostic derivatives. Test storage-full, process-death and partial output recovery |
-| 7 | Minimal camera UI integration / exclusive assignee after written agreement | Consume immutable capability/state/reason contracts, accessible shutter/gallery and recoverable errors. Adopt approved Antigravity states/tokens; assign feature/camera-ui exclusively before editing |
+| 7 | Minimal camera UI integration / Codex, explicitly assigned by owner | Consume immutable capability/state/reason contracts, accessible shutter/gallery and recoverable errors. Adopt approved Antigravity states/tokens. Native production Compose belongs to Codex; supporting UX/QA/site remain exclusively Antigravity-owned |
 | 8 | Per-camera/lens selection / Codex + reviewed UX | Preserve only supported selection; invalidate bind evidence on switch. No simultaneous camera assumption, repeated-switch resource test and front feature independence |
 | 9 | Performance and physical acceptance / Codex + QA | Measure warm/cold launch, shutter/publication, memory/lease counts; front/rear capture on older low-memory and modern device plus API splits. Populate reports with exact sample sizes |
 | 10 | Handoff / owner/reviewer | Review against QUALITY_GATES and approved scope. No video/RAW/AI badge without implementation/evidence. Decide MVP recording as a later milestone |

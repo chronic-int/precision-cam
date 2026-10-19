@@ -3,14 +3,15 @@
 2026-10-19. Private source remains chronic-int/precision-cam. Proposed public
 delivery repository: chronic-int/precision-cam-downloads, not created by this
 assignment. No APK, Release, Pages site, production key or main change is approved
-by this document. P0 is a foundation screen, not a working camera.
+by this document. P1 implements an internal Natural JPEG camera alpha; physical
+compatibility and release approval are separate gates.
 
 ## Build channels and stable identity
 
 | Channel | Build / label | Certificate and intended use |
 | --- | --- | --- |
-| Development | assembleDebug; Precision Cam Dev Preview; default 0.0.1-p0-dev / code 1; debuggable | Android debug key local to developer/runner. Initial installation testing only; no cross-run update guarantee |
-| Controlled internal testing | assembleInternalTesting; Precision Cam Internal Preview; non-debuggable, unshrunk unsigned candidate; explicit code >1 | Sign separately with an owner-supplied persistent internal-testing key, then require its pinned SHA-256 fingerprint. BLOCKED until that key and pin exist |
+| Development | assembleDebug; Precision Cam Dev Preview; default 0.1.0-p1-dev / code 2; debuggable | Android debug key local to developer/runner. Private alpha testing only; no cross-run update guarantee |
+| Controlled internal testing | assembleInternalTesting; Precision Cam Internal Preview; non-debuggable, unshrunk unsigned candidate; explicit code >2 | Sign separately with an owner-supplied persistent internal-testing key, then require its pinned SHA-256 fingerprint. BLOCKED until that key and pin exist |
 | Production | No production distribution pipeline is configured | Owner separately decides identity, signing custody, release gates and any store enrollment. No production credential is generated or rotated here |
 
 All current variants retain application ID com.precisioncam.app without a suffix.
@@ -20,14 +21,14 @@ before a differently signed internal APK. Within a controlled update train keep
 the application ID, signing identity and compatible versionCode sequence stable.
 Public releases require strictly increasing codes (positive integers up to
 2,100,000,000); do not use timestamps/commit hashes as unchecked versionCodes.
-Every debug build retaining code 1 is not a promised public update.
+Repeated debug builds retaining code 2 are not a promised public update.
 
-Base version defaults to 0.0.1-p0. Gradle properties precisionVersionName and
+Base version defaults to 0.1.0-p1. Gradle properties precisionVersionName and
 precisionVersionCode allow reviewed allocations; build types append -dev or
--internal. An internal candidate requires an explicit precisionVersionCode >1;
+-internal. An internal candidate requires an explicit precisionVersionCode >2;
 that check never allocates the next code or proves it exceeds installed releases.
 Maintain an owner-approved allocation ledger before distributing actual updates.
-Use semantic preview versions; do not imply stable 1.0 or functioning photography.
+Use semantic preview versions; do not imply stable 1.0 or physical compatibility.
 See Android's [versioning rules](https://developer.android.com/studio/publish/versioning).
 
 ## Persistent internal signing: blocked prerequisite and prepared path
@@ -45,10 +46,10 @@ For an authorized operator after those prerequisites:
 
 1. Check out the approved clean source SHA. Allocate a new code and record base
    version. Run the full contract/configuration/Lint checks for the candidate.
-   For example, code 2 below is illustrative, not a published allocation:
+   For example, code 3 below is illustrative, not a published allocation:
 
    ```sh
-   ./gradlew :app:assembleInternalTesting :app:lintInternalTesting -PprecisionVersionCode=2 -PprecisionVersionName=0.0.1-p0
+   ./gradlew :app:assembleInternalTesting :app:lintInternalTesting -PprecisionVersionCode=3 -PprecisionVersionName=0.1.0-p1
    ```
 
 2. Candidate: app/build/outputs/apk/internalTesting/app-internalTesting-unsigned.apk.
@@ -70,7 +71,7 @@ For an authorized operator after those prerequisites:
    & "$env:ANDROID_HOME/build-tools/36.0.0/apksigner.bat" sign --ks "$env:PRECISION_INTERNAL_KEYSTORE" --ks-key-alias "$env:PRECISION_INTERNAL_KEY_ALIAS" --ks-pass env:PRECISION_INTERNAL_STORE_PASSWORD --key-pass env:PRECISION_INTERNAL_KEY_PASSWORD --min-sdk-version 23 --v4-signing-enabled false --out app/build/private-signing/internalTesting-signed.apk app/build/outputs/apk/internalTesting/app-internalTesting-unsigned.apk
    if ($LASTEXITCODE -ne 0) { throw 'Signing failed; do not distribute' }
    $sourceCommit = git rev-parse HEAD
-   python tools/apk_bundle.py --apk app/build/private-signing/internalTesting-signed.apk --variant internalTesting --commit $sourceCommit --expected-certificate-sha256 "$env:PRECISION_INTERNAL_CERT_SHA256" --output-dir app/build/distributions/internalTesting
+   python tools/apk_bundle.py --apk app/build/private-signing/internalTesting-signed.apk --variant internalTesting --phase p1 --commit $sourceCommit --expected-certificate-sha256 "$env:PRECISION_INTERNAL_CERT_SHA256" --output-dir app/build/distributions/internalTesting
    if ($LASTEXITCODE -ne 0) { throw 'Signed artifact verification failed' }
    ```
 
@@ -112,7 +113,7 @@ no private source/history, keystores, credentials, private reports or embedded t
 Do not mirror the private repository or change its visibility.
 
 Proposed Release tag: `v<versionName>-vc<versionCode>`; for example,
-`v0.0.1-p0-internal-vc2`. APK:
+`v0.1.0-p1-internal-vc3`. APK:
 `precision-cam-<versionName>-vc<versionCode>-<40-character-source-sha>-internalTesting.apk`.
 Each Release also has SHA256SUMS and a curated public build record containing
 source SHA, version/code, application ID, minSdk, ABI list, APK hash, certificate
@@ -134,7 +135,7 @@ Proposed Pages download configuration, supplied later to its owner:
   "apkSha256": null,
   "certificateSha256": null,
   "downloadUrl": null,
-  "notice": "P0 development preview; camera functionality is not implemented."
+  "notice": "P1 internal camera alpha; physical compatibility requires device validation."
 }
 ```
 
@@ -152,7 +153,7 @@ and [Pages hosting](https://docs.github.com/en/pages/getting-started-with-github
 
 ## First release: manual publication after explicit approval
 
-1. Owner reviews P0/integration separately, selects the exact source SHA and
+1. Owner reviews the implemented alpha and physical validation separately, selects the exact source SHA and
    preview scope, decides persistent signing identity and authorizes public
    repository creation/publication. A technical green build grants none of these.
 2. Build/validate/sign the controlled APK privately, test real installation and
