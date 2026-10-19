@@ -33,7 +33,9 @@ being excluded from a committed public target. No unilateral scope shrink is aut
 
 ## Mode inventory and capability gates
 
-These are engineering scope gates; Antigravity defines full mode contracts later.
+These are engineering scope gates. Antigravity's independently authored mode
+specifications are preserved under docs/modes/; runtime mode contracts and any
+unresolved release assignments still need reviewed implementation/owner decisions.
 
 | Mode | Proposed stage | Required evidence / fallback |
 | --- | --- | --- |

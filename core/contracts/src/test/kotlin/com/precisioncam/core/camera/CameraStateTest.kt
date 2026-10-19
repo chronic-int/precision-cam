@@ -189,4 +189,33 @@ class CameraStateTest {
         assertEquals(RecordingState.FINALIZING, failed.video.phase)
         rejected(failed, CameraEvent.Retry)
     }
+
+    @Test fun `camera error after critical thermal cannot reopen through retry`() {
+        val hot = step(active(), CameraEvent.CriticalThermal)
+        val failed = step(hot, CameraEvent.CameraFailed(CameraError.BIND_FAILED))
+        assertTrue(failed.thermalBlocked)
+        assertEquals(RecoveryState.COOLING_DOWN, failed.recovery)
+        rejected(failed, CameraEvent.Retry)
+        rejected(failed, CameraEvent.Open(true, failed.generation!!))
+        rejected(failed, CameraEvent.Shutter("blocked-photo"))
+        rejected(failed, CameraEvent.VideoStartRequested("blocked-video"))
+
+        val cooled = step(failed, CameraEvent.ThermalRecovered)
+        assertEquals(RecoveryState.RETRY_AVAILABLE, cooled.recovery)
+        val retried = step(cooled, CameraEvent.Retry)
+        val binding = step(retried, CameraEvent.ProbeCompleted(retried.generation!!))
+        assertEquals(PreviewLifecycle.ACTIVE, step(binding, CameraEvent.PreviewStarted(binding.generation!!)).preview)
+    }
+
+    @Test fun `thermal recovery does not replenish an exhausted retry allowance`() {
+        val retried = step(step(active(), CameraEvent.CameraFailed(CameraError.BIND_FAILED)), CameraEvent.Retry)
+        val hot = step(retried, CameraEvent.CriticalThermal)
+        val failed = step(hot, CameraEvent.CameraFailed(CameraError.CAMERA_DISCONNECTED))
+        assertEquals(RecoveryState.COOLING_DOWN, failed.recovery)
+        rejected(failed, CameraEvent.Retry)
+        val cooled = step(failed, CameraEvent.ThermalRecovered)
+        assertEquals(RecoveryState.USER_ACTION_REQUIRED, cooled.recovery)
+        assertEquals(0, cooled.retriesRemaining)
+        rejected(cooled, CameraEvent.Retry)
+    }
 }

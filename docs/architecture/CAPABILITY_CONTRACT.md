@@ -135,7 +135,7 @@ Return all applicable reasons for qualified candidate failures.
 | No exact enhanced input combination | YUV_SESSION_NOT_VERIFIED |
 | Memory / time / frame allowance exceeded | MEMORY_LIMIT / TIME_LIMIT / FRAME_LIMIT |
 | Unknown thermal, including unavailable legacy information | THERMAL_UNKNOWN; baseline only, never label it warm |
-| LIGHT/MODERATE without measured coverage | THERMAL_UNQUALIFIED; no automatic admission |
+| NOMINAL/LIGHT/MODERATE without measured coverage | THERMAL_UNQUALIFIED; no automatic admission |
 | SEVERE | THERMAL_THROTTLED; baseline only |
 | CRITICAL | Unavailable, finalize recorder/release camera and cancel optional work |
 | Recording active | Still unavailable; never rebind or introduce blocking photo processing |
@@ -155,8 +155,19 @@ execution. RAW requires its verified feature plus simple RAW session and never
 silently becomes JPEG. Acquisition/processing failures must release leases and use
 the tested retained-original route before publication; this is an adapter obligation.
 
-Exports use a versioned 0.2 envelope with explicit SYNTHETIC or measured origin,
+Thermal/resource fallback reasons are produced for otherwise qualified enhanced
+candidates. Natural JPEG and Natural RAW do not evaluate burst admission and return
+no fallback reason for UNKNOWN/SEVERE alone. With no profile recipes, an advanced
+JPEG preference returns PROFILE_NOT_QUALIFIED before thermal assessment. CRITICAL
+still blocks every output. Do not infer a reason from temperature alone or display
+the website's illustrative JavaScript branches as actual Kotlin results.
+
+Proposed diagnostic exports use a versioned 0.2 envelope with explicit synthetic
+or measured provenance,
 redacted camera alias/software versions, exact configuration and source test
 references. Exclude process nonces, serials, raw IDs/fingerprints, image bytes,
 location and personal paths. A diagnostic export remains data, never a reusable
-live verification token. See MEDIA_AND_PRIVACY_CONTRACT.md for metadata handling.
+live verification token. No diagnostic DTO, schema constant, serializer, importer
+or exporter is implemented. This is a design version, distinct from APK versionName
+and the website's configuration schema. See MEDIA_AND_PRIVACY_CONTRACT.md for
+metadata handling and the truth ledger for exact exported API names.

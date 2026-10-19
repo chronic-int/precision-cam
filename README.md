@@ -5,8 +5,10 @@ processing, runtime feature detection and offline privacy.
 
 **Current stage: P0 foundation and contract hardening.** The app is an explicitly labelled
 Compose shell. It does not open a camera, capture media, record video, run a
-model or simulate those features. Antigravity's supporting work is on its separate
-branch; reconciliation, independent review and owner approval remain pending.
+model or simulate those features. Antigravity's supporting work is preserved in
+`integration/p0`; final supporting alignment, independent review and owner approval
+remain pending. The technical alignment branch is `p0/final-codex-sync`, based on
+reviewed staging commit `d42c19d80ebc751bf5dabdc9f828fa64e653eaf6`.
 P1 has not been authorized.
 
 ## Repository
@@ -28,9 +30,9 @@ docs/roadmap/                 Sequenced P1 proposal
 docs/coordination/            Ownership, results, file list and reproducible handoff
 ```
 
-Antigravity owns future docs/ux/, docs/modes/ and docs/qa/ on a separate branch.
-feature/camera-ui is reserved and intentionally uncreated. No Prompt B work is
-included here.
+Antigravity exclusively owns docs/ux/, docs/modes/, docs/qa/ and distribution/site/.
+Their documents and gated static website are present in this staging-derived tree.
+feature/camera-ui is reserved and intentionally uncreated.
 
 ## Build and test
 
@@ -88,14 +90,20 @@ tests/test/index.html. Debug APK: app/build/outputs/apk/debug/app-debug.apk.
 Observed results and NOT RUN device checks are recorded in
 [BUILD_AND_TEST_RESULTS.md](docs/coordination/BUILD_AND_TEST_RESULTS.md). All physical
 camera/quality/latency/thermal claims remain unverified until device testing.
-Current hardening results, review triage and exact integration references are in
-[P0_HARDENING_REPORT.md](docs/coordination/P0_HARDENING_REPORT.md). GitHub Actions
+Current canonical APIs and supporting corrections are in the
+[technical truth ledger](docs/coordination/P0_TECHNICAL_TRUTH_LEDGER.md); fresh
+alignment evidence and review triage are in the
+[final technical handoff](docs/coordination/P0_CODEX_FINAL_HANDOFF.md).
+[P0_HARDENING_REPORT.md](docs/coordination/P0_HARDENING_REPORT.md) records the earlier
+assignment. GitHub Actions
 validates JVM contracts and Android compile/lint in separate jobs; this is not
 an emulator or real-camera run. Source/CI changes trigger it; docs-only pushes do not.
 The workflow verifies pushes to p0/codex-foundation, integration/p0 and future main
 when that workflow revision is present on each branch. Validated private branch
 builds retain an APK/checksum/metadata artifact for 14 days; PRs retain reports
 but do not upload an installable APK. This does not create or update other branches.
+`p0/final-codex-sync` is outside the automatic push filter; use `workflow_dispatch`
+with that exact branch and confirm the resulting run's `head_sha` before citing it.
 
 ## Architecture and workflow
 
@@ -109,8 +117,8 @@ No runtime camera probe, Android lifecycle coordinator, media adapter or image
 processor exists in this shell. A pure, tested state reducer and qualification
 policies now exist. Examples/tests are simulations, never hardware results.
 
-Use p0/codex-foundation for the lead work. Antigravity starts its own worktree
-and p0/antigravity-ux-qa branch from the exact handoff SHA. Never let two agents
+Use p0/final-codex-sync for this final technical alignment. Earlier lead and
+supporting heads remain preserved in integration/p0. Never let two agents
 edit/commit the same working tree or silently change ownership. Review the
 [coordination contract](docs/coordination/P0_CONTRACT.md) before contributing.
 Commit related units; include commands and observed results. No force pushes,

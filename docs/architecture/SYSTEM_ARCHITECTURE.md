@@ -2,13 +2,14 @@
 
 P0 hardening, 2026-10-19. Only the shell, pure contracts, reducer and planning policy
 exist in P0. All Android camera/media adapters and processing implementations
-below are planned. Decisions: ADRs 0001–0005; references: RESEARCH.md.
+below are planned. Decisions: ADRs 0001–0007; references: RESEARCH.md and the
+[technical truth ledger](../coordination/P0_TECHNICAL_TRUTH_LEDGER.md).
 
 ## Physical modules and direction
 
 `app -> core:contracts -> Kotlin/JDK standard library`. Core tests use JUnit only.
 The JVM module emits Java 17 bytecode. It contains no Android, UI, executor,
-network or CameraX dependency. P0 packages represent the six logical boundaries:
+network or CameraX dependency. P0 packages represent seven logical boundaries:
 
 | Package | Owns | Must not own |
 | --- | --- | --- |
@@ -18,6 +19,7 @@ network or CameraX dependency. P0 packages represent the six logical boundaries:
 | neural | Model/backend qualification interface | Camera discovery, automatic device tier assumptions |
 | performance | Incremental workload allowance and conservative burst admission | UI policy or vendor identity |
 | video | Recording lifecycle and finalization boundary | Blocking photo enhancement |
+| media | Published/retained output and private inventory types | Android storage, journal or EXIF implementation |
 
 App is the composition root and currently displays a clearly labelled foundation
 screen. In P1 introduce Android adapters behind core interfaces; split physical
@@ -64,7 +66,10 @@ Backgrounding cancels unfinished exposure and suspends preview but preserves
 already-acquired processing/saving. These jobs still need bounded workers and
 process-death-safe storage in P1; reducer state is not durability. Critical thermal
 requests cancellation of optional processing and requires measured recovery;
-permission changes cannot erase the thermal block.
+permission changes cannot erase the thermal block. A subsequent camera failure
+also preserves cooling-down recovery. Retry is denied until ThermalRecovered;
+recovery restores the existing retry allowance without replenishing it. The event
+itself is a trusted governor assertion, not a temperature measurement by the reducer.
 
 VideoStartRequested -> VideoStarted -> VideoStopRequested -> VideoFinalized.
 New photo/video starts are blocked while the other operation is in flight.
