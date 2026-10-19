@@ -1,3 +1,171 @@
+# Final P0 staging update
+
+2026-10-19. Current integration record. Prepared for independent ChatGPT/owner
+review, not final P0 acceptance, main promotion, public distribution or P1.
+The original integration report is retained in the historical section below.
+
+## Exact source and destination record
+
+| Reference | Exact SHA |
+| --- | --- |
+| Starting origin/integration/p0 | cf53586f2ecd740c9ed9481c218a6aab0b835416 |
+| Approved p0/codex-foundation | 02428d5eafe1945822d329ba0e935d1caf9c5ea3 |
+| Approved p0/antigravity-ux-qa | fa66dfe426aaccf458af8c6114b42c17a26ec53c |
+| Common source ancestor | a4398cb479e50999eae0c5d3557c7dff0c1c8e1b |
+| Merge Codex into existing staging | ae2c678fec43000dec1f75d7867ee1febe652a0f |
+| Merge Antigravity; combined source candidate | 8f8458580b0a8eb1e60676dd72da84b092110ce6 |
+
+First new merge parents: cf53586f2ecd740c9ed9481c218a6aab0b835416 and
+02428d5eafe1945822d329ba0e935d1caf9c5ea3. Second new merge parents:
+ae2c678fec43000dec1f75d7867ee1febe652a0f and
+fa66dfe426aaccf458af8c6114b42c17a26ec53c. Both ordinary --no-ff merges succeeded
+without Git conflicts; no resolution, reset, squash, rebase or force-push occurred.
+
+Fetched before edits and verified the local/remote source heads and all three
+clean worktrees. Reused the attached isolated integration worktree, already on
+integration/p0; did not recreate it from a source head or lose earlier integration
+commits. Pushed only integration/p0. Neither source worktree/branch was edited.
+
+The final report commit changes only this file after the combined source
+candidate. Its exact SHA is given in the final handoff. Hosted verification must
+also run on that final report commit, not just on the earlier candidate: its
+private APK's build-metadata.json and artifact name must identify that exact SHA.
+The final run/asset receipt is reported in the handoff after execution; this
+document cannot contain its own Git object ID. No build, source, site or workflow
+input changes between the candidate and that final report commit.
+
+## Ownership, history and files preserved
+
+Checked both net diffs and every commit's changed paths since the common source
+ancestor. Antigravity touched only docs/ux/, docs/modes/, docs/qa/ and its exclusive
+distribution/site/. Codex touched none of those paths. There are no overlapping
+source change paths. Codex has 45 net changed paths since the common ancestor;
+Antigravity has 16. Since the previous integration, three new Codex commits change
+12 paths and one Antigravity commit changes 16 paths: 28 changed paths in total.
+
+Compared git ls-tree modes/blob IDs: all 66 current Codex files and all 16
+Antigravity-owned files are preserved exactly. The earlier integration report was
+also preserved in the merge, giving 83 tracked files. This report update is the
+only integration-authored content change. Both approved source SHAs and the
+previous staging SHA are ancestors of the resulting branch; full histories remain.
+
+The update brings together private APK build/artifact/signing documentation,
+development/internal-testing variants and 14 artifact-policy tests with the
+aligned eight UX/mode/QA documents and eight static website files. All existing
+98 Kotlin contract tests and Android foundation sources remain present. No camera,
+ISP, media repository, neural engine or other P1 runtime was implemented here.
+
+## Current validation evidence
+
+Local source candidate: 8f8458580b0a8eb1e60676dd72da84b092110ce6. Windows/PowerShell,
+Temurin 25.0.1, Gradle 9.6.1, AGP 9.3.1, Kotlin/Compose compiler 2.4.21, SDK 37.0,
+Build Tools 36.0.0. The ignored SDK was reused through environment variables.
+
+| Status | Check | Observed evidence |
+| --- | --- | --- |
+| PASS | Complete local P0 command | verifyFoundationConfiguration :core:contracts:test :app:assembleDebug :app:lintDebug --rerun-tasks --no-daemon --console=plain --max-workers=2; BUILD SUCCESSFUL in 59s; all 51 actionable tasks executed |
+| PASS | Contract tests | 98 tests in six suites; zero failures/errors/skips, confirmed from JUnit XML |
+| PASS | APK policy tests | python -m unittest discover -s tools -p 'test_*.py': 14 passing tests |
+| PASS | Debug compilation and Lint | APK built; debug SARIF zero issues; existing warnings-as-errors policy retained |
+| PASS | Core-only mode | -PcoreOnly=true verifyFoundationConfiguration :core:contracts:test --rerun-tasks: five tasks executed, 14s, 98 passing tests |
+| PASS | Internal-testing candidate and Lint | :app:assembleInternalTesting :app:lintInternalTesting -PprecisionVersionCode=2: BUILD SUCCESSFUL in 57s; 49/52 tasks executed; SARIF zero issues. Code 2 is a local unsigned test allocation, not a published release |
+| PASS | Local compiled-APK verification | apk_bundle.py at exact candidate SHA, clean source: expected ID/version/API/label/permissions, apksigner API 23+ v1/v2 and zipalign 16 KiB alignment checks succeeded |
+| PASS | Site validator | distribution/site/validate-site.ps1: all eight files, ten sections, JSON preview gate, anchors/assets and static disabled-download fallback passed |
+| PASS | Browser smoke test | Local loopback site: P0/no-camera disclosure, disabled Download, menu open/close navigation, labelled ADP simulation and UNKNOWN/CRITICAL outcomes observed. This was a website UI test, not a camera or thermal test |
+| PASS | Workflow / tree / document checks | actionlint 1.7.12 exit 0 (shellcheck unavailable); whitespace/index clean; all Markdown relative file links resolve; no remaining file:/// links |
+| PASS | Hosted combined-source CI | [Run 39240686311](https://github.com/chronic-int/precision-cam/actions/runs/39240686311) at exact candidate SHA: completed/success; both contracts and Android jobs passed, including wrapper/configuration checks, tests, debug build, Lint and private APK upload |
+| PASS | Downloaded candidate artifact | Private APK/checksum/metadata matched exact staging SHA, run and ref; APK hash, manifest, certificate, v1/v2 signature and alignment independently reverified locally. Downloaded test reports contain 98 passing JUnit and 14 policy tests; hosted SARIF has zero issues |
+| BLOCKED | Persistent controlled signing | Owner-supplied stable key, custody and approved certificate fingerprint are still absent. No internal or production credential generated/rotated |
+| NOT RUN | Physical/emulator installation, updates, camera/ISP, RAW, actual thermal, neural, quality, release shrinking/signing and public delivery | Debug compilation, contract simulations and website interactions prove none of these |
+
+Local APK SHA-256: 1646c8243660b7caf328d7abf6781540762f938ec3e9f98e422c17f6b19736f0.
+Local debug certificate SHA-256:
+80cbe446281e9e20c9b84c7881125994eefd49346888a08e8094940e65132d04.
+Bundle: app/build/distributions/staging-8f84585/. This is a local debug identity,
+not the stable internal-testing identity and not a public release. Certificates
+and APK hashes may differ on ephemeral CI runners. Build Tools reported the
+known 58 AndroidX META-INF v1 warnings with successful v1/v2 verification; no
+zero-warning or byte-identical cross-host reproduction claim is made.
+
+Combined-source candidate artifact:
+[precision-cam-debug-8f8458580b0a8eb1e60676dd72da84b092110ce6-39240686311-1](https://github.com/chronic-int/precision-cam/actions/runs/39240686311/artifacts/12181316974).
+APK SHA-256: 4ade8c8735f1268ba240c6c00a7daad178358602c4a1dcb56e09d536a14f03bb.
+Ephemeral CI certificate SHA-256:
+0e8b77600410c56cf459c364abea4f8a33ac112b0e51fdb81008e76a26e27f42.
+SHA256SUMS and build-metadata.json accompany the APK. Metadata explicitly records
+clean source, publication_approved=false and no physical installation. Artifact
+expires 2026-11-02T10:58:25Z. It has no keystore/private-key/history entries.
+This is evidence for the candidate, not a substitute for the required separate
+final-head run after committing this report. The final handoff gives that final
+commit, run, private artifact, APK hash and certificate fingerprint; its receipt
+is also retained locally under .verification/ci-<run-id>/receipt.json.
+
+## Public distribution and information boundary
+
+Current source repository remains PRIVATE; default branch p0/codex-foundation.
+Main is absent. GitHub API checks found no source Pages site (404), no source
+Releases, and no proposed precision-cam-downloads repository (404). No creation,
+visibility/default change, public APK upload, Pages deployment or release action
+was performed. The temporary test server bound only 127.0.0.1, served only the site
+directory, and was stopped after browser checks; its temporary tab was closed.
+
+The shipped site config is DEVELOPMENT_PREVIEW. APK URL, filename, size, hash and
+certificate are all null. Static and runtime Download are disabled, with no href.
+HTML has no external dependencies or forms; the controller fetches only its
+relative release-config.json. Known token/private-key patterns and credential/APK
+filenames were absent from the tracked tree (a scoped check, not a complete
+security audit). No private source/history or signing secrets are served by the
+site. The simulator is explicitly labelled non-live and does not invoke Android.
+
+The existing workflow has contents:read and no publisher, Pages deploy, signing
+secret or cross-repository credential. Uploads require this exact private source
+repository; APK uploads additionally exclude PRs and follow successful contract,
+Android, Lint and signature/policy checks. Artifacts retain exact SHA/run/attempt
+names and checksum/certificate metadata for 14 days. They require repository
+access and are not public Releases. Public delivery remains a separately approved
+manual procedure described in APK_DISTRIBUTION.md; a JSON approval flag is a
+configuration convention, not cryptographic evidence or owner authorization.
+
+## Reconciliation and remaining findings
+
+The old I-01 through I-04 documentation gaps have substantially improved: all
+13 modes remain with unresolved release slots explicitly assigned to the owner;
+the 98-test v0.2 ledger is separate from history; qualified/unqualified MODERATE
+paths are distinguished; local links are removed and diagnostic exports remain
+non-reusable as live proof. C-10 is acknowledged as resolved, C-09 is deliberately
+deferred, and runtime media/privacy/orientation work remains unimplemented.
+
+No Git merge conflict required resolution. Review found the following semantic
+discrepancies; they are preserved and reported, not silently overwritten or used
+to change either agent's architecture. They need owner/reviewer disposition before
+unqualified P0 acceptance and correction before any public site/release delivery.
+
+| Finding | Evidence | Required follow-up |
+| --- | --- | --- |
+| F-01 Website/source API drift | Site README/index claim core:cameraruntime, which does not exist; settings include app and core:contracts. Index lists EvidenceOrigin values NONE/DECLARED_CAPABILITY/SIMULATED/IMPORTED_DIAGNOSTIC, but source defines only SYNTHETIC and DEVICE_OBSERVATION. BUDGET_CONSTRAINED and PhotoPolicy.evaluate are also absent | Supporting owner should align copy with the actual Kotlin API; do not invent modules/enums or modify working contracts to match website prose |
+| F-02 Version/build identity drift | Site config/index report versionName 0.2.0-p0-preview, while the built APK is 0.0.1-p0-dev / code 1. The site still shows the historical 467346... debug checksum and omits the newer artifact-policy suite | Clearly separate architecture/site revision from APK version, identify historical hashes by source SHA, and use only approved exact artifact metadata when enabling download. Current download remains safely unavailable |
+| F-03 Diagnostic privacy wording | Site feedback requests a full build fingerprint, whereas the architecture and updated QA envelope forbid raw build fingerprints and require allowlisted/redacted context | Change the future public feedback instructions to sanitized OS/API/driver/device-class context; no actual data submission or exposure occurred in this local static test |
+| F-04 Milestone/authority wording | Site introduces P1-P4 labels and groups Video into P1; committed master roadmap/P1 plan distinguish still-photo alpha from MVP video | Treat the master roadmap as the current engineering plan; reconcile proposed site stage names and obtain owner approval for release-scope decisions. All 13 modes remain retained |
+| F-05 Runtime and update evidence absent | Application remains a P0 shell; stable internal signing, physical install/update, HAL/ISP and thermal/quality behavior are unverified | Keep BLOCKED/NOT RUN explicit; allocate a real device cohort and stable key under separate owner authorization |
+
+The site validator and browser checks verify current gating and observed UI
+behavior, not every technical claim in the page. Website examples are JavaScript
+illustrations, not execution or complete equivalence tests of the Kotlin policy.
+No supporting docs/site file was edited to resolve the findings in this update.
+
+## Approval readiness and exact next action
+
+The merged technical foundation is prepared for independent review, with the
+open findings above clearly separated from passing executable checks. It is not
+a production camera or a self-approved P0. Owner/ChatGPT review must disposition
+the website discrepancies and remaining scope/key/runtime decisions, then name
+the exact final tested integration/p0 SHA if authorizing promotion to main.
+Any later change requires review of the revised SHA. Main remains absent until
+that separate explicit approval; P1 requires separate authorization afterward.
+
+<details>
+<summary>Historical first integration record (superseded by the update above)</summary>
+
 # P0 controlled integration report
 
 2026-10-19. Prepared under the owner's controlled-integration request. This is a
@@ -202,3 +370,5 @@ separate authorization after the approved promotion; it has not begun here.
 The isolated integration worktree is retained for review. Source branches and
 worktrees remain independent. No PR merge, main push, default-branch update or
 production publication is part of this staging assignment.
+
+</details>
