@@ -30,6 +30,8 @@ jobs:
           cache: gradle
       - uses: gradle/actions/wrapper-validation@0723195856401067f7a2779048b490ace7a47d7c # v5
       - name: Verify APK distribution policies and record test provenance
+        # Explicit Bash enables pipefail, so tee cannot mask a failing policy test.
+        shell: bash
         run: |
           mkdir -p core/contracts/build
           printf 'commit_sha=%s\nref=%s\nrun_id=%s\nrun_attempt=%s\n' "$GITHUB_SHA" "$GITHUB_REF" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > core/contracts/build/test-provenance.txt

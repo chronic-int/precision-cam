@@ -241,6 +241,7 @@ history. Design proposals and measurements marked NOT RUN are not implementation
 | T-23 | fixed debounce/animations, acquisition cue, publication/finalization/quality timing proposals | UX goals and proposed acceptance thresholds are not measured guarantees or implemented scheduling. PreviewStarted/ExposureCompleted/Published constructors do not establish physical event timing; adapters must prove it |
 | T-24 | older lead README/product handoff + SYSTEM_ARCHITECTURE six packages + ADR0003 no native packaging | Corrected current lead entry points: supporting work already integrated; seven core packages including media; no app-authored JNI but transitive AndroidX native libraries can ship. Historical reports retain original assignment claims |
 | T-25 | reducer: CriticalThermal -> CameraFailed -> Retry could resume while blocked | Fixed here: Retry explicitly denies thermalBlocked, camera errors retain COOLING_DOWN, measured recovery restores remaining retry action without resetting count. Two regression tests were first observed failing before correction |
+| T-26 | CI Python policy-test output piped to tee without an explicit shell | Fixed here with shell: bash, enabling pipefail so a test failure cannot be masked by tee success. Local injected-failure probe returned 0 with unspecified-shell options and 1 with explicit Bash options; workflow syntax rechecked |
 
 Antigravity owns T-01–T-23 supporting edits. Some affect several files: align HTML,
 JSON, JS embedded fallback, site README and all UX/QA/mode examples consistently.
@@ -290,6 +291,12 @@ checks remain intact, with private SHA/run-specific artifacts and contents:read.
 There is no publisher, Pages deploy, signing secret or public-download automation.
 Dependency versions/actions/tools are pinned, but transitive lock/checksum metadata
 and immutable hosted images are absent; no byte-identical cross-host guarantee.
+
+CI failure propagation follows GitHub's documented distinction between unspecified
+shell (`bash -e`) and explicit Bash (`bash --noprofile --norc -eo pipefail`):
+[workflow shell and exit-code reference](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#exit-codes-and-error-action-preference),
+checked 2026-10-19. This correction preserves the successful jobs, triggers,
+private artifact gates and version pins; it does not authorize public delivery.
 
 Persistent internal signing is BLOCKED on owner key/custody/fingerprint/version
 allocation. No keystore/password/production credential is generated or committed.
