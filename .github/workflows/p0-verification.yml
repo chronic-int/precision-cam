@@ -99,20 +99,27 @@ jobs:
           test -c /dev/kvm
           sudo chmod a+rw /dev/kvm
           "$ANDROID_HOME/cmdline-tools/latest/bin/android" --no-metrics --sdk "$ANDROID_HOME" sdk install 'emulator' 'system-images/android-29/default/x86_64'
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name precision_p1 --package 'system-images;android-29;default;x86_64' --device pixel_2
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/precision-avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name precision_p1 --path "$ANDROID_AVD_HOME/precision_p1.avd" --package 'system-images;android-29;default;x86_64' --device pixel_2
           mkdir -p app/build/reports/emulator
           printf 'commit_sha=%s\nrun_id=%s\nrun_attempt=%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > app/build/reports/emulator/provenance.txt
-          "$ANDROID_HOME/emulator/emulator" -avd precision_p1 -no-window -no-audio -no-boot-anim -no-snapshot -accel on -gpu swiftshader_indirect -memory 2048 -cores 2 -camera-back emulated -camera-front emulated -no-metrics > app/build/reports/emulator/boot.log 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          "$ANDROID_HOME/emulator/emulator" -avd precision_p1 -no-window -no-audio -no-boot-anim -no-snapshot -accel on -gpu swiftshader -feature -Vulkan -memory 2048 -cores 2 -camera-back emulated -camera-front emulated -no-metrics > app/build/reports/emulator/boot.log 2>&1 &
           emulator_pid=$!
           trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
           export ANDROID_SERIAL=emulator-5554
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           booted=false
           for attempt in $(seq 1 120); do
-            if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then booted=true; break; fi
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then break; fi
+            if [ "$(timeout 5s adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then booted=true; break; fi
             sleep 2
           done
-          test "$booted" = true
+          if [ "$booted" != true ]; then
+            python3 tools/emulator_startup_diagnostics.py --log app/build/reports/emulator/boot.log --output app/build/reports/emulator/startup.json
+            exit 1
+          fi
           adb shell input keyevent 82
           ./gradlew :app:assembleDebugAndroidTest --no-daemon --console=plain --max-workers=2
           adb install -r app/build/outputs/apk/debug/app-debug.apk
@@ -130,6 +137,7 @@ jobs:
             app/build/reports/emulator/provenance.txt
             app/build/reports/emulator/permission-results.json
             app/build/reports/emulator/permission-ui.png
+            app/build/reports/emulator/startup.json
             app/build/reports/emulator/test-results.json
           if-no-files-found: error
           retention-days: 14
