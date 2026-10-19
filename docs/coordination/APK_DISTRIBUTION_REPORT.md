@@ -11,8 +11,10 @@ cf53586f2ecd740c9ed9481c218a6aab0b835416 and Antigravity at
 7702a3a51f9f5f323aacef7ce30372ba8e0ee837. Main was absent. Repository was private
 and its default branch p0/codex-foundation. No merge, integration/main write,
 visibility/default-branch change, public repository creation or publication is
-part of this assignment. The final commit is recorded in the handoff response;
-the source/build commit and exact hosted artifact are recorded below when run.
+part of this assignment. Source/build/workflow commit:
+8287d0ae92998da28654796772020fa79541582a. The final handoff commit adds only this
+report's observed CI/artifact evidence; no build inputs change after that tested
+commit. Its exact SHA is recorded in the handoff response and Git history.
 
 ## Changes
 
@@ -70,17 +72,49 @@ Kotlin/Compose compiler 2.4.21, SDK platform 37.0 / Build Tools 36.0.0.
 | PASS | Controlled variant configuration | assembleInternalTesting :app:lintInternalTesting -PprecisionVersionCode=2; BUILD SUCCESSFUL in 1m 39s; Lint zero issues; non-debuggable preview label/version verified; apksigner rejects the unsigned candidate as expected |
 | PASS | Missing controlled version guard | assembleInternalTesting without explicit code fails with the expected guard message; no fallback signing |
 | PASS | Workflow syntax | actionlint 1.7.12 exit 0; shellcheck unavailable locally |
-| NOT RUN (until push) | Hosted verification and private artifact | To be replaced with exact run/artifact evidence after source push |
+| PASS | Hosted verification and private artifact | [Run 39231821490](https://github.com/chronic-int/precision-cam/actions/runs/39231821490), push at exact source SHA 8287d0ae92998da28654796772020fa79541582a: both jobs completed successfully, including wrapper/configuration, tests, Android build, Lint, APK checks and artifact uploads |
+| PASS | Uploaded artifact contents independently checked | Downloaded private test ZIP: 98 passing JUnit tests, 14 passing policy tests and exact source provenance. Hosted Lint SARIF: zero issues. Downloaded APK checksum, certificate, manifest and alignment reverified locally with Android Build Tools |
 | BLOCKED | Persistent internal-testing signing | No owner-supplied keystore, credential custody or approved public certificate fingerprint. No key invented/generated/rotated; no signed internal artifact claimed |
 | NOT RUN | Physical or emulator installation, in-place updates, Chrome delivery | No device install/launch or production delivery executed |
 | NOT RUN | Camera/ISP, RAW, thermal, neural, photographic quality and all P1 functionality | No implementation or physical evidence; APK build does not demonstrate a camera |
 
-Local debug APK: app/build/outputs/apk/debug/app-debug.apk. Local development
-certificate SHA-256: 80cbe446281e9e20c9b84c7881125994eefd49346888a08e8094940e65132d04.
-This is not an approved persistent internal or production identity. The earlier
-local experiment bundle explicitly records dirty source; do not use its baseline
-commit field as evidence that uncommitted changes existed in that old commit.
-Final clean-run APK/checksum/metadata paths will be recorded with the hosted result.
+FAIL: none for required positive checks. Expected negative cases reject invalid
+inputs as described above; they are not unexplained build failures. BLOCKED and
+NOT RUN items remain explicit and are not counted as success.
+
+## Exact internal APK and signing evidence
+
+Private GitHub artifact (sign-in/read access required; 14-day retention):
+[precision-cam-debug-8287d0ae92998da28654796772020fa79541582a-39231821490-1](https://github.com/chronic-int/precision-cam/actions/runs/39231821490/artifacts/12177286662).
+It contains these three files at the ZIP root:
+
+```text
+precision-cam-0.0.1-p0-dev-vc1-8287d0ae92998da28654796772020fa79541582a-debug.apk
+SHA256SUMS
+build-metadata.json
+```
+
+| Observed value | Exact SHA-256 |
+| --- | --- |
+| Hosted APK bytes | d8b8e0b1536ec58d433ff424066a2f9c40e54686560e89f08215349cbc49ca61 |
+| Hosted ephemeral debug certificate | 88276c6ee7647daee50044c6aa3e0aa5f17873c2ddf1b123b77dce324ffdf5f6 |
+| Local debug APK bytes | 1646c8243660b7caf328d7abf6781540762f938ec3e9f98e422c17f6b19736f0 |
+| Local development debug certificate | 80cbe446281e9e20c9b84c7881125994eefd49346888a08e8094940e65132d04 |
+
+Neither certificate is an approved persistent internal or production identity.
+The different local/hosted certificates demonstrate why cross-run in-place
+updates cannot be assumed. Metadata records source_dirty=false, version/code,
+source SHA, run 39231821490/attempt 1, permissions, ABIs, signature schemes,
+camera functionality not implemented, physical installation not tested and
+publication_approved=false. The public certificate fingerprint is not a password.
+
+Local raw debug output: app/build/outputs/apk/debug/app-debug.apk. Clean local
+bundle: app/build/distributions/debug-clean-8287d0a/. The downloaded hosted bundle
+is under .verification/ci-apk-39231821490/; its independently reverified copy is
+under app/build/distributions/ci-verified-39231821490/, with the hosted filename
+above. These are ignored local artifacts, not Git-tracked binaries or public URLs.
+Earlier local experiment metadata explicitly records dirty source; it is not
+used as evidence that uncommitted changes existed in the old baseline commit.
 
 Build Tools reports 58 AndroidX META-INF v1-signature warnings for the local debug
 APK while verification exits successfully; v2 verification and full-APK SHA-256
