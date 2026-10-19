@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.core.net.toUri
 import androidx.exifinterface.media.ExifInterface
@@ -63,7 +64,10 @@ class PhotoRepositoryTest {
         derived(token).delete()
     }
     @After fun cleanup() {
-        ownedUris.forEach { context.contentResolver.delete(it, null, null) }
+        ownedUris.forEach { uri ->
+            val exists = context.contentResolver.query(uri, arrayOf(MediaStore.Images.Media._ID), null, null, null)?.use { it.moveToFirst() } == true
+            if (exists) context.contentResolver.delete(uri, null, null)
+        }
         ownedTokens.forEach { token ->
             listOf(journal(token), derived(token), original(token)).forEach { it.delete() }
         }
@@ -100,13 +104,25 @@ class PhotoRepositoryTest {
     @Test fun malformedJpegNeverAcknowledgesPublication() {
         assertTrue(repository.save(byteArrayOf(1, 2, 3), 0).outcome is CaptureOutcome.Failed)
     }
-    @Test fun legacyWithoutStoragePermissionRetainsPrivately() {
+    @Test fun legacyPrivateRetentionThenExplicitGrantPublishes() {
         assumeTrue(Build.VERSION.SDK_INT < 29)
         assumeTrue(context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED)
         val outcome = repository.save(fixture(), 0).outcome
         assertTrue(outcome is CaptureOutcome.Retained)
         ownedTokens += (outcome as CaptureOutcome.Retained).media.token
         assertTrue(outcome.media.decodable)
+        val grant = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
+            "pm grant ${context.packageName} ${Manifest.permission.WRITE_EXTERNAL_STORAGE}"
+        )
+        ParcelFileDescriptor.AutoCloseInputStream(grant).use { it.readBytes() }
+        assertEquals(PackageManager.PERMISSION_GRANTED, context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE))
+        val published = repository.retry(outcome.media.token).outcome
+        assertTrue(published is CaptureOutcome.Published)
+        val uri = (published as CaptureOutcome.Published).media.uri.value.toUri().also { ownedUris += it }
+        context.contentResolver.query(uri, arrayOf(MediaStore.Images.Media.SIZE), null, null, null)!!.use {
+            assertTrue(it.moveToFirst()); assertTrue(it.getLong(0) > 0)
+        }
+        assertFalse(derived(outcome.media.token).exists()); assertFalse(original(outcome.media.token).exists())
     }
     @Test fun pendingRowIsCommittedBeforePublishedAndPrivateCopiesAreRemoved() {
         assumeTrue(Build.VERSION.SDK_INT >= 29)

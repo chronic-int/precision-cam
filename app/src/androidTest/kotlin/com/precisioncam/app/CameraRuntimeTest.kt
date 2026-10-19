@@ -1,6 +1,7 @@
 package com.precisioncam.app
 
 import android.Manifest
+import android.content.pm.ActivityInfo
 import android.os.Build
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
@@ -71,6 +72,15 @@ class CameraRuntimeTest {
                 scenario.recreate()
                 val recreated = await("Surface recreation") { it.camera.preview == PreviewLifecycle.ACTIVE && !it.controlsBusy }
                 assertNotEquals(resumed.camera.generation, recreated.camera.generation)
+                scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+                val landscape = await("Landscape rebind") { it.camera.preview == PreviewLifecycle.ACTIVE && it.camera.generation != recreated.camera.generation && !it.controlsBusy }
+                assertNotEquals(recreated.camera.generation, landscape.camera.generation)
+                scenario.onActivity { ViewModelProvider(it)[CameraViewModel::class.java].camera.takePhoto() }
+                val rotatedPhoto = await("Landscape JPEG") { !it.captureInFlight && it.notice in setOf(CameraNotice.SAVED, CameraNotice.RETAINED) }
+                rotatedPhoto.lastPublished?.let { published += it }
+                retained += rotatedPhoto.retained.map { it.token }
+                if (Build.VERSION.SDK_INT >= 29) assertEquals(CameraNotice.SAVED, rotatedPhoto.notice)
+                assertEquals(PreviewLifecycle.ACTIVE, rotatedPhoto.camera.preview)
             }
         } finally {
             published.forEach { instrumentation.targetContext.contentResolver.delete(it, null, null) }

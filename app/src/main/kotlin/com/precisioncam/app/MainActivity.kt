@@ -14,6 +14,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
@@ -63,7 +64,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         model = ViewModelProvider(this)[CameraViewModel::class.java]
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
         setContent {
             val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
                 model.camera.permissionChanged(shouldShowRequestPermissionRationale(Manifest.permission.CAMERA))
@@ -83,6 +87,7 @@ class MainActivity : ComponentActivity() {
                 background = Base, surface = Elevated, surfaceVariant = Container,
                 primary = Sage, onPrimary = Base, onSurface = Ink, onBackground = Ink,
             )) {
+                Surface(color = Base, contentColor = Ink) {
                 CameraScreen(model.camera, this,
                     requestPermission = {
                         model.camera.permissionRequested()
@@ -97,6 +102,7 @@ class MainActivity : ComponentActivity() {
                     },
                     export = { photo -> model.exportToken = photo.token; export.launch(photo.displayName) },
                 )
+                }
             }
         }
     }
