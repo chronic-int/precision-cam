@@ -1,0 +1,79 @@
+name: P0 verification
+
+on:
+  push:
+    branches: [p0/codex-foundation]
+    paths-ignore: ['docs/**', 'README.md']
+  pull_request:
+    paths-ignore: ['docs/**', 'README.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: p0-verification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6
+        with:
+          distribution: temurin
+          java-version: '25.0.1'
+          cache: gradle
+      - uses: gradle/actions/wrapper-validation@0723195856401067f7a2779048b490ace7a47d7c # v5
+      - name: Verify configuration and JVM contracts without Android
+        run: ./gradlew -PcoreOnly=true verifyFoundationConfiguration :core:contracts:test --no-daemon --console=plain --max-workers=2
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: contract-reports
+          path: core/contracts/build/reports/tests/test/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6
+        with:
+          distribution: temurin
+          java-version: '25.0.1'
+          cache: gradle
+      - uses: gradle/actions/wrapper-validation@0723195856401067f7a2779048b490ace7a47d7c # v5
+      - name: Install pinned official Android tools and base SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools_zip="$RUNNER_TEMP/precision-tools.zip"
+          sdk="$RUNNER_TEMP/precision-android-sdk"
+          curl --fail --location --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-16111833_latest.zip --output "$tools_zip"
+          echo "0877a1d048fe4a24efe2eff536ca4223f7adeb58648bb81909d33c446918cfa8  $tools_zip" | sha256sum --check
+          mkdir -p "$sdk/cmdline-tools"
+          unzip -q "$tools_zip" -d "$RUNNER_TEMP/precision-tools"
+          mv "$RUNNER_TEMP/precision-tools/cmdline-tools" "$sdk/cmdline-tools/latest"
+          android_cli="$sdk/cmdline-tools/latest/bin/android"
+          "$android_cli" --no-metrics --sdk "$sdk" sdk install 'platforms/android-37.0'
+          "$android_cli" --no-metrics --sdk "$sdk" sdk install 'build-tools/36.0.0'
+          "$android_cli" --no-metrics --sdk "$sdk" sdk install 'platform-tools'
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+      - name: Check configuration, compile debug APK and run Lint
+        run: ./gradlew verifyFoundationConfiguration :app:assembleDebug :app:lintDebug --no-daemon --console=plain --max-workers=2
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: android-lint-reports
+          path: app/build/reports/lint-results-debug.*
+          if-no-files-found: ignore
+          retention-days: 7
