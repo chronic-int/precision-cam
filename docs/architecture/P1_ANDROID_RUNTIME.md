@@ -122,6 +122,9 @@ a merely decodable prefix. Media can still be lost by uninstall/data clearing;
 the persistent count/panel explicitly warns users to export.
 
 No permission for microphone, location, INTERNET or modern read-media is added.
+An unused Media3 transitive ACCESS_NETWORK_STATE declaration is explicitly removed.
+Android implies READ_EXTERNAL_STORAGE from legacy WRITE through API 28; it is not
+declared separately, and APK policy checks require that exact bounded implication.
 FileProvider grants only sanitized captures, never journals or original files.
 Names use UTC timestamps and opaque random tokens, never camera/device IDs.
 

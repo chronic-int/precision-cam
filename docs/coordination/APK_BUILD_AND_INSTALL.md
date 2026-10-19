@@ -37,6 +37,9 @@ CAMERA is requested only through the visible user action. WRITE_EXTERNAL_STORAGE
 has maxSdkVersion 28 and is requested only for an explicit legacy gallery save;
 capture can retain privately without it. No microphone, location, read-media or
 INTERNET permission is requested.
+Android implies READ_EXTERNAL_STORAGE from WRITE through API 28; the source does
+not separately declare READ. APK policy checks distinguish that bounded implication
+from an unexpected explicit read or network-state permission.
 The merged AndroidX manifest includes the app's own signature-protected
 `com.precisioncam.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`; this is internal
 receiver protection, not a runtime user permission. Do not remove it to claim an

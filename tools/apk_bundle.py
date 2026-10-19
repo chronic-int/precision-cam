@@ -62,13 +62,19 @@ def manifest_policy(badging, xmltree, variant, phase="p0"):
     test_only = re.search(r":testOnly\([^)]*\)=([^\s]+)", xmltree)
     require(test_only is None or test_only[1] in {"false", "0x00000000"}, "testOnly APK is unsuitable for ordinary installation")
     permissions = set(re.findall(r"^uses-permission[^:]*: name='([^']+)'", badging, re.M))
-    allowed = PERMISSIONS | ({"android.permission.CAMERA", "android.permission.WRITE_EXTERNAL_STORAGE"} if phase == "p1" else set())
+    allowed = PERMISSIONS | ({"android.permission.CAMERA", "android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.READ_EXTERNAL_STORAGE"} if phase == "p1" else set())
     require(permissions <= allowed, "Unexpected camera foundation permission")
     if phase == "p1":
         require("android.permission.CAMERA" in permissions, "P1 requires explicit camera permission")
         if "android.permission.WRITE_EXTERNAL_STORAGE" in permissions:
             require(re.search(r"^uses-permission[^:]*: name='android.permission.WRITE_EXTERNAL_STORAGE' maxSdkVersion='28'$", badging, re.M),
                     "Legacy write permission must end at API 28")
+        if "android.permission.READ_EXTERNAL_STORAGE" in permissions:
+            require("android.permission.WRITE_EXTERNAL_STORAGE" in permissions and
+                    re.search(r"^uses-permission: name='android.permission.READ_EXTERNAL_STORAGE' maxSdkVersion='28'$", badging, re.M) and
+                    re.search(r"^uses-implied-permission: name='android.permission.READ_EXTERNAL_STORAGE' maxSdkVersion='28' reason='requested WRITE_EXTERNAL_STORAGE'$", badging, re.M) and
+                    "android.permission.READ_EXTERNAL_STORAGE" not in xmltree,
+                    "Only Android's bounded implicit legacy read permission is allowed")
     abis = re.search(r"^native-code: (.+)$", badging, re.M)
     return {"application_id": app_id, "version_code": int(version_code), "version_name": version_name,
             "min_sdk": 23, "target_sdk": 37, "label": label, "debuggable": variant == "debug",

@@ -50,6 +50,23 @@ class ApkPolicyTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             manifest_policy(self.p1_badging(), "", "debug", "unreviewed")
 
+    def test_p1_bounded_android_implied_legacy_read_is_recorded(self):
+        text = self.p1_badging() + "uses-permission: name='android.permission.WRITE_EXTERNAL_STORAGE' maxSdkVersion='28'\nuses-permission: name='android.permission.READ_EXTERNAL_STORAGE' maxSdkVersion='28'\nuses-implied-permission: name='android.permission.READ_EXTERNAL_STORAGE' maxSdkVersion='28' reason='requested WRITE_EXTERNAL_STORAGE'\n"
+        self.assertIn("android.permission.READ_EXTERNAL_STORAGE", manifest_policy(text, "", "debug", "p1")["permissions"])
+        with self.assertRaises(ValueError):
+            manifest_policy(text, "android.permission.READ_EXTERNAL_STORAGE", "debug", "p1")
+        with self.assertRaises(ValueError):
+            manifest_policy(text.replace("uses-permission: name='android.permission.WRITE_EXTERNAL_STORAGE' maxSdkVersion='28'\n", ""), "", "debug", "p1")
+
+    def test_p1_explicit_or_unbounded_legacy_read_is_rejected(self):
+        for line in ["uses-permission: name='android.permission.READ_EXTERNAL_STORAGE'", "uses-permission: name='android.permission.READ_EXTERNAL_STORAGE' maxSdkVersion='28'"]:
+            with self.subTest(line=line), self.assertRaises(ValueError):
+                manifest_policy(self.p1_badging() + line + "\n", "", "debug", "p1")
+
+    def test_p1_network_state_permission_is_rejected(self):
+        with self.assertRaises(ValueError):
+            manifest_policy(self.p1_badging() + "uses-permission: name='android.permission.ACCESS_NETWORK_STATE'\n", "", "debug", "p1")
+
     def test_p1_internal_candidate_needs_an_allocated_later_code(self):
         text = self.p1_badging().replace("-dev", "-internal").replace("Dev Preview", "Internal Preview").replace("application-debuggable\n", "")
         with self.assertRaises(ValueError):
