@@ -1,7 +1,7 @@
 # Precision Cam — UX Foundation & Screen/State Architecture
 
-**Document status:** P0 Supporting Deliverable (Prompt B — Antigravity)
-**Version:** 1.0 — 2026-10-19
+**Document status:** P0 Supporting Deliverable — Final Review Revision (Prompt B — Antigravity)
+**Version:** 1.1 — 2026-10-19
 **Owner:** Antigravity (UX & Compatibility Lead)
 **Aligned contracts:** `docs/product/PRODUCT_REQUIREMENTS.md`, `docs/product/EXPERIENCE_REQUIREMENTS.md`, `docs/architecture/SYSTEM_ARCHITECTURE.md`, `docs/architecture/CAPABILITY_CONTRACT.md`, `core/contracts`
 
@@ -11,11 +11,14 @@
 
 Precision Cam is designed as a **dependable, daily-driver optical instrument** first and an adaptive computational camera second:
 1. **Viewfinder First, Chrome Last:** The live preview occupies the primary visual stage with zero obstructive stickers, social overlays, or marketing badges.
-2. **One-Handed Thumb Ergonomics:** Over 90% of recurring capture interactions (shutter, mode switch, lens switch, camera flip, gallery check, and EV scrub) sit within the natural lower thumb arc in portrait and the grip-hand rail in landscape.
-3. **Strict Truthfulness in Every Control:**
-   - A control is visible and interactive **only** when its capability is `Support.VERIFIED` on the currently bound camera ID and its implementation exists in the current build.
+2. **One-Handed Thumb Ergonomics:** Over 90% of recurring capture interactions (shutter, mode switch, lens switch, camera flip, gallery check, EV scrub, and swipe-down Quick Settings) sit within the natural lower thumb arc in portrait and the grip-hand rail in landscape/tablet layouts.
+3. **Strict Truthfulness in Every Control (`QA-05`):**
+   - A control is visible and interactive **only** when its capability is `Support.VERIFIED` on the currently bound `cameraId` (never inferred from `HardwareLevel`) and its implementation exists in the current build.
    - Exposure completion (`CAPTURING`), background processing/writing (`SAVING`), and confirmed publication (`CaptureOutcome.Saved(contentUri)`) have distinct, non-misleading visual and accessible states.
    - When an advanced profile (`Precision Adaptive` or `Maximum Quality`) falls back to the single-frame `BASELINE_JPEG` route, the UI explicitly discloses the fallback (`FallbackReason`) rather than showing a placebo badge.
+
+> [!NOTE]
+> **P0 Specification Status:** All wireframes, state transitions, and layout adaptations in this document are **P0 design contracts for P1/MVP/1.0 implementation** and have not yet been executed or validated on physical devices (`NOT RUN` in P0).
 
 ---
 
@@ -52,8 +55,8 @@ stateDiagram-v2
 | :--- | :--- | :--- | :--- | :--- |
 | `AWAITING_PERMISSION` | Calm dark card (`CamScrimHeavy`): explains offline local-only camera need; single CTA (`Grant Camera Access` or `Open App Settings` if permanently denied) | Settings icon active (for privacy/about inspection) | Visible as read-only context or dimmed; no mode switching prompts permission loops | Shutter disabled (`#68736D`); Gallery picker button remains usable via system photo picker if desired |
 | `DISCOVERING` | Neutral dark surface with hairline border + subtle `"Inspecting camera capabilities…"` caption (if >200 ms) | Skeleton/disabled | Disabled until probe returns | Shutter disabled |
-| `BINDING` | Cross-dissolve blur over previous frame (on switch) or dark frame (cold start) | Populated from probed `CameraCapabilities` | Selected mode highlighted; lens pills populated from `VERIFIED` routes | Shutter disabled until **first preview frame** is rendered |
-| `PREVIEWING` | Live `PreviewView` surface with active AF/AE tap target and optional grid/level | Flash (if `VERIFIED`), Profile pill (`NAT`/`ADP`/`MAX`), Quick Settings | Active; switching lens or mode triggers serialized rebind | Shutter enabled (`#F2F5F3`); Gallery and Camera Switch enabled |
+| `BINDING` | Cross-dissolve frosted blur over previous frame (on switch) or dark frame (cold start) | Populated from probed `CameraCapabilities` | Selected mode highlighted; lens pills populated from `VERIFIED` routes | Shutter disabled until **first preview frame** is rendered |
+| `PREVIEWING` | Live `PreviewView` surface with active AF/AE tap target, swipe-down Quick Settings, and optional grid/level | Flash (if `VERIFIED`), Profile pill (`NAT`/`ADP`/`MAX`), Quick Settings | Active (`120 ms` debounced scrub); switching lens or mode triggers serialized rebind | Shutter enabled (`#F2F5F3`); Gallery and Camera Switch enabled |
 | `CAPTURING` | Live preview + `90ms` border pulse on exposure end; night/long exposure shows countdown ring | Locked during exposure | Locked during exposure | Shutter scales to 85% (`#B4D6BE`); duplicate taps rejected |
 | `SAVING` | **Live preview continues uninterrupted** (user can reframe/focus next shot) | Active | Locked in P1 single-in-flight mode | Shutter shows saving busy ring in P1; Gallery slot shows circular progress until `Saved(contentUri)` |
 | `RECORDING` | Live preview + top-center `REC 00:14` pill + audio level/mute indicator | Locked; displays active `1080p · 30 fps` + `Mic On` / `Muted` badge | **Locked** (`ADR 0005`): lens, mode, and still shutter rebinds are declined to protect recording | Center button morphs to red Stop square; Gallery & Camera Flip hidden/locked with tooltip on tap |
@@ -63,32 +66,33 @@ stateDiagram-v2
 
 ---
 
-## 3. Wireframes & Layout Specifications
+## 3. Wireframes & Layout Specifications (Milestone-Aligned)
 
-### 3.1 Portrait Layout — Daily Photo Mode (MVP)
+### 3.1 Portrait Layout — P1 / MVP Daily Photo Mode (No Unimplemented 1.0 Buttons)
+
+In P1 (Photo only) and MVP (Photo + SDR Video), only implemented and verified controls appear:
 
 ```text
 +-------------------------------------------------------------------+
 |  09:41                                              [Battery/WiFi]| <-- System Status Bar (Inset)
 +-------------------------------------------------------------------+
-|  [⚡ Auto]      [ Profile: NAT ]                 [RAW Off]  [ ⚙️ ] | <-- Zone 1: Top Bar (56.dp)
+|  [⚡ Auto]            [ Profile: NAT ]            [ 3s Off ] [ ⚙️ ] | <-- Zone 1: Top Bar (56.dp)
 +-------------------------------------------------------------------+
 | . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . |
 | .                                                               . |
-| .                                                               . |
-| .                                                               . |
+| .   (Swipe down anywhere in VF to drop Zone 1 Quick Settings    . |
+| .    tray down to thumb-arc level above Zone 3)                 . |
 | .                         +---------+                           . |
 | .                         |  ( + )  |   [+0.7 EV]               . | <-- Zone 2: 4:3 Viewfinder
 | .                         +---------+       |                   . |     Tap AF/AE Reticle +
 | .                                           *                   . |     Vertical EV Slider
 | .                                           |                   . |
 | .                                                               . |
-| .                                                               . |
 | .                  ( 0.6x )  [ 1.0x ]  ( 2.0x )                 . | <-- Verified Lens Pills
 | . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . |
 +-------------------------------------------------------------------+
-|            VIDEO          [  PHOTO  ]          PRO          MORE  | <-- Zone 3: Mode Strip (44.dp)
-+-------------------------------------------------------------------+
+|                      VIDEO          [  PHOTO  ]                   | <-- Zone 3: MVP Mode Strip
++-------------------------------------------------------------------+     (P1 shows [ PHOTO ] only)
 |                                                                   |
 |       +--------+            ((#######))            +--------+     |
 |       | [Thumb]|           ((#########))           |  [ ↻ ] |     | <-- Zone 4: Capture Deck
@@ -97,7 +101,27 @@ stateDiagram-v2
 +-------------------------------------------------------------------+
 ```
 
-### 3.2 Portrait Layout — Active Video Recording (`RECORDING`)
+### 3.2 Portrait Layout — 1.0 Candidate Mode Expansion (`Pro`, `RAW`, `Portrait`, `Night`)
+
+In 1.0 builds, when `Feature.RAW`, `Feature.MANUAL_EXPOSURE`, `PORTRAIT_EXTENSION`, or `NIGHT` are implemented and `Support.VERIFIED` on the active `cameraId`:
+
+```text
++-------------------------------------------------------------------+
+|  [⚡ Off]       [ Profile: ADP · Multi ]         [RAW/DNG]  [ ⚙️ ] | <-- Zone 1: RAW pill shown only
++-------------------------------------------------------------------+     when Feature.RAW == VERIFIED
+| . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . |
+| .                                                               . |
+| .                    4:3 LIVE VIEWFINDER STAGE                  . |
+| .                                                               . |
+| .                  ( 0.6x )  [ 1.0x ]  ( 3.0x )                 . |
+| . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . |
+|  [SHUTTER: 1/125s]   [ISO: 200]   [EV: 0.0]   [WB: 5200K]  [AF]  | <-- Pro Control Arc (in Pro Mode)
++-------------------------------------------------------------------+
+|      VIDEO       PHOTO      [  PRO  ]     NIGHT      MORE ▾       | <-- Zone 3: 1.0 Mode Strip
++-------------------------------------------------------------------+
+```
+
+### 3.3 Portrait Layout — Active Video Recording (`RECORDING`)
 
 ```text
 +-------------------------------------------------------------------+
@@ -121,11 +145,11 @@ stateDiagram-v2
 +-------------------------------------------------------------------+
 ```
 
-### 3.3 Landscape Layout — Handset & Large-Screen Adaptation
+### 3.4 Landscape, Foldable Tabletop & Tablet Adaptive Layouts
 
-When held in landscape (`90°` or `270°` sensor-to-display rotation):
-- **Cutout Safety:** Both left and right rails apply `WindowInsets.displayCutout` padding so neither the top status rail nor the shutter deck ever overlaps a camera cutout hole.
-- **Ergonomic Rail:** The Capture Deck (Zone 4) sits on the right rail (vertical column: `[Switch Camera]` top, `((Shutter))` middle, `[Gallery]` bottom). The Mode Selector sits immediately adjacent to the Capture Deck as a vertical scrub list (`VIDEO` / `PHOTO` / `PRO` / `MORE`).
+1. **Landscape Handset (`90°` or `270°` rotation):**
+   - Both left and right rails apply `WindowInsets.displayCutout` padding.
+   - Capture Deck (Zone 4) docks to the right grip rail; Mode Strip (Zone 3) docks immediately inside it.
 
 ```text
 +-------------------------------------------------------------------------------+
@@ -140,37 +164,58 @@ When held in landscape (`90°` or `270°` sensor-to-display rotation):
 +-------------------------------------------------------------------------------+
 ```
 
+2. **Foldable Tabletop Posture (`FoldingFeature.State == HALF_OPENED`, Horizontal Hinge):**
+   - Upper screen half (`Above Hinge`): Unobstructed 4:3 / 16:9 live viewfinder + subtle framing grid.
+   - Lower flat screen half (`Below Hinge`): Full thumb-friendly instrument deck containing Zone 1 toggles, Lens/Pro sliders, Mode selector, and Primary Capture Deck.
+
+```text
++-------------------------------------------------------------------+
+|                                                                   |
+|                 UPPER HALF: UNOBSTRUCTED VIEWFINDER               |
+|                      (Zero controls over subject)                 |
+|                                                                   |
+|==================== [ HINGE CREASE SAFE ZONE ] ===================|
+|  [⚡ Auto]    [Profile: NAT]    (0.6x) [1.0x] (2x)        [ ⚙️ ]   |
+|                    VIDEO        [ PHOTO ]                         |
+|      [Thumb]                 (( SHUTTER ))               [ ↻ ]    |
++-------------------------------------------------------------------+
+```
+
+3. **Expanded Tablet (`WindowWidthSizeClass.Expanded`, `sw >= 840.dp`):**
+   - Uses a **Split Two-Handed Instrument Rail**: Left rail holds Flash, Profile, and Lens/Zoom buttons for the left thumb; Right rail holds Mode selector, Shutter, Camera Switch, and Gallery slot for the right thumb.
+
 ---
 
 ## 4. Detailed Control & Interaction Flows
 
-### 4.1 Camera & Physical Lens Switching
+### 4.1 Camera & Physical Lens Switching (`QA-05`)
 1. **Front / Rear Camera Toggle (`[ ↻ ]`):**
    - Queries `List<CameraCapabilities>` for accessible cameras with `Facing.BACK`, `Facing.FRONT`, and `Facing.EXTERNAL`.
-   - **Single-Camera Devices:** If only one facing exists (e.g., front-only tablet or rear-only industrial device), the `[ ↻ ]` button is **hidden** (not shown as a broken button).
+   - **Single-Camera Devices:** If only one facing exists (e.g., front-only tablet or rear-only device), the `[ ↻ ]` button is **hidden** (not shown as a broken button).
    - **External USB/UVC Cameras (`Facing.EXTERNAL`):** If an external camera is detected alongside front/rear, tapping `[ ↻ ]` cycles `Back -> Front -> External` and displays a brief badge (`External Camera`).
-   - **Per-Camera Independence:** Switching from `Back` to `Front` invalidates all bound session evidence (`bindingGeneration++`) and recomputes available flash, RAW, focus, and lens controls strictly from the front `CameraCapabilities` report.
+   - **Per-Camera Independence (`QA-05`):** Switching from `Back` to `Front` invalidates all bound session evidence (`bindingGeneration++`) and recomputes available flash, RAW, focus, and lens controls strictly from the front `CameraCapabilities` report, regardless of reported `HardwareLevel`.
 2. **Optical vs. Digital Zoom & Physical Lenses:**
    - **Verified Physical Lenses:** Only lenses backed by verified logical zoom crossover points or openable physical camera IDs in `CameraCapabilities` appear as discrete optical pills (e.g., `0.6x`, `1.0x`, `3.0x`).
    - **Single-Lens Devices (`physicalCameraIds.isEmpty()`):** Display a single `1.0x` pill. Tapping `1.0x` or pinching opens the continuous digital zoom arc (`1.0x` to `maxDigitalZoom`, capped at a practical limit such as `4.0x` or hardware max, clearly labeled `Digital Crop` above `1.0x`). Never invent a fake `0.6x` or `2x Optical` button on a single-lens camera.
 
 ### 4.2 Focus & Exposure (AF/AE) Interaction
-1. **Variable-Focus Cameras (`Feature.MANUAL_FOCUS` or AF modes available with `minFocusDistance > 0`):**
-   - **Single Tap on Viewfinder:** Places the `CamFocusActive` reticle at `(x, y)`, triggers CameraX `FocusMeteringAction` (AF + AE + AWB weighted to tap coordinates), and reveals a vertical EV scrub slider (`-2.0 EV` to `+2.0 EV` in hardware `AE_COMPENSATION_STEP` increments) beside the reticle.
+1. **Variable-Focus Cameras (`Feature.MANUAL_FOCUS == VERIFIED` or AF modes available with `minFocusDistance > 0`):**
+   - **Single Tap on Viewfinder:** Places the `CamFocusActive` reticle at `(x, y)`, triggers CameraX `FocusMeteringAction` (AF + AE + AWB weighted to tap coordinates), and reveals a vertical EV scrub slider (`-2.0 EV` to `+2.0 EV` in hardware `AE_COMPENSATION_STEP` increments, when exposed) beside the reticle.
    - **Long Press (`500ms`) on Viewfinder:** Engages **AF/AE Lock**, plays a `LONG_PRESS` haptic, changes the reticle header to a locked padlock pill (`AF/AE LOCKED`), and holds focus/exposure across shots until the user taps elsewhere or taps `Unlock`.
    - **Reset:** After `4 seconds` of inactivity (when not locked), the reticle fades to `30%` opacity; tapping the `[+0.7 EV]` badge in Zone 1 immediately resets exposure compensation to `0.0 EV`.
 2. **Fixed-Focus Cameras (`minFocusDistance == 0.0f`, common on front and ultra-wide lenses):**
    - Single tap triggers **AE/AWB metering point only** and displays a circular `AE Metering` ring + EV slider without pretending to rack optical focus or showing a false "Focus failed" state.
 
-### 4.3 Flash, HDR & Status Bar Controls
+### 4.3 Flash, Mode Navigation & Three-State Gating (`Objective 3`, `QA-05`)
 - **Flash Control:**
-  - Hidden when `Feature.FLASH` is `UNSUPPORTED` or `UNKNOWN` on the active camera ID.
+  - Hidden when `Feature.FLASH` is `UNSUPPORTED` or `UNKNOWN` on the active `cameraId`.
   - When `VERIFIED`, cycles through `Off` -> `Auto` -> `On` -> `Torch (Fill)`.
   - In modes incompatible with flash (e.g., `Night` multi-frame, `Panorama`, `Time-lapse`), the Flash icon displays a slash with a tooltip on tap (`"Flash unavailable in Night mode"`).
-- **Mode Navigation (`Zone 3` & `More` Sheet):**
-  - Primary strip holds up to 4 modes: `Video`, `Photo` (default center), and up to 2 verified 1.0 modes (`Portrait`, `Pro`, `Night`, or `RAW`).
-  - Modes not in the primary strip live in `More`.
-  - **Strict Gating Rule (`PRODUCT_REQUIREMENTS.md` Line 50):** Unimplemented modes (in P1/MVP builds) are **not shown as fake interactive camera modes**. If listed in an informational "Roadmap / Capabilities" viewer inside Settings, they are clearly labeled `Planned for a later milestone`. On builds where a mode is implemented (e.g., 1.0 `RAW/DNG`), if the current camera returns `UNSUPPORTED`, the mode badge in `More` is disabled with the exact hardware reason (`"RAW sensor output not supported by this camera"`).
+- **Smooth Mode Navigation (`120 ms` Debounced Scrubbing) & Three-State Gating:**
+  - Scrubbing across Zone 3 updates the visual mode pill and haptic detent immediately, waiting `120 ms` before issuing a session rebind (`DESIGN_SYSTEM.md` §6.1).
+  - **1. Unimplemented Modes (`Stage Gate`):** Modes scheduled for later milestones (`Pro`, `RAW`, `Portrait`, `Night` in P1/MVP; `Panorama`, `Slow Motion`, `Time-lapse`, `Macro`, `High Resolution`, `Document` before Post-1.0) **never appear as active capture buttons** in Zone 3.
+  - **2. Hardware / Session Unavailable Modes (`Capability Gate`, `QA-05`):** When an implemented mode is `Support.UNSUPPORTED` or `UNKNOWN` on the active `cameraId`, it is disabled in `More` with its exact hardware reason (`UnavailableReason.OUTPUT_NOT_VERIFIED`).
+  - **3. Temporarily Disabled / Degraded Modes (`Runtime Budget Gate`):** When thermal, memory, or active recording temporarily restricts a mode or profile, the UI shows an explicit amber runtime badge (`ADP -> NAT` or `Locked during recording`).
 
 ---
 
@@ -186,9 +231,9 @@ Precision Cam replaces opaque "AI Scene Boost" toggles with a transparent three-
 
 ### Truthful Fallback Disclosure Map (`FallbackReason`)
 When `PhotoDecision.Available.fallback` is non-null, tapping the profile pill in Zone 1 shows a plain-language card:
-- **`ENGINE_NOT_VALIDATED`:** *"Capturing via Natural baseline. Multi-frame Precision Engine is not active on this build/device."* (Note: In P1/MVP before the multi-frame engine ships, the profile selector defaults to `Natural` and labels `Precision Adaptive` / `Maximum Quality` as `Baseline only in MVP build` so users never experience a placebo toggle.)
+- **`ENGINE_NOT_VALIDATED`:** *"Capturing via Natural baseline. Multi-frame Precision Engine is not active on this build/device."* (In P1/MVP before the multi-frame engine ships, the profile selector defaults to `Natural` and labels `Precision Adaptive` / `Maximum Quality` as `Baseline only in MVP build` so users never experience a placebo toggle.)
 - **`YUV_SESSION_NOT_VERIFIED`:** *"Capturing via Natural baseline. This lens does not support the required multi-frame YUV stream combination."*
-- **`BUDGET_LIMIT`:** *"Capturing via Natural baseline to keep your camera responsive (device warm or memory reserved)."*
+- **`BUDGET_LIMIT`:** *"Capturing via Natural baseline to keep your camera responsive (device warm, thermal status unknown, or memory reserved)."*
 
 ---
 
@@ -240,7 +285,7 @@ Every failure state in `SYSTEM_ARCHITECTURE.md` (Lines 107–115) and `CaptureSe
 ## 7. Privacy, Offline Operation, Metadata & Original-vs-Processed Comparison
 
 ### 7.1 Local-First Privacy UX
-- **Zero Cloud / Zero Account Onboarding:** First launch goes straight to the camera (or single camera permission card in P1) with **zero sign-in walls, analytics consent popups, or network calls**.Works identically in Airplane Mode.
+- **Zero Cloud / Zero Account Onboarding:** First launch goes straight to the camera (or single camera permission card in P1) with **zero sign-in walls, analytics consent popups, or network calls**. Works identically in Airplane Mode.
 - **Privacy Assurance Badge:** On the first-time permission card and at the top of Settings, a clear statement reads: *"100% On-Device · No internet permission, no cloud uploads, no telemetry."*
 
 ### 7.2 Metadata & Orientation Transparency

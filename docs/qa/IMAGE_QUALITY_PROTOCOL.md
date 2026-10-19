@@ -1,27 +1,29 @@
 # Precision Cam — Controlled Image Quality & Benchmark Protocol
 
-**Document status:** P0 Supporting Deliverable (Prompt B — Antigravity)
-**Version:** 1.0 — 2026-10-19
+**Document status:** P0 Supporting Deliverable — Final Review Revision (Prompt B — Antigravity)
+**Version:** 1.1 — 2026-10-19
 **Owner:** Antigravity (UX & Compatibility Lead)
-**Aligned contracts:** `docs/architecture/QUALITY_GATES.md`, `docs/architecture/PRECISION_ENGINE_CONTRACT.md`, `docs/product/PRODUCT_REQUIREMENTS.md`
+**Aligned contracts:** `docs/architecture/QUALITY_GATES.md`, `docs/architecture/PRECISION_ENGINE_CONTRACT.md`, `docs/product/PRODUCT_REQUIREMENTS.md`, `docs/qa/DEVICE_TEST_MATRIX.md`
 
 ---
 
-## 1. Scientific Integrity & Non-Superiority Rule
+## 1. Scientific Integrity & Non-Superiority Rule (`QA-06`)
 
 1. **No Unverified Stock-Camera Claims:** Precision Cam never claims superiority or parity against a device's built-in OEM stock camera without repeatable, controlled side-by-side evidence executed under this protocol (`QUALITY_GATES.md` Line 63).
 2. **Acknowledge OEM Asymmetry:** Built-in OEM cameras frequently access private multi-frame ZSL buffers, proprietary ISP tuning, and hidden sensor modes unavailable to third-party Camera2/CameraX apps. When a stock camera uses an opaque multi-frame HDR merge or different default exposure/FOV that cannot be forced to single-frame equivalence, the test log must explicitly record **`NON-EQUIVALENT OEM PIPELINE`** rather than misrepresenting the comparison.
-3. **Current P0 Execution Status:** All physical image-quality benchmarks are **`NOT RUN`** in P0 (no camera implementation or connected device).
+3. **Proposed Target Status (`QA-06`):** All numeric latency, MTF/overshoot, and SNR thresholds in this document are **proposed P0 engineering targets pending physical benchmarking and owner approval**. Advanced modes (`Night`, `Maximum Quality`, `High Resolution`) are unimplemented in P0/P1 and have no achieved performance claims.
+4. **Current P0 Execution Status:** All physical image-quality benchmarks are **`NOT RUN`** in P0 (no camera implementation or connected device).
 
 ---
 
-## 2. Controlled Capture Setup & Equivalence Methodology
+## 2. Controlled Capture Setup & Equivalence Methodology (`QA-01`, `QA-02`)
 
-### 2.1 Rig, Lighting, and Thermal Standardization
+### 2.1 Rig, Lighting, and Independent Thermal/Temperature Logging
 - **Mounting:** Rigid dual-phone tripod clamp (or single-phone quick-release Arca-Swiss plate for sequential captures on the exact same physical phone) to guarantee identical camera position and framing.
-- **Thermal & Battery Pre-Conditioning:**
-  - Start every benchmark block at `ThermalState.NOMINAL` (`battery/skin temp <= 32°C`), unplugged, battery `>= 60%`.
-  - Allow a mandatory **5-minute cool-down** between app runs (`Precision Cam` vs `Stock Camera`).
+- **Thermal & Battery Pre-Conditioning (`QA-01`, `QA-02`):**
+  - **Read-Only Monitoring Only (`QA-01`):** Never run `cmd thermalservice override-status` during image quality or latency benchmarks. Query thermal and battery state via read-only `adb shell dumpsys thermalservice` and `adb shell dumpsys battery`.
+  - **Independent Signals (`QA-02`):** Record Android's OS thermal status (`ThermalState.NOMINAL` via `PowerManager.getCurrentThermalStatus()` on API 29+; `UNKNOWN` on API 23–28) and physical temperature telemetry (`dumpsys battery` temperature in `°C` and optional IR skin thermometer in `°C`) as **separate, independent signals**. Do not equate a specific battery/skin temperature threshold with `ThermalState.NOMINAL`.
+  - Start every benchmark block only when OS thermal status is `NOMINAL` (on API 29+), physical battery temperature has stabilized at ambient room baseline after a **5-minute unplugged cool-down**, and battery level is `>= 60%`.
   - **Randomize App Order (AB / BA):** Alternate whether Precision Cam or the Stock Camera captures first across scenes to eliminate thermal warm-up or ambient light drift bias.
 - **Photometric Logging:** Record illuminance (`lux` via calibrated lux meter or reference exposure) and correlated color temperature (`CCT` in Kelvin) for every scene.
 
@@ -54,13 +56,13 @@ For each test scene, capture two comparison sets where supported:
 ### 4.1 Quantitative Measurements (When Ground Truth Exists)
 Quantitative metrics are valid **only** on registered tripod chart scenes (`IQ-S02`, `IQ-S07`). We never report unaligned handheld `PSNR`/`SSIM` as an image quality score (`QUALITY_GATES.md` Line 60).
 
-| Metric | Method / Tool | Target / Interpretation |
+| Metric | Method / Tool | Proposed Target / Interpretation (`QA-06`) |
 | :--- | :--- | :--- |
 | **Spatial Resolution (`MTF50`)** | Slanted-edge SFR calculation on `IQ-S02` center and 70% corner ROI | Compare `Natural` vs `Precision Adaptive` vs `Stock`; verify corner-to-center consistency |
-| **Oversharpening Overshoot (`%`)** | Edge-spread function peak overshoot across slanted step edge | **`<= 10%` overshoot** for `Natural` / `Precision Adaptive` (prevents crunchy dark/white halos common in consumer cameras) |
+| **Oversharpening Overshoot (`%`)** | Edge-spread function peak overshoot across slanted step edge | **Proposed target: `<= 10%` overshoot** for `Natural` / `Precision Adaptive` (prevents crunchy dark/white halos) |
 | **Color Accuracy (`Mean ΔE00`)** | CIEDE2000 chromaticity error across 18 chromatic patches of ColorChecker (`IQ-S02`) normalized for exposure | Report mean and max `ΔE00`, plus specific skin-patch (`#1 Dark Skin`, `#2 Light Skin`) hue angle stability |
 | **Visual Noise (`SNR` dB)** | Standard deviation of luminance (`Y`) and chrominance (`Cb`, `Cr`) across neutral gray patches (`#19–#24`) | Measure noise reduction gain of `Precision Adaptive` over `Natural` without texture erasure on dead-leaves / fine-fabric target |
-| **DNG Structural Compliance** | Adobe `dng_validate` / LibRaw parse on 20 captured `.dng` files per verified lens | **`100%` pass rate** (0 fatal/warning tags on CFA, black/white levels, color matrices, or active array bounds) |
+| **DNG Structural Compliance** | Adobe `dng_validate` / LibRaw parse on 20 captured `.dng` files per verified lens | **Proposed gate: `100%` pass rate** (0 fatal/warning tags on CFA, black/white levels, color matrices, or active array bounds) |
 
 ### 4.2 Blind Subjective Comparison Protocol
 To eliminate confirmation bias when comparing `Precision Cam (Natural)`, `Precision Cam (Precision Adaptive)`, and `Stock Camera`:
@@ -77,14 +79,15 @@ To eliminate confirmation bias when comparing `Precision Cam (Natural)`, `Precis
 
 ---
 
-## 5. System Cost Accounting: Latency, Battery & Thermal Impact
+## 5. System Cost Accounting: Latency, Non-Overlapping Memory, Battery & Thermal (`QA-02`, `QA-03`, `QA-06`)
 
 Every image quality test run must record its physical resource cost alongside the visual score:
 
-| Cost Metric | Measurement Method | Reporting Requirement |
+| Cost Metric | Measurement Method | Proposed Reporting & Gate Requirement |
 | :--- | :--- | :--- |
-| **Shutter-to-Capture Latency (`ms`)** | Timestamp delta: `SHUTTER_TAP_ACCEPTED -> EXPOSURE_STARTED` (`p50`, `p95`, `max`) | Must remain `<= 500 ms` (warm `p95`) for baseline; report separately for each profile |
-| **Capture-to-Published Latency (`ms`)** | Timestamp delta: `EXPOSURE_COMPLETED -> MEDIA_PUBLISHED` (`p50`, `p95`, `max`) | Baseline target `p95 <= 1.5 s`; multi-frame must respect `WorkloadBudget.maxProcessingMillis` |
-| **Peak Memory Delta (`MB`)** | Peak `TOTAL PSS` + `Native Heap` + `Graphics` during burst processing | Must never exceed `WorkloadBudget.processingMemoryBytes` or trigger GC/LMK stalls |
-| **Energy / Battery Drain** | `BatteryManager.BATTERY_PROPERTY_ENERGY_COUNTER` (`nWh`) / `CHARGE_COUNTER` (`µAh`) across a standardized **50-photo burst sequence** and a **10-minute 1080p/30 video** | Report mAh and battery `%` consumed per 50 shots (`Natural` vs `Precision Adaptive` vs `Stock`) |
-| **Thermal Rise (`Δ°C` & `ThermalState`)** | Battery temperature (`EXTRA_TEMPERATURE / 10.0`) and `PowerManager.getCurrentThermalStatus()` before and after 50-shot sequence | Verify whether the run remains in `NOMINAL` or triggers `MODERATE` -> `BASELINE_JPEG` fallback |
+| **Shutter-to-Capture Latency (`ms`)** | Monotonic timestamp delta: `SHUTTER_TAP_ACCEPTED -> EXPOSURE_STARTED` (`p50`, `p95`, `max`) | **Proposed baseline target:** warm `p95 <= 500 ms` (`QUALITY_GATES.md`); report separately per profile |
+| **Capture-to-Published Latency (`ms`)** | Monotonic timestamp delta: `EXPOSURE_COMPLETED -> MEDIA_PUBLISHED` (`p50`, `p95`, `max`) | **Proposed baseline target:** `p95 <= 1.5 s`. Future multi-frame recipes must stay within their qualified `WorkloadBudget.maxProcessingMillis` deadline (`QA-06`) |
+| **Process Memory Profile (`KB` — Non-Overlapping, `QA-03`)** | Record **separate columns** from `dumpsys meminfo`: `Java Heap PSS`, `Native Heap PSS`, `Graphics PSS`, `TOTAL PSS` (aggregate), and `Total RSS`, plus in-app `reservedProcessingBytes` and `activeFrameLeaseCount` | **Never sum component PSS with `TOTAL PSS` (`QA-03`).** Peak native/processing allocation must stay within `WorkloadBudget.processingMemoryBytes`; `activeFrameLeaseCount` must return to `0` |
+| **Energy / Battery Drain** | `BatteryManager.BATTERY_PROPERTY_ENERGY_COUNTER` (`nWh`) / `CHARGE_COUNTER` (`µAh`) across a standardized **50-photo sequence** and a **10-minute 1080p/30 video** | Report mAh and battery `%` consumed per 50 shots (`Natural` vs `Precision Adaptive` vs `Stock`) |
+| **OS Thermal Status (`ThermalState`, `QA-02`)** | `PowerManager.getCurrentThermalStatus()` / read-only `dumpsys thermalservice` before, during, and after the 50-shot sequence (API 29+) | Record exact OS status transitions (`NOMINAL`, `MODERATE`, `SEVERE`, `CRITICAL`) and verify documented policy fallback |
+| **Physical Temperature Delta (`Δ°C`, `QA-02`)** | Read-only `dumpsys battery` (`temperature / 10.0` in `°C`) and optional IR skin temperature before and after the 50-shot sequence | Recorded as a **separate physical signal** from `ThermalState` (`QA-02`) |

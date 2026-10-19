@@ -1,7 +1,7 @@
 # Precision Cam — Design System Specification
 
-**Document status:** P0 Supporting Deliverable (Prompt B — Antigravity)
-**Version:** 1.0 — 2026-10-19
+**Document status:** P0 Supporting Deliverable — Final Review Revision (Prompt B — Antigravity)
+**Version:** 1.1 — 2026-10-19
 **Owner:** Antigravity (UX & Compatibility Lead)
 **Target implementation module:** `feature:camera-ui` (reserved until P1 Task 7 assignment)
 **Aligned contracts:** `docs/product/EXPERIENCE_REQUIREMENTS.md`, `core/contracts` (`CameraState`, `PhotoProfile`, `Support`, `ThermalState`)
@@ -12,9 +12,12 @@
 
 Precision Cam's visual identity is inspired by dedicated optical field instruments (spot meters, cinema rangefinders, machined anodized aluminum barrels, and high-contrast OLED viewfinders) rather than consumer phone-manufacturer skins or playful social filter apps.
 
+> [!NOTE]
+> **P0 Specification Status:** This document defines the proposed design system and layout architecture for P1+ implementation. Only the static P0 foundation shell (`MainActivity.kt`) exists in code today; **no camera viewfinder layout, haptic feedback, or foldable posture has yet been executed or validated on physical devices (`NOT RUN` in P0).**
+
 ### Core Design Principles
 1. **Achromatic Surround Neutrality:** The UI frame around the viewfinder must be chromatically neutral (deep obsidian/carbon) so ambient UI color never biases the photographer's perception of white balance, skin tones, or shadow detail in the live preview.
-2. **Optical Honesty Over Decoration:** Every badge, numeral, and toggle reflects a verified hardware or pipeline state (`Support.VERIFIED`). We never display decorative fake dials, simulated bokeh rings, or "AI" badges when no model or multi-frame fusion is active.
+2. **Optical Honesty Over Decoration (`QA-05`):** Every badge, numeral, and toggle reflects a verified hardware or pipeline state (`Support.VERIFIED` per `cameraId`, never inferred from `HardwareLevel`). We never display decorative fake dials, simulated bokeh rings, or "AI" badges when no model or multi-frame fusion is active.
 3. **Tactile Calm Under Pressure:** Controls are weighted toward the lower thumb arc, using tabular numerals, clear geometry, high-contrast scrims, and restrained motion that never competes with the live subject.
 4. **Glanceable Hierarchy in Sunlight & Low Light:** High-contrast typography (`>= 4.5:1` for normal text, `>= 7:1` for primary telemetry badges) ensures legibility both in direct 10,000-lux daylight and dark environments without blinding night adaptation.
 
@@ -51,7 +54,7 @@ Precision Cam is **permanently dark-themed** inside the camera capture experienc
 > [!IMPORTANT]
 > **Non-Color Redundancy Rule:** No camera state may be communicated by color alone.
 > - **Recording:** Tally red (`#FFE05246`) + morphing circle-to-rounded-square stop icon + incrementing `00:00` tabular timer + `REC` badge.
-> - **Fallback / Degraded Profile:** Amber (`#FFE5A93C`) + explicit text pill (e.g., `Natural · Baseline fallback`).
+> - **Fallback / Degraded Profile:** Amber (`#FFE5A93C`) + explicit text pill (e.g., `ADP -> NAT · Baseline`).
 > - **Focus Lock:** Sage/Yellow reticle + lock padlock glyph + `AF/AE LOCKED` pill + TalkBack announcement.
 
 ---
@@ -75,9 +78,9 @@ Camera interfaces are read at arm's length, often in motion. Typography must pri
 
 ---
 
-## 4. Layout Grid, Ergonomics & System Insets
+## 4. Layout Grid, One-Handed Ergonomics, Foldables & System Insets
 
-### 4.1 Four-Zone Camera Architecture (Portrait Standard)
+### 4.1 Four-Zone Camera Architecture & One-Handed Thumb Reach (Portrait Standard)
 
 The portrait screen is divided into four functional bands that respect `WindowInsets.safeDrawing` and `WindowInsets.displayCutout`:
 
@@ -86,21 +89,21 @@ The portrait screen is divided into four functional bands that respect `WindowIn
 | [System Status Bar / Cutout Safe Zone]           |
 |--------------------------------------------------|
 | ZONE 1: TOP STATUS & QUICK CONTROLS (56.dp)      |
-| [Flash] [Profile Pill] [Video Spec]  [Settings]  |
+| [Flash] [Profile Pill] [Timer/Spec]  [Settings]  |
 |--------------------------------------------------|
-|                                                  |
 |                                                  |
 | ZONE 2: LIVE VIEWFINDER STAGE                    |
 | (4:3 default photo stage; 16:9 video stage)      |
 | - 1.dp CamBorderHairline frame                   |
 | - Optional 3x3 rule-of-thirds / level overlay    |
-| - Non-blocking status pill (top-center inside VF)|
+| - Swipe-down anywhere in VF opens Zone 1         |
+|   Quick-Settings Tray at thumb height            |
 | - Tap AF/AE reticle + vertical EV scrub track    |
 |                                                  |
 |                 [0.6x] [1.0x] [2x]               | <-- Lens/Zoom arc (bottom of VF)
-|--------------------------------------------------|
-| ZONE 3: MODE SELECTOR STRIP (44.dp)              |
-|        VIDEO    [ PHOTO ]    PRO    MORE         |
+|--------------------------------------------------| <-- THUMB-ARC ERGONOMIC HORIZON
+| ZONE 3: MODE SELECTOR STRIP (44.dp)              |     (Bottom ~42% of height)
+|               VIDEO      [ PHOTO ]               |
 |--------------------------------------------------|
 | ZONE 4: PRIMARY CAPTURE DECK (112.dp + nav inset)|
 |   [Gallery]        (( SHUTTER ))      [Flip Cam] |
@@ -108,18 +111,24 @@ The portrait screen is divided into four functional bands that respect `WindowIn
 +--------------------------------------------------+
 ```
 
+- **One-Handed Quick-Settings Pull-Down:** Because modern `20:9` handsets make top-bar controls (`Zone 1`) hard to reach with one thumb, **swiping down vertically on the viewfinder stage (or tapping the active status badge above Zone 3)** expands a compact **Quick-Settings Tray immediately above Zone 3** (within the lower thumb arc) containing Flash, Profile (`NAT`/`ADP`/`MAX`), Timer, Aspect Ratio, and Grid toggles.
+
 ### 4.2 Touch Target & Spacing Rules
 - **Minimum interactive hit target:** `48.dp x 48.dp` for every tappable element (top bar icons, lens pills, mode labels, EV reset button). Visual pill size may be `32.dp` high, achieved via `Modifier.minimumInteractiveComponentSize()`.
 - **Primary Shutter Button:** `76.dp x 76.dp` outer ring (`3.dp` stroke `CamInkPrimary`), `62.dp` inner solid disc. Minimum `24.dp` clear margin around the shutter so rapid thumb taps never accidentally trigger camera flip or mode change.
 - **Secondary Deck Controls (Gallery Thumbnail & Camera Switch):** `56.dp x 56.dp` touch target (`48.dp` visual circle) centered horizontally in the left and right thirds of Zone 4.
 - **Minimum Inter-Target Gap:** `8.dp` between adjacent interactive targets in the top bar and lens bar.
 
-### 4.3 Aspect Ratio & Cutout Handling
+### 4.3 Aspect Ratio, Cutout, Landscape & Foldable/Tablet Adaptive Postures
 - **4:3 Sensor Native (Default Photo):** Positioned between Zone 1 and Zone 3 without overlapping either bar. The viewfinder is never cropped by a camera punch-hole or notch.
 - **16:9 / Full-Frame Video:** Expands behind Zone 1 (which gains `CamScrimTranslucent` pill backgrounds), while Zone 1 and Zone 4 remain strictly padded outside `WindowInsets.displayCutout` so no button sits underneath a punch-hole or curved waterfall edge.
-- **Landscape Orientation (Handset & Tablet/Foldable):**
-  - On standard phones (`sw < 600.dp`), when the device rotates to 90° or 270°, the **Primary Capture Deck (Zone 4)** docks to the right (or camera-grip edge), the **Top Status Strip (Zone 1)** docks to the opposite edge, and all icons/telemetry labels counter-rotate smoothly (`150ms` `FastOutSlowInEasing`) without triggering an expensive camera session rebind unless the display size itself reconfigures.
-  - On large screens/foldables (`sw >= 600.dp`, API 36/37 unrestricted orientation), the layout adapts dynamically via `WindowSizeClass` with a side-docked vertical control rail.
+- **Landscape Handset (`WindowWidthSizeClass.Compact` / `Medium` rotated 90° or 270°):**
+  - The **Primary Capture Deck (Zone 4)** docks to the right (or camera-grip edge, `96.dp` rail width), the **Mode Selector (Zone 3)** docks as an inner vertical column (`56.dp` width) beside Zone 4, and the **Top Status Strip (Zone 1)** docks to the opposite cutout-safe edge.
+  - When rotating between portrait and landscape on a fixed-size display, icons and telemetry labels counter-rotate smoothly (`150ms` `FastOutSlowInEasing`) while `DisplayListener` updates `ImageCapture.targetRotation` without dropping the bound camera preview session.
+- **Foldables & Tablets (`WindowSizeClass` + `FoldingFeature` Adaptation — TargetSdk 37 Ready):**
+  - **Tabletop / Half-Opened Horizontal Hinge (`FoldingFeature.State == HALF_OPENED`, `Orientation == HORIZONTAL`):** Viewfinder stage is confined strictly to the upper half above `foldingFeature.bounds`; Zone 1, Zone 3, Zone 4, and Pro sliders arrange into an ergonomic control deck on the flat lower half below the hinge crease.
+  - **Book / Unfolded Dual-Pane (`WindowWidthSizeClass.Medium` / `Expanded` with vertical hinge):** Left pane holds quick settings, Pro telemetry, or optional last-shot review; right pane holds the unobstructed 4:3 viewfinder and right-edge thumb capture rail.
+  - **Expanded Tablet (`WindowWidthSizeClass.Expanded`, `sw >= 840.dp`):** Uses a **Split Two-Handed Instrument Rail**: Left vertical rail (`72.dp` wide, within left thumb reach) holds Flash, Profile, Lens/Zoom pills, and Settings; Center stage holds the 4:3/16:9 viewfinder; Right vertical rail (`96.dp` wide, within right thumb reach) holds Mode Strip, Shutter (`76.dp`), Camera Switch, and Gallery thumbnail. No interactive control sits stranded in the middle bottom edge of a wide tablet.
 
 ---
 
@@ -149,16 +158,17 @@ A compact pill in Zone 1 displays the active profile preference and its **actual
 - **`NAT` (`PhotoProfile.NATURAL`):** Single-frame verified hardware JPEG route. Pill color: neutral `CamInkPrimary`.
 - **`ADP` (`PhotoProfile.PRECISION_ADAPTIVE`):**
   - When `PhotoDecision.Available.pipeline == MULTI_FRAME`: Pill shows `ADP · Multi-frame` in `CamAccentVerified` (`#B4D6BE`).
-  - When `fallback != null` (e.g., `ENGINE_NOT_VALIDATED`, `YUV_SESSION_NOT_VERIFIED`, `BUDGET_LIMIT`): Pill shows `ADP -> NAT` with an amber dot (`#E5A93C`). Tapping the pill opens a clear popover explaining the exact fallback reason (e.g., *"Using Natural baseline: Multi-frame engine is not active in this build"* or *"Using Natural baseline: Device is warm"*).
-- **`MAX` (`PhotoProfile.MAXIMUM_QUALITY`):** Same truthful fallback disclosure; never displays an active enhancement badge if `fallback != null`.
+  - When `fallback != null` (e.g., `ENGINE_NOT_VALIDATED`, `YUV_SESSION_NOT_VERIFIED`, `BUDGET_LIMIT`): Pill shows `ADP -> NAT` with an amber dot (`#E5A93C`). Tapping the pill opens a clear popover explaining the exact fallback reason (e.g., *"Using Natural baseline: Multi-frame engine is not active in this build"* or *"Using Natural baseline: Device is warm or memory reserved"*).
+- **`MAX` (`PhotoProfile.MAXIMUM_QUALITY`):** Same truthful fallback disclosure (`MAX -> NAT`); never displays an active enhancement badge if `fallback != null` or if no distinct `MAXIMUM_QUALITY` recipe is registered.
 
 ---
 
-## 6. Motion, Animation & Haptic Vocabulary
+## 6. Motion, Mode-Switch Debouncing & Haptic Vocabulary
 
-### 6.1 Motion Rules
+### 6.1 Motion & Smooth Mode-Switching Rules
 - **No Fake Shutter Blackout:** Do not blank the entire viewfinder to black for 300 ms to simulate a DSLR mirror slap. Instead, use a `90ms` `1.5.dp` inset white/sage border pulse around the viewfinder frame (`alpha 0.8f -> 0.0f`) at the exact moment sensor exposure completes.
-- **Mode & Lens Transitions:** Cross-dissolve viewfinder overlay (`150ms`) on camera/lens rebind while `CameraState == BINDING` so the user knows the surface is reconfiguring and does not see a frozen stale frame as live.
+- **Debounced Mode Scrubbing (`120 ms` Settle Window):** When the user swipes or taps across multiple modes in Zone 3 (`Video -> Photo -> Pro`), the UI pill highlight and haptic tick respond instantaneously (`< 16 ms`), but the camera coordinator waits **`120 ms`** for selection to settle before issuing the serialized `CameraState.BINDING` session rebind. This prevents laggy intermediate camera session teardowns when scrubbing across the mode bar.
+- **Mode & Lens Rebind Cross-Dissolve:** Cross-dissolve a subtle frosted viewfinder overlay (`150ms`) while `CameraState == BINDING` so the user knows the surface is reconfiguring and never mistakes a frozen frame for a live preview.
 - **Reduced Motion Support:** Respect `Settings.Global.TRANSITION_ANIMATION_SCALE == 0f` by replacing spring/scale transitions with instant state changes.
 
 ### 6.2 Haptic Feedback Mapping (Graceful No-Op on Devices Without Vibrator)
@@ -170,7 +180,7 @@ All haptics use standard `HapticFeedbackConstants` with hardware capability chec
 | Exposure completed (long exposure / Night) | `CLOCK_TICK` | Visual exposure ring completion + audio/visual cue |
 | Video recording started (`RECORDING` event) | `LONG_PRESS` | Red tally timer start + border indicator |
 | Video recording stopped (`FINALIZING`) | `REJECT` / double tick | Red square morphs to circle + timer stops |
-| Pro dial / Zoom discrete optical detent (`1.0x`, `2.0x`) | `SEGMENT_FREQUENT_TICK` (API 34+) / `CLOCK_TICK` | Visual tick highlight |
+| Mode scrub / Pro dial / Zoom optical detent (`1.0x`, `2.0x`) | `SEGMENT_FREQUENT_TICK` (API 34+) / `CLOCK_TICK` | Visual tick highlight |
 | AF/AE Lock engaged | `LONG_PRESS` | Yellow padlock badge + scale bounce |
 
 ---
@@ -178,12 +188,12 @@ All haptics use standard `HapticFeedbackConstants` with hardware capability chec
 ## 7. Accessibility Contract (WCAG 2.1 AA / Android TalkBack & Switch Access)
 
 1. **Logical Focus Order (Top-to-Bottom, Left-to-Right):**
-   - Zone 1 (Flash -> Profile -> Video Resolution -> Settings) -> Zone 2 (Viewfinder canvas with custom accessibility actions: `"Center focus"`, `"Increase exposure"`, `"Decrease exposure"`, `"Zoom in"`, `"Zoom out"`) -> Lens Selector (`0.6x`, `1x`, `2x`) -> Zone 3 (Mode Strip with `Role.Tab`) -> Zone 4 (Gallery -> **Shutter** -> Switch Camera).
+   - Zone 1 (Flash -> Profile -> Video Resolution -> Settings) -> Zone 2 (Viewfinder canvas with custom accessibility actions: `"Center focus"`, `"Increase exposure"`, `"Decrease exposure"`, `"Zoom in"`, `"Zoom out"`, `"Open quick settings"`) -> Lens Selector (`0.6x`, `1x`, `2x`) -> Zone 3 (Mode Strip with `Role.Tab`) -> Zone 4 (Gallery -> **Shutter** -> Switch Camera).
 2. **Switch Access & No-Gesture Alternatives:**
-   - Every pinch or drag gesture (pinch-to-zoom, vertical drag for EV compensation, swipe to change mode) has an explicit **single-tap button equivalent**:
+   - Every pinch, swipe, or drag gesture (pinch-to-zoom, vertical drag for EV compensation, swipe to change mode, swipe-down for quick settings) has an explicit **single-tap button equivalent**:
      - Tapping the active zoom pill (`1.0x`) opens discrete zoom step buttons (`-`, `1.0x`, `1.5x`, `2.0x`, `+`).
      - Tapping the mode pills directly switches modes without swiping.
      - Focusing via accessibility actions exposes `+0.3 EV` / `-0.3 EV` buttons.
 3. **Live Region Announcements (`LiveRegionMode.Polite` / `Assertive`):**
-   - `Polite`: Camera switched (`"Back camera, 1x wide"`), Mode changed (`"Photo mode"`), Fallback engaged (`"Using Natural baseline due to thermal limit"`), Photo saved (`"Photo saved"`).
+   - `Polite`: Camera switched (`"Back camera, 1x wide"`), Mode changed (`"Photo mode"`), Fallback engaged (`"Using Natural baseline due to budget limit"`), Photo saved (`"Photo saved"`).
    - `Assertive`: Recording started/stopped, Critical thermal shutdown, Storage full error.
