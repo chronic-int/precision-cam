@@ -20,6 +20,42 @@ Signer #1 certificate SHA-256 digest: """ + "ab" * 32 + "\n"
 
 
 class ApkPolicyTest(unittest.TestCase):
+    def p1_badging(self):
+        return BADGING.replace("versionCode='1'", "versionCode='2'").replace("0.0.1-p0", "0.1.0-p1") + "uses-permission: name='android.permission.CAMERA'\n"
+
+    def test_p1_requires_camera_permission(self):
+        text = self.p1_badging()
+        self.assertIn("android.permission.CAMERA", manifest_policy(text, "", "debug", "p1")["permissions"])
+        with self.assertRaises(ValueError):
+            manifest_policy(text.replace("uses-permission: name='android.permission.CAMERA'\n", ""), "", "debug", "p1")
+
+    def test_p1_legacy_write_permission_is_bounded_to_api28(self):
+        text = self.p1_badging() + "uses-permission: name='android.permission.WRITE_EXTERNAL_STORAGE' maxSdkVersion='28'\n"
+        manifest_policy(text, "", "debug", "p1")
+        for changed in [text.replace(" maxSdkVersion='28'", ""), text.replace("maxSdkVersion='28'", "maxSdkVersion='29'")]:
+            with self.assertRaises(ValueError):
+                manifest_policy(changed, "", "debug", "p1")
+
+    def test_p1_still_rejects_unnecessary_permissions(self):
+        for name in ["INTERNET", "RECORD_AUDIO", "ACCESS_FINE_LOCATION", "READ_MEDIA_IMAGES", "READ_EXTERNAL_STORAGE"]:
+            with self.subTest(permission=name), self.assertRaises(ValueError):
+                manifest_policy(self.p1_badging() + f"uses-permission: name='android.permission.{name}'\n", "", "debug", "p1")
+
+    def test_p1_cannot_be_misattributed_to_a_p0_version(self):
+        for text in [self.p1_badging().replace("0.1.0-p1", "0.0.1-p0"), self.p1_badging().replace("versionCode='2'", "versionCode='1'")]:
+            with self.assertRaises(ValueError):
+                manifest_policy(text, "", "debug", "p1")
+
+    def test_unknown_phase_fails_closed(self):
+        with self.assertRaises(ValueError):
+            manifest_policy(self.p1_badging(), "", "debug", "unreviewed")
+
+    def test_p1_internal_candidate_needs_an_allocated_later_code(self):
+        text = self.p1_badging().replace("-dev", "-internal").replace("Dev Preview", "Internal Preview").replace("application-debuggable\n", "")
+        with self.assertRaises(ValueError):
+            manifest_policy(text, "", "internalTesting", "p1")
+        manifest_policy(text.replace("versionCode='2'", "versionCode='3'"), "", "internalTesting", "p1")
+
     def test_debug_manifest_reports_identity_and_internal_permission(self):
         result = manifest_policy(BADGING, "", "debug")
         self.assertEqual(result["version_code"], 1)
