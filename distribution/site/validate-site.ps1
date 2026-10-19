@@ -190,16 +190,28 @@ $forbiddenPatterns = @(
   @{ Pattern = 'BUDGET_CONSTRAINED'; Reason = 'Nonexistent FallbackReason BUDGET_CONSTRAINED (use MEMORY_LIMIT, TIME_LIMIT, FRAME_LIMIT)' },
   @{ Pattern = 'BUDGET_LIMIT'; Reason = 'Deprecated FallbackReason BUDGET_LIMIT' },
   @{ Pattern = 'permitsBurst'; Reason = 'Obsolete method permitsBurst()' },
-  @{ Pattern = 'EvidenceOrigin\.(NONE|DECLARED_CAPABILITY|SIMULATED|IMPORTED_DIAGNOSTIC)'; Reason = 'Nonexistent EvidenceOrigin enum value' },
+  @{ Pattern = 'EvidenceOrigin\.(NONE|DECLARED_CAPABILITY|SIMULATED|IMPORTED_DIAGNOSTIC|CONTRACT_SIMULATION|NOT_COLLECTED)'; Reason = 'Nonexistent EvidenceOrigin enum value (only SYNTHETIC and DEVICE_OBSERVATION exist)' },
+  @{ Pattern = '\bCONTRACT_SIMULATION\b'; Reason = 'Nonexistent EvidenceOrigin value CONTRACT_SIMULATION' },
+  @{ Pattern = '\bNOT_COLLECTED\b'; Reason = 'Nonexistent EvidenceOrigin value NOT_COLLECTED' },
+  @{ Pattern = 'com\.precisioncam\.debug'; Reason = 'Nonexistent applicationId com.precisioncam.debug (must be com.precisioncam.app)' },
+  @{ Pattern = '\bRecoveryAction\b'; Reason = 'Nonexistent enum RecoveryAction (must be RecoveryState)' },
+  @{ Pattern = '\bFINALIZE_ACTIVE_RECORDING\b'; Reason = 'Nonexistent CameraEffect FINALIZE_ACTIVE_RECORDING (must be FINALIZE_VIDEO)' },
+  @{ Pattern = 'scripts/(prepare_apk_distribution|prepare_release_assets|test_prepare)'; Reason = 'Nonexistent scripts/ path (APK policy tools live in tools/apk_bundle.py and tools/test_apk_bundle.py)' },
+  @{ Pattern = '\b(exposureTimeNs|isoRange)\b'; Reason = 'Nonexistent ManualExposure property (must use minIso, maxIso, minExposureNanos, maxExposureNanos)' },
+  @{ Pattern = '\bSTREAM_COMBINATION_UNVERIFIED\b'; Reason = 'Nonexistent FallbackReason STREAM_COMBINATION_UNVERIFIED (must be YUV_SESSION_NOT_VERIFIED or OUTPUT_NOT_VERIFIED)' },
+  @{ Pattern = '\bPROCESSING_TIME\b'; Reason = 'Nonexistent ResourceLimit PROCESSING_TIME (must be TIME or TIME_LIMIT)' },
+  @{ Pattern = '\bTHERMAL_SEVERE\b'; Reason = 'Nonexistent ResourceLimit THERMAL_SEVERE (must be THERMAL_THROTTLED)' },
+  @{ Pattern = '(UnavailableReason|ResourceLimit)\.THERMAL_CRITICAL'; Reason = 'Nonexistent enum constant THERMAL_CRITICAL (use UnavailableReason.CRITICAL_THERMAL)' },
   @{ Pattern = '0\.2\.0-p0-preview'; Reason = 'Ambiguous mixed site/APK version string (must separate 0.2-preview and 0.0.1-p0-dev)' },
-  @{ Pattern = 'supportsTapAe'; Reason = 'Nonexistent FocusCapability.supportsTapAe property' },
+  @{ Pattern = '(49399090|35bf625e|02428d59a4a9|02428d573068)'; Reason = 'Unverified or mistyped historical SHA / APK hash' },
   @{ Pattern = 'getprop\s+ro\.build\.fingerprint'; Reason = 'Unsafe raw build fingerprint collection instruction' }
 )
 
 $siteContentFiles = @(
   @{ Name = "index.html"; Content = $html },
   @{ Name = "app.js"; Content = $appJs },
-  @{ Name = "release-config.json"; Content = (Get-Content -LiteralPath $configPath -Raw) }
+  @{ Name = "release-config.json"; Content = (Get-Content -LiteralPath $configPath -Raw) },
+  @{ Name = "README.md"; Content = $readme }
 )
 
 foreach ($entry in $siteContentFiles) {
@@ -209,6 +221,6 @@ foreach ($entry in $siteContentFiles) {
     }
   }
 }
-Write-Host "[PASS] Authoritative Kotlin contract symbols verified; zero nonexistent/deprecated tokens in site deliverables." -ForegroundColor Green
+Write-Host "[PASS] Static text & JSON check: authoritative contract tokens verified and zero deprecated/nonexistent API claims in index.html, app.js, release-config.json, and README.md." -ForegroundColor Green
 
-Write-Host "=== ALL SITE VALIDATION CHECKS PASSED ===" -ForegroundColor Cyan
+Write-Host "=== ALL STATIC SITE VALIDATION CHECKS PASSED (Static text/JSON verification only; not a runtime test) ===" -ForegroundColor Cyan

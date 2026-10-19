@@ -25,8 +25,8 @@ This directory contains the self-contained, static development-preview and distr
 3. **Authoritative Kotlin Contract & APK Identity Alignment:**
    - Separates `StillOutput` (`JPEG`, `RAW_DNG`), `PhotoProfile` (`NATURAL`, `PRECISION_ADAPTIVE`, `MAXIMUM_QUALITY`), and `Recipe Fixture` (`P0_SHELL_EMPTY`, `FIXTURE_NOMINAL_ONLY`, `FIXTURE_NOMINAL_AND_MODERATE`) to match `PhotoPolicy.select(...)`.
    - Enforces the exact `:core:contracts` types (`EvidenceOrigin { SYNTHETIC, DEVICE_OBSERVATION }`, `Support { UNKNOWN, UNSUPPORTED, ADVERTISED, VERIFIED }`, 15 `FallbackReason` values, 5 `UnavailableReason` values) and eliminates nonexistent module or method names.
-   - Separates website preview revision (`0.2-preview`), contract revision (`0.2`), and Android APK `versionName` (`0.0.1-p0-dev`, `versionCode 1`).
-   - Pins historical internal debug APK sizes and SHA-256 digests to their exact source commits (`02428d573068df3b060d677f0dd9f0e93a476c5b` and `ba4e9a6fc9090f4c04f0f4051cb6efc20de8abab`) with explicit Android debug keystore warnings (`CN=Android Debug,O=Android,C=US` — never for public distribution).
+   - Separates website preview revision (`0.2-preview`), contract revision (`0.2`), and Android APK `versionName` (`0.0.1-p0-dev`, `versionCode 1`, `applicationId = "com.precisioncam.app"`).
+   - Pins historical internal debug APK sizes and SHA-256 digests to their exact source commits (`ba4e9a6fc9090f4c04f0f4051cb6efc20de8abab`, `df5d96697a415c0367fb55450663486f52cd7523`, `8f8458580b0a8eb1e60676dd72da84b092110ce6`, `8287d0ae92998da28654796772020fa79541582a` / `02428d5eafe1945822d329ba0e935d1caf9c5ea3`, and `7bbad750918299c8d773c143bb41bdc9cb8cb22b`) with explicit Android debug keystore warnings (`CN=Android Debug,O=Android,C=US` — never for public distribution).
 4. **Zero External Dependencies or Tracking:**
    - 100% static HTML5, CSS3, SVG, and vanilla ES5/ES6 JavaScript.
    - Zero external fonts, CDNs, analytics beacons, cookies, or tracking scripts.
@@ -44,7 +44,7 @@ This directory contains the self-contained, static development-preview and distr
 | [`release-config.json`](./release-config.json) | Single source of truth for release status, separated version metadata (`0.2-preview` vs `0.0.1-p0-dev`), commit-pinned historical internal debug artifacts, and future public release fields. |
 | [`favicon.svg`](./favicon.svg) | Optical aperture & deterministic reticle SVG icon. |
 | [`.nojekyll`](./.nojekyll) | Disables Jekyll processing when published to GitHub Pages. |
-| [`validate-site.ps1`](./validate-site.ps1) | Automated PowerShell validation script verifying files, JSON schema, internal links, APK button safety, simulator disclaimers, and contract API accuracy. |
+| [`validate-site.ps1`](./validate-site.ps1) | Automated PowerShell **static text and JSON-shape validation script** verifying required files, JSON schema, internal links, APK button safety, simulator disclaimers, and absence of deprecated/nonexistent API tokens across `index.html`, `app.js`, `release-config.json`, and `README.md`. |
 
 ---
 
@@ -68,9 +68,9 @@ Open `distribution/site/index.html` directly in your browser. Because `app.js` e
 
 ---
 
-## 4. Verification & Validation
+## 4. Verification & Validation (Static Document & JSON Check Only)
 
-Run the included validation script from PowerShell:
+Run the included static validation script from PowerShell:
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\distribution\site\validate-site.ps1
@@ -78,13 +78,15 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\distribution\site\validate-site.
 powershell -NoProfile -ExecutionPolicy Bypass -File .\distribution\site\validate-site.ps1
 ```
 
+> **Scope Disclaimer:** `validate-site.ps1` performs **static text, HTML/link, and JSON-shape checks only**. Passing this validator does **not** prove runtime Kotlin API equivalence or physical Android device compatibility. Runtime contract behavior is verified by the Gradle `:core:contracts:test` JVM suite (`100` unit tests) and `python -m unittest discover -s tools -p "test_*.py"` (`14` APK policy tests in `tools/test_apk_bundle.py`).
+
 The script verifies:
 1. Presence of all 8 required files in `distribution/site/`.
 2. Schema validity of `release-config.json`, safe `DEVELOPMENT_PREVIEW` state (`null` public APK fields), separated version metadata (`devApkVersionName = "0.0.1-p0-dev"`, `devApkVersionCode = 1`, `sitePreviewRevision = "0.2-preview"`), and commit-pinned historical debug artifact records.
 3. Presence of all 10 required sections (`#hero`, `#platform`, `#status`, `#download`, `#install`, `#changelog`, `#limitations`, `#verification`, `#privacy`, `#feedback`).
 4. Resolution of every internal `#anchor` and `./relative` asset reference in `index.html` and absence of external URLs/trackers.
 5. Enforcement of `"Download not yet available"` (`aria-disabled="true"`) when no public release is approved.
-6. Explicit illustrative JavaScript simulation disclaimers and absence of nonexistent/deprecated API symbols (`core:cameraruntime`, `PhotoPolicy.evaluate`, `BUDGET_CONSTRAINED`, legacy `EvidenceOrigin` values, `0.2.0-p0-preview`, or raw build fingerprint requests).
+6. Explicit illustrative JavaScript simulation disclaimers and absence of nonexistent or deprecated API tokens, legacy `EvidenceOrigin` names, unverified APK hashes, or unsafe diagnostic collection commands across `index.html`, `app.js`, `release-config.json`, and `README.md`.
 
 ---
 

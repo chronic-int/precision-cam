@@ -41,7 +41,7 @@ Emulators verify manifest/APK installability, permission state transitions, UI l
 | **EMU-23** | API 23 (Android 6.0) | x86_64, 2 GB RAM, Simulated Camera | **Mandatory (P1+)** | `minSdk 23` install/launch, runtime `CAMERA` permission, legacy `WRITE_EXTERNAL_STORAGE` grant/denial + `CaptureOutcome.Retained` (`APP_PRIVATE_DURABLE`) + SAF export, `ThermalState.UNKNOWN` (`FallbackReason.THERMAL_UNKNOWN` when evaluating qualified recipes; `NATURAL` runs without fallback) | `NOT RUN` |
 | **EMU-28** | API 28 (Android 9.0) | x86_64, 3 GB RAM, Simulated Multi-Cam | Optional (P1) / **Mandatory (MVP+)** | Upper boundary of legacy storage (`maxSdkVersion 28`), initial multi-camera API (`physicalCameraIds`), absent `PowerManager` thermal status | `NOT RUN` |
 | **EMU-29** | API 29 (Android 10) | x86_64, 4 GB RAM, Scoped Storage | **Mandatory (P1+)** | First API with owned `PENDING_MEDIASTORE` (`MediaStore.IS_PENDING`) atomic publication (`CaptureOutcome.Published`) and `PowerManager.getCurrentThermalStatus()` | `NOT RUN` |
-| **EMU-37** | API 37 (Android 17 Base) | x86_64, 4 GB RAM, Phone + Foldable (`sw >= 600dp`) | **Mandatory (P1+)** | `targetSdk 37` build config compliance, `dataExtractionRules` cloud/transfer exclusion, unrestricted large-screen orientation/resizing behavior (once P0 portrait lock is removed in P1+) | `NOT RUN` |
+| **EMU-37** | API 37 (Android 17 Base) | x86_64, 4 GB RAM, Phone + Foldable (`sw >= 600dp`) | **Mandatory (P1+)** | `targetSdk 37` build config compliance, `dataExtractionRules` cloud/transfer exclusion, unrestricted large-screen orientation/resizing behavior (`MainActivity` is unlocked in `AndroidManifest.xml`; runtime rotation/window-size adaptation is tested in P1+) | `NOT RUN` |
 | **EMU-NOCAM** | API 34+ | x86_64, 0 Cameras (`cameraIdList = []`) | **Mandatory (P1+)** | Graceful `uses-feature required="false"` installation and empty-camera error state (`PreviewLifecycle.ERROR` with retry) | `NOT RUN` |
 
 ### 2.3 Physical Device Cohort Matrix (6 Cohorts — HAL, Sensor, Thermal & Quality Truth)
@@ -132,7 +132,7 @@ Illustrative Synthetic Example of Proposed Contract v0.2 Diagnostic Export Envel
   },
   "controls": {
     "zoom": { "minRatio": 1.0, "maxRatio": 8.0, "support": "VERIFIED" },
-    "focus": { "type": "VARIABLE", "minimumFocusDistanceDiopters": 10.0, "supportsTapAf": true, "support": "VERIFIED" },
+    "focus": { "type": "VARIABLE", "minimumFocusDistanceDiopters": 10.0, "supportsTapAf": true, "supportsTapAe": true, "support": "VERIFIED" },
     "exposureCompensation": { "minIndex": -12, "maxIndex": 12, "stepNumerator": 1, "stepDenominator": 6, "support": "VERIFIED" },
     "manualExposure": { "minIso": 50, "maxIso": 6400, "minExposureNanos": 125000, "maxExposureNanos": 1000000000, "support": "VERIFIED" },
     "physicalRoutesCount": 2
@@ -187,7 +187,7 @@ This procedure is executed **exclusively** during test case `AT-PERF-02` (Therma
   - Synthetic ADB thermal overrides verify **contract state transitions and fallback logic only**; they do **not** prove physical thermal safety of a recipe.
   - `PhotoProfile.NATURAL` (and `StillOutput.RAW_DNG`) bypass multi-frame recipe and thermal assessment (`fallbackReasons = emptySet()` under `NOMINAL`, `LIGHT`, `MODERATE`, `UNKNOWN`, and `SEVERE`).
   - When `recipes = emptyList()` (as in the P0 shell), requesting `PRECISION_ADAPTIVE` or `MAXIMUM_QUALITY` returns `FallbackReason.PROFILE_NOT_QUALIFIED` **before** `WorkloadBudget.assess(...)` is called.
-  - When an implemented, `DEVICE_OBSERVATION`-qualified recipe with a verified `yuvMultiFrameSession` is under evaluation, `NOMINAL` (0), `LIGHT` (1), and `MODERATE` (2) **each** require explicit presence in `RecipeQualification.measuredThermalStates` (even `NOMINAL` is not automatic; any missing state returns `FallbackReason.THERMAL_UNQUALIFIED`). `SEVERE` (3) always returns `FallbackReason.THERMAL_THROTTLED` (`BASELINE_JPEG`), and `CRITICAL` (4) triggers `UnavailableReason.CRITICAL_THERMAL` / `CameraEvent.CriticalThermal` (preserving `RecoveryState.COOLING_DOWN` across any subsequent `CameraFailed` until `ThermalRecovered` per `d1d6bb2`).
+  - When an implemented, `DEVICE_OBSERVATION`-qualified recipe with a verified `camera.sessionFor(spec.inputSession, current)` (`PRIVATE_PREVIEW + YUV_420_888`) is under evaluation, `NOMINAL` (0), `LIGHT` (1), and `MODERATE` (2) **each** require explicit presence in `RecipeQualification.measuredThermalStates` (even `NOMINAL` is not automatic; any missing state returns `FallbackReason.THERMAL_UNQUALIFIED`). `SEVERE` (3) always returns `FallbackReason.THERMAL_THROTTLED` (`BASELINE_JPEG`), and `CRITICAL` (4) triggers `UnavailableReason.CRITICAL_THERMAL` / `CameraEvent.CriticalThermal` (preserving `RecoveryState.COOLING_DOWN` across any subsequent `CameraFailed` until `ThermalRecovered` per `d1d6bb2`).
 - This script must **never** be run during baseline latency or image-quality testing, and must always reset the thermal service in a `finally` block:
 
 ```powershell
