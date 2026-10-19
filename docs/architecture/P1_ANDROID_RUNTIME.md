@@ -104,13 +104,19 @@ from this app's journal; deletion rechecks pending before acting. A crash betwee
 insert and URI journalling can leave an orphan pending row for platform cleanup;
 it does not justify scanning/deleting unrelated gallery media.
 
-API 23-28 without WRITE permission retains privately. The visible Save to gallery
-action can request WRITE (maxSdkVersion 28), then writes an owned hidden temporary
+API 23-28 without both WRITE and READ permission retains privately. The visible
+Save to gallery action requests both bounded legacy permissions, then writes an owned hidden temporary
 file, verifies/renames it and waits up to 15 seconds for confirmed MediaScanner
 registration. Those OS versions cannot provide MediaStore pending isolation;
 temporary/remnant visibility and scanner delays remain compatibility risks. The
 private copy stays until publication is confirmed. No broad storage/read permission
 is requested on modern Android.
+The READ permission is already implied by the manifest's bounded WRITE declaration;
+it is not separately added to XML. Android 8+ grants individual requested permissions,
+so the application never assumes that granting WRITE also grants URI readback.
+StoragePolicy.destination(sdk, legacyWriteGranted, legacyReadGranted = false) requires
+both for legacy publication; omission or partial grants retain privately. See the
+official [Android 8 permission changes](https://developer.android.com/about/versions/oreo/android-8.0-changes#rmp).
 
 SAF uses CreateDocument, an explicit document URI, requested persistable access,
 closed/durable output and byte/decode verification. Remote document providers can

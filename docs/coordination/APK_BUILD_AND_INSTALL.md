@@ -34,11 +34,14 @@ Output: `app/build/outputs/apk/debug/app-debug.apk`. Default identity:
 | Debuggable / signing | Yes / ordinary local Android debug certificate |
 
 CAMERA is requested only through the visible user action. WRITE_EXTERNAL_STORAGE
-has maxSdkVersion 28 and is requested only for an explicit legacy gallery save;
+has maxSdkVersion 28 and is requested, together with its bounded implied READ,
+only for an explicit legacy gallery save;
 capture can retain privately without it. No microphone, location, read-media or
 INTERNET permission is requested.
 Android implies READ_EXTERNAL_STORAGE from WRITE through API 28; the source does
-not separately declare READ. APK policy checks distinguish that bounded implication
+not separately declare READ. The legacy launcher explicitly requests both runtime
+grants; partial grants retain privately, since URI readback also needs READ.
+APK policy checks distinguish that bounded manifest implication
 from an unexpected explicit read or network-state permission.
 The merged AndroidX manifest includes the app's own signature-protected
 `com.precisioncam.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`; this is internal
@@ -69,6 +72,27 @@ Build Tools. It produces an APK, SHA256SUMS and build-metadata.json. A local
 `--allow-dirty` experiment explicitly records dirty source and must not be treated
 as a committed or publishable build. CI never uses that override.
 
+For an authorized, isolated emulator or consenting test device, wait for Android
+to finish booting before running the native suite. Select the intended serial;
+do not silently target every connected device:
+
+```powershell
+$env:ANDROID_SERIAL = '<intended-test-serial>'
+.\gradlew.bat :app:connectedDebugAndroidTest --no-daemon --console=plain --max-workers=2
+```
+
+The tests capture real CameraX JPEGs and clean up their own media. Storage tests
+also use explicitly synthetic JPEG fixtures, including private retention and the
+API 23-28 gallery path; those fixtures never establish camera capability evidence.
+API-specific assumptions produce skips, which must be counted separately from
+passes. The legacy storage fixture grants both bounded permissions directly;
+this establishes storage behavior, not native storage-dialog acceptance.
+The optional permission helper is limited to a fresh isolated API 29
+emulator: it changes that fixture's camera permission and OS thermal test override,
+then clears the override. Do not run it against a user/physical device. Native
+and permission results from an emulated sensor do not establish physical quality,
+thermal safety or OEM compatibility.
+
 ## Obtain the private CI artifact
 
 1. Sign into GitHub with read access to chronic-int/precision-cam. Open Actions,
@@ -92,6 +116,10 @@ Reports upload on failure where available; an APK uploads only after successful
 tests, configuration, Android build, Lint and APK policy/signature checks.
 APK upload is disabled for PRs. All upload steps require the intended private
 source repository. No public repository upload, Release or Pages deployment exists.
+The optional manual emulator suite runs after the build-verified APK is retained.
+Its failure leaves the workflow red and preserves that private APK for troubleshooting;
+artifact presence proves neither runtime-test success nor physical compatibility.
+Inspect the actual run/results before describing its validation status.
 GitHub documents [artifact download access](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts).
 
 Check the extracted APK on a desktop:
