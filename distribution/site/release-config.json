@@ -1,0 +1,28 @@
+{
+  "schemaVersion": "1.0",
+  "productName": "Precision Cam",
+  "publicDistributionRepo": "chronic-int/precision-cam-downloads",
+  "sourceRepoVisibility": "PRIVATE",
+  "releaseStatus": "DEVELOPMENT_PREVIEW",
+  "milestone": "P0 — Foundation & Contract v0.2 Architecture Preview",
+  "versionName": "0.2.0-p0-preview",
+  "contractSchemaVersion": "0.2",
+  "minSdk": 23,
+  "targetSdk": 37,
+  "compileSdk": 37,
+  "updatedDate": "2026-10-19",
+  "apkDownloadUrl": null,
+  "apkFileName": null,
+  "apkSizeBytes": null,
+  "apkSha256": null,
+  "signingCertSha256": null,
+  "signingSubject": "Pending Owner-Approved Release Keystore (Not Yet Published)",
+  "ciVerification": {
+    "contractUnitTests": "98 / 98 PASS (Pure JVM Contract Simulations)",
+    "androidDebugBuild": "PASS (:app:assembleDebug)",
+    "androidLint": "PASS (0 issues in SARIF)",
+    "runtimeDeviceTests": "NOT RUN (P0 Foundation Shell Only — No Camera Implementation Yet)",
+    "localDebugReferenceSha256": "467346045b365530ad493e3a8bc51ea3101679b3428634eb6313ad956d354f35"
+  },
+  "statusNotice": "Download not yet available. Precision Cam is currently in Phase P0 (Architecture, Contract v0.2 & UX/QA Foundation Preview). No public APK has been released yet, and live camera capture is not yet implemented."
+}

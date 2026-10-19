@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Precision Cam Optical Reticle Icon">
+  <rect width="64" height="64" rx="14" fill="#0B0D0C" stroke="#33E4EAE6" stroke-width="1.5"/>
+  <circle cx="32" cy="32" r="20" fill="none" stroke="#B4D6BE" stroke-width="2"/>
+  <circle cx="32" cy="32" r="12" fill="none" stroke="#68B684" stroke-width="1.25" stroke-dasharray="4 3"/>
+  <circle cx="32" cy="32" r="3" fill="#F7D154"/>
+  <path d="M32 6v6M32 52v6M6 32h6M52 32h6" stroke="#F2F5F3" stroke-width="1.75" stroke-linecap="round"/>
+  <path d="M12 18v-6h6M52 18v-6h-6M12 46v6h6M52 46v6h-6" fill="none" stroke="#E5A93C" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
