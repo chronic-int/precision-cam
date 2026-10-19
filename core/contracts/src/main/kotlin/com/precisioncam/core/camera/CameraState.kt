@@ -140,8 +140,13 @@ object CameraReducer {
                     if (state.releaseAfterFinalization) setOf(CameraEffect.RELEASE_CAMERA) else emptySet())
             }
             CameraEvent.ThermalRecovered -> return if (state.thermalBlocked && !state.video.busy)
-                accept(state.copy(thermalBlocked = false, recovery = if (state.recovery == RecoveryState.COOLING_DOWN) RecoveryState.NONE else state.recovery)) else reject()
-            CameraEvent.Retry -> return if (state.preview == PreviewLifecycle.ERROR && state.foreground && state.permissionGranted && !state.video.busy && state.retriesRemaining > 0)
+                accept(state.copy(thermalBlocked = false, recovery = when {
+                    state.recovery != RecoveryState.COOLING_DOWN -> state.recovery
+                    !state.permissionGranted -> RecoveryState.PERMISSION_REQUIRED
+                    state.preview == PreviewLifecycle.ERROR -> if (state.retriesRemaining > 0) RecoveryState.RETRY_AVAILABLE else RecoveryState.USER_ACTION_REQUIRED
+                    else -> RecoveryState.NONE
+                })) else reject()
+            CameraEvent.Retry -> return if (state.preview == PreviewLifecycle.ERROR && state.foreground && state.permissionGranted && !state.thermalBlocked && !state.video.busy && state.retriesRemaining > 0)
                 accept(state.copy(preview = PreviewLifecycle.DISCOVERING, recovery = RecoveryState.NONE, recoveryError = null, retriesRemaining = state.retriesRemaining - 1),
                     setOf(CameraEffect.INVALIDATE_CAPABILITIES)) else reject()
             else -> Unit
@@ -155,7 +160,11 @@ object CameraReducer {
         val recovery = when (event) {
             CameraEvent.PermissionRevoked -> RecoveryState.PERMISSION_REQUIRED
             CameraEvent.CriticalThermal -> RecoveryState.COOLING_DOWN
-            is CameraEvent.CameraFailed -> if (state.retriesRemaining > 0) RecoveryState.RETRY_AVAILABLE else RecoveryState.USER_ACTION_REQUIRED
+            is CameraEvent.CameraFailed -> when {
+                state.thermalBlocked -> RecoveryState.COOLING_DOWN
+                state.retriesRemaining > 0 -> RecoveryState.RETRY_AVAILABLE
+                else -> RecoveryState.USER_ACTION_REQUIRED
+            }
             else -> state.recovery
         }
         val interruption = when (event) {
