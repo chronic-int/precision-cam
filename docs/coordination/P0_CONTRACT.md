@@ -90,3 +90,18 @@ The local SDK/cache/build outputs are ignored and are not repository deliverable
 
 Overall P0 remains partial until Antigravity's documents, independent review and
 owner approval exist. Prompt A's delivered scope is listed in FILES_CHANGED.md.
+
+## Final hardening assignment (2026-10-19)
+
+Continue the existing foundation at reviewed a4398cb; do not restart or implement
+P1. Codex additionally owns .github/workflows/. Antigravity work was read using
+Git at initial 48db4c7 and updated 7702a3a as its separate branch advanced; no
+supporting files were changed or merged. Current review response, validated SHAs
+and file list are in P0_HARDENING_REPORT.md.
+
+Only p0/codex-foundation may be committed/pushed by this assignment. No main,
+force push, merge or integration/p0 creation. The owner will separately authorize
+integration after both agents finish. Supporting work exists but independent
+integration review and acceptance are outstanding; overall P0 is not declared done.
+Contract 0.2 introduces breaking typed APIs; reconcile those in the authorized
+integration review while preserving each owner's independent commits.

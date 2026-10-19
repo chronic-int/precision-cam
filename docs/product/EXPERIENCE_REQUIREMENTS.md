@@ -2,6 +2,8 @@
 
 2026-10-19. Lead feasibility constraints, not Antigravity's design system or full
 mode specifications. Final UX, tokens and state maps remain Prompt B deliverables.
+Antigravity's branch now contains those independent deliverables; integration and
+reconciliation with contract 0.2 require the separate owner-authorized step.
 
 - Daily-use Photo should prioritize a real viewfinder and reachable shutter over
   advanced controls. Keep the basic path understandable with autofocus/autoexposure.
@@ -9,11 +11,16 @@ mode specifications. Final UX, tokens and state maps remain Prompt B deliverable
   current per-camera evidence. Explain unavailable requested modes with an action.
 - Separate captured, processing and saved feedback. A gallery thumbnail appears
   as a successful output only after publication; failure offers retry/export.
+  Read exposure/processing/saving independently from PreviewLifecycle; saving does
+  not imply stopped preview. Private retained captures show an unexported count and
+  explain uninstall/cache risks until export, rather than a gallery success badge.
 - Clearly surface a selected video resolution/FPS and whether audio is enabled.
   During recording explain locked mode/lens changes; Stop remains reachable.
 - Natural / Precision Adaptive / Maximum Quality are user preferences, bounded by
   support and performance. Show when a requested advanced profile used the baseline;
   no AI badge when no model/engine ran. Do not imply OEM processing is fully known.
+  RAW bypasses enhanced processing with an explicit reason; an advanced preference
+  never silently changes RAW into JPEG. Natural is the only baseline path in P1.
 - Permission denial, absent camera, camera busy, storage full, overheat and failed
   save are first-class states. Each needs clear text and a viable recovery path.
 - Use system insets and cutout-safe areas, portrait/landscape behavior, >=48 dp

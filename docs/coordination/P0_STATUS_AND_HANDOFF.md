@@ -1,72 +1,41 @@
-# Prompt A status and Antigravity handoff
+# P0 hardening status and integration handoff
 
-Date: 2026-10-19. Prompt A is DONE within its foundation scope; build evidence is
-recorded separately. Overall P0 remains PARTIAL pending Prompt B, independent review
-and explicit owner approval. P1 readiness: NO. No implementation transition is
-self-authorized by this document.
+2026-10-19. Technical hardening is prepared for independent review; overall P0
+acceptance remains with the owner. No P1 implementation or integration is authorized
+by this document. See P0_HARDENING_REPORT.md for exact results, findings and files.
 
-## Reproducible baseline
+- Repository: https://github.com/chronic-int/precision-cam (private).
+- Lead working/push branch: p0/codex-foundation only.
+- Previously reviewed baseline: a4398cb479e50999eae0c5d3557c7dff0c1c8e1b.
+- Hardened source/CI head: fc7afc8104e7feddebe59394a83e3393490fe8e9.
+- Antigravity initially read: 48db4c74cf8f2a1e6d27a8c4c9b6e7174e857cc8.
+- Updated Antigravity review read: 7702a3a51f9f5f323aacef7ce30372ba8e0ee837.
+- Actual common ancestor: a4398cb479e50999eae0c5d3557c7dff0c1c8e1b.
+- Final lead documentation head is identified by the final response and
+  `git rev-parse origin/p0/codex-foundation`; its source/build inputs match the
+  checked source/CI head above unless a later source change explicitly supersedes it.
 
-- Local repository: D:\PRECISION CAM
-- Lead branch: p0/codex-foundation
-- Initial contract/base SHA: 92ec8a7ef7adbe8e933ef9a08cafdcaa318b5985
-- Validated source SHA: ec0c6c12b14050ba1aa03b0a893cf767bd27aae6
-- Shared contract: docs/coordination/P0_CONTRACT.md
-- GitHub repository: https://github.com/chronic-int/precision-cam (private, created
-  at the owner's request; the final response reports the pushed head).
-- To resolve the final technical head after fetching:
-  `git rev-parse origin/p0/codex-foundation`.
+Antigravity's docs/ux, docs/modes and docs/qa were only read via Git; none was
+copied, edited or merged. No integration/p0 branch or main was created/modified.
+The source work preserves the two-module layout and labelled shell. New reducer,
+controls, media outcomes and qualification rules are pure contracts, not adapters.
 
-The initial SHA contains the ownership contract and Git hygiene only. Later lead
-commits add technical documents and code. Antigravity may start from the initial
-SHA to avoid overlap, then inspect the final lead documents through git show or
-a separate read-only checkout. Alternatively, before starting, agree to use the
-final lead head as its new base and record that exact SHA in its handoff. Never
-rebase an active shared branch without agreement.
+For the separately authorized integration step, first fetch and pin both final
+heads again: either branch can advance independently. Compare ownership paths and
+review the merged documentation/API semantics before any integration action. Use
+the final lead documentation head as the technical base and the exact agreed
+Antigravity head for supporting work; do not integrate from only the old 92ec8a7
+initial-contract commit. No merge command has been executed by this assignment.
 
-Example after clone/fetch, from the lead checkout:
+Reconcile 0.1 terms with 0.2: flat CameraState/Saved/BurstCandidate/BUDGET_LIMIT are
+replaced; generation-scoped DEVICE_OBSERVATION and full exact configuration proof
+are mandatory. The updated Antigravity review confirms C-01–C-07 at source 10c25c5;
+C-10 is now addressed with RAW_BYPASSES_PROCESSING. C-09 overlapping save queues
+remains a measured, bounded later enhancement. Do not infer physical lens access,
+publish retained private media as saved, equate thermal status with Celsius, or
+activate recipes/models absent from a qualified installed registry.
 
-```text
-git worktree add ../precision-cam-antigravity -b p0/antigravity-ux-qa 92ec8a7ef7adbe8e933ef9a08cafdcaa318b5985
-git show origin/p0/codex-foundation:docs/product/PRODUCT_REQUIREMENTS.md
-git show origin/p0/codex-foundation:docs/architecture/CAPABILITY_CONTRACT.md
-```
-
-Antigravity's assignment remains Prompt B only: docs/ux, docs/modes and docs/qa.
-Do not edit root build files, app, core, README, product, architecture, roadmap or
-coordination. No feature/camera-ui work has been assigned. Report severity/evidence/
-suggestion/owner findings against the architecture. This chat has not launched or
-messaged Antigravity, produced Prompt B documents or claimed its work is complete.
-
-## Delivered foundation and decisions
-
-App + pure core:contracts avoids empty modules while preserving six logical
-boundaries. minSdk 23, compile/target 37; stable compatible versions and caveats in
-ADR 0001. CameraX 1.6.2 is pinned for future mainstream capture; Camera2 is scoped
-to evidence-backed needs. Photo planning defaults to verified simple routes;
-unknown/advertised support does not enable a feature. Video owns independent
-recording/finalization resources. Native and neural work are deferred pending
-measured benefit and correctness. No camera functions are simulated in the shell.
-
-The following documents exist: product scope/experience constraints, system
-architecture, typed capability/fallback contract, Precision Engine contract,
-five ADRs, official research/version evidence, proposed quality/benchmark gates,
-P1 sequence, build instructions and this handoff. FILES_CHANGED.md lists exact paths.
-
-## Risks and open decisions
-
-| Priority | Risk / current evidence | Owner and next action |
-| --- | --- | --- |
-| HIGH | No connected physical device; camera/RAW/lens/codec/quality/thermal behavior NOT RUN | Owner/QA provides test cohort; Codex collects actual capability reports in P1 |
-| HIGH | Prompt B and independent review absent; product scope/UX/QA approval not granted | Owner starts Antigravity from agreed SHA, requests review, then approves/revises P0 |
-| HIGH | Current dependencies/runtime need install/launch verification on API 23 and latest API, beyond manifest checks | Codex/QA tests emulators and physical APIs before release |
-| MEDIUM | Deliberate AGP/KGP compatibility intersection leaves newer AGP patch fixes unadopted | Codex evaluates patch upgrade with Kotlin/Gradle validation before P1 release work |
-| MEDIUM | Minimal model lacks persisted generation envelope, full Camera2 ranges/calibration and actual state reducer | Codex adds Android adapter types and meaningful tests before feature use |
-| MEDIUM | Thermal API absent below 29; total RAM and GPU/NPU identity cannot prove workload affordability | Performance adapter uses conservative baseline and measured memory reservations; no advanced burst by default |
-| MEDIUM | RAW and extension stream/latency behavior differs per camera and may be opaque | Feature-specific validation; explicit unsupported state and baseline option |
-| MEDIUM | Legacy storage permission and save recovery are planned only | Test API 23–28 permission/SAF and API 29+ pending MediaStore publication in P1 |
-| LOW | App ID/name and provisional shell colors are not store/brand decisions | Owner approves identity; Antigravity proposes final design system |
-
-No measured image quality, energy advantage, stock-camera superiority or production
-reliability is claimed. Numeric quality gates are proposed until approved and run.
-Next action after this handoff is P0 supporting work and review, not a P1 commit.
+All physical-device, ISP, thermal, neural and image-quality acceptance remains
+NOT RUN. Public 1.0 scope changes, P0 acceptance, integration branch creation/merge
+and transition to P1 require the owner's separate decision. The master roadmap
+retains all 13 modes; no mode was removed or silently rescheduled from a commitment.

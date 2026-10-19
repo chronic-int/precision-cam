@@ -46,3 +46,31 @@ manufacturer-extension support remain NOT RUN on actual hardware.
 Recheck releases/compatibility before production, then record upgrades in a new
 ADR with a clean build and regression results. Numeric performance targets require
 device measurements and owner approval, not source citations alone.
+
+## P0 hardening retrieval, 2026-10-19
+
+- Re-read official AGP 9.3 notes and Kotlin Gradle compatibility: keep the tested
+  intersection in ADR 0001 and record outstanding patch/release-shrinking risks.
+- [PowerManager thermal status](https://developer.android.com/reference/android/os/PowerManager):
+  LIGHT/MODERATE are reported throttling categories, not Celsius, safe-workload
+  certificates or a measured time-to-overheat. Require recipe-specific coverage.
+- [Android 17 behavior changes](https://developer.android.com/about/versions/17/behavior-changes-17):
+  large-screen orientation/resizability restrictions cannot be restored with the
+  old opt-out at target 37. Preserve adaptive layouts and test actual rebind behavior.
+- [App-specific storage](https://developer.android.com/training/data-storage/app-specific)
+  and [ExifInterface](https://developer.android.com/reference/androidx/exifinterface/media/ExifInterface):
+  private media uninstall/cache lifecycle and metadata handling inform the new
+  MEDIA_AND_PRIVACY_CONTRACT. No OEM tag injection was measured here.
+- Official action repositories: [checkout](https://github.com/actions/checkout),
+  [setup-java](https://github.com/actions/setup-java), [Gradle actions](https://github.com/gradle/actions),
+  [upload-artifact](https://github.com/actions/upload-artifact). Resolved current
+  v7/v6/v5/v6 tags through GitHub API to full commit SHAs used in the workflow.
+- [GitHub secure action use](https://docs.github.com/en/actions/reference/security/secure-use)
+  informs immutable revision pins and read-only repository permissions.
+- [Android CLI](https://developer.android.com/tools/agents/android-cli) and official
+  repository metadata establish current slash-delimited package installation.
+  Downloaded Linux tools 23.0, checked official metadata SHA-1 and calculated the
+  pinned SHA-256 0877a1d048fe4a24efe2eff536ca4223f7adeb58648bb81909d33c446918cfa8.
+- [actionlint](https://github.com/rhysd/actionlint) v1.7.12 Windows binary was checked
+  against its release SHA-256 list. Local workflow syntax passed; shellcheck was
+  unavailable. Hosted execution status is separate in P0_HARDENING_REPORT.md.

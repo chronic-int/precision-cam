@@ -31,7 +31,7 @@ from the qualified recipe; no blanket latency claim for Night or Maximum Quality
 
 | Layer | P0/P1 use | What it cannot prove |
 | --- | --- | --- |
-| JVM unit | Unknown/advertised gating, hardware-level independence, RAW refusal, exact sessions, budget overflow, thermal and record isolation | Real sensor exposure, HAL/encoder correctness, JPEG quality, lens behavior |
+| JVM unit | Provenance/generation and exact combination matching, per-camera controls, RAW/refusal/bypass, qualified profile/resource admission, overflow, orthogonal state ordering and record/finalization isolation | Real sensor timing, Android lifecycle callbacks, HAL/encoder correctness, JPEG quality, lens behavior or actual thermal safety |
 | Android build/lint | SDK/dependency/resource/manifest and static API validation | Runtime UI/camera behavior or permission results |
 | Emulator API 23, 28, 29, latest stable | Launch, permission states, navigation shell, rotation, process death, MediaStore API split and basic simulated camera plumbing | Actual RAW/manual/lenses, image quality, sustained encoder/thermal/energy |
 | Physical low-memory/older API | Simple rear/front JPEG, legacy publication/SAF, lifecycle, memory/unknown thermal | Other OEM/device feature behavior |

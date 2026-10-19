@@ -1,6 +1,6 @@
 # System architecture
 
-Technical proposal, 2026-10-19. Only the shell, pure contracts and planning policy
+P0 hardening, 2026-10-19. Only the shell, pure contracts, reducer and planning policy
 exist in P0. All Android camera/media adapters and processing implementations
 below are planned. Decisions: ADRs 0001–0005; references: RESEARCH.md.
 
@@ -25,30 +25,54 @@ modules at that point if the adapters acquire independent dependencies. Do not
 create six empty Android libraries. `feature/camera-ui/` remains reserved and
 uncreated; no UI ownership has been transferred to Antigravity for implementation.
 
-## Planned capture state machine
+## Orthogonal state protocol
 
-| Current state / event | Next state and required action |
+CameraState is an aggregate consumed through the pure CameraReducer. The reducer
+validates event order and returns state plus effects; it performs no Android access,
+processing, media IO or P1 coordinator work.
+
+| Axis | States / responsibility |
 | --- | --- |
-| CLOSED / foreground entry | AWAITING_PERMISSION if missing; otherwise DISCOVERING |
-| AWAITING_PERMISSION / grant | DISCOVERING; fresh probe, no stale saved permission assumption |
-| AWAITING_PERMISSION / denial | Remain with rationale/settings recovery; no repeated prompt loop |
-| DISCOVERING / evidence ready | BINDING; validate exact chosen baseline streams |
-| BINDING / successful bind and first frame | PREVIEWING; enable capture only when usable |
-| BINDING / unsupported combination | Try one simpler supported route, then ERROR with reason |
-| PREVIEWING / shutter accepted | CAPTURING; serialize camera commands and reject duplicate pending shutters |
-| CAPTURING / frames received | SAVING; processing can continue on bounded worker; baseline first |
-| SAVING / publication complete | PREVIEWING; emit Saved URI and enable gallery entry |
-| PREVIEWING / start video | RECORDING after recorder start event, not button press |
-| RECORDING / stop or lifecycle interruption | FINALIZING; stop recorder, await final event, publish valid media |
-| FINALIZING / success or failure handled | PREVIEWING if foreground, else SUSPENDED; release surfaces afterwards |
-| Any / permission revoked, camera disconnected, storage error | Structured failure; close leases, bounded recovery as below |
-| Any non-recording / background | SUSPENDED; cancel pending capture safely, release camera resources |
-| SUSPENDED / foreground | Recheck permission, camera IDs, budgets and bind; never restore a stale recording |
+| PreviewLifecycle | CLOSED, AWAITING_PERMISSION, DISCOVERING, BINDING, ACTIVE, SUSPENDED, ERROR |
+| Photo exposure | IDLE, EXPOSING, COMPLETE, FAILED; actual acquisition completion is an independent event |
+| Background processing | IDLE, RUNNING, COMPLETE, FAILED; may continue after preview suspension |
+| Media saving | IDLE, WRITING, RECOVERABLE, PUBLISHED, FAILED; no gallery success before publication |
+| Video | IDLE, STARTING, RECORDING, FINALIZING, FINALIZED, FAILED; independent finalization |
+| Recovery | Typed action/error, bounded retry and an independent thermal block |
 
-This table is the implementation contract; the enum is not a working reducer.
-SAVING is a user operation state; preview may continue if the bound route permits.
-P1 permits at most one in-flight capture/write to make ownership and failure
-semantics testable. Later queueing requires memory reservation and explicit UI.
+Open(permission,generation) -> ProbeCompleted(generation) -> PreviewStarted(generation)
+drives readiness. Stale bind/probe callbacks are rejected. Interruption advances the
+generation and emits INVALIDATE_CAPABILITIES. Camera switching uses a new number;
+replacing a live coordinator's nonce is rejected. The P1 Android actor must serialize
+events and recheck exact session proof before capture; configuration/lens changes
+outside this reducer must also invalidate its generation.
+
+Shutter(id) -> ExposureCompleted(id,processingRequired) -> optional
+ProcessingCompleted(id,AppliedProcessing) -> SaveStarted(id) -> MediaPublished or
+MediaRetained. Preview can remain ACTIVE throughout exposure, processing and saving.
+Exposure completion is neither processing completion nor media publication. The
+adapter must observe actual acquisition completion, not a button animation. Mapping
+sensor exposure/burst acquisition timing needs physical validation.
+
+CaptureSession exposes this aggregate and an event callback before returning its
+terminal outcome. Operation IDs must be unique across coordinator lifetimes;
+mismatched callbacks and immediate ID reuse are rejected. Initially allow one
+in-flight photo operation. A separate repository tracks retained private media
+after that operation terminates. No UI integration is implemented in P0.
+
+Backgrounding cancels unfinished exposure and suspends preview but preserves
+already-acquired processing/saving. These jobs still need bounded workers and
+process-death-safe storage in P1; reducer state is not durability. Critical thermal
+requests cancellation of optional processing and requires measured recovery;
+permission changes cannot erase the thermal block.
+
+VideoStartRequested -> VideoStarted -> VideoStopRequested -> VideoFinalized.
+New photo/video starts are blocked while the other operation is in flight.
+Interruptions emit FINALIZE_VIDEO; RELEASE_CAMERA is deferred until finalization.
+Repeated interruptions do not issue duplicate finalization. Camera retries cannot
+race it; one automatic retry is permitted before user action is required. The P1
+actor must add finalization timeouts/resource cleanup for absent or failed callbacks,
+without claiming a successful output. This pure protocol is not a recorder.
 
 ## Photo route
 
@@ -56,14 +80,14 @@ semantics testable. Later queueing requires memory reservation and explicit UI.
 2. Probe advertised support and negotiate a baseline Preview + JPEG session;
    successful binding makes that exact tuple VERIFIED. No deadlock: internal
    validation binds the candidate before the pure policy can offer capture.
-3. Select baseline unless an implemented, qualified engine, a verified alternate
-   Preview + YUV route and a measured burst allowance all exist. P0 has no such
-   engine, so production assembly must supply no BurstCandidate.
+3. Select baseline unless an implemented per-profile registered recipe, matching
+   device/runtime qualification, exact Preview + YUV route and measured allowance
+   all exist. P0 has no engine/runtime registry entries; no custom processing is active.
 4. Capture metadata and frames off the main thread. On a processing failure use
    the retained anchor/original; never claim enhancement succeeded. A burst route
    must demonstrate single-YUV-frame encoding fallback before it can be qualified.
 5. Save through a media repository; publish atomically where the API permits.
-   The shutter callback and processing result cannot emit CaptureOutcome.Saved.
+   The shutter callback and processing result cannot emit CaptureOutcome.Published.
 6. Close all frame/output leases exactly once by ownership. Cancellation must
    close frames, pending descriptors and partially written owned output rows.
 
@@ -128,13 +152,19 @@ pending, then report URI. Delete only the failed owned row on unrecoverable fail
 API 23–28: permission-gated WRITE_EXTERNAL_STORAGE with maxSdkVersion 28 for shared
 gallery publication; handle denial with app-private temporary capture and explicit
 Storage Access Framework export. Do not report a private temp file as gallery
-publication. Reading other apps' libraries uses a system picker/appropriate URI
+publication. Expose unexportedPrivateMediaCount and warn that private media is lost
+on uninstall; cache may also be evicted. Use durable private/no-backup files for
+unexported captures. A dismissible export prompt alone is insufficient.
+Reading other apps' libraries uses a system picker/appropriate URI
 grant; no blanket read permission for the capture MVP. Never use DATA column paths.
 
 Apply sensor orientation/display transform to preview and capture target rotation;
 record EXIF or encoded orientation exactly once and validate 0/90/180/270 degrees.
-Saved front images do not inherit preview mirroring implicitly. Configuration
-changes preserve user selection but invalidate surface-bound session evidence.
+Saved front images do not inherit preview mirroring implicitly. Separate display
+rotation/targetRotation updates from actual surface/configuration changes: keep
+a valid binding when its configuration is unchanged and invalidate when changed.
+Test fold/unfold, resized multi-window and large screens. Do not add an orientation
+lock or promise a universal rebind blackout duration (C-08).
 
 No INTERNET permission, ads, telemetry, accounts, remote model resolution or
 photos in logs. Geolocation is absent until a separately consented feature.
@@ -144,3 +174,8 @@ gallery/cloud service backing up media they save. Prune owned private temporary
 files and reviewed stale pending rows. Explicit diagnostic export is redacted.
 Native crash/performance collection in future requires a documented local-first
 policy and user consent before any network transmission.
+
+EXIF privacy, recovery and diagnostic sanitization are defined in
+MEDIA_AND_PRIVACY_CONTRACT.md. Preserve useful photographic metadata by default;
+do not copy opaque HAL metadata into diagnostics or blanket-strip ordinary photos
+to solve an export-privacy problem.

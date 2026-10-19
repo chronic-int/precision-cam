@@ -1,6 +1,6 @@
 # Product requirements
 
-P0 technical proposal, 2026-10-19. Owner approval pending. This is not a release
+P0 hardening, 2026-10-19. Owner approval pending. This is not a release
 feature list. Detailed UX, mode interactions and device QA belong to Antigravity.
 
 ## Purpose and users
@@ -19,13 +19,17 @@ every mode works on every device. No camera is a supported empty/error state.
 | Stage | Deliverable | Explicit limits |
 | --- | --- | --- |
 | P0 | Architecture, contracts, capability/fallback unit tests, labelled Compose shell | No live viewfinder, shutter, recording, hardware probing or image enhancement |
-| P1 | Actual CameraX preview and JPEG capture, camera permission recovery, per-camera probe, lifecycle, orientation, reliable media saving | Owner must authorize transition after P0 review; do not implement advanced modes here |
+| Internal alpha / P1 | Actual CameraX preview and JPEG capture, camera permission recovery, per-camera probe, lifecycle, orientation, reliable media saving | Owner must authorize P1 after P0 review; this hardening task implements no Android camera adapter |
 | MVP after P1 | Daily-use Photo plus supported SDR Video; front/rear selection, exposed lens selection, tap focus, AE compensation, zoom, gallery entry and settings | Each control needs runtime support and physical-device evidence; microphone optional |
-| 1.0 candidates | Pro Photo, RAW/DNG, supported OEM Portrait/Night; measured Natural/Precision Adaptive profiles | Scope can shrink after feasibility and quality review; no guaranteed feature parity with stock apps |
-| Later/research | Pro Video, custom fusion/HDR, Panorama, Time-lapse, Slow Motion, Macro, High Resolution, segmentation and neural super-resolution | Separate validated pipelines and release decisions; never presented as currently working |
+| Public 1.0 target | Existing proposal: Photo/Video plus Pro Photo, RAW/DNG, supported Portrait/Night and qualified processing where available | This is not an owner-approved freeze. Any change to committed public 1.0 scope requires explicit owner approval; technical leads cannot silently remove modes |
+| Full product vision | Photo, Portrait, Video, Pro Photo, Pro Video, Night, Panorama, Time-lapse, Slow Motion, Macro, High Resolution, RAW/DNG and Document; measured computational photography | All 13 modes stay on the master roadmap. Engineering order does not assign or remove a public release promise |
 
 P1 completion does not itself complete MVP. MVP excludes custom neural inference.
 Offline core capture must work on first launch with airplane mode and no account.
+The master milestone/mode matrix and owner scope-change rule are in
+`docs/roadmap/MASTER_PRODUCT_ROADMAP.md`. Modes outside the current 1.0 proposal
+remain planned with release slot requiring owner decision, rather than silently
+being excluded from a committed public target. No unilateral scope shrink is authorized.
 
 ## Mode inventory and capability gates
 
@@ -37,15 +41,15 @@ These are engineering scope gates; Antigravity defines full mode contracts later
 | Video | MVP | Recorder + preview combination, encoder/profile, resolution/FPS/dynamic range. Try supported lower quality explicitly; never stall on photo processing |
 | Portrait | 1.0 candidate | Available portrait extension on this camera/session, or separately validated segmentation; otherwise unavailable |
 | Pro Photo | 1.0 candidate | Manual exposure/focus keys and valid ranges; omit individual unsupported controls |
-| Pro Video | Later | Manual controls must survive recording with correct timestamps and encoder configuration; auto video is a separately labelled option |
+| Pro Video | Full vision; owner assigns release | Manual controls must survive recording with correct timestamps and encoder configuration; auto video is a separately labelled option |
 | Night | 1.0 candidate | OEM extension or measured multi-frame pipeline; baseline Photo is offered explicitly |
-| Panorama | Later | Alignment, seam/motion handling and capture guidance validated; no pretend panorama from one crop |
-| Time-lapse | Later | Stable timed capture, storage and timestamp encoding; interrupted session recoverability |
-| Slow Motion | Later | Exposed high-speed size/FPS plus constrained-session and encoder compatibility; playback metadata checked |
-| Macro | Later | Actual close-focus capability or accessible macro lens with measured focus distance; digital crop is labelled crop |
-| High Resolution | Later | Exposed full-resolution output/maximum-resolution sensor mode and supported session; no interpolated resolution claim |
+| Panorama | Full vision; owner assigns release | Alignment, seam/motion handling and capture guidance validated; no pretend panorama from one crop |
+| Time-lapse | Full vision; owner assigns release | Stable timed capture, storage and timestamp encoding; interrupted session recoverability |
+| Slow Motion | Full vision; owner assigns release | Exposed high-speed size/FPS plus constrained-session and encoder compatibility; playback metadata checked |
+| Macro | Full vision; owner assigns release | Actual close-focus capability or accessible macro lens with measured focus distance; digital crop is labelled crop |
+| High Resolution | Full vision; owner assigns release | Exposed full-resolution output/maximum-resolution sensor mode and supported session; no interpolated resolution claim |
 | RAW/DNG | 1.0 candidate | RAW capability, RAW output/session and matching capture result/DNG metadata; never substitute JPEG silently |
-| Document | Later optional | Perspective/legibility processing and user review; never invent missing characters |
+| Document | Full vision; owner assigns release | Perspective/legibility processing and user review; never invent missing characters |
 
 All modes start UNKNOWN until their adapter probes the selected camera. Runtime
 support and implementation readiness are independent: a supported sensor does

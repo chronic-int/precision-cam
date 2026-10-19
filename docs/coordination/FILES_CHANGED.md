@@ -1,5 +1,8 @@
 # Prompt A file manifest
 
+Historical initial 44-file manifest. The final hardening assignment's exact changed
+paths and current evidence are in [P0_HARDENING_REPORT.md](P0_HARDENING_REPORT.md).
+
 Exact repository-relative paths for this task, including the initial handoff
 commit. All are new files in an initially empty directory; .gitignore,
 .gitattributes and P0_CONTRACT.md were refined after the initial commit.

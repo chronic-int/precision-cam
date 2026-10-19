@@ -1,5 +1,9 @@
 # Build and test evidence
 
+Historical initial foundation evidence at a4398cb. Current hardening results are
+in [P0_HARDENING_REPORT.md](P0_HARDENING_REPORT.md); the original 16-test evidence
+below is preserved as history, not the current suite count or contract schema.
+
 Observed 2026-10-19 on Windows 11, PowerShell, Temurin 25.0.1, Gradle wrapper
 9.6.1. This is Prompt A verification only, not P0 approval or camera acceptance.
 Validated final source commit: ec0c6c12b14050ba1aa03b0a893cf767bd27aae6.

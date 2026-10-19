@@ -1,123 +1,162 @@
-# Capability and fallback contract
+# Capability and adaptation contract
 
-Schema v0.1, 2026-10-19. Code: `core/contracts/.../device/Capabilities.kt` and
-`camera/PhotoPolicy.kt`. Reports below are synthetic examples, not device tests.
+Version 0.2, P0 hardening, 2026-10-19. Replaces the 0.1 contract at a4398cb.
+Kotlin types under core/contracts are platform-independent protocols, not Android
+probes, camera/ISP measurements or implementations. No live evidence exists in P0.
 
-## Evidence, identity and validity
+## Evidence and invalidation
 
-Each CameraManager-accessible ID has an independent immutable CameraCapabilities
-report: facing, hardware level, physical IDs, per-feature evidence, exact still
-session combinations and video profiles. ID strings are opaque and session-local;
-never assume 0 is rear, 1 is front or physical IDs are independently openable.
-Record physical membership on API 28+, then verify exposure/control through the
-chosen logical/physical route. A marketing lens name is not runtime evidence.
+CameraCapabilities is one selected accessible camera ID and SessionGeneration:
+camera ID, process nonce and process-wide monotonically increasing generation.
+Generate the nonce once when a new coordinator/process starts; never restore it
+from a capability export. A new process starts a new CameraState. Across camera
+switches, use a new generation number, not a per-ID counter that can revive an
+earlier observation. Generation exhaustion requires a fresh coordinator/nonce;
+it throws rather than wrapping. CameraReducer rejects old/replaced process nonces
+and stale probe/bind callbacks in its current coordinator.
 
-Support has four values:
-
-| Value | Meaning | UI consequence |
+| Support | Meaning | Operational admission |
 | --- | --- | --- |
-| UNKNOWN | Not queried, absent key, stale result, probe failed, permission unavailable | Not available; no negative hardware claim |
-| UNSUPPORTED | API reports absence, or exact combination fails with reproducible reason | Hide mode or show clear unavailability explanation |
-| ADVERTISED | Characteristics/CameraX/encoder query says possible | Eligible for internal validation only |
-| VERIFIED | Exact configuration/feature exercise succeeded in this binding generation | Eligible if implementation exists, budget permits and current permission holds |
+| UNKNOWN | Not probed, missing key, failure or stale information | Disabled pending evidence |
+| UNSUPPORTED | Reported absent or exact configuration failed | Disabled with accurate reason |
+| ADVERTISED | API says a configuration/control may work | Internal probing only |
+| VERIFIED | Trusted observer exercised the exact feature/configuration | Still requires current generation and DEVICE_OBSERVATION origin |
 
-VERIFIED is operational evidence, not image-quality certification. Camera2 hardware
-levels describe platform guarantees but do not replace checks. A missing key stays
-unknown. Successful JPEG alone cannot verify JPEG+RAW or Video+Analysis. Never
-union support across cameras. Evidence source is a concise local probe/reference,
-not an identifier or image payload. The Android adapter must attach generation,
-OS/build, configuration and probe version in its report envelope, since P0's
-minimal Kotlin model is not a durable serialized report format.
+CapabilityEvidence defaults to SYNTHETIC. A VERIFIED string/enum alone never enables
+capture. isVerifiedFor checks support, origin and complete generation. Synthetic
+examples and diagnostic imports are not live observations and cannot be promoted
+by the UI. Only the future trusted Android probe/engine registry constructs device
+observations after exercising the operation. These types are assertions across a
+trusted code boundary, not cryptographic attestations against hostile in-process
+code. There is no deserializer that grants trusted status to an imported report.
 
-Invalidate operational evidence after permission loss, camera disconnect,
-lifecycle surface recreation, camera switch, OS/app/driver change or bind error.
-Re-query advertised facts on app/OS updates; recreate session evidence every bind.
-Serialize coordinator actions so permission/budget cannot change unnoticed between
-planning and execution; recheck volatile facts before shutter/record start.
+Tests explicitly emulate the trusted observer with unit-labelled values so they
+can exercise positive paths. That does not make their results physical-device
+verification. Explicit SYNTHETIC inputs are rejected even when Support is VERIFIED.
 
-## Probe matrix and feature gates
+Invalidate on permission loss, disconnect, camera/lens route or configuration
+change, surface recreation, software/driver change and failed binding. Reducer
+interruptions advance the generation and request clearing cached observations;
+the P1 coordinator also advances for configuration changes outside the reducer.
+Recheck volatile permission, epoch, recording and budget immediately before capture.
+Characteristics may be cached as advertised facts, never as a revived live session.
 
-| Domain | Read/query | Required operational check |
-| --- | --- | --- |
-| Camera access | CameraManager.cameraIdList, CameraX selectors, lens facing | Permission grant, open/bind; gracefully handle empty list/busy/security failures |
-| Formats/sizes | StreamConfigurationMap for JPEG, YUV_420_888, RAW_SENSOR and PRIVATE preview | Exact simultaneous outputs at selected sizes; bind/session query where supported plus actual bind |
-| RAW | REQUEST_AVAILABLE_CAPABILITIES_RAW, sizes, raw metadata/result | Matched sensor result + RAW frame, DNG creation and decode; no assumption of manual exposure |
-| Manual exposure | MANUAL_SENSOR, available request/result keys, ISO/exposure/frame-duration ranges | Apply within ranges; confirm capture result, 3A interaction and active lens |
-| Focus | AF modes, minimum focus distance, request/result support | Fixed-focus is a valid result; confirm manual range and focus behavior |
-| Flash/AE/AWB | Per-camera flash, AE modes, compensation range/step, locks, AWB support | Effective result under chosen capture/extension session |
-| Stabilization | Optical/video stabilization modes and CameraX combination support | Verify active mode, crop/FOV, resolution/FPS/dynamic-range restrictions |
-| High speed | Constrained high-speed capability, size/FPS pairs | Supported high-speed session plus encoder and output playback rate |
-| Video | Recorder capabilities, encoder/profile constraints, dynamic range | Exact preview+record configuration; finalize and decode clip with timestamps/audio |
-| Extensions | ExtensionsManager per-camera/per-mode availability | Supported extension use cases; successful extension session; latency/cancellation; disable on error |
-| Logical/physical lenses | Logical multi-camera and physical IDs; focal lengths, zoom/focus ranges | Actual route accessibility and switch behavior; no forced private OEM access |
-| High resolution | Exposed output sizes and maximum-resolution sensor-mode map where available | Correct sensor pixel mode and allowed streams; measure latency/memory |
-| Compute | Runtime backend enumeration, model operators, driver/runtime tuple | Compile, reference-output correctness, latency/peak-memory/energy qualification |
+## Exact session combinations
 
-Additional Android-specific ranges, calibration and request keys belong in versioned
-adapter records before the relevant feature is implemented. P0's core model does
-not pretend to enumerate the entire Camera2 API. VideoProfile records size, FPS,
-MIME, dynamic range, stabilization and evidence as one tuple, not independent flags.
+StreamSpec includes format, dimensions, role (preview/still/analysis/video) and
+optional physical route ID. SessionConfiguration defensively copies the stream
+set and exposes an unmodifiable view. Order is immaterial; contents are exact.
+SessionSettings also binds FPS range/auto, SDR/HDR range, stabilization, extension,
+high-speed session choice and sensor pixel mode. Future new session-affecting
+parameters must enter this key before a feature uses them.
 
-## Admission and fallback rules
+SessionVerification retains the separately observed configuration and scoped
+evidence. Copying a SessionCombination with extra streams, new size/role/route or
+changed settings cannot reuse its old verification. sessionFor(requested,current)
+requires equality against both the declared and independently observed configuration.
+Subset/superset matching and a format-only proof are prohibited.
 
-Permission denial wins before every route. CRITICAL thermal blocks camera work.
-When recording, still selection is unavailable: simultaneous capture is not
-qualified and rebinding would risk the recording. A verified two-stream baseline
-is mandatory; adding a third stream changes the session and must be revalidated.
+| Example request | Result with only a verified Preview + JPEG observation |
+| --- | --- |
+| Same preview/JPEG sizes, roles, settings and current epoch | Eligible baseline |
+| Preview + JPEG + analysis | Unverified; needs its own exact observation |
+| Preview + JPEG + RAW | Unverified; RAW feature and full combination also need evidence |
+| Changed output size/FPS/physical ID/stabilization/extension | Unverified |
 
-| Requested behavior | Admission | Fallback |
-| --- | --- | --- |
-| Natural JPEG | Verified Preview + JPEG | Unavailable if none; never claim capture works |
-| Adaptive/Maximum JPEG | Baseline exists, qualified engine candidate, verified Preview + YUV, nominal thermal, memory/frame/time allowance | Baseline JPEG with ENGINE_NOT_VALIDATED, YUV_SESSION_NOT_VERIFIED or BUDGET_LIMIT |
-| RAW/DNG | Verified RAW feature and Preview + RAW session | Explicit OUTPUT_NOT_VERIFIED; never JPEG substitution |
-| Video | Implemented recorder and verified VideoProfile/session tuple | User-visible supported lower quality; Photo remains separate |
-| OEM extension | Implemented path plus verified selected extension/session | Plain Photo only with explicit mode change/explanation |
+Explicitly verified three-or-more-output configurations are supported by sessionFor;
+they are not rejected by a fixed stream-count rule. baselineStillSession remains
+a deliberately simple two-output plain-SDR route: preview plus JPEG/RAW, no
+extension, high-speed session or maximum-resolution sensor mode. Negotiated FPS
+and stabilization may differ when the complete configuration was verified.
+It must not silently select a three-output superset. PhotoPolicy requires this
+simple fallback independently of any enhanced session.
 
-Maximum Quality cannot override critical/unknown thermal, memory, recording or
-missing evidence. On API <29 the standard thermal status API is unavailable;
-UNKNOWN admits baseline only until a documented device qualification supplies
-another trustworthy bounded strategy. No phone model gets a permanent exemption.
+VideoProfile describes an advertised codec/FPS configuration plus optional exact
+session proof. It is not a video admission API: P1/MVP must validate the recorder,
+encoder constraints, dynamic range, audio selection and finalizable media as well
+as camera binding before showing Record. No video profile is active in this shell.
 
-Adaptive and Maximum Quality share the same admission constraints in P0. A future
-qualified recipe selector may propose different candidates for the two preferences;
-the present policy does not implement two distinct image-processing algorithms.
+## Optional control descriptors
 
-Processing memory is an incremental allowance after camera/encoder/OS reserves.
-One qualified burst supplies measured peak bytes per frame including attributable
-scratch buffers and estimated p95 time. Compare bytes through division to avoid
-overflow. Shared fixed overhead must be included conservatively in this estimate
-or deducted before admission. Update allowance on memory pressure. P0 policy uses
-no invented default RAM size, benchmark or engine availability.
+ControlCapabilities has optional VerifiedControl values for zoom, focus, exposure
+compensation and manual exposure, plus separately observed physical lens routes.
+Each control retains its observed descriptor and current evidence; copied numeric
+bounds cannot borrow the old proof. Missing descriptors are unknown, not invented
+default ranges. UI availability calls availableFor(current), not support alone.
 
-## Synthetic example reports
+- ZoomCapability contains finite positive logical min/max ratios. It has no
+  optical-lens inference or automatic lens pills. A 0.5x/2x ratio proves no lens.
+- FocusCapability distinguishes FIXED from VARIABLE. Fixed focus requires zero
+  minimum focus distance and cannot claim tap AF; tap AE can still be available.
+  Variable focus uses a positive known distance or null when the range is unknown.
+- ExposureCompensation preserves integer min/max indices and a positive rational
+  EV step. Convert through Double to avoid integer multiplication overflow. Never
+  hard-code +/-2 EV or one-third EV for all cameras.
+- ManualExposure carries validated ISO/exposure bounds. Effective request/result
+  behavior, frame duration and 3A interactions still require adapter evidence.
+- PhysicalLensRoute carries an explicit physical ID and focal length. Membership
+  in a logical camera and advertised focal lengths are not openability evidence.
+  Its own VerifiedControl proof is required; never inherit features across IDs.
 
-These are test fixtures for schema communication; they are not measurements.
+Retain existing per-feature probing requirements: Camera2 RAW/MANUAL_SENSOR keys,
+request/result ranges, flash/AF/AE/AWB, output maps, constrained high-speed size/FPS,
+stabilization and extension availability. Hardware levels, OEM names and price are
+descriptive facts only. Device probing and physical acceptance remain NOT RUN.
 
-```json
-{
-  "schema": "0.1-synthetic", "bindingGeneration": 1,
-  "cameraId": "fixture-rear", "facing": "BACK", "hardwareLevel": "LIMITED",
-  "physicalCameraIds": [],
-  "features": {"RAW": {"support": "UNSUPPORTED", "source": "synthetic fixture"}},
-  "sessions": [{"streams": ["PRIVATE_PREVIEW:1280x720", "JPEG:1920x1080"],
-    "support": "VERIFIED", "source": "synthetic bind fixture"}],
-  "videoProfiles": [], "selectedRoute": "BASELINE_JPEG",
-  "fallback": "ENGINE_NOT_VALIDATED"
-}
-```
+## Recipe and resource admission
 
-```json
-{
-  "schema": "0.1-synthetic", "bindingGeneration": 1,
-  "cameraId": "fixture-front", "facing": "FRONT", "hardwareLevel": "FULL",
-  "physicalCameraIds": [], "features": {}, "sessions": [], "videoProfiles": [],
-  "requestedOutput": "RAW_DNG", "decision": "OUTPUT_NOT_VERIFIED"
-}
-```
+PhotoPolicy accepts per-profile RecipeRegistrations and the live ProcessingRuntime.
+Natural always plans the baseline. Adaptive prefers qualified candidates with
+lower measured p95 time; Maximum prefers higher qualified quality rank that fits.
+Maximum cannot be a renamed Adaptive execution with identical implementation,
+parameters, model, inputs and frame count; changing names/ranks/timing estimates
+alone does not create a distinct profile. No recipe is registered by the P0 app.
 
-The FULL label in the second fixture enables nothing by itself. A future export
-must include app/probe versions, OS/API, anonymized device class, selected tuple,
-support source, bind result and fallback reason. Keep no serial, account, unique
-advertising ID, location, image bytes or personal filenames. No automatic upload;
-the user reviews and initiates any export. Avoid persisting full build fingerprints
-in public reports; use a redacted software/driver version sufficient to reproduce.
+Admission requires IMPLEMENTED status, matching installed implementation version,
+qualification for the exact recipe snapshot/camera/runtime/driver/backend, actual
+correctness and baseline-encoding fallback evidence, locally available model hash
+when neural, verified exact preview + YUV session, measured thermal coverage and
+current resource allowance. Runtime/delegate presence alone is insufficient.
+No unknown or synthetic qualification admits an enhanced plan.
+
+ProcessingCost includes fixed overhead, frame count, per-frame bytes and measured
+p95 time. WorkloadBudget is incremental memory after camera/encoder/OS reserves.
+Its recordingActive flag means the entire VideoState.busy interval (starting,
+recording and finalizing), derived from the same serialized coordinator snapshot.
+Subtract fixed bytes before dividing remaining bytes by frame count; no unchecked
+sum or multiplication can overflow. Frame, time and memory limits are independent.
+Return all applicable reasons for qualified candidate failures.
+
+| Condition | Reason / adaptation |
+| --- | --- |
+| Missing profile/qualification | PROFILE_NOT_QUALIFIED |
+| No implementation / installed engine | PIPELINE_NOT_IMPLEMENTED / ENGINE_UNAVAILABLE |
+| Synthetic, stale/mismatched recipe or runtime/model | SYNTHETIC_QUALIFICATION / QUALIFICATION_MISMATCH / RUNTIME_UNAVAILABLE |
+| No exact enhanced input combination | YUV_SESSION_NOT_VERIFIED |
+| Memory / time / frame allowance exceeded | MEMORY_LIMIT / TIME_LIMIT / FRAME_LIMIT |
+| Unknown thermal, including unavailable legacy information | THERMAL_UNKNOWN; baseline only, never label it warm |
+| LIGHT/MODERATE without measured coverage | THERMAL_UNQUALIFIED; no automatic admission |
+| SEVERE | THERMAL_THROTTLED; baseline only |
+| CRITICAL | Unavailable, finalize recorder/release camera and cancel optional work |
+| Recording active | Still unavailable; never rebind or introduce blocking photo processing |
+| Advanced preference with RAW | RAW_BYPASSES_PROCESSING; original RAW route retained, no JPEG substitution |
+
+MODERATE can use a separately qualified reduced recipe only when its exact
+workload/conditions were measured and its reduced live memory/frame/time allowance
+fits. Do not extrapolate safety from the word MODERATE or divide frame counts by
+an invented universal constant. The governor must verify sustained safe recovery
+and qualification operating conditions; no measured envelopes exist in P0.
+UNKNOWN/SEVERE/CRITICAL cannot be overridden by a qualification set.
+
+JPEG enhancement failures fall back to the independently verified baseline with
+requestedProfile, plannedProfile=NATURAL, recipe=null and typed reasons. A plan
+does not claim processing ran: actual outcome carries AppliedProcessing only after
+execution. RAW requires its verified feature plus simple RAW session and never
+silently becomes JPEG. Acquisition/processing failures must release leases and use
+the tested retained-original route before publication; this is an adapter obligation.
+
+Exports use a versioned 0.2 envelope with explicit SYNTHETIC or measured origin,
+redacted camera alias/software versions, exact configuration and source test
+references. Exclude process nonces, serials, raw IDs/fingerprints, image bytes,
+location and personal paths. A diagnostic export remains data, never a reusable
+live verification token. See MEDIA_AND_PRIVACY_CONTRACT.md for metadata handling.

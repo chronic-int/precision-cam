@@ -3,10 +3,11 @@
 A native Android camera foundation focused on reliable capture, truthful image
 processing, runtime feature detection and offline privacy.
 
-**Current stage: Prompt A / P0 foundation.** The app is an explicitly labelled
+**Current stage: P0 foundation and contract hardening.** The app is an explicitly labelled
 Compose shell. It does not open a camera, capture media, record video, run a
-model or simulate those features. P0 product approval and Antigravity's supporting
-work are pending; P1 has not been authorized.
+model or simulate those features. Antigravity's supporting work is on its separate
+branch; reconciliation, independent review and owner approval remain pending.
+P1 has not been authorized.
 
 ## Repository
 
@@ -19,6 +20,7 @@ core/contracts/               Pure Kotlin capability/policy and interface module
   .../neural/                 Optional backend qualification
   .../video/                  Independent recording lifecycle
   .../performance/            Memory/time/thermal admission
+  .../media/                  Published versus privately retained output
 gradle/                       Version catalog and pinned wrapper
 docs/product/                 Scope and experience requirements
 docs/architecture/            System, capability, engine, ADRs, research and gates
@@ -48,7 +50,7 @@ With the current Android CLI, replace <SDK> with the absolute SDK path:
 android --no-metrics --sdk '<SDK>' sdk install 'platforms/android-37.0'
 android --no-metrics --sdk '<SDK>' sdk install 'build-tools/36.0.0'
 android --no-metrics --sdk '<SDK>' sdk install 'platform-tools'
-.\gradlew.bat :app:assembleDebug :app:lintDebug :core:contracts:test --console=plain --max-workers=2
+.\gradlew.bat verifyFoundationConfiguration :app:assembleDebug :app:lintDebug :core:contracts:test --console=plain --max-workers=2
 ```
 
 On macOS/Linux use ./gradlew with the same tasks. The wrapper downloads Gradle
@@ -71,6 +73,10 @@ tests/test/index.html. Debug APK: app/build/outputs/apk/debug/app-debug.apk.
 Observed results and NOT RUN device checks are recorded in
 [BUILD_AND_TEST_RESULTS.md](docs/coordination/BUILD_AND_TEST_RESULTS.md). All physical
 camera/quality/latency/thermal claims remain unverified until device testing.
+Current hardening results, review triage and exact integration references are in
+[P0_HARDENING_REPORT.md](docs/coordination/P0_HARDENING_REPORT.md). GitHub Actions
+validates JVM contracts and Android compile/lint in separate jobs; this is not
+an emulator or real-camera run. Source/CI changes trigger it; docs-only pushes do not.
 
 ## Architecture and workflow
 
@@ -80,8 +86,9 @@ Start with [product scope](docs/product/PRODUCT_REQUIREMENTS.md),
 [Precision Engine contract](docs/architecture/PRECISION_ENGINE_CONTRACT.md).
 Core has no Android or app dependency. App assembles adapters in future milestones.
 CameraX 1.6.2 is the planned mainstream stack, with narrowly justified Camera2 use.
-No runtime camera probe, media adapter, lifecycle reducer or image processor exists
-in this shell. Capability examples/tests are synthetic and marked accordingly.
+No runtime camera probe, Android lifecycle coordinator, media adapter or image
+processor exists in this shell. A pure, tested state reducer and qualification
+policies now exist. Examples/tests are simulations, never hardware results.
 
 Use p0/codex-foundation for the lead work. Antigravity starts its own worktree
 and p0/antigravity-ux-qa branch from the exact handoff SHA. Never let two agents

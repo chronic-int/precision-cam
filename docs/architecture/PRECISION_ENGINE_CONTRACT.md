@@ -1,6 +1,6 @@
 # Precision Engine contract
 
-Version 0.1, 2026-10-19. An interface and admission policy exist; no engine,
+Version 0.2, 2026-10-19. Interfaces and qualification/admission policies exist; no engine,
 native stage, model or benchmark exists. This contract is for future implementation.
 
 ## Boundary and stage graph
@@ -58,6 +58,21 @@ HDR display/Ultra HDR and HDR video are later contracts, not implied by HDR fusi
 
 ## Computational budgets and extension points
 
+RecipeSpec is the admission descriptor: exact input session, profile, implementation
+ID/version, parameters version, frame/memory/time cost, quality rank and optional
+model hash. RecipeQualification retains the exact tested descriptor, camera ID,
+runtime/driver/backend tuple, provenance, correctness, baseline-encoding fallback
+and measured thermal coverage. Coverage is defensively copied. Changing a recipe
+cannot reuse qualification for its old descriptor. A diagnostic/synthetic report
+is never an engine qualification; these are trusted probe/registry assertions.
+
+ProcessingRuntime must reflect actual installed factories and locally validated
+model assets. P0 has no factories, recipes or models. PhotoDecision is a plan;
+AppliedProcessing describes what actually completed. Natural remains baseline;
+unqualified Adaptive/Maximum explicitly fall back. Maximum needs distinct execution
+parameters/frame count and separately justified quality ranking, not a renamed
+Adaptive plan. Performance estimates alone cannot distinguish profiles.
+
 WorkloadBudget supplies incremental memory, maximum frames, processing deadline,
 thermal state and recording activity. A candidate is produced only by an implemented
 and qualified engine for the exact input size, model, backend, recipe and device
@@ -70,7 +85,10 @@ This arithmetic example is not a device measurement or a fixed allocation rule.
 Governor reserves allowance before capture, observes budget changes and can cancel
 optional stages. An allowance is not permission to hold camera buffers indefinitely.
 Use bounded buffers; do not retry OOM with the same recipe. Decline enhanced work
-when thermal is unknown/severe or recording is active. At critical thermal return
+when thermal is unknown/severe or recording is active. LIGHT/MODERATE require
+coverage for this exact recipe/device/runtime; try a separately measured reduced
+workload inside a reduced live allowance. No universal safe frame-count reduction
+or measured thermal qualification exists in P0. At critical thermal return
 control to camera coordinator for shutdown. Recovery/hysteresis belongs to the
 Android governor; require sustained safe readings before re-enabling optional work.
 
