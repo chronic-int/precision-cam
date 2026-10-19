@@ -1,12 +1,25 @@
 {
   "schemaVersion": "1.0",
+  "sitePreviewRevision": "0.2-preview",
+  "contractRevision": "0.2",
   "productName": "Precision Cam",
+  "applicationId": "com.precisioncam.app",
   "publicDistributionRepo": "chronic-int/precision-cam-downloads",
   "sourceRepoVisibility": "PRIVATE",
   "releaseStatus": "DEVELOPMENT_PREVIEW",
-  "milestone": "P0 — Foundation & Contract v0.2 Architecture Preview",
-  "versionName": "0.2.0-p0-preview",
-  "contractSchemaVersion": "0.2",
+  "milestone": "P0 — Foundation, Contract v0.2 & UX/QA Preview (No Camera Implementation Yet)",
+  "devApkVersionName": "0.0.1-p0-dev",
+  "devApkVersionCode": 1,
+  "devApkLabel": "Precision Cam Dev Preview",
+  "internalCandidateVersionName": "0.0.1-p0-internal",
+  "internalCandidateVersionCodeRule": "Explicit -PprecisionVersionCode integer > 1 (unsigned candidate; persistent key BLOCKED)",
+  "versionName": null,
+  "versionCode": null,
+  "releaseTag": null,
+  "sourceCommitSha": null,
+  "reviewedIntegrationBaselineSha": "d42c19d80ebc751bf5dabdc9f828fa64e653eaf6",
+  "codexTechnicalTruthSha": "df5d96697a415c0367fb55450663486f52cd7523",
+  "codexTestedInputSha": "ba4e9a6fc9090f4c04f0f4051cb6efc20de8abab",
   "minSdk": 23,
   "targetSdk": 37,
   "compileSdk": 37,
@@ -16,13 +29,56 @@
   "apkSizeBytes": null,
   "apkSha256": null,
   "signingCertSha256": null,
-  "signingSubject": "Pending Owner-Approved Release Keystore (Not Yet Published)",
+  "signingSubject": "BLOCKED — Pending Owner-Supplied Persistent Keystore & Independently Pinned Certificate Fingerprint",
   "ciVerification": {
-    "contractUnitTests": "98 / 98 PASS (Pure JVM Contract Simulations)",
-    "androidDebugBuild": "PASS (:app:assembleDebug)",
-    "androidLint": "PASS (0 issues in SARIF)",
-    "runtimeDeviceTests": "NOT RUN (P0 Foundation Shell Only — No Camera Implementation Yet)",
-    "localDebugReferenceSha256": "467346045b365530ad493e3a8bc51ea3101679b3428634eb6313ad956d354f35"
+    "contractUnitTestsCurrent": "100 / 100 PASS at ba4e9a6 / df5d966 (6 suites: CameraStateTest 29, PhotoPolicyTest 28, CapabilitiesTest 19, MediaOutcomeTest 11, WorkloadBudgetTest 9, RecipeQualificationTest 4)",
+    "contractUnitTestsStagingBaseline": "98 / 98 PASS at d42c19d80ebc751bf5dabdc9f828fa64e653eaf6 (Historical v0.2 Staging Baseline)",
+    "contractUnitTestsV01Historical": "16 / 16 PASS at a4398cb479e50999eae0c5d3557c7dff0c1c8e1b (Historical v0.1 Baseline)",
+    "apkPolicyTests": "14 / 14 PASS (tools/test_apk_bundle.py at ba4e9a6 / df5d966)",
+    "androidDebugBuild": "PASS (:app:assembleDebug at ba4e9a6 — non-public debug shell only)",
+    "androidLint": "PASS (0 issues in SARIF at ba4e9a6)",
+    "persistentInternalSigning": "BLOCKED (Owner-supplied keystore, custody, and pinned certificate fingerprint absent)",
+    "runtimeDeviceTests": "NOT RUN (P0 Foundation Shell Only — No Camera Adapter, ISP, or Physical Device Execution)"
   },
-  "statusNotice": "Download not yet available. Precision Cam is currently in Phase P0 (Architecture, Contract v0.2 & UX/QA Foundation Preview). No public APK has been released yet, and live camera capture is not yet implemented."
+  "historicalInternalDebugArtifacts": [
+    {
+      "artifactRole": "Local P0 final-alignment debug bundle (Not a public release)",
+      "sourceCommitSha": "ba4e9a6fc9090f4c04f0f4051cb6efc20de8abab",
+      "fileName": "precision-cam-0.0.1-p0-dev-vc1-ba4e9a6fc9090f4c04f0f4051cb6efc20de8abab-debug.apk",
+      "versionName": "0.0.1-p0-dev",
+      "versionCode": 1,
+      "apkSha256": "e18e0a47c346903952521a369f1018487c6afce3588f23a83922d97a9fe20ba1",
+      "debugCertSha256": "80cbe446281e9e20c9b84c7881125994eefd49346888a08e8094940e65132d04"
+    },
+    {
+      "artifactRole": "Private GitHub Actions CI debug artifact Run 39283062539 (14-day retention, not a public release)",
+      "sourceCommitSha": "df5d96697a415c0367fb55450663486f52cd7523",
+      "artifactName": "precision-cam-debug-df5d96697a415c0367fb55450663486f52cd7523-39283062539-1",
+      "fileName": "precision-cam-0.0.1-p0-dev-vc1-df5d96697a415c0367fb55450663486f52cd7523-debug.apk",
+      "versionName": "0.0.1-p0-dev",
+      "versionCode": 1,
+      "apkSha256": "56e97dba6d9f1b446cdd28790b2f72749decf7b6d916b08755b1d76a584e2faf",
+      "debugCertSha256": "e207213b71e1672e7fb5584086d1a5cec8c9e4f776dd52dfb2429d80f83eb0da"
+    },
+    {
+      "artifactRole": "Private GitHub Actions CI staging debug artifact Run 39240686311 (Historical staging candidate)",
+      "sourceCommitSha": "8f8458580b0a8eb1e60676dd72da84b092110ce6",
+      "artifactName": "precision-cam-debug-8f8458580b0a8eb1e60676dd72da84b092110ce6-39240686311-1",
+      "fileName": "precision-cam-0.0.1-p0-dev-vc1-8f8458580b0a8eb1e60676dd72da84b092110ce6-debug.apk",
+      "versionName": "0.0.1-p0-dev",
+      "versionCode": 1,
+      "apkSha256": "4ade8c8735f1268ba240c6c00a7daad178358602c4a1dcb56e09d536a14f03bb",
+      "debugCertSha256": "0e8b77600410c56cf459c364abea4f8a33ac112b0e51fdb81008e76a26e27f42"
+    },
+    {
+      "artifactRole": "Historical first-integration local debug APK (Pre-8287d0a packaging baseline)",
+      "sourceCommitSha": "7bbad750918299c8d773c143bb41bdc9cb8cb22b",
+      "fileName": "app-debug.apk",
+      "versionName": "0.0.1-p0-dev (pre-packaging baseline)",
+      "versionCode": 1,
+      "apkSha256": "467346045b365530ad493e3a8bc51ea3101679b3428634eb6313ad956d354f35",
+      "debugCertSha256": "ephemeral-local-debug-keystore"
+    }
+  ],
+  "statusNotice": "Download not yet available. Precision Cam is currently in Phase P0 (Architecture, Contract v0.2 & UX/QA Foundation Preview). The Android app module builds a non-functional foundation status shell (0.0.1-p0-dev, versionCode 1) for internal build verification only. No public APK has been released, and live camera capture is not yet implemented."
 }
