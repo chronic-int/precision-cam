@@ -35,6 +35,12 @@ tasks.register("verifyFoundationConfiguration") {
             val android = app.extensions.getByType<com.android.build.api.dsl.ApplicationExtension>()
             check(android.compileSdk == 37 && android.defaultConfig.minSdk == 23 && android.defaultConfig.targetSdk == 37)
             check(android.lint.warningsAsErrors)
+            check(android.defaultConfig.applicationId == "com.precisioncam.app")
+            check((android.defaultConfig.versionCode ?: 0) > 0 && !android.defaultConfig.versionName.isNullOrBlank())
+            check(android.buildTypes.getByName("debug").versionNameSuffix == "-dev")
+            val internalTesting = android.buildTypes.getByName("internalTesting")
+            check(!internalTesting.isDebuggable && internalTesting.signingConfig == null)
+            check(internalTesting.versionNameSuffix == "-internal")
         }
         logger.lifecycle("Foundation configuration verified (coreOnly=${coreOnly ?: "false"})")
     }

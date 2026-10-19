@@ -59,6 +59,21 @@ first build. This does not introduce a network dependency into the installed app
 Versions are in gradle/libs.versions.toml; rationale and retrieval evidence are
 in docs/architecture/RESEARCH.md and ADR 0001.
 
+The standalone APK command is:
+
+```sh
+./gradlew :app:assembleDebug
+```
+
+On Windows use `.\gradlew.bat :app:assembleDebug`. This produces the development
+preview at `app/build/outputs/apk/debug/app-debug.apk`, application ID
+`com.precisioncam.app`, version `0.0.1-p0-dev` / code `1`, minimum Android 6.0
+(API 23). These are manifest/build properties, not evidence of device installation.
+See [APK build, internal artifacts and installation](docs/coordination/APK_BUILD_AND_INSTALL.md)
+and [signing and proposed release architecture](docs/architecture/APK_DISTRIBUTION.md).
+Controlled testing uses a separately signed, non-debuggable `internalTesting`
+candidate; persistent signing is blocked until the owner supplies an approved key.
+
 Core contracts can be tested without an Android SDK:
 
 ```powershell
@@ -77,6 +92,10 @@ Current hardening results, review triage and exact integration references are in
 [P0_HARDENING_REPORT.md](docs/coordination/P0_HARDENING_REPORT.md). GitHub Actions
 validates JVM contracts and Android compile/lint in separate jobs; this is not
 an emulator or real-camera run. Source/CI changes trigger it; docs-only pushes do not.
+The workflow verifies pushes to p0/codex-foundation, integration/p0 and future main
+when that workflow revision is present on each branch. Validated private branch
+builds retain an APK/checksum/metadata artifact for 14 days; PRs retain reports
+but do not upload an installable APK. This does not create or update other branches.
 
 ## Architecture and workflow
 
@@ -99,5 +118,6 @@ protected/default branch integration or P1 transition without owner approval.
 
 No accounts, telemetry SDKs, INTERNET permission, model downloads, proprietary
 SDKs, signing keys or production release are part of P0. Package/application ID
-is provisional. SDKs, build caches, local paths and verification artifacts are
+remains com.precisioncam.app; changing its update identity requires owner review.
+SDKs, build caches, local paths and verification artifacts are
 ignored. Do not commit secrets, personal device identifiers or private images.

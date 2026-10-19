@@ -2,7 +2,7 @@ name: P0 verification
 
 on:
   push:
-    branches: [p0/codex-foundation]
+    branches: [p0/codex-foundation, integration/p0, main]
     paths-ignore: ['docs/**', 'README.md']
   pull_request:
     paths-ignore: ['docs/**', 'README.md']
@@ -29,17 +29,27 @@ jobs:
           java-version: '25.0.1'
           cache: gradle
       - uses: gradle/actions/wrapper-validation@0723195856401067f7a2779048b490ace7a47d7c # v5
+      - name: Verify APK distribution policies and record test provenance
+        run: |
+          mkdir -p core/contracts/build
+          printf 'commit_sha=%s\nref=%s\nrun_id=%s\nrun_attempt=%s\n' "$GITHUB_SHA" "$GITHUB_REF" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > core/contracts/build/test-provenance.txt
+          python3 -m unittest discover -s tools -p 'test_*.py' 2>&1 | tee core/contracts/build/distribution-policy-tests.txt
       - name: Verify configuration and JVM contracts without Android
         run: ./gradlew -PcoreOnly=true verifyFoundationConfiguration :core:contracts:test --no-daemon --console=plain --max-workers=2
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: always()
+        if: always() && github.repository == 'chronic-int/precision-cam' && github.event.repository.private == true
         with:
-          name: contract-reports
-          path: core/contracts/build/reports/tests/test/
+          name: contract-reports-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            core/contracts/build/reports/tests/test/
+            core/contracts/build/test-results/test/
+            core/contracts/build/test-provenance.txt
+            core/contracts/build/distribution-policy-tests.txt
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 14
 
   android:
+    needs: contracts
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -70,10 +80,22 @@ jobs:
           printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
       - name: Check configuration, compile debug APK and run Lint
         run: ./gradlew verifyFoundationConfiguration :app:assembleDebug :app:lintDebug --no-daemon --console=plain --max-workers=2
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: always()
+      - name: Verify APK identity, permissions, signature and alignment
+        run: |
+          python3 tools/apk_bundle.py --apk app/build/outputs/apk/debug/app-debug.apk --variant debug --commit "$GITHUB_SHA" --output-dir app/build/distributions/debug
+          printf 'Development preview only; camera functionality is not implemented.\n\nVerified source commit: `%s`\n\nThe debug certificate is runner-local; in-place updates across runs are not guaranteed. APK, SHA256SUMS and build-metadata.json are retained as a private artifact.\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain verified APK for private installation testing
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: github.event_name != 'pull_request' && github.repository == 'chronic-int/precision-cam' && github.event.repository.private == true
         with:
-          name: android-lint-reports
+          name: precision-cam-debug-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: app/build/distributions/debug/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always() && github.repository == 'chronic-int/precision-cam' && github.event.repository.private == true
+        with:
+          name: android-lint-reports-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: app/build/reports/lint-results-debug.*
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 14

@@ -1,0 +1,149 @@
+"""Verify a P0 APK with Android tools, then prepare a private test artifact.
+
+This never signs, installs, publishes, generates credentials or reads passwords.
+Python 3.10+; Android Build Tools 36.0.0 and the build JDK are required.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+APPLICATION_ID = "com.precisioncam.app"
+BUILD_TOOLS = "36.0.0"
+PERMISSIONS = {APPLICATION_ID + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"}
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def run(command):
+    result = subprocess.run([str(arg) for arg in command], capture_output=True, text=True, check=False)
+    # This tool invokes no signing operation and has no secret arguments. Limit errors
+    # to the tool name/exit status; do not forward arbitrary subprocess diagnostics.
+    require(result.returncode == 0, f"{Path(command[0]).name} verification failed (exit {result.returncode})")
+    return result.stdout, result.stderr
+
+
+def normalize_fingerprint(value):
+    result = value.replace(":", "").lower()
+    require(re.fullmatch(r"[0-9a-f]{64}", result), "Expected a complete SHA-256 certificate fingerprint")
+    return result
+
+
+def manifest_policy(badging, xmltree, variant):
+    package = re.search(r"^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'", badging, re.M)
+    require(package is not None, "APK identity missing")
+    app_id, version_code, version_name = package.groups()
+    require(app_id == APPLICATION_ID, "Unexpected application ID")
+    require(version_code.isdecimal() and 0 < int(version_code) <= 2_100_000_000, "Invalid APK versionCode")
+    suffix = "-dev" if variant == "debug" else "-internal"
+    require(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?", version_name)
+            and version_name.endswith(suffix), "Missing explicit preview versionName")
+    if variant == "internalTesting":
+        require(int(version_code) > 1, "Internal testing versionCode must be explicitly allocated above 1")
+    require(re.search(r"^minSdkVersion:'23'$", badging, re.M), "Expected minSdk 23")
+    require(re.search(r"^targetSdkVersion:'37'$", badging, re.M), "Expected targetSdk 37")
+    label = "Precision Cam Dev Preview" if variant == "debug" else "Precision Cam Internal Preview"
+    require(f"application-label:'{label}'" in badging.splitlines(), "Missing preview application label")
+    require(("application-debuggable" in badging.splitlines()) == (variant == "debug"), "Unexpected debuggable flag")
+    test_only = re.search(r":testOnly\([^)]*\)=([^\s]+)", xmltree)
+    require(test_only is None or test_only[1] in {"false", "0x00000000"}, "testOnly APK is unsuitable for ordinary installation")
+    permissions = set(re.findall(r"^uses-permission[^:]*: name='([^']+)'", badging, re.M))
+    require(permissions <= PERMISSIONS, "Unexpected P0 permission")
+    abis = re.search(r"^native-code: (.+)$", badging, re.M)
+    return {"application_id": app_id, "version_code": int(version_code), "version_name": version_name,
+            "min_sdk": 23, "target_sdk": 37, "label": label, "debuggable": variant == "debug",
+            "permissions": sorted(permissions), "native_abis": re.findall(r"'([^']+)'", abis[1]) if abis else []}
+
+
+def signature_policy(stdout, expected_certificate=None):
+    certificates = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]+)$", stdout, re.M)
+    require(len(certificates) == 1, "Expected exactly one APK signing certificate")
+    fingerprint = normalize_fingerprint(certificates[0])
+    if expected_certificate:
+        require(fingerprint == normalize_fingerprint(expected_certificate), "APK signing certificate does not match the owner-approved fingerprint")
+    schemes = {scheme: value == "true" for scheme, value in re.findall(r"^Verified using (v[\d.]+) scheme .*: (true|false)$", stdout, re.M)}
+    require(schemes.get("v1") and schemes.get("v2"), "Expected API 23-compatible v1 and whole-APK v2 signatures")
+    return {"certificate_sha256": fingerprint, "schemes": schemes}
+
+
+def source_context(commit, allow_dirty):
+    require(re.fullmatch(r"[0-9a-f]{40}", commit), "Expected an exact 40-character source commit SHA")
+    head, _ = run(["git", "rev-parse", "HEAD"])
+    require(head.strip() == commit, "Requested source SHA does not match checked-out HEAD")
+    status, _ = run(["git", "status", "--porcelain=v1", "--untracked-files=normal"])
+    dirty = bool(status.strip())
+    require(not dirty or allow_dirty, "Source tree is dirty; commit first or explicitly mark a local experiment with --allow-dirty")
+    return {"commit_sha": commit, "source_dirty": dirty,
+            "ref": os.environ.get("GITHUB_REF"), "run_id": os.environ.get("GITHUB_RUN_ID"),
+            "run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT")}
+
+
+def prepare(args):
+    context = source_context(args.commit, args.allow_dirty)
+    if args.variant == "internalTesting":
+        require(not args.allow_dirty, "Controlled testing requires a clean committed source tree")
+        require(args.expected_certificate_sha256 is not None, "BLOCKED: controlled signing requires an owner-approved certificate SHA-256")
+    if args.expected_certificate_sha256:
+        normalize_fingerprint(args.expected_certificate_sha256)
+    require(args.apk.is_file(), "APK file not found")
+    require(not args.output_dir.exists() or not any(args.output_dir.iterdir()), "Output directory is not empty; artifacts are never silently replaced")
+    require(args.sdk is not None, "Set ANDROID_HOME or supply --sdk")
+    tools = args.sdk / "build-tools" / BUILD_TOOLS
+    executable_suffix = ".exe" if os.name == "nt" else ""
+    java_home = os.environ.get("JAVA_HOME")
+    java = Path(java_home) / "bin" / ("java" + executable_suffix) if java_home else shutil.which("java")
+    require(java is not None, "Set JAVA_HOME to the documented build JDK")
+    aapt2 = tools / ("aapt2" + executable_suffix)
+    badging, _ = run([aapt2, "dump", "badging", args.apk])
+    xmltree, _ = run([aapt2, "dump", "xmltree", args.apk, "--file", "AndroidManifest.xml"])
+    metadata = manifest_policy(badging, xmltree, args.variant)
+    signing, warnings = run([java, "--enable-native-access=ALL-UNNAMED", "-jar", tools / "lib" / "apksigner.jar",
+                             "verify", "--verbose", "--print-certs", "--min-sdk-version", "23", args.apk])
+    signature = signature_policy(signing, args.expected_certificate_sha256)
+    run([tools / ("zipalign" + executable_suffix), "-c", "-P", "16", "4", args.apk])
+    name = f"precision-cam-{metadata['version_name']}-vc{metadata['version_code']}-{args.commit}-{args.variant}.apk"
+    # Only create distribution files after every check succeeds. Hash the final copy.
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    target = args.output_dir / name
+    shutil.copyfile(args.apk, target)
+    digest = hashlib.sha256(target.read_bytes()).hexdigest()
+    metadata.update(context)
+    metadata.update({"schema": 1, "variant": args.variant, "filename": name, "apk_sha256": digest,
+                     "build_tools": BUILD_TOOLS, "signature": signature, "alignment_verified": True,
+                     "signing_warning_count": sum(line.startswith("WARNING:") for line in (signing + warnings).splitlines()),
+                     "camera_functionality": "not implemented", "physical_installation": "not tested",
+                     "publication_approved": False})
+    (args.output_dir / "build-metadata.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+    (args.output_dir / "SHA256SUMS").write_text(f"{digest}  {name}\n", encoding="utf-8")
+    print(json.dumps({"apk": str(target), "sha256": digest, "certificate_sha256": signature["certificate_sha256"],
+                      "commit_sha": args.commit, "source_dirty": context["source_dirty"]}, indent=2))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--apk", type=Path, required=True)
+    sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
+    parser.add_argument("--sdk", type=Path, default=Path(sdk) if sdk else None)
+    parser.add_argument("--variant", choices=["debug", "internalTesting"], required=True)
+    parser.add_argument("--commit", required=True)
+    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--expected-certificate-sha256")
+    parser.add_argument("--allow-dirty", action="store_true", help="Local experiments only; metadata records dirty source")
+    args = parser.parse_args()
+    try:
+        prepare(args)
+    except (ValueError, OSError) as error:
+        parser.exit(1, f"APK verification failed: {error}\n")
+
+
+if __name__ == "__main__":
+    main()
