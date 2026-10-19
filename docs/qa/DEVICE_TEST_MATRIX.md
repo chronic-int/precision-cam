@@ -1,9 +1,9 @@
 # Precision Cam — Device Compatibility & Evidence Collection Matrix
 
-**Document status:** P0 Supporting Deliverable — Contract v0.2 Alignment Revision (Prompt B — Antigravity)
-**Version:** 1.2 — 2026-10-19
+**Document status:** P0 Supporting Deliverable — Final Contract v0.2 Alignment (Agent B — Antigravity)
+**Version:** 1.3 — 2026-10-19
 **Owner:** Antigravity (UX, QA & Website Lead)
-**Aligned contracts:** [CAPABILITY_CONTRACT.md](../architecture/CAPABILITY_CONTRACT.md), [MEDIA_AND_PRIVACY_CONTRACT.md](../architecture/MEDIA_AND_PRIVACY_CONTRACT.md), [QUALITY_GATES.md](../architecture/QUALITY_GATES.md), [BUILD_AND_TEST_RESULTS.md](../coordination/BUILD_AND_TEST_RESULTS.md), `core/contracts` (`v0.2`)
+**Aligned contracts:** [CAPABILITY_CONTRACT.md](../architecture/CAPABILITY_CONTRACT.md), [MEDIA_AND_PRIVACY_CONTRACT.md](../architecture/MEDIA_AND_PRIVACY_CONTRACT.md), [QUALITY_GATES.md](../architecture/QUALITY_GATES.md), [BUILD_AND_TEST_RESULTS.md](../coordination/BUILD_AND_TEST_RESULTS.md), `docs/coordination/P0_TECHNICAL_TRUTH_LEDGER.md`, `:core:contracts` (`v0.2`)
 
 ---
 
@@ -28,9 +28,9 @@ To prevent ambiguity about which cohorts are required for P1 graduation versus l
 
 | Milestone | Mandatory Emulator Cohorts | Mandatory Physical Cohorts | Optional / Extended Cohorts | Minimum Gate Objective |
 | :--- | :--- | :--- | :--- | :--- |
-| **P1 (Baseline Preview & JPEG Capture)** | **4 Mandatory:** `EMU-23`, `EMU-29`, `EMU-37`, `EMU-NOCAM` | **Minimum 2 Mandatory:**<br>1. At least one older/budget device (`PHY-C1` or `PHY-C2`)<br>2. At least one modern multi-camera device (`PHY-C3` or `PHY-C4`) | `EMU-28`, `PHY-C5`, `PHY-C6` | Prove real CameraX `Preview + ImageCapture` JPEG bind (`baselineStillSession(JPEG, current)`), permission recovery (`CameraReducer`), 0/90/180/270 orientation, API 23–28 (`CaptureOutcome.Retained`) vs 29+ (`CaptureOutcome.Published`) storage split, and first version `"0.2"` measured capability reports |
-| **MVP (Daily Photo + SDR Video)** | **All 5:** `EMU-23`, `EMU-28`, `EMU-29`, `EMU-37`, `EMU-NOCAM` | **4 Mandatory:** `PHY-C1`, `PHY-C2`, `PHY-C3`, `PHY-C4` (`>= 2` OEM families) | `PHY-C5`, `PHY-C6` | Certify everyday Photo controls (`FocusCapability`, `ExposureCompensation`, `PhysicalLensRoute`, `ZoomCapability`) + uninterrupted 10-minute `1080p/30` (or verified lower `VideoProfile`) SDR video |
-| **1.0 Release (Pro, RAW, Extensions & Adaptive Engine)** | **All 5:** `EMU-23`..`EMU-NOCAM` | **5 Mandatory:** `PHY-C1` through `PHY-C5` (`>= 3` distinct OEM HAL families) | `PHY-C6` (Mandatory **if** official Foldable / External UVC camera support is claimed in release notes) | Certify per-lens `RAW_DNG` (`RAW_BYPASSES_PROCESSING`), `Pro Photo` (`ManualExposure`), verified Extensions, qualified multi-frame `PrecisionEngine` recipes (`RecipeQualification`), and [QUALITY_GATES.md](../architecture/QUALITY_GATES.md) 1,000-capture / 10,000-session reliability |
+| **P1 (Baseline Preview & JPEG Capture)** | **4 Mandatory:** `EMU-23`, `EMU-29`, `EMU-37`, `EMU-NOCAM` | **Minimum 2 Mandatory:**<br>1. At least one older/budget device (`PHY-C1` or `PHY-C2`)<br>2. At least one modern multi-camera device (`PHY-C3` or `PHY-C4`) | `EMU-28`, `PHY-C5`, `PHY-C6` | Prove real CameraX `Preview + ImageCapture` JPEG bind (`baselineStillSession(OutputFormat.JPEG, current)`), permission recovery (`CameraReducer`), 0/90/180/270 orientation, API 23–28 (`CaptureOutcome.Retained`) vs 29+ (`CaptureOutcome.Published`) storage split, and first measured capability reports |
+| **MVP (Daily Photo + SDR Video)** | **All 5:** `EMU-23`, `EMU-28`, `EMU-29`, `EMU-37`, `EMU-NOCAM` | **4 Mandatory:** `PHY-C1`, `PHY-C2`, `PHY-C3`, `PHY-C4` (`>= 2` OEM families) | `PHY-C5`, `PHY-C6` | Certify everyday Photo controls (`FocusCapability`, `ExposureCompensation`, `PhysicalLensRoute`, `ZoomCapability`) + uninterrupted 10-minute `1080p/30` (or verified fallback `720p/30`) SDR video |
+| **1.0 Release (Pro, RAW, Extensions & Adaptive Engine)** | **All 5:** `EMU-23`..`EMU-NOCAM` | **5 Mandatory:** `PHY-C1` through `PHY-C5` (`>= 3` distinct OEM HAL families) | `PHY-C6` (Mandatory **if** official Foldable / External UVC camera support is claimed in release notes) | Certify per-lens `RAW_DNG` (`BASELINE_RAW` & `RAW_BYPASSES_PROCESSING`), `Pro Photo` (`ManualExposure`), verified Extensions, qualified multi-frame `PrecisionEngine` recipes (`RecipeQualification`), and [QUALITY_GATES.md](../architecture/QUALITY_GATES.md) 1,000-capture / 10,000-session reliability |
 
 ### 2.2 Emulator Verification Matrix (5 Cohorts — Plumbing, Lifecycle & API Splits)
 
@@ -38,15 +38,15 @@ Emulators verify manifest/APK installability, permission state transitions, UI l
 
 | Cohort ID | Target API / OS | System Image Profile | Milestone Requirement | Primary Verification Scope | P0 Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **EMU-23** | API 23 (Android 6.0) | x86_64, 2 GB RAM, Simulated Camera | **Mandatory (P1+)** | `minSdk 23` install/launch, runtime `CAMERA` permission, legacy `WRITE_EXTERNAL_STORAGE` grant/denial + `CaptureOutcome.Retained` (`APP_PRIVATE_DURABLE`) + SAF export, `ThermalState.UNKNOWN` (`FallbackReason.THERMAL_UNKNOWN`) baseline admission | `NOT RUN` |
+| **EMU-23** | API 23 (Android 6.0) | x86_64, 2 GB RAM, Simulated Camera | **Mandatory (P1+)** | `minSdk 23` install/launch, runtime `CAMERA` permission, legacy `WRITE_EXTERNAL_STORAGE` grant/denial + `CaptureOutcome.Retained` (`APP_PRIVATE_DURABLE`) + SAF export, `ThermalState.UNKNOWN` (`FallbackReason.THERMAL_UNKNOWN` when evaluating qualified recipes; `NATURAL` runs without fallback) | `NOT RUN` |
 | **EMU-28** | API 28 (Android 9.0) | x86_64, 3 GB RAM, Simulated Multi-Cam | Optional (P1) / **Mandatory (MVP+)** | Upper boundary of legacy storage (`maxSdkVersion 28`), initial multi-camera API (`physicalCameraIds`), absent `PowerManager` thermal status | `NOT RUN` |
 | **EMU-29** | API 29 (Android 10) | x86_64, 4 GB RAM, Scoped Storage | **Mandatory (P1+)** | First API with owned `PENDING_MEDIASTORE` (`MediaStore.IS_PENDING`) atomic publication (`CaptureOutcome.Published`) and `PowerManager.getCurrentThermalStatus()` | `NOT RUN` |
-| **EMU-37** | API 37 (Android 17 Base) | x86_64, 4 GB RAM, Phone + Foldable (`sw >= 600dp`) | **Mandatory (P1+)** | `targetSdk 37` compliance, `dataExtractionRules` cloud/transfer exclusion, unrestricted large-screen orientation/resizing behavior | `NOT RUN` |
+| **EMU-37** | API 37 (Android 17 Base) | x86_64, 4 GB RAM, Phone + Foldable (`sw >= 600dp`) | **Mandatory (P1+)** | `targetSdk 37` build config compliance, `dataExtractionRules` cloud/transfer exclusion, unrestricted large-screen orientation/resizing behavior (once P0 portrait lock is removed in P1+) | `NOT RUN` |
 | **EMU-NOCAM** | API 34+ | x86_64, 0 Cameras (`cameraIdList = []`) | **Mandatory (P1+)** | Graceful `uses-feature required="false"` installation and empty-camera error state (`PreviewLifecycle.ERROR` with retry) | `NOT RUN` |
 
 ### 2.3 Physical Device Cohort Matrix (6 Cohorts — HAL, Sensor, Thermal & Quality Truth)
 
-No specific retail model is pre-certified in this table. When physical devices are provisioned, each device is assigned a redacted `deviceClassAlias` (e.g., `PHY-C3-OEM_A-01`) and linked to its captured v0.2 capability report.
+No specific retail model is pre-certified in this table. When physical devices are provisioned, each device is assigned a redacted `deviceClassAlias` (e.g., `PHY-C3-OEM_A-01`) and linked to its captured capability report.
 
 | Cohort ID | Device Tier & RAM | API / OS Range | Milestone Requirement | HAL Diversity to Probe (Never Assume from HardwareLevel) | Mandatory Acceptance & Benchmark Gates | P0 Status |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -63,10 +63,12 @@ No specific retail model is pre-certified in this table. When physical devices a
 
 Whenever a physical device is tested in P1+, the engineer or QA tester collects a **Reproducible Device Evidence Bundle** stored locally under `.verification/` (and redacted before committing summary tables).
 
-### 3.1 Read-Only Baseline Inspection & Environment Check (`QA-01`, `QA-02`)
+### 3.1 Read-Only Baseline Inspection & Environment Check (`QA-01`, `QA-02`, `T-15`)
 
 > [!CAUTION]
-> **Thermal Test Safety Rule (`QA-01`):** Normal baseline evidence collection, capability probing, latency benchmarking, and image-quality runs must use **strictly read-only** ADB inspection commands. Never execute `cmd thermalservice override-status` or modify system thermal/power state during baseline or image-quality data collection. Controlled thermal fault injection is isolated in Section 3.4.
+> **Thermal & Fingerprint Safety Rule (`QA-01`, `T-15`):**
+> 1. Normal baseline evidence collection, capability probing, latency benchmarking, and image-quality runs must use **strictly read-only** ADB inspection commands. Never execute `cmd thermalservice override-status` or modify system thermal/power state during baseline or image-quality data collection. Controlled thermal fault injection is isolated in Section 3.4.
+> 2. **Never collect or request raw build fingerprints or hardware serials** (never run `getprop ro.build.fingerprint` or `getprop ro.serialno`). Collect only coarse SDK level, Android release version, and SoC family.
 
 1. **Pre-Run Privacy & Environment Check:**
    - Enable **Airplane Mode** (verifies offline-first guarantee).
@@ -76,9 +78,9 @@ Whenever a physical device is tested in P1+, the engineer or QA tester collects 
      2. **Physical Temperature Telemetry (`dumpsys battery` / external IR thermometer):** Recorded separately in degrees Celsius (`°C`). Never equate a battery or skin temperature value (e.g., `32°C`) with Android's `ThermalState`, because OEM thermal throttling thresholds depend on multiple internal thermistors and SoC headroom.
 
 2. **Read-Only System, Thermal, Battery & Camera HAL Inventory (Host PowerShell):**
-   Run only the following **non-destructive, read-only** ADB queries (replacing `<SERIAL>` locally; **never commit `<SERIAL>`**):
+   Run only the following **non-destructive, read-only, privacy-safe** ADB queries (never commit device serial numbers):
    ```powershell
-   # 1. Read-only OS, API level, SoC class, and system RAM inventory
+   # 1. Read-only coarse OS, API level, SoC class, and system RAM inventory (NO raw build fingerprint or serial)
    adb shell getprop ro.build.version.sdk
    adb shell getprop ro.build.version.release
    adb shell getprop ro.soc.manufacturer
@@ -89,31 +91,34 @@ Whenever a physical device is tested in P1+, the engineer or QA tester collects 
    adb shell dumpsys thermalservice | Select-String "Current Status|Thermal Status|mStatus"
    adb shell dumpsys battery | Select-String "level|temperature|status"
 
-   # 3. Read-only camera service static summary (redact any device serials before saving summary)
+   # 3. Read-only camera service static summary (redact any device serials/raw IDs before saving summary)
    adb shell dumpsys media.camera > .verification/camera_dumpsys_local.txt
    ```
 
-### 3.2 Contract v0.2 Diagnostic & Capability Export Envelope (`I-04`)
+### 3.2 Proposed Contract v0.2 Diagnostic & Capability Export Envelope (`I-04`, `T-13`, `T-14`)
 
-Per [CAPABILITY_CONTRACT.md](../architecture/CAPABILITY_CONTRACT.md) and [MEDIA_AND_PRIVACY_CONTRACT.md](../architecture/MEDIA_AND_PRIVACY_CONTRACT.md), diagnostic capability exports use a **versioned `0.2` envelope** that strictly separates diagnostic reporting from live runtime capability proofs:
+Per [CAPABILITY_CONTRACT.md](../architecture/CAPABILITY_CONTRACT.md) and [MEDIA_AND_PRIVACY_CONTRACT.md](../architecture/MEDIA_AND_PRIVACY_CONTRACT.md), diagnostic capability exports are designed around a **proposed versioned `0.2` JSON envelope** (`T-13` — this JSON exporter schema is a **proposed P1+ design specification and is not yet implemented in `:core:contracts` or `:app` in P0**) that strictly separates diagnostic reporting from live runtime capability proofs:
 
 > [!IMPORTANT]
-> **Diagnostic Export vs. Live Proof Rule (`CAPABILITY_CONTRACT.md`):**
-> 1. An exported JSON report is **allowlisted diagnostic data only** — it can **never** be imported by `CapabilityProbe` or `PhotoPolicy` as a reusable `EvidenceOrigin.DEVICE_OBSERVATION` proof.
-> 2. Exports **must exclude** `SessionGeneration.processNonce`, hardware serial numbers, raw build fingerprints, raw unredacted camera IDs, EXIF blobs, `MakerNote`, `ImageDescription`, GPS coordinates, personal filesystem paths, raw exceptions, and image bytes.
+> **Diagnostic Export vs. Live Proof Rule (`CAPABILITY_CONTRACT.md`, `T-03`, `T-13`, `T-14`):**
+> 1. In `:core:contracts`, `EvidenceOrigin` has **only two** enum values: `SYNTHETIC` and `DEVICE_OBSERVATION`.
+> 2. An exported JSON report is **allowlisted diagnostic data only** — it can **never** be imported by `CapabilityProbe` or `PhotoPolicy.select(...)` as a reusable `EvidenceOrigin.DEVICE_OBSERVATION` proof.
+> 3. Exports **must exclude** `SessionGeneration.processNonce`, hardware serial numbers, raw build fingerprints, raw unredacted camera IDs, EXIF blobs, `MakerNote`, `ImageDescription`, GPS coordinates, personal filesystem paths, raw exceptions, and image bytes.
+> 4. **Synthetic Example Notice (`T-14`):** The JSON payload below is an **illustrative, synthetic documentation schema example** (`"origin": "SYNTHETIC"`, `"exampleStatus": "SYNTHETIC_DOCUMENTATION_EXAMPLE_NOT_MEASURED_EVIDENCE"`). It is **not** a physical device measurement (`0` physical devices were connected in P0).
 
-Example Contract v0.2 Diagnostic Export Envelope (`schemaVersion = "0.2"`):
+Illustrative Synthetic Example of Proposed Contract v0.2 Diagnostic Export Envelope (`schemaVersion = "0.2"`):
 ```json
 {
   "schemaVersion": "0.2",
-  "origin": "DEVICE_OBSERVATION",
-  "appCommitSha": "fc7afc8104e7feddebe59394a83e3393490fe8e9",
-  "deviceClassAlias": "PHY-C3-OEM_A-01",
+  "exampleStatus": "SYNTHETIC_DOCUMENTATION_EXAMPLE_NOT_MEASURED_EVIDENCE",
+  "origin": "SYNTHETIC",
+  "appCommitSha": "ba4e9a6fc9090f4c04f0f4051cb6efc20de8abab",
+  "deviceClassAlias": "SYNTHETIC-DOC-EXAMPLE-01",
   "sdkInt": 35,
   "runtime": {
-    "deviceSoftwareToken": "API35-PATCH2026-10",
-    "runtimeVersion": "CameraX-1.6.2",
-    "driverVersion": "ISP-v1",
+    "deviceSoftwareToken": "SYNTHETIC-API35-FIXTURE",
+    "runtimeVersion": "CameraX-1.6.0-fixture",
+    "driverVersion": "ISP-fixture",
     "accelerator": "CPU"
   },
   "cameraAlias": "rear-primary",
@@ -121,13 +126,13 @@ Example Contract v0.2 Diagnostic Export Envelope (`schemaVersion = "0.2"`):
   "hardwareLevel": "FULL",
   "generationNumber": 1,
   "features": {
-    "RAW": { "support": "VERIFIED", "origin": "DEVICE_OBSERVATION", "source": "CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW+SessionBind" },
-    "MANUAL_EXPOSURE": { "support": "VERIFIED", "origin": "DEVICE_OBSERVATION", "source": "SENSOR_INFO_EXPOSURE_TIME_RANGE+SENSITIVITY_RANGE" },
-    "FLASH": { "support": "VERIFIED", "origin": "DEVICE_OBSERVATION", "source": "FLASH_INFO_AVAILABLE" }
+    "RAW": { "support": "VERIFIED", "origin": "SYNTHETIC", "source": "SyntheticFixture" },
+    "MANUAL_EXPOSURE": { "support": "VERIFIED", "origin": "SYNTHETIC", "source": "SyntheticFixture" },
+    "FLASH": { "support": "VERIFIED", "origin": "SYNTHETIC", "source": "SyntheticFixture" }
   },
   "controls": {
     "zoom": { "minRatio": 1.0, "maxRatio": 8.0, "support": "VERIFIED" },
-    "focus": { "type": "VARIABLE", "minimumFocusDistanceDiopters": 10.0, "supportsTapAf": true, "supportsTapAe": true, "support": "VERIFIED" },
+    "focus": { "type": "VARIABLE", "minimumFocusDistanceDiopters": 10.0, "supportsTapAf": true, "support": "VERIFIED" },
     "exposureCompensation": { "minIndex": -12, "maxIndex": 12, "stepNumerator": 1, "stepDenominator": 6, "support": "VERIFIED" },
     "manualExposure": { "minIso": 50, "maxIso": 6400, "minExposureNanos": 125000, "maxExposureNanos": 1000000000, "support": "VERIFIED" },
     "physicalRoutesCount": 2
@@ -143,6 +148,7 @@ Example Contract v0.2 Diagnostic Export Envelope (`schemaVersion = "0.2"`):
     }
   ],
   "photoDecision": {
+    "output": "JPEG",
     "pipeline": "BASELINE_JPEG",
     "requestedProfile": "PRECISION_ADAPTIVE",
     "plannedProfile": "NATURAL",
@@ -150,14 +156,17 @@ Example Contract v0.2 Diagnostic Export Envelope (`schemaVersion = "0.2"`):
     "fallbackReasons": ["PROFILE_NOT_QUALIFIED"]
   },
   "thermalState": "NOMINAL",
-  "sourceTestReference": "AT-COMPAT-01"
+  "sourceTestReference": "SYNTHETIC_SCHEMA_EXAMPLE"
 }
 ```
 
-### 3.3 Non-Overlapping Memory & Lease Accounting Protocol (`QA-03`)
+### 3.3 Non-Overlapping Memory & Split Lease Accounting Protocol (`QA-03`, `T-10`, `T-11`)
 
 > [!IMPORTANT]
-> **No Memory Double-Counting Rule (`QA-03`):** Android's `TOTAL PSS` reported by `dumpsys meminfo` is an aggregate that **already includes** `Java Heap PSS`, `Native Heap PSS`, and `Graphics PSS`. Never sum `TOTAL PSS + Native Heap + Graphics` into a composite number.
+> **No Memory Double-Counting & Split Lease Accounting Rules (`QA-03`, `T-10`, `T-11`):**
+> 1. Android's `TOTAL PSS` reported by `dumpsys meminfo` is an aggregate that **already includes** `Java Heap PSS`, `Native Heap PSS`, and `Graphics PSS`. Never sum `TOTAL PSS + Native Heap + Graphics` into a composite number.
+> 2. `CameraReducer` is a pure state machine that emits `CameraEffect`s and closes no `FrameLease` directly (`T-10`). Deterministic `FrameLease.close()` is a P1+ camera-adapter and processing-worker obligation.
+> 3. Because `CameraReducer` allows post-exposure background processing (`state.photo.processing == ProcessingState.RUNNING`) and saving (`MediaSavingState.WRITING`) to finish after `CameraEvent.Backgrounded` suspends the preview (`state.preview == PreviewLifecycle.SUSPENDED` + `CameraEffect.RELEASE_CAMERA`), lease accounting must separate **camera-owned leases** from **processing-worker leases** (`T-11`).
 
 Record the following metrics as **separate, distinct columns** at baseline (`PreviewLifecycle.ACTIVE`, `!photo.busy`) and after shots 1, 25, 50, 75, and 100 via `adb shell dumpsys meminfo com.precisioncam.app`:
 
@@ -168,12 +177,17 @@ Record the following metrics as **separate, distinct columns** at baseline (`Pre
 | **`Graphics PSS (KB)`** | `App Summary -> Graphics:` (PSS / GL mtrack) | `Surface`, `ImageReader`, `HardwareBuffer`, and GPU allocations | Bounded by active stream count; no leaked surfaces on rebind |
 | **`TOTAL PSS (KB)`** | `App Summary -> TOTAL PSS:` | Overall proportional memory footprint of the process (inclusive of above categories) | No OOM/ANR; no monotonic leak slope across 100 cycles |
 | **`Total RSS (KB)`** | `App Summary -> TOTAL RSS:` (when reported by OS) | Total resident physical memory pages | Reported for diagnostic completeness alongside `TOTAL PSS` |
-| **`activeFrameLeaseCount`** | In-app `PrecisionEngine` / `CaptureSession` counter | Number of borrowed `FrameLease` / `ImageProxy` buffers currently open | **Must equal `0`** whenever `!state.photo.busy` or `state.preview == PreviewLifecycle.SUSPENDED` |
+| **`cameraOwnedLeaseCount`** | In-app `CaptureSession` / CameraX adapter counter | Open camera-session `FrameLease` / `ImageProxy` buffers owned by live preview or active exposure (`ExposureState.EXPOSING`) | **Must equal `0`** immediately after `CameraEffect.RELEASE_CAMERA` (`state.preview in {CLOSED, AWAITING_PERMISSION, SUSPENDED, ERROR}`) and whenever `state.photo.exposure != ExposureState.EXPOSING` |
+| **`processingWorkerLeaseCount`** | In-app `PrecisionEngine` worker counter | Open burst/intermediate `FrameLease` buffers held by an in-flight post-exposure `PrecisionEngine` job | **Must equal `0`** whenever `!state.photo.busy`, and if `state.preview == PreviewLifecycle.SUSPENDED` during post-exposure background processing, must return to `0` immediately when `ProcessingCompleted`, `PhotoFailed`, or `CANCEL_OPTIONAL_PROCESSING` finishes |
 
-### 3.4 Controlled Thermal Simulation Protocol (Isolated Fault Injection Only — `QA-01`, `I-03`)
+### 3.4 Controlled Thermal Simulation Protocol (Isolated Fault Injection Only — `QA-01`, `I-03`, `T-07`, `T-08`)
 
-This procedure is executed **exclusively** during test case `AT-PERF-02` (Thermal Governance & Fallback Verification) to test `PhotoPolicy`, `WorkloadBudget.assess()`, and `CameraReducer` responses to OS thermal callbacks without physically overheating the battery.
-- **Note (`I-03`):** Synthetic ADB thermal overrides verify **contract state transitions and fallback logic only**; they do **not** prove physical thermal safety of a recipe. Under Contract v0.2, `LIGHT` (1) and `MODERATE` (2) return `FallbackReason.THERMAL_UNQUALIFIED` (`BASELINE_JPEG`) unless the recipe has a device-observed `RecipeQualification` with `LIGHT`/`MODERATE` in `measuredThermalStates` and fits the live `WorkloadBudget`. `SEVERE` (3) always returns `FallbackReason.THERMAL_THROTTLED` (`BASELINE_JPEG`), and `CRITICAL` (4) triggers `UnavailableReason.CRITICAL_THERMAL` / `CameraEvent.CriticalThermal`.
+This procedure is executed **exclusively** during test case `AT-PERF-02` (Thermal Governance & Fallback Verification) to test `PhotoPolicy.select(...)`, `WorkloadBudget.assess(...)`, and `CameraReducer.reduce(...)` responses to OS thermal callbacks without physically overheating the battery.
+- **Note (`I-03`, `T-07`, `T-08`):**
+  - Synthetic ADB thermal overrides verify **contract state transitions and fallback logic only**; they do **not** prove physical thermal safety of a recipe.
+  - `PhotoProfile.NATURAL` (and `StillOutput.RAW_DNG`) bypass multi-frame recipe and thermal assessment (`fallbackReasons = emptySet()` under `NOMINAL`, `LIGHT`, `MODERATE`, `UNKNOWN`, and `SEVERE`).
+  - When `recipes = emptyList()` (as in the P0 shell), requesting `PRECISION_ADAPTIVE` or `MAXIMUM_QUALITY` returns `FallbackReason.PROFILE_NOT_QUALIFIED` **before** `WorkloadBudget.assess(...)` is called.
+  - When an implemented, `DEVICE_OBSERVATION`-qualified recipe with a verified `yuvMultiFrameSession` is under evaluation, `NOMINAL` (0), `LIGHT` (1), and `MODERATE` (2) **each** require explicit presence in `RecipeQualification.measuredThermalStates` (even `NOMINAL` is not automatic; any missing state returns `FallbackReason.THERMAL_UNQUALIFIED`). `SEVERE` (3) always returns `FallbackReason.THERMAL_THROTTLED` (`BASELINE_JPEG`), and `CRITICAL` (4) triggers `UnavailableReason.CRITICAL_THERMAL` / `CameraEvent.CriticalThermal` (preserving `RecoveryState.COOLING_DOWN` across any subsequent `CameraFailed` until `ThermalRecovered` per `d1d6bb2`).
 - This script must **never** be run during baseline latency or image-quality testing, and must always reset the thermal service in a `finally` block:
 
 ```powershell
@@ -181,11 +195,11 @@ try {
     # Inject simulated thermal statuses on API 29+ test device (AT-PERF-02 only)
     adb shell cmd thermalservice override-status 1 # LIGHT
     adb shell cmd thermalservice override-status 2 # MODERATE
-    # ... verify THERMAL_UNQUALIFIED fallback when recipe is unqualified, or qualified admission when measuredThermalStates includes MODERATE ...
+    # ... with a qualified recipe fixture, verify THERMAL_UNQUALIFIED when LIGHT/MODERATE is absent from measuredThermalStates, or MULTI_FRAME admission when present and within WorkloadBudget ...
     adb shell cmd thermalservice override-status 3 # SEVERE
-    # ... verify THERMAL_THROTTLED baseline enforcement ...
+    # ... verify THERMAL_THROTTLED baseline enforcement for qualified multi-frame candidates (while NATURAL has empty fallbackReasons) ...
     adb shell cmd thermalservice override-status 4 # CRITICAL
-    # ... verify RecordingState.FINALIZING, RELEASE_CAMERA, and RecoveryState.COOLING_DOWN ...
+    # ... verify UnavailableReason.CRITICAL_THERMAL, RecordingState.FINALIZING, RELEASE_CAMERA, and RecoveryState.COOLING_DOWN ...
 } finally {
     # MANDATORY: Restore real hardware thermal monitoring immediately after test
     adb shell cmd thermalservice reset
@@ -199,8 +213,8 @@ try {
 
 Before any device test report is attached to a commit or shared for review, verify all six rules ([MEDIA_AND_PRIVACY_CONTRACT.md](../architecture/MEDIA_AND_PRIVACY_CONTRACT.md)):
 - [ ] **No Serial Numbers, Process Nonces, or Unique Hardware IDs:** Strip `ro.serialno`, `ANDROID_ID`, IMEI/MEID, MAC addresses, USB serial strings, and `SessionGeneration.processNonce`.
-- [ ] **No Unredacted Build Fingerprints or Raw Camera IDs:** Record coarse OS API level and patch/driver token (`RuntimeKey`) and camera aliases (`rear-primary`) rather than full carrier/user-identifying fingerprints.
+- [ ] **No Unredacted Build Fingerprints or Raw Camera IDs (`T-15`):** Never collect `ro.build.fingerprint`; record only coarse OS API level, patch/driver token (`RuntimeKey`), and camera aliases (`rear-primary`).
 - [ ] **No EXIF Blobs or MakerNotes in Diagnostic Reports:** Keep diagnostic exports strictly to allowlisted v0.2 JSON fields; never embed raw EXIF/MakerNote blobs or image bytes.
 - [ ] **No Personal Media or Filenames:** Test corpora use synthetic charts or designated public-safe test scenes stored outside the code repository.
 - [ ] **No Geolocation:** Confirm GPS coordinates are absent from all test media and logs.
-- [ ] **Truthful Status Tagging:** Every unexecuted row remains `NOT RUN`; every prerequisite blockage is marked `BLOCKED (<reason>)`; never extrapolate one lens's `VERIFIED` status to another lens or model.
+- [ ] **Truthful Status Tagging:** Every unexecuted row remains `NOT RUN`; every prerequisite blockage is marked `BLOCKED (<reason>)`; every documentation JSON example is labeled `SYNTHETIC`; never extrapolate one lens's `VERIFIED` status to another lens or model.
