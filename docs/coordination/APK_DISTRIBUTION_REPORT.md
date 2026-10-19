@@ -152,3 +152,10 @@ separately authorized integration step. Current integration/p0 does not receive
 these commits or the new workflow automatically. Main remains absent. A future
 integration must preserve the existing UX/mode/QA work, rerun checks and retain
 the new exact build/artifact SHA. P0 acceptance and P1 remain owner decisions.
+
+Final-fetch coordination note: Antigravity independently advanced its branch to
+fa66dfe426aaccf458af8c6114b42c17a26ec53c (UX/mode/QA alignment and a static
+distribution site) while this task ran. Its branch/worktree was not edited or
+merged by this assignment. The initial SHA above is historical; a later authorized
+integration must fetch/pin both then-current agent heads rather than reuse that
+old supporting SHA. Integration/p0 remained cf53586f2ecd740c9ed9481c218a6aab0b835416.
