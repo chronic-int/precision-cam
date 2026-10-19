@@ -1,216 +1,208 @@
-# PRECISION CAM — P0 Technical Review for Codex (Lead Architect)
+# Precision Cam — Antigravity P0 Architectural Review & Handoff for Codex
 
 - **Document ID:** `PCAM-QA-REVIEW-008`
 - **Version:** `1.1 (P0 Final Review)`
+- **Date:** `2026-10-19`
 - **Branch:** `p0/antigravity-ux-qa`
-- **Reviewed Baseline:** `p0/codex-foundation` (`a4398cb479e50999eae0c5d3557c7dff0c1c8e1b`)
-- **Author:** Antigravity (UX, Camera Modes, and Quality Assurance Lead)
-- **Recipient:** Codex (Lead Architect & Foundation Engineer)
-- **Status:** P0 Final Review Complete — Ready for `integration/p0` Merge
+- **Reviewer:** Antigravity (UX, Camera Modes, and Quality Assurance Lead)
+- **Recipient:** Codex (Technical Lead)
+- **Reviewed Baseline:** `p0/codex-foundation` (Initial contract SHA `92ec8a7ef7adbe8e933ef9a08cafdcaa318b5985`, Validated source SHA `ec0c6c12b14050ba1aa03b0a893cf767bd27aae6`, Committed Head SHA `a4398cb479e50999eae0c5d3557c7dff0c1c8e1b`, plus read-only inspection of latest `p0/codex-foundation` working tree refinements)
+- **Ownership Policy:** No Codex-owned files (`app/`, `core/`, `docs/architecture/`, `docs/product/`, `docs/roadmap/`, `docs/coordination/`, `README.md`, or Gradle files) were modified by Antigravity.
 
 ---
 
-## 1. Executive Summary & Milestone Triage
+## 1. Executive Summary & Milestone Triage (`C-01` – `C-08`)
 
-Antigravity has completed a full architectural, UX, and QA review of the P0 deliverables on `p0/codex-foundation`:
+Codex's P0 foundation (`a4398cb479e50999eae0c5d3557c7dff0c1c8e1b`) is disciplined, truthful, and well-structured:
+- **Strengths Verified:**
+  - The pure JVM `:core:contracts` module (`com.precisioncam.core.*`) cleanly enforces per-camera capability independence (`front camera cannot borrow rear evidence`), hardware-level skepticism (`hardware level never invents a stream or raw feature`), strict RAW verification (`raw never silently becomes jpeg`), and video recording isolation (`recording refuses still rebind`).
+  - [`AndroidManifest.xml`](file:///d:/precision-cam-antigravity/app/src/main/AndroidManifest.xml) and `data_extraction_rules.xml` (`ec0c6c1`) properly exclude all storage domains from cloud backup and device-to-device transfer, and request zero permissions in the P0 foundation shell.
+  - `RESEARCH.md` and `ADR 0001–0005` verify actual dependency artifacts (`CameraX 1.6.2` avoiding the November 2026 `<=1.5` Extensions cutoff, `AGP 9.3.1`, `Kotlin 2.4.21`, `Compose BOM 2026.09.00`).
 
-- **Documentation Reviewed (Read-Only):**
-  - [`docs/product/PRODUCT_CONSTITUTION.md`](file:///d:/precision-cam-antigravity/docs/product/PRODUCT_CONSTITUTION.md)
-  - [`docs/architecture/SYSTEM_ARCHITECTURE.md`](file:///d:/precision-cam-antigravity/docs/architecture/SYSTEM_ARCHITECTURE.md)
-  - [`docs/architecture/CAPABILITY_MATRIX.md`](file:///d:/precision-cam-antigravity/docs/architecture/CAPABILITY_MATRIX.md)
-  - [`docs/architecture/IMAGE_PIPELINE.md`](file:///d:/precision-cam-antigravity/docs/architecture/IMAGE_PIPELINE.md)
-  - [`docs/roadmap/EXECUTION_ROADMAP.md`](file:///d:/precision-cam-antigravity/docs/roadmap/EXECUTION_ROADMAP.md)
-  - [`docs/coordination/AGENT_WORKFLOW.md`](file:///d:/precision-cam-antigravity/docs/coordination/AGENT_WORKFLOW.md)
-- **Contracts Reviewed (Read-Only):**
-  - [`CameraCapabilities.kt`](file:///d:/precision-cam-antigravity/core/contracts/src/main/kotlin/com/chronic/precisioncam/core/contracts/CameraCapabilities.kt)
-  - [`CameraSessionContract.kt`](file:///d:/precision-cam-antigravity/core/contracts/src/main/kotlin/com/chronic/precisioncam/core/contracts/CameraSessionContract.kt)
-  - [`ProcessingContracts.kt`](file:///d:/precision-cam-antigravity/core/contracts/src/main/kotlin/com/chronic/precisioncam/core/contracts/ProcessingContracts.kt)
-  - [`MediaAndDiagnosticsContracts.kt`](file:///d:/precision-cam-antigravity/core/contracts/src/main/kotlin/com/chronic/precisioncam/core/contracts/MediaAndDiagnosticsContracts.kt)
+### 1.1 Triage of Findings `C-01` through `C-08` (Plus Read-Only Follow-Ups `C-09` & `C-10`)
 
-**Overall Assessment:** The `:core:contracts` module is exceptionally clean, pure Kotlin/JVM, deterministic, and well-tested (12/12 unit tests passing). The separation of `Support` (`VERIFIED`, `SUPPORTED_UNVERIFIED`, `UNSUPPORTED`, `DISABLED_BY_POLICY`), explicit `FrameLease` ownership, and `ResolvedProcessingDecision` give the UX and QA layers a rock-solid foundation.
+Per Objective 5 of the P0 Final Review, all findings in this document are explicitly classified into three categories:
+1. **P0 Contract Blockers:** Issues that must be resolved in `:core:contracts` before P0 contract sign-off or `integration/p0` merge.
+2. **P1 Implementation Requirements:** Runtime adapter behaviors, UI state bindings, or capability probe fields required during **Phase P1 (`Vertical Slice — Camera Spine`)**.
+3. **Later Enhancements:** Contract or runtime capabilities required only for **MVP (Video Recording)** or **1.0 Candidate (Multi-Frame Computational Photography, Pro Controls, RAW+JPEG)**.
 
-### 1.1 Milestone Classification of Findings (`C-01` – `C-08`)
+> [!NOTE]
+> **Read-Only Inspection of Latest `p0/codex-foundation` Working Tree:**
+> During this final review, Antigravity inspected Codex's latest in-progress contract refinements on `p0/codex-foundation` read-only (`CameraState.kt`, `Controls.kt`, `RecipeQualification.kt`, `WorkloadBudget.kt`, `PhotoPolicy.kt`, `Capabilities.kt`, `RecordingSession.kt`, `MediaOutcome.kt`). Codex's latest contract updates directly resolve the pure-contract portions of **`C-01` through `C-07`** right in P0! Section 3 below documents how each is resolved in Codex's latest contract layer and notes two minor follow-up observations (`C-09` and `C-10`) for P1/1.0.
 
-Per the P0 Final Review objective, each of the eight technical findings (`C-01` through `C-08`) has been triaged into three explicit integration categories:
-
-1. **P0 Contract Blockers (`0` findings):** Issues that would prevent merging `p0/codex-foundation` and `p0/antigravity-ux-qa` into `integration/p0`. **None exist.** The P0 `:core:contracts` baseline (`Schema v0.1`) is self-consistent and ready for integration.
-2. **P1 Implementation Requirements (`4` findings — `C-04`, `C-05`, `C-07`, `C-08`):** Contract extensions or runtime behaviors required during P1 (`P1: Vertical Slice — Camera Spine`) so that the viewfinder, tap-to-focus/EV slider, MediaStore/fallback saver, and adaptive layout work without contract workarounds.
-3. **Later Enhancements (`4` findings — `C-01`, `C-02`, `C-03`, `C-06`):** Contract refinements needed only when MVP Video (`C-06`) or 1.0 Candidate multi-frame computational photography / Pro / RAW (`C-01`, `C-02`, `C-03`) are implemented.
-
-| Finding ID | Summary | Triage Category | Target Milestone | P1 Task / Component Impact |
+| Finding | Title | Severity | Milestone Classification | Status on `p0/codex-foundation` |
 | :--- | :--- | :--- | :--- | :--- |
-| **`C-01`** | `ProcessingPolicy`: `MODERATE` Thermal Scaling & Granular `FallbackReason` | **Later Enhancement** | **1.0 Candidate** (Multi-Frame Engine) | Not needed in P1 (`P1` only runs `BASELINE_JPEG` single-frame capture). Needed when multi-frame `PrecisionEngine` merges bursts. |
-| **`C-02`** | `ProcessingPolicy`: `PRECISION_ADAPTIVE` vs. `MAXIMUM_QUALITY` Burst Differentiation | **Later Enhancement** | **1.0 Candidate** (Multi-Frame Engine) | Not needed in P1/MVP (`Natural` single-frame is default; `Precision Adaptive` and `Maximum Quality` transparently report `UNIMPLEMENTED_IN_MILESTONE` or degrade to `BASELINE_JPEG`). |
-| **`C-03`** | `CameraCapabilities`: Session-Combination Verification (`Support.VERIFIED`) | **Later Enhancement** | **1.0 Candidate** (RAW+JPEG & Multi-Stream) | P1 only binds 2-stream (`Preview + JPEG`). Needed in 1.0 when binding 3-stream (`Preview + RAW + JPEG` or `Preview + Capture + YUV Analysis`). |
-| **`C-04`** | `CameraSessionState`: Preview Lifecycle vs. Background Capture/Save Separation | **P1 Implementation Requirement** | **P1 Vertical Slice** | Required in **P1 Tasks 3, 4 & 5** (`CameraSessionController` + `CaptureCoordinator` + `CameraScreen`) so shutter feedback (`CAPTURING_EXPOSURE`) does not freeze preview (`STREAMING`) while saving occurs asynchronously. |
-| **`C-05`** | `CameraCapabilities`: Missing Focus Distance (`minFocusDistance`), EV Step, and Zoom Ratio Bounds | **P1 Implementation Requirement** | **P1 Vertical Slice** | Required in **P1 Tasks 2 & 8** (`Camera2CapabilityProbe` + `CameraScreen`) to gate tap-to-focus on fixed-focus front cameras (`minFocusDistance == 0.0f`), bind the EV slider, and populate dynamic lens pills. |
-| **`C-06`** | `RecordingResult`: Typed Error Reasons for Interrupted Video | **Later Enhancement** | **MVP Milestone** (Video Spine) | Not needed in P1 (photo-only vertical slice). Required when implementing `VideoRecordingCoordinator` in MVP. |
-| **`C-07`** | `MediaRepository`: API 23–28 Private Fallback Warning & EXIF Sanitization | **P1 Implementation Requirement** | **P1 Vertical Slice** | Required in **P1 Task 6** (`AndroidMediaRepository`) for API 23–28 private storage fallback tracking and zero-PII EXIF validation. |
-| **`C-08`** | `MainActivity`: Orientation Lock Removal & Display Rotation Contract | **P1 Implementation Requirement** | **P1 Vertical Slice** | Required in **P1 Tasks 4, 5 & 8** (`AndroidManifest.xml`, `CameraSessionController`, `CaptureCoordinator`) for `targetSdk 37` compliance and rotation-safe JPEG orientation. |
+| **`C-01`** | `WorkloadBudget` & `PhotoPolicy`: Granular `FallbackReason` & `MODERATE` Thermal Qualification | `HIGH` | **P0 Contract Blocker** (Contract Enum) / **Later Enhancement** (1.0 Multi-Frame Runtime) | **Addressed in Codex latest working tree** (`WorkloadBudget.kt` + `PhotoPolicy.kt` split `FallbackReason` into `MEMORY_LIMIT`, `TIME_LIMIT`, `FRAME_LIMIT`, `THERMAL_UNKNOWN`, `THERMAL_UNQUALIFIED`, `THERMAL_THROTTLED`). |
+| **`C-02`** | `PhotoPolicy.select()`: `PRECISION_ADAPTIVE` vs. `MAXIMUM_QUALITY` Recipe Differentiation | `HIGH` | **P0 Contract Blocker** (Anti-Placebo Contract Guard) / **Later Enhancement** (1.0 Multi-Frame Recipes) | **Addressed in Codex latest working tree** (`RecipeSpec.sameExecutionAs()` + `FallbackReason.PROFILE_RECIPE_IDENTICAL`). |
+| **`C-03`** | `SessionCombination`: Support Verified Multi-Stream Configurations Beyond 2-Stream Still | `HIGH` | **P0 Contract Blocker** (Session Verification Model) / **Later Enhancement** (1.0 3-Stream Binding) | **Addressed in Codex latest working tree** (`SessionConfiguration` + `CameraCapabilities.sessionFor(requested, current)`). |
+| **`C-04`** | `CameraState`: Separate `PreviewLifecycle` from In-Flight `PhotoState`/`VideoState` & Add `ExposureCompleted` | `MEDIUM` | **P0 Contract Blocker** (State Machine Contract) / **P1 Implementation Requirement** (P1 Tasks 3–5 Adapter) | **Addressed in Codex latest working tree** (`CameraState.kt` separates `PreviewLifecycle`, `ExposureState`, `ProcessingState`, `MediaSavingState`, and `CameraEvent.ExposureCompleted`). |
+| **`C-05`** | `CameraCapabilities`: Add `FocusCapability` (`minFocusDistance`), `ExposureCompensation`, `ZoomCapability`, and `PhysicalLensRoute` | `MEDIUM` | **P0 Contract Blocker** (Control Descriptors) / **P1 Implementation Requirement** (P1 Task 2 Probe & Task 7 UI) | **Addressed in Codex latest working tree** (`Controls.kt` introduces `VerifiedControl<T>`, `FocusCapability`, `ExposureCompensation`, `ZoomCapability`, `ManualExposure`, `PhysicalLensRoute`). |
+| **`C-06`** | `RecordingResult.Failed`: Typed `RecordingError` & Preserved Partial Output | `MEDIUM` | **P0 Contract Blocker** (Video Result Contract) / **Later Enhancement** (MVP Video Coordinator) | **Addressed in Codex latest working tree** (`RecordingSession.kt` adds `RecordingError` enum and `MediaOutput.Published` / `Recoverable`). |
+| **`C-07`** | Privacy & Storage: API 23–28 `unexportedPrivateMediaCount` & HAL EXIF MakerNote Sanitization | `MEDIUM` | **P1 Implementation Requirement** (P1 Task 6 Media Repository & EXIF Sanitizer) | **Contract addressed in Codex latest working tree** (`MediaOutcome.kt` adds `PrivateMediaInventory.unexportedPrivateMediaCount` and `RecoverableMedia.atRiskOnUninstall`). EXIF sanitization remains a **P1 Task 6 implementation requirement**. |
+| **`C-08`** | `targetSdk 37` Large-Screen Orientation & Display Rotation Continuity | `LOW` | **P1 Implementation Requirement** (P1 Tasks 4 & 5 Viewfinder & Capture Rotation) | **Open for P1 Tasks 4 & 5** (Runtime `DisplayListener` + `ImageCapture.targetRotation` coordination). |
+| **`C-09`** *(New)* | `CameraReducer`: Sequential Shot Admission While Previous Shot is in `MediaSavingState.WRITING` | `LOW` | **Later Enhancement** (P1 Task 9 / MVP Rapid Shot-to-Shot Cadence) | New review observation on Codex's `CameraState.kt` (see §3.1). |
+| **`C-10`** *(New)* | `PhotoPolicy.select()`: Explicit Fallback Reason When Non-Natural Profile is Requested with `StillOutput.RAW_DNG` | `LOW` | **Later Enhancement** (1.0 Candidate RAW/DNG Mode) | New review observation on Codex's `PhotoPolicy.kt` (see §3.2). |
 
 ---
 
-## 2. P1 Implementation Requirements (`C-04`, `C-05`, `C-07`, `C-08`)
+## 2. Detailed Review of Findings `C-01` through `C-08`
 
-The following four findings do **not** block P0 integration (`integration/p0`), but should be incorporated at the start of P1 implementation so that the P1 vertical slice (`Capability Probe -> Preview -> Photo Capture -> Media Save -> Diagnostics`) satisfies all UX and QA acceptance criteria.
-
----
-
-### Finding `C-04` — `CameraSessionState`: Preview Lifecycle vs. Background Capture/Save Separation
-- **Triage Classification:** **P1 Implementation Requirement** (P1 Tasks 3, 4, 5)
-- **File Reference:** [`CameraSessionContract.kt`](file:///d:/precision-cam-antigravity/core/contracts/src/main/kotlin/com/chronic/precisioncam/core/contracts/CameraSessionContract.kt#L29-L41)
-- **Current Contract:**
-  ```kotlin
-  enum class CameraSessionState {
-      IDLE, OPENING, CONFIGURING, STREAMING, CAPTURING, SAVING, RECORDING, CLOSING, ERROR,
-  }
-  ```
-- **Architectural & UX Observation:**
-  1. In [`EXECUTION_ROADMAP.md`](file:///d:/precision-cam-antigravity/docs/roadmap/EXECUTION_ROADMAP.md#L76-L81) (Task 6), media save must run off the UI thread while keeping preview responsive. If the single `CameraSessionController.state` transitions from `STREAMING -> SAVING`, a user taking a second photo while the first is being written to MediaStore would see the session state as `SAVING` rather than `STREAMING`.
-  2. Furthermore, the UI needs to know the exact moment **sensor exposure completes** (`onCaptureCompleted` / shutter blackout end) versus when **background media persistence completes** (`SaveResult.Saved`).
-- **Recommendation for Codex in P1:**
-  - Keep `CameraSessionState` strictly focused on the **CameraDevice / CaptureSession pipeline** (`IDLE`, `OPENING`, `CONFIGURING`, `STREAMING`, `CAPTURING_EXPOSURE`, `RECORDING`, `CLOSING`, `ERROR`).
-  - Move `SAVING` / in-flight capture queue tracking to `CaptureCoordinator` (e.g., `inFlightSaveCount: Int` or `CapturePipelineStatus`) so the preview remains `STREAMING` and ready for rapid sequential shots while background I/O completes.
-
----
-
-### Finding `C-05` — `CameraCapabilities`: Focus Capability (`minFocusDistance`), EV Compensation Range, and Zoom Ratio Bounds
-- **Triage Classification:** **P1 Implementation Requirement** (P1 Tasks 2 & 8)
-- **File Reference:** [`CameraCapabilities.kt`](file:///d:/precision-cam-antigravity/core/contracts/src/main/kotlin/com/chronic/precisioncam/core/contracts/CameraCapabilities.kt#L68-L83)
-- **Current Contract:**
-  `CameraCapabilities` captures `hardwareLevel`, `availableAfModes`, `availableAeModes`, `availableAwbModes`, `outputSizes`, and `frameDurationRanges`, plus `manualSensorSupport` (`Support` enum).
-- **Architectural & UX Observation:**
-  To drive the P1 Viewfinder (`Tap-to-Focus + EV Bias Slider + Lens Selector`) and P2/1.0 Pro controls without querying Android's `CameraCharacteristics` directly from the UI layer:
-  1. **Fixed-Focus Detection (`AT-LENS-02`):** Front cameras and some ultrawide lenses have `LENS_INFO_MINIMUM_FOCUS_DISTANCE == 0.0f` (fixed focus). Even if `availableAfModes` contains `AF_MODE_AUTO` or `OFF`, tap-to-focus regions (`CONTROL_AF_REGIONS`) are ignored on fixed-focus lenses (`minFocusDistance == 0.0f`).
-  2. **EV Compensation Range & Step (`AT-3A-01`):** The UI needs `aeCompensationRange: IntRange` and `aeCompensationStep: Float` (from `CONTROL_AE_COMPENSATION_RANGE` and `CONTROL_AE_COMPENSATION_STEP`) to map the `±2.0 EV` slider to integer index steps.
-  3. **Zoom Ratio Range:** The UI needs `minZoomRatio: Float` and `maxZoomRatio: Float` (from `CONTROL_ZOOM_RATIO_RANGE` on API 30+ or `SCALER_AVAILABLE_MAX_DIGITAL_ZOOM` on API 23–29).
-  4. **Capability Independence (`QA-05`):** Per `QA-05`, the UI and capability probe must never infer `minFocusDistance > 0f`, EV range, or manual ranges from `HardwareLevel.FULL` or `LEVEL_3`; each parameter must be explicitly probed per `cameraId`.
-- **Recommendation for Codex in P1:**
-  Add lightweight value fields to `CameraCapabilities` during P1 Task 2 (`Camera2CapabilityProbe`):
-  ```kotlin
-  val minFocusDistanceDiopters: Float = 0.0f, // 0.0f == fixed focus
-  val maxAfRegions: Int = 0,
-  val maxAeRegions: Int = 0,
-  val aeCompensationStepEv: Float = 0.0f,
-  val aeCompensationMinSteps: Int = 0,
-  val aeCompensationMaxSteps: Int = 0,
-  val minZoomRatio: Float = 1.0f,
-  val maxZoomRatio: Float = 1.0f,
-  ```
-
----
-
-### Finding `C-07` — `MediaRepository`: API 23–28 Private Fallback Warning & EXIF Sanitization
-- **Triage Classification:** **P1 Implementation Requirement** (P1 Task 6)
-- **File Reference:** [`MediaAndDiagnosticsContracts.kt`](file:///d:/precision-cam-antigravity/core/contracts/src/main/kotlin/com/chronic/precisioncam/core/contracts/MediaAndDiagnosticsContracts.kt#L28-L35)
-- **Current Contract:**
-  ```kotlin
-  enum class StorageStrategy {
-      SCOPED_MEDIASTORE,
-      LEGACY_SHARED_MEDIASTORE,
-      APP_PRIVATE_FALLBACK,
-  }
-  ```
-- **Architectural & UX Observation:**
-  1. When `StorageStrategy.APP_PRIVATE_FALLBACK` is used on API 23–28 (because the user denied `WRITE_EXTERNAL_STORAGE`), files are written into `Context.getExternalFilesDir(Environment.DIRECTORY_DCIM)`. Standard Android warning: **Android deletes `getExternalFilesDir()` contents when the user uninstalls the app.** The UX spec (`UX_FOUNDATION.md` §5.2) requires a persistent warning banner and an "Export to Shared Storage" action whenever private fallback files exist.
-  2. In `AT-PRIV-01`, QA verifies that hardware HALs do not inject silent GPS tags or serial numbers into JPEG EXIF headers before `MediaRepository` writes them to disk.
-- **Recommendation for Codex in P1:**
-  - Add `val unexportedPrivateMediaCount: Int = 0` to `DiagnosticSnapshot` (or expose a query on `MediaRepository`) so the UI can display the non-intrusive export reminder badge.
-  - Ensure `MediaRepository`'s save pipeline strips or overwrites `TAG_GPS_*` in `ExifInterface` whenever `CaptureRequestSpec.includeLocation == false`.
-
----
-
-### Finding `C-08` — `MainActivity`: Orientation Lock Removal & Display Rotation Contract
-- **Triage Classification:** **P1 Implementation Requirement** (P1 Tasks 4, 5, 8)
-- **File Reference:** [`app/src/main/AndroidManifest.xml`](file:///d:/precision-cam-antigravity/app/src/main/AndroidManifest.xml) & [`CameraSessionContract.kt`](file:///d:/precision-cam-antigravity/core/contracts/src/main/kotlin/com/chronic/precisioncam/core/contracts/CameraSessionContract.kt#L43-L52)
-- **Architectural & UX Observation:**
-  With `targetSdk = 37` (Android 16/17), Android ignores `android:screenOrientation="portrait"` on large screens, foldables, and multi-window modes. Furthermore, camera apps ideally handle device rotation via `SensorEventListener` (for icon rotation and EXIF orientation calculation) + `DisplayManager.DisplayListener` (for `SurfaceView` / `TextureView` transform matrix updates) without destroying and recreating the `CameraCaptureSession` on every 90° tilt.
-- **Recommendation for Codex in P1:**
-  - In `PreviewSurfaceSpec`, include `val displayRotationDegrees: Int = 0` (`0`, `90`, `180`, `270`).
-  - Add `fun updateDisplayRotation(displayRotationDegrees: Int, sensorOrientationDegrees: Int)` to `CameraSessionController` so P1 Task 4/5 can update the preview matrix and JPEG rotation dynamically (`AT-ROT-01` & `AT-ROT-02`).
-
----
-
-## 3. Later Enhancements (`C-01`, `C-02`, `C-03`, `C-06`)
-
-The following four findings apply to features scheduled for **MVP** (Video Recording) or **1.0 Candidate** (Multi-Frame Computational Photography, RAW+JPEG, and 3-stream sessions). They are documented here so the contracts evolve cleanly after P1.
-
----
-
-### Finding `C-01` — `ProcessingPolicy`: `MODERATE` Thermal Scaling & Granular `FallbackReason`
-- **Triage Classification:** **Later Enhancement (1.0 Candidate — Multi-Frame Engine)**
-- **File Reference:** [`ProcessingContracts.kt`](file:///d:/precision-cam-antigravity/core/contracts/src/main/kotlin/com/chronic/precisioncam/core/contracts/ProcessingContracts.kt#L56-L108)
-- **Observation:**
-  1. `ProcessingPolicy.resolve()` currently returns `FallbackReason.BUDGET_LIMIT` for three distinct conditions:
-     - `input.apiLevel < 26`
-     - `input.availableMemoryMb < minimumMemoryForMultiFrameMb`
-     - `input.thermalState >= ThermalState.SEVERE`
-     In the UI (`UX_FOUNDATION.md` §4.5) and Diagnostics (`AT-PERF-02`), the user needs to distinguish **Thermal Fallback** (`[⚡ -> Nat]`) from **Memory Budget Fallback** (`[RAM -> Nat]`) and **Legacy API Fallback**.
-  2. Additionally, [`IMAGE_PIPELINE.md`](file:///d:/precision-cam-antigravity/docs/architecture/IMAGE_PIPELINE.md#L64-L70) states: *"At `MODERATE` thermal status: reduce burst depth and disable non-essential heavy stages."* Currently, `ProcessingPolicy.resolve()` only checks `input.thermalState >= ThermalState.SEVERE` and treats `MODERATE` identically to `NORMAL`.
-  3. Per `QA-02`, `ThermalState` in `ProcessingInput` must strictly reflect OS `PowerManager.getCurrentThermalStatus()` (API 29+), never a hardcoded battery temperature threshold.
-- **Recommendation for 1.0 Candidate:**
-  - Split `FallbackReason.BUDGET_LIMIT` into `THERMAL_THROTTLE`, `MEMORY_PRESSURE`, and `API_LEVEL_LIMIT` (or add a secondary detail field).
-  - When `input.thermalState == ThermalState.MODERATE`, scale `targetFrameCount` by `(candidate.frameCount * 2 / 3).coerceAtLeast(2)` so `MODERATE` thermal status reduces burst depth before `SEVERE` forces single-frame `BASELINE_JPEG`.
-
----
-
-### Finding `C-02` — `ProcessingPolicy`: `PRECISION_ADAPTIVE` vs. `MAXIMUM_QUALITY` Burst Differentiation
-- **Triage Classification:** **Later Enhancement (1.0 Candidate — Multi-Frame Engine)**
-- **File Reference:** [`ProcessingContracts.kt`](file:///d:/precision-cam-antigravity/core/contracts/src/main/kotlin/com/chronic/precisioncam/core/contracts/ProcessingContracts.kt#L92-L107)
-- **Observation:**
-  In `ProcessingPolicy.resolve()`, both `PRECISION_ADAPTIVE` and `MAXIMUM_QUALITY` select from the exact same `input.candidates: List<BurstCandidate>` using `filter { it.maxCaptureLatencyMs <= budgetMs }.maxByOrNull { it.frameCount }`. If a caller passes a single candidate list, `PRECISION_ADAPTIVE` and `MAXIMUM_QUALITY` can resolve to the exact same `targetFrameCount` unless `candidates` is pre-filtered by the caller.
-- **Recommendation for 1.0 Candidate:**
-  - Either attach `val minimumProfile: ProcessingProfile = ProcessingProfile.PRECISION_ADAPTIVE` to `BurstCandidate`, or cap `PRECISION_ADAPTIVE` at a standard ZSL burst depth (e.g., `maxFrames = 5`) while allowing `MAXIMUM_QUALITY` to select deeper bursts (`up to 9–12 frames`).
-  - Note: In P1 and MVP, only `Natural` (`BASELINE_JPEG`) is active in the capture pipeline; `Precision Adaptive` and `Maximum Quality` are gated behind the Three-State Gating Contract (`MODE_SPECIFICATIONS.md` §1.3).
-
----
-
-### Finding `C-03` — `CameraCapabilities`: Session-Combination Verification (`Support.VERIFIED`)
-- **Triage Classification:** **Later Enhancement (1.0 Candidate — RAW+JPEG & Multi-Stream)**
-- **File Reference:** [`CameraCapabilities.kt`](file:///d:/precision-cam-antigravity/core/contracts/src/main/kotlin/com/chronic/precisioncam/core/contracts/CameraCapabilities.kt#L68-L87)
-- **Observation:**
-  In `CameraCapabilities.isReadyForPhotoCapture()`, readiness is currently checked via:
-  ```kotlin
-  fun isReadyForPhotoCapture(): Boolean =
-      outputSizes.any { it.format == OutputFormat.JPEG } && availableAeModes.isNotEmpty()
-  ```
-  However, [`CAPABILITY_MATRIX.md`](file:///d:/precision-cam-antigravity/docs/architecture/CAPABILITY_MATRIX.md#L15-L21) establishes a core architectural rule (reinforced by `QA-05`):
-  > *"Static characteristic presence does not guarantee session configuration success... Features remain `SUPPORTED_UNVERIFIED` until a real session configuration succeeds."*
-  Furthermore, `SessionCombination` currently models `previewFormat`, `primaryCaptureFormat`, and `analysisFormat`, which covers 3-stream (`Preview + Capture + Analysis`), but does not explicitly model **Simultaneous `Preview + RAW_SENSOR + JPEG`** where two capture surfaces exist alongside preview.
-- **Recommendation for 1.0 Candidate:**
-  - Replace `analysisFormat: OutputFormat?` in `SessionCombination` with `secondaryFormats: Set<OutputFormat> = emptySet()` (supporting both `YUV_420_888` analysis and simultaneous `JPEG` + `RAW_SENSOR`).
-  - Add a helper method on `CameraCapabilities`:
+### Finding `C-01` (`HIGH`) — `WorkloadBudget.permitsBurst()` Conflates Thermal Warmth, Legacy APIs, and Memory Limits Into a Single `BUDGET_LIMIT` & Blocks `MODERATE` Thermal
+- **Milestone Classification:**
+  - **Contract Type Definition:** P0 Contract Blocker (resolved in Codex's latest working tree).
+  - **Runtime Thermal Governor & Multi-Frame Scaling:** Later Enhancement (1.0 Candidate Multi-Frame Engine; in P1, only `BASELINE_JPEG` single-frame capture executes).
+- **Baseline Evidence (`a4398cb`):**
+  - [`core/contracts/src/main/kotlin/com/precisioncam/core/performance/WorkloadBudget.kt`](file:///d:/precision-cam-antigravity/core/contracts/src/main/kotlin/com/precisioncam/core/performance/WorkloadBudget.kt#L19-L24):
     ```kotlin
-    fun isSessionVerified(primaryCapture: OutputFormat, secondary: Set<OutputFormat> = emptySet()): Boolean
+    fun permitsBurst(frames: Int, peakBytesPerFrame: Long, estimatedMillis: Long): Boolean =
+        frames >= 2 && frames <= maxPhotoFrames && peakBytesPerFrame > 0 &&
+            estimatedMillis > 0 && estimatedMillis <= maxProcessingMillis &&
+            peakBytesPerFrame <= processingMemoryBytes / frames &&
+            thermalState == ThermalState.NOMINAL && !recordingActive
     ```
+  - [`core/contracts/src/main/kotlin/com/precisioncam/core/camera/PhotoPolicy.kt`](file:///d:/precision-cam-antigravity/core/contracts/src/main/kotlin/com/precisioncam/core/camera/PhotoPolicy.kt#L14): Returns `FallbackReason.BUDGET_LIMIT` for all `permitsBurst() == false` cases.
+- **Problem:**
+  1. **UX Truthfulness Gap:** `EXPERIENCE_REQUIREMENTS.md` requires the UI to *"Show when a requested advanced profile used the baseline."* However, a single `FallbackReason.BUDGET_LIMIT` conflates (a) API 23–28 where `PowerManager` thermal status does not exist (`ThermalState.UNKNOWN`), (b) transient thermal throttling (`SEVERE`), and (c) memory/latency limits (`processingMemoryBytes` / `maxProcessingMillis`).
+  2. **Overly Aggressive `MODERATE` Cutoff:** Hard-coding `thermalState == ThermalState.NOMINAL` blocks multi-frame fusion even when a light burst recipe has been physically qualified at `ThermalState.LIGHT` or `ThermalState.MODERATE`.
+  3. **Alignment with `QA-02`:** `ThermalState` must strictly represent Android's reported thermal status (`PowerManager.getCurrentThermalStatus()`), never a battery/skin temperature threshold in `°C`.
+- **Resolution / Action Required:**
+  - Split `FallbackReason.BUDGET_LIMIT` into specific resource/thermal reasons (`MEMORY_LIMIT`, `TIME_LIMIT`, `FRAME_LIMIT`, `THERMAL_UNKNOWN`, `THERMAL_UNQUALIFIED`, `THERMAL_THROTTLED`) and allow `LIGHT`/`MODERATE` when the recipe is qualified for those states. *(Verified in Codex's latest `WorkloadBudget.kt` & `PhotoPolicy.kt` working tree.)*
 
 ---
 
-### Finding `C-06` — `RecordingResult`: Typed Error Reasons for Interrupted Video
-- **Triage Classification:** **Later Enhancement (MVP Milestone — Video Spine)**
-- **File Reference:** [`MediaAndDiagnosticsContracts.kt`](file:///d:/precision-cam-antigravity/core/contracts/src/main/kotlin/com/chronic/precisioncam/core/contracts/MediaAndDiagnosticsContracts.kt#L46-L56)
+### Finding `C-02` (`HIGH`) — `PhotoPolicy.select()` Treats `PRECISION_ADAPTIVE` and `MAXIMUM_QUALITY` Identically (Placebo Toggle Risk)
+- **Milestone Classification:**
+  - **Contract Anti-Placebo Guard:** P0 Contract Blocker (resolved in Codex's latest working tree).
+  - **Distinct Multi-Frame Recipes:** Later Enhancement (1.0 Candidate; in P1 and MVP, `Natural` is the active default and advanced profiles transparently report baseline fallback).
+- **Baseline Evidence (`a4398cb`):**
+  - [`core/contracts/src/main/kotlin/com/precisioncam/core/camera/PhotoPolicy.kt`](file:///d:/precision-cam-antigravity/core/contracts/src/main/kotlin/com/precisioncam/core/camera/PhotoPolicy.kt#L60-L71): After checking `if (profile == PhotoProfile.NATURAL) return ...`, both `PRECISION_ADAPTIVE` and `MAXIMUM_QUALITY` evaluate the same `burst: BurstCandidate?` against the same `budget`.
+- **Problem:**
+  - The Product Constitution prohibits simulated or placebo toggles. If `MAXIMUM_QUALITY` and `PRECISION_ADAPTIVE` execute the exact same recipe parameters, frame count, and session configuration, exposing both as distinct active profiles is misleading.
+- **Resolution / Action Required:**
+  - Require per-profile `RecipeRegistration` entries and reject a `MAXIMUM_QUALITY` recipe with `FallbackReason.PROFILE_RECIPE_IDENTICAL` if its execution signature (`implementation`, `parametersVersion`, `inputSession`, `cost.frames`, `modelSha256`) is identical to `PRECISION_ADAPTIVE`. *(Verified in Codex's latest `RecipeQualification.kt` & `PhotoPolicy.kt` working tree.)*
+  - On the UX side ([`UX_FOUNDATION.md` §4.5](file:///d:/precision-cam-antigravity/docs/ux/UX_FOUNDATION.md) and [`MODE_SPECIFICATIONS.md` §1.3](file:///d:/precision-cam-antigravity/docs/modes/MODE_SPECIFICATIONS.md)), `Natural` is the default profile in P1/MVP, and selecting an unimplemented/unqualified profile displays the explicit fallback badge (`[Nat Fallback]`).
+
+---
+
+### Finding `C-03` (`HIGH`) — `SessionCombination.isVerifiedStillSession()` Hard-Codes `streams.size == 2`, Rejecting Verified 3-Stream Sessions (`Preview + Capture + Analysis` or `RAW + JPEG`)
+- **Milestone Classification:**
+  - **Contract Session Configuration Model:** P0 Contract Blocker (resolved in Codex's latest working tree).
+  - **3-Stream Session Probing & Binding:** Later Enhancement (1.0 Candidate for `Preview + YUV_420_888 + Analysis` or `Preview + RAW_SENSOR + JPEG`; P1 only binds 2-stream `PRIVATE_PREVIEW + JPEG`).
+- **Baseline Evidence (`a4398cb`):**
+  - [`core/contracts/src/main/kotlin/com/precisioncam/core/device/Capabilities.kt`](file:///d:/precision-cam-antigravity/core/contracts/src/main/kotlin/com/precisioncam/core/device/Capabilities.kt#L27-L31):
+    ```kotlin
+    fun isVerifiedStillSession(format: OutputFormat): Boolean =
+        evidence.support == Support.VERIFIED &&
+            streams.size == 2 &&
+            streams.any { it.format == OutputFormat.PRIVATE_PREVIEW } &&
+            streams.any { it.format == format }
+    ```
+- **Problem:**
+  - While an unverified third stream must never borrow a 2-stream verification proof (`QA-05`), hard-coding `streams.size == 2` prevented querying a 3-stream `SessionCombination` even when that exact 3-stream configuration had been independently bound and verified (`Support.VERIFIED`).
+- **Resolution / Action Required:**
+  - Model `SessionConfiguration(streams: Set<StreamSpec>, settings: SessionSettings)` as an immutable snapshot with exact-match verification (`SessionCombination.isVerifiedFor(requested, current)`), keeping `baselineStillSession(format, current)` for 2-stream SDR baseline capture while supporting `sessionFor(requestedConfiguration, current)` for multi-stream recipes. *(Verified in Codex's latest `Capabilities.kt` working tree.)*
+
+---
+
+### Finding `C-04` (`MEDIUM`) — Flat `CameraState` Enum Obscures Live Viewfinder Continuity During `SAVING` and Lacks an Exposure-Complete Signal
+- **Milestone Classification:**
+  - **State Machine Contract:** P0 Contract Blocker (resolved in Codex's latest working tree).
+  - **Adapter Emission of `ExposureCompleted` vs. `MediaPublished`:** **P1 Implementation Requirement** (P1 Tasks 3, 4, 5).
+- **Baseline Evidence (`a4398cb`):**
+  - [`core/contracts/src/main/kotlin/com/precisioncam/core/camera/CaptureSession.kt`](file:///d:/precision-cam-antigravity/core/contracts/src/main/kotlin/com/precisioncam/core/camera/CaptureSession.kt#L3):
+    `enum class CameraState { CLOSED, AWAITING_PERMISSION, DISCOVERING, BINDING, PREVIEWING, CAPTURING, SAVING, RECORDING, FINALIZING, SUSPENDED, ERROR }`
+- **Problem:**
+  1. When `CameraState` transitions from `PREVIEWING -> CAPTURING -> SAVING`, a single flat enum loses track of whether the viewfinder preview stream is still `ACTIVE`.
+  2. The UI requires a distinct signal when **sensor exposure completes** (`ExposureCompleted` — ending the 80 ms shutter border pulse and allowing the user to move the device) versus when **media publication completes** (`MediaPublished` — updating the gallery thumbnail).
+- **Resolution / Action Required:**
+  - Decompose `CameraState` into `preview: PreviewLifecycle`, `photo: PhotoState(exposure, processing, saving)`, and `video: VideoState`, with an explicit `CameraEvent.ExposureCompleted` emitted by the camera adapter only when sensor acquisition actually finishes. *(Contract verified in Codex's latest `CameraState.kt`; adapter implementation required in P1 Tasks 3–5.)*
+
+---
+
+### Finding `C-05` (`MEDIUM`) — `CameraCapabilities` Needs Zoom Bounds, EV Compensation Step/Range, Minimum Focus Distance, and Physical Focal Lengths for P1/MVP Controls
+- **Milestone Classification:**
+  - **Control Capability Value Objects:** P0 Contract Blocker (resolved in Codex's latest working tree).
+  - **Populating `ControlCapabilities` in `Camera2`/`CameraX` Probe & Binding UI:** **P1 Implementation Requirement** (P1 Tasks 2 & 7).
+- **Baseline Evidence (`a4398cb`):**
+  - [`core/contracts/src/main/kotlin/com/precisioncam/core/device/Capabilities.kt`](file:///d:/precision-cam-antigravity/core/contracts/src/main/kotlin/com/precisioncam/core/device/Capabilities.kt#L6-L64): `Feature` was a presence map without numeric ranges (`minFocusDistanceDiopters`, `evCompensation`, `zoomRange`, or `physicalRoutes`).
+- **Problem:**
+  - Fixed-focus front and ultra-wide cameras (`LENS_INFO_MINIMUM_FOCUS_DISTANCE == 0.0f`) do not support tap-to-focus AF (`AT-LENS-02`), only tap-to-meter AE. Per `QA-05`, the UI must never infer AF or EV capability from `HardwareLevel`; it needs explicit per-lens verified control descriptors (`FocusCapability`, `ExposureCompensation`, `ZoomCapability`, `ManualExposure`, `PhysicalLensRoute`).
+- **Resolution / Action Required:**
+  - Attach `controls: ControlCapabilities` wrapped in `VerifiedControl<T>` to `CameraCapabilities`. *(Contract verified in Codex's latest `Controls.kt`; probing and UI binding required in P1 Tasks 2 & 7.)*
+
+---
+
+### Finding `C-06` (`MEDIUM`) — `RecordingResult.Failed` Uses an Untyped `reason: String` Instead of a Typed Error Enum
+- **Milestone Classification:**
+  - **Video Result Contract:** P0 Contract Blocker (resolved in Codex's latest working tree).
+  - **Video Recording Coordinator Implementation:** **Later Enhancement** (MVP Video Milestone; P1 is still-photo only).
+- **Baseline Evidence (`a4398cb`):**
+  - [`core/contracts/src/main/kotlin/com/precisioncam/core/video/RecordingSession.kt`](file:///d:/precision-cam-antigravity/core/contracts/src/main/kotlin/com/precisioncam/core/video/RecordingSession.kt#L16):
+    `data class Failed(val reason: String, val recoverableContentUri: String? = null) : RecordingResult`
+- **Problem:**
+  - When video recording is interrupted by storage exhaustion (`STORAGE_FULL`), thermal critical shutdown (`THERMAL_CRITICAL`), or backgrounding (`LIFECYCLE_INTERRUPTED`), the UI needs both a typed `RecordingError` enum and an explicit `MediaOutput` (`None`, `Published`, `Recoverable`) so a finalized partial clip is never lost or misreported (`AT-VID-03`).
+- **Resolution / Action Required:**
+  - Use `RecordingError` and `MediaOutput` in `RecordingResult.Failed`. *(Contract verified in Codex's latest `RecordingSession.kt`; runtime implementation required in MVP Video milestone.)*
+
+---
+
+### Finding `C-07` (`MEDIUM`) — Privacy & Storage Nuances: API 23–28 Unexported Temp Media Warning & HAL EXIF MakerNote Sanitization
+- **Milestone Classification:** **P1 Implementation Requirement** (P1 Task 6 Media Repository & Task 7 UI Banner).
+- **Baseline Evidence (`a4398cb`):**
+  - [`docs/architecture/SYSTEM_ARCHITECTURE.md`](file:///d:/precision-cam-antigravity/docs/architecture/SYSTEM_ARCHITECTURE.md#L128-L146): Specifies app-private fallback storage when `WRITE_EXTERNAL_STORAGE` is denied on API 23–28, and privacy-preserving metadata handling.
+- **Problem:**
+  1. **Uninstall Data-Loss Risk on API 23–28:** Files retained in app-private storage (`APP_PRIVATE_DURABLE` or `APP_CACHE`) are deleted by Android if the user uninstalls the app before exporting them via SAF.
+  2. **OEM HAL EXIF Injection (`AT-PRIV-01`):** Some OEM hardware JPEG encoders inject device serial numbers or residual location structures into EXIF `MakerNote` or GPS tags unless explicitly sanitized during media write.
+- **Resolution / Action Required:**
+  - **Contract Layer:** Expose `PrivateMediaInventory` with `unexportedPrivateMediaCount` and `RecoverableMedia.atRiskOnUninstall`. *(Verified in Codex's latest `MediaOutcome.kt` working tree.)*
+  - **P1 Task 6 Implementation Requirement:** In the P1 Media Repository, strip `TAG_GPS_*` whenever location tagging is disabled (default OFF) and sanitize device serial metadata before setting `IS_PENDING = 0`.
+
+---
+
+### Finding `C-08` (`LOW`) — `targetSdk 37` (Android 17) Large-Screen Orientation & Display Rotation Continuity
+- **Milestone Classification:** **P1 Implementation Requirement** (P1 Tasks 4, 5, and 7).
+- **Baseline Evidence (`a4398cb`):**
+  - [`docs/architecture/ADRs/0001-android-baseline.md`](file:///d:/precision-cam-antigravity/docs/architecture/ADRs/0001-android-baseline.md#L8): `compileSdk/targetSdk 37`.
+  - [`app/src/main/AndroidManifest.xml`](file:///d:/precision-cam-antigravity/app/src/main/AndroidManifest.xml#L13): `MainActivity` is unlocked (no `android:screenOrientation="portrait"`).
+- **Problem:**
+  - Under `targetSdk 37`, Android enforces multi-window resizability and ignores portrait orientation locks on large screens, foldables, and tablets. On standard phones, full Activity destruction/recreation on every 90° tilt can cause a 300–600 ms camera rebind blackout (`InvalidationReason.CONFIGURATION_CHANGED`) unless rotation updates are coordinated cleanly.
+- **Resolution / Action Required in P1 Tasks 4 & 5:**
+  - Support adaptive Compose layouts (`Compact` portrait, `Compact` landscape, `Medium` foldable tabletop/book via `FoldingFeature`, and `Expanded` tablet two-rail per [`DESIGN_SYSTEM.md` §3](file:///d:/precision-cam-antigravity/docs/ux/DESIGN_SYSTEM.md)) while updating `ImageCapture.targetRotation` and icon rotation smoothly via `DisplayListener` / `OrientationEventListener` (`AT-ROT-01`, `AT-ROT-02`).
+
+---
+
+## 3. Read-Only Review of Codex's Latest `p0/codex-foundation` Refinements (`C-09` & `C-10`)
+
+Per Objective 5 (*"You may inspect the latest Codex branch read-only, but do not copy its changes into your branch. Record any new disagreement as a review finding for the Technical Lead"*), Antigravity inspected Codex's latest `core/contracts` additions on `p0/codex-foundation` and recorded two constructive, non-blocking observations for future milestones:
+
+### Finding `C-09` (`LOW`) — `CameraReducer`: Sequential Shot Admission While Previous Capture is in `MediaSavingState.WRITING`
+- **Milestone Classification:** **Later Enhancement** (P1 Task 9 / MVP Shot-to-Shot Cadence Optimization — **Not a P0 Blocker**).
+- **Observed In (Read-Only):** `core/contracts/src/main/kotlin/com/precisioncam/core/camera/CameraState.kt` (`PhotoState.busy` & `CameraReducer.reduce` on `CameraEvent.Shutter`).
 - **Observation:**
-  `RecordingResult.Failed(val reason: String)` uses an untyped `String`, and `RecordingResult.Saved` does not indicate whether the recording was stopped normally by the user or finalized early due to **Out-Of-Space (`ENOSPC`)**, **Thermal Shutdown (`THERMAL_CRITICAL`)**, or **Audio Focus/Session Preemption**.
-  In `ACCEPTANCE_TESTS.md` (`AT-VID-03`), an interrupted recording that successfully finalizes its MP4 moov atom is a `Saved` file with a stop reason (`OUT_OF_STORAGE`, `THERMAL_LIMIT`, `USER_STOP`).
-- **Recommendation for MVP Video:**
-  Add `val stopReason: RecordingStopReason = RecordingStopReason.USER_STOP` to `RecordingResult.Saved`, and a typed `RecordingFailureCode` enum to `RecordingResult.Failed`.
+  - `CameraState.kt` cleanly separates `PreviewLifecycle.ACTIVE` from `PhotoState`, so the viewfinder preview stays live while a photo is being processed and written to disk.
+  - Currently, `PhotoState.busy` evaluates to `true` until `saving` reaches `RECOVERABLE`, `PUBLISHED`, or `FAILED`, and `CameraEvent.Shutter` rejects a new capture while `state.photo.busy == true`.
+  - For P1 single-frame baseline verification, serializing one shot through `MediaPublished` is simple, deterministic, and prevents unbounded memory growth. However, once background MediaStore writes take 150–400 ms on slower flash storage, blocking the next shutter press until `MediaPublished` will limit rapid sequential shooting (`AT-SAVE-01`).
+- **Recommendation for P1 Task 9 / MVP:**
+  - Keep single-flight `state.photo.busy` for initial P1 bring-up, or allow a second `Shutter` once `state.photo.exposure == ExposureState.COMPLETE` provided an in-flight save queue depth (`inFlightSaves < maxConcurrentSaves`, e.g., `2`) and `WorkloadBudget` memory headroom are satisfied.
+
+### Finding `C-10` (`LOW`) — `PhotoPolicy.select()`: Explicit Fallback Reason When an Advanced `PhotoProfile` is Requested Alongside `StillOutput.RAW_DNG`
+- **Milestone Classification:** **Later Enhancement** (1.0 Candidate RAW/DNG Mode — **Not a P0 Blocker**).
+- **Observed In (Read-Only):** `core/contracts/src/main/kotlin/com/precisioncam/core/camera/PhotoPolicy.kt` (lines 49–52).
+- **Observation:**
+  - When `output == StillOutput.RAW_DNG`, `PhotoPolicy.select()` verifies `Feature.RAW` and `baselineStillSession(OutputFormat.RAW_SENSOR, current)` and returns:
+    `PhotoDecision.Available(PhotoPipeline.BASELINE_RAW, baseline, profile)` (where `plannedProfile` defaults to `PhotoProfile.NATURAL` and `fallbackReasons` defaults to `emptySet()`).
+  - If the caller passed `profile = PhotoProfile.PRECISION_ADAPTIVE` or `MAXIMUM_QUALITY` while requesting `StillOutput.RAW_DNG`, `requestedProfile != plannedProfile` (`PRECISION_ADAPTIVE != NATURAL`), but `fallbackReasons` is empty.
+- **Recommendation for 1.0 Candidate:**
+  - Either enforce in the UI/mode controller that `StillOutput.RAW_DNG` always requests `PhotoProfile.NATURAL` (since `BASELINE_RAW` is an unmerged sensor DNG), or include a `FallbackReason` (e.g., `RAW_BYPASSES_MULTI_FRAME`) whenever `output == StillOutput.RAW_DNG && profile != PhotoProfile.NATURAL`.
 
 ---
 
-## 4. Cross-Document Consistency Verification (`QA-01` – `QA-06`)
+## 4. Summary of P0 QA & UX Alignment (`QA-01` – `QA-06`)
 
-All P0 UX, Mode, and QA documents on `p0/antigravity-ux-qa` have been audited and updated to v1.1 to ensure 100% alignment with Codex's P0 contracts and QA standards:
-
-1. **`QA-01` (Thermal Test Safety):** Read-only baseline telemetry in [`DEVICE_TEST_MATRIX.md`](file:///d:/precision-cam-antigravity/docs/qa/DEVICE_TEST_MATRIX.md#L101-L162) and [`IMAGE_QUALITY_PROTOCOL.md`](file:///d:/precision-cam-antigravity/docs/qa/IMAGE_QUALITY_PROTOCOL.md#L170-L185) uses strictly non-mutating `adb shell dumpsys` commands. Controlled thermal fault injection (`cmd thermalservice override-status`) is isolated to [`DEVICE_TEST_MATRIX.md` §3.4](file:///d:/precision-cam-antigravity/docs/qa/DEVICE_TEST_MATRIX.md#L165-L215) and `AT-PERF-02` with a mandatory `try / finally { cmd thermalservice reset }` guard.
-2. **`QA-02` (Thermal Measurements):** Android OS `ThermalState` (`PowerManager.getCurrentThermalStatus()`) and physical battery/skin temperatures (`°C`) are recorded as independent columns and never equated across `ACCEPTANCE_TESTS.md`, `DEVICE_TEST_MATRIX.md`, and `IMAGE_QUALITY_PROTOCOL.md`.
-3. **`QA-03` (Memory Measurement):** All memory tables in `DEVICE_TEST_MATRIX.md`, `IMAGE_QUALITY_PROTOCOL.md`, and `ACCEPTANCE_TESTS.md` (`AT-PERF-01`) report `Java Heap PSS`, `Native Heap PSS`, `Graphics PSS`, and `TOTAL PSS` as separate non-summed columns alongside `activeFrameLeaseCount`.
-4. **`QA-04` (Device Matrix Consistency):** [`DEVICE_TEST_MATRIX.md`](file:///d:/precision-cam-antigravity/docs/qa/DEVICE_TEST_MATRIX.md#L17-L78) reconciles all cohort counts (`11 total cohorts = 5 Emulator + 6 Physical`) and explicitly specifies **Mandatory vs. Optional** status for **P1**, **MVP**, and **1.0 Candidate** gates.
-5. **`QA-05` (Capability Independence):** [`MODE_SPECIFICATIONS.md`](file:///d:/precision-cam-antigravity/docs/modes/MODE_SPECIFICATIONS.md#L56-L65) and [`DESIGN_SYSTEM.md`](file:///d:/precision-cam-antigravity/docs/ux/DESIGN_SYSTEM.md#L276-L315) prohibit assuming features from `HardwareLevel.FULL`/`LEVEL_3` or assuming lack of features from `LIMITED`/`LEGACY`; every feature requires per-lens characteristic probing and per-session `Support.VERIFIED` validation.
-6. **`QA-06` (Performance Targets):** All latency, frame-rate, and memory numbers across `MODE_SPECIFICATIONS.md`, `ACCEPTANCE_TESTS.md`, and `IMAGE_QUALITY_PROTOCOL.md` are explicitly labeled as **proposed engineering targets pending physical device benchmarking**, with no unverified latency promises for Night, Maximum Quality, or High Resolution modes.
-
----
-
-## 5. Summary of Integration Readiness
-
-- **Files Modified by Antigravity:** Strictly limited to `docs/ux/`, `docs/modes/`, and `docs/qa/`. Zero modifications to Kotlin source, Gradle scripts, or Codex-owned docs.
-- **Merge Recommendation:** `p0/codex-foundation` and `p0/antigravity-ux-qa` have zero file path overlap and can be merged cleanly into `integration/p0` via fast-forward / ort merge without conflict.
+All eight supporting deliverables on `p0/antigravity-ux-qa` (`UX_FOUNDATION.md`, `DESIGN_SYSTEM.md`, `MODE_SPECIFICATIONS.md`, `ACCEPTANCE_TESTS.md`, `DEVICE_TEST_MATRIX.md`, `IMAGE_QUALITY_PROTOCOL.md`, `RISK_REGISTER.md`, and `P0_REVIEW_FOR_CODEX.md`) are now at **v1.1** and fully aligned with Codex's architecture and QA rules:
+- **`QA-01` (Thermal Test Safety):** Read-only baseline inspection commands are strictly separated from controlled thermal override simulations (`try / finally { cmd thermalservice reset }`).
+- **`QA-02` (Thermal Measurements):** Android's `ThermalState` (`PowerManager.getCurrentThermalStatus()`) and physical battery/skin temperatures (`°C`) are recorded as separate, non-equated signals.
+- **`QA-03` (Memory Measurement):** Memory tables report non-overlapping `Java Heap PSS`, `Native Heap PSS`, `Graphics PSS`, and aggregate `TOTAL PSS` without double-counting, alongside `activeFrameLeaseCount`.
+- **`QA-04` (Device Matrix Consistency):** All 11 cohorts (`5 Emulator + 6 Physical`) are consistently numbered and categorized into **P1 Mandatory**, **MVP Mandatory**, **1.0 Mandatory**, and **Optional** gates.
+- **`QA-05` (Capability Independence):** Every mode and control requires per-lens characteristic inspection and per-session `Support.VERIFIED` validation (`EvidenceOrigin.DEVICE_OBSERVATION`), with zero assumptions from `HardwareLevel`.
+- **`QA-06` (Performance Targets):** All latency, FPS, and memory thresholds are explicitly marked as **proposed targets pending physical device benchmarking**, with no unmeasured claims for Night, Maximum Quality, or High Resolution modes.
