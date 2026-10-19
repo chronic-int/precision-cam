@@ -73,6 +73,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # This job uses its own pinned SDK. Reclaim only the unused, stock
+          # Android SDK on the disposable hosted runner for the opt-in AVD.
+          if [ "${{ github.event_name }}" = workflow_dispatch ] && [ "${{ inputs.emulator_tests }}" = true ]; then
+            test "$ANDROID_HOME" = /usr/local/lib/android/sdk
+            test "$(realpath "$ANDROID_HOME")" = /usr/local/lib/android/sdk
+            sudo rm -rf -- /usr/local/lib/android/sdk
+            df -h "$RUNNER_TEMP"
+          fi
           tools_zip="$RUNNER_TEMP/precision-tools.zip"
           sdk="$RUNNER_TEMP/precision-android-sdk"
           curl --fail --location --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-16111833_latest.zip --output "$tools_zip"

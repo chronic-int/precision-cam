@@ -6,6 +6,7 @@ import argparse
 import json
 import re
 import subprocess
+import sys
 import time
 from pathlib import Path
 from xml.etree import ElementTree
@@ -23,10 +24,12 @@ def main():
 
     def adb(*command):
         return subprocess.run(["adb", "-s", args.serial, *command], check=True,
-                              capture_output=True, text=True, timeout=25).stdout
+                              capture_output=True, text=True, encoding="utf-8", timeout=25).stdout
 
     if adb("shell", "getprop", "ro.kernel.qemu").strip() != "1":
         raise RuntimeError("Emulator confirmation failed")
+    if adb("shell", "getprop", "ro.build.version.sdk").strip() != "29":
+        raise RuntimeError("This native permission UI fixture requires API 29")
     results = {}
 
     def node(text, timeout=20, enabled=False):
@@ -36,7 +39,7 @@ def main():
             start, end = raw.find("<?xml"), raw.rfind("</hierarchy>")
             if start >= 0 and end >= start:
                 for item in ElementTree.fromstring(raw[start:end + len("</hierarchy>")]).iter("node"):
-                    if (item.get("text", "").casefold() == text.casefold() or item.get("content-desc", "").casefold() == text.casefold()) and (not enabled or item.get("enabled") == "true"):
+                    if (item.get("text", "").casefold() == text.casefold() or item.get("content-desc", "").casefold() == text.casefold() or item.get("resource-id") == text) and (not enabled or item.get("enabled") == "true"):
                         return item
             time.sleep(0.5)
         raise AssertionError(f"Expected UI state missing: {text}")
@@ -49,6 +52,7 @@ def main():
     def launch():
         adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
 
+    completed = False
     try:
         # This workflow owns this fresh emulator and its installation only.
         launch()
@@ -63,9 +67,17 @@ def main():
         tap(node("Deny"))
         node("Camera access required")
         results["permission_denied"] = "PASS"
-        adb("shell", "pm", "grant", PACKAGE, "android.permission.CAMERA")
-        adb("shell", "am", "force-stop", PACKAGE)
-        launch()
+        # API 29 lacks the later pm permission-flag commands. Exercise real UI.
+        tap(node("Allow camera"))
+        tap(node("com.android.permissioncontroller:id/permission_deny_and_dont_ask_again_button"))
+        node("Open Android settings")
+        results["permanent_denial_settings"] = "PASS"
+        tap(node("Open Android settings"))
+        tap(node("Permissions"))
+        tap(node("Camera"))
+        tap(node("Allow"))
+        for _ in range(3):
+            adb("shell", "input", "keyevent", "4")
         node("Take photo", timeout=35, enabled=True)
         results["permission_granted_preview"] = "PASS"
         # Revocation intentionally kills this app; relaunch must request access again.
@@ -73,16 +85,13 @@ def main():
         launch()
         node("Camera access required")
         results["permission_revoked_relaunch"] = "PASS"
-        adb("shell", "pm", "set-permission-flags", PACKAGE, "android.permission.CAMERA", "user-set", "user-fixed")
-        adb("shell", "am", "force-stop", PACKAGE)
-        launch()
-        node("Open Android settings")
-        results["permanent_denial_settings"] = "PASS"
-        adb("shell", "pm", "clear-permission-flags", PACKAGE, "android.permission.CAMERA", "user-set", "user-fixed")
-        adb("shell", "pm", "grant", PACKAGE, "android.permission.CAMERA")
-        adb("shell", "am", "force-stop", PACKAGE)
-        launch()
+        # Restore through Settings so runtime permission and UID app-op agree.
+        adb("shell", "am", "start", "-W", "-a", "android.settings.APPLICATION_DETAILS_SETTINGS", "-d", "package:" + PACKAGE)
+        tap(node("Permissions")); tap(node("Camera")); tap(node("Allow"))
+        for _ in range(3):
+            adb("shell", "input", "keyevent", "4")
         node("Take photo", timeout=35, enabled=True)
+        results["permission_regranted_preview"] = "PASS"
         # OS test override on this emulator, not measured device thermal evidence.
         adb("shell", "cmd", "thermalservice", "override-status", "4")
         node("Camera paused for cooling")
@@ -93,13 +102,19 @@ def main():
         adb("shell", "cmd", "thermalservice", "override-status", "0")
         node("Take photo", timeout=50, enabled=True)
         results["observed_nominal_baseline_recovery"] = "PASS"
+        completed = True
     finally:
-        adb("shell", "cmd", "thermalservice", "reset")
-        adb("shell", "pm", "clear-permission-flags", PACKAGE, "android.permission.CAMERA", "user-set", "user-fixed")
-        adb("shell", "pm", "grant", PACKAGE, "android.permission.CAMERA")
-        adb("shell", "am", "force-stop", PACKAGE)
+        primary_failure = sys.exc_info()[0] is not None
+        cleanup_failed = False
+        for command in [("shell", "cmd", "thermalservice", "reset"), ("shell", "am", "force-stop", PACKAGE)]:
+            try:
+                adb(*command)
+            except (subprocess.SubprocessError, OSError):
+                cleanup_failed = True
         args.report.parent.mkdir(parents=True, exist_ok=True)
-        args.report.write_text(json.dumps({"environment": "isolated API 29 emulator", "checks": results}, indent=2) + "\n")
+        args.report.write_text(json.dumps({"environment": "isolated API 29 emulator", "status": "PASS" if completed and not cleanup_failed else "FAIL", "checks": results, "cleanup_failed": cleanup_failed}, indent=2) + "\n")
+        if cleanup_failed and not primary_failure:
+            raise AssertionError("Emulator fixture cleanup failed")
 
 
 if __name__ == "__main__":
