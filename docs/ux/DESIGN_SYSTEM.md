@@ -1,10 +1,10 @@
 # Precision Cam — Design System Specification
 
-**Document status:** P0 Supporting Deliverable — Final Review Revision (Prompt B — Antigravity)
-**Version:** 1.1 — 2026-10-19
-**Owner:** Antigravity (UX & Compatibility Lead)
+**Document status:** P0 Supporting Deliverable — Contract v0.2 Alignment Revision (Prompt B — Antigravity)
+**Version:** 1.2 — 2026-10-19
+**Owner:** Antigravity (UX, QA & Website Lead)
 **Target implementation module:** `feature:camera-ui` (reserved until P1 Task 7 assignment)
-**Aligned contracts:** `docs/product/EXPERIENCE_REQUIREMENTS.md`, `core/contracts` (`CameraState`, `PhotoProfile`, `Support`, `ThermalState`)
+**Aligned contracts:** [EXPERIENCE_REQUIREMENTS.md](../product/EXPERIENCE_REQUIREMENTS.md), [CAPABILITY_CONTRACT.md](../architecture/CAPABILITY_CONTRACT.md), [MEDIA_AND_PRIVACY_CONTRACT.md](../architecture/MEDIA_AND_PRIVACY_CONTRACT.md), `core/contracts` (`CameraState`, `CameraReducer`, `PhotoProfile`, `PhotoDecision`, `Support`, `ThermalState`)
 
 ---
 
@@ -13,11 +13,11 @@
 Precision Cam's visual identity is inspired by dedicated optical field instruments (spot meters, cinema rangefinders, machined anodized aluminum barrels, and high-contrast OLED viewfinders) rather than consumer phone-manufacturer skins or playful social filter apps.
 
 > [!NOTE]
-> **P0 Specification Status:** This document defines the proposed design system and layout architecture for P1+ implementation. Only the static P0 foundation shell (`MainActivity.kt`) exists in code today; **no camera viewfinder layout, haptic feedback, or foldable posture has yet been executed or validated on physical devices (`NOT RUN` in P0).**
+> **P0 Specification Status:** This document defines the proposed design system and layout architecture for P1+ implementation. Only the static P0 foundation shell ([MainActivity.kt](../../app/src/main/kotlin/com/precisioncam/app/MainActivity.kt)) exists in code today; **no camera viewfinder layout, haptic feedback, or foldable posture has yet been executed or validated on physical devices (`NOT RUN` in P0).**
 
 ### Core Design Principles
 1. **Achromatic Surround Neutrality:** The UI frame around the viewfinder must be chromatically neutral (deep obsidian/carbon) so ambient UI color never biases the photographer's perception of white balance, skin tones, or shadow detail in the live preview.
-2. **Optical Honesty Over Decoration (`QA-05`):** Every badge, numeral, and toggle reflects a verified hardware or pipeline state (`Support.VERIFIED` per `cameraId`, never inferred from `HardwareLevel`). We never display decorative fake dials, simulated bokeh rings, or "AI" badges when no model or multi-frame fusion is active.
+2. **Optical Honesty Over Decoration (`QA-05`):** Every badge, numeral, and toggle reflects a verified hardware or pipeline state (`Support.VERIFIED` with `EvidenceOrigin.DEVICE_OBSERVATION` for the current `SessionGeneration`, never inferred from `HardwareLevel`). We never display decorative fake dials, simulated bokeh rings, or "AI" badges when no model or multi-frame fusion is active.
 3. **Tactile Calm Under Pressure:** Controls are weighted toward the lower thumb arc, using tabular numerals, clear geometry, high-contrast scrims, and restrained motion that never competes with the live subject.
 4. **Glanceable Hierarchy in Sunlight & Low Light:** High-contrast typography (`>= 4.5:1` for normal text, `>= 7:1` for primary telemetry badges) ensures legibility both in direct 10,000-lux daylight and dark environments without blinding night adaptation.
 
@@ -25,7 +25,7 @@ Precision Cam's visual identity is inspired by dedicated optical field instrumen
 
 ## 2. Color Tokens (Compose `ColorScheme` & Semantic Camera Tokens)
 
-Precision Cam is **permanently dark-themed** inside the camera capture experience (regardless of the OS light/dark system toggle) to preserve viewfinder contrast and color neutrality. Settings and diagnostic export screens use the same dark neutral palette for visual continuity.
+Precision Cam is **permanently dark-themed** inside the camera capture experience (regardless of the OS light/dark system toggle) to preserve viewfinder contrast and color neutrality. Settings, diagnostic export screens, and the companion distribution website use the same dark neutral palette for visual continuity.
 
 ### 2.1 Surface & Scrim Tokens
 
@@ -47,14 +47,15 @@ Precision Cam is **permanently dark-themed** inside the camera capture experienc
 | `CamInkDisabled` | `#FF68736D` | Unavailable/locked controls (accompanied by status icon or label) | `4.1:1` on `CamSurfaceBase`; never rely on dimming alone to explain unavailability |
 | `CamAccentVerified` | `#FFB4D6BE` | **Verified / Ready / Active Precision Adaptive state** (matches P0 shell `0xFFB4D6BE`) | `12.6:1` on `CamSurfaceBase`; calm optical sage green signals verified session state |
 | `CamAccentPrecision` | `#FF68B684` | Active toggle fill, verified focus lock (`AF/AE LOCKED`), completed progress ring | `8.1:1` on `CamSurfaceBase` |
-| `CamAccentOverride` | `#FFE5A93C` | **Manual Override / Fallback Warning / Warm Thermal (`MODERATE`/`SEVERE`)** | `9.6:1` on `CamSurfaceBase`; optical amber signals non-default EV, Pro manual overrides, or `FallbackReason` |
-| `CamAccentRecording` | `#FFE05246` | **Active Video Recording (`RECORDING`) / Critical Error (`CRITICAL_THERMAL`, `STORAGE_FULL`)** | `5.3:1` on `CamSurfaceBase`; unmistakable tally red; always paired with timer text or error icon for color-blind safety |
+| `CamAccentOverride` | `#FFE5A93C` | **Manual Override / Fallback Warning / Throttled Thermal (`SEVERE`) / Private Retention Warning** | `9.6:1` on `CamSurfaceBase`; optical amber signals non-default EV, Pro manual overrides, `PhotoDecision.fallbackReasons`, or `CaptureOutcome.Retained` |
+| `CamAccentRecording` | `#FFE05246` | **Active Video Recording (`RecordingState.RECORDING`) / Critical Error (`CRITICAL_THERMAL`, `STORAGE_FULL`)** | `5.3:1` on `CamSurfaceBase`; unmistakable tally red; always paired with timer text or error icon for color-blind safety |
 | `CamFocusActive` | `#FFF7D154` | Active tap-to-focus / AE metering reticle | High-visibility rangefinder yellow with 1 dp inner black keyline (`#CC000000`) for visibility on bright subjects |
 
 > [!IMPORTANT]
 > **Non-Color Redundancy Rule:** No camera state may be communicated by color alone.
 > - **Recording:** Tally red (`#FFE05246`) + morphing circle-to-rounded-square stop icon + incrementing `00:00` tabular timer + `REC` badge.
 > - **Fallback / Degraded Profile:** Amber (`#FFE5A93C`) + explicit text pill (e.g., `ADP -> NAT · Baseline`).
+> - **Private Retention (`CaptureOutcome.Retained`):** Amber (`#FFE5A93C`) + archive/export icon + explicit count pill (`N unexported`).
 > - **Focus Lock:** Sage/Yellow reticle + lock padlock glyph + `AF/AE LOCKED` pill + TalkBack announcement.
 
 ---
@@ -132,43 +133,45 @@ The portrait screen is divided into four functional bands that respect `WindowIn
 
 ---
 
-## 5. Component Specifications & State Tokens
+## 5. Component Specifications & State Tokens (`Contract v0.2`)
 
-### 5.1 Shutter & Recording Button States (`CameraState` Driven)
+### 5.1 Shutter & Recording Button States ([CameraState.kt](../../core/contracts/src/main/kotlin/com/precisioncam/core/camera/CameraState.kt) Driven)
 
-| `CameraState` / Condition | Visual Representation | Interactive Behavior | TalkBack / ContentDescription |
+| `CameraState` Sub-States | Visual Representation | Interactive Behavior | TalkBack / ContentDescription |
 | :--- | :--- | :--- | :--- |
-| `DISCOVERING` / `BINDING` | Dimmed outer ring (`#68736D`), hollow center | Disabled (`enabled = false`); prevents blind shutter taps before first preview frame arrives | `"Camera starting, shutter unavailable"` |
-| `PREVIEWING` (Photo ready) | Crisp white outer ring (`#F2F5F3`), solid white inner circle (`#F2F5F3`) | Enabled; tap dispatches single serialized capture request | `"Take photo"` (or `"Take RAW photo"` / `"Take Night photo"`) |
-| `CAPTURING` (Exposure in progress) | Inner circle scales to `85%` (`#B4D6BE` sage tint); outer ring shows animated indeterminate arc if exposure > 150 ms | Disabled for duplicate taps (single in-flight capture in P1); informs user to hold steady | `"Capturing photo, hold steady"` |
-| `SAVING` (Exposure done, writing/processing) | Viewfinder remains live; shutter inner circle is translucent (`40%` alpha) with subtle spinning ring in P1 single-in-flight mode; gallery thumbnail shows active progress ring | Disabled in P1 until publication completes; user is free to move phone once exposure finishes | `"Saving photo"` |
-| `PREVIEWING` (Video idle) | White outer ring (`#F2F5F3`), inner `28.dp` red circle (`#E05246`) | Enabled; tap requests `RecordingSession.start()` | `"Start video recording"` |
-| `RECORDING` (After Recorder `Start` event) | White outer ring pulses subtly; inner circle morphs into `26.dp` rounded red square (`8.dp` corner radius) | Enabled; tap requests `RecordingSession.stop()`. Only activates **after** actual recorder start callback, never optimistically on tap | `"Stop recording, elapsed time {mm:ss}"` |
-| `FINALIZING` (Stopping video) | Inner square dims with spinning border arc | Disabled until `RecordingResult` returns | `"Finalizing video recording"` |
-| `ERROR` / `CRITICAL_THERMAL` | Hidden or replaced by explicit error recovery action button inside Zone 2 | Disabled | Announced by error banner |
+| `preview in {DISCOVERING, BINDING}` | Dimmed outer ring (`#68736D`), hollow center | Disabled (`enabled = false`); prevents blind shutter taps before `PreviewStarted(generation)` | `"Camera starting, shutter unavailable"` |
+| `preview == ACTIVE` & `!photo.busy` & `!video.busy` (Photo mode) | Crisp white outer ring (`#F2F5F3`), solid white inner circle (`#F2F5F3`) | Enabled; tap dispatches `CameraEvent.Shutter(id)` | `"Take photo"` (or `"Take RAW photo"` / `"Take Night photo"`) |
+| `photo.exposure == EXPOSING` | Inner circle scales to `85%` (`#B4D6BE` sage tint); outer ring shows animated indeterminate arc if exposure > 150 ms | Disabled for duplicate taps (`photo.busy == true`); informs user to hold steady until `ExposureCompleted` | `"Capturing photo, hold steady"` |
+| `photo.exposure == COMPLETE` & (`photo.processing == RUNNING` or `photo.saving == WRITING`) | Viewfinder remains `ACTIVE`; shutter inner circle is translucent (`40%` alpha) with subtle spinning ring in P1 serialized mode; gallery thumbnail shows active progress ring | Disabled in P1 until terminal `MediaPublished`/`MediaRetained`/`PhotoFailed`; user is free to move phone after `ExposureCompleted` | `"Saving photo"` |
+| `preview == ACTIVE` & `video.phase == IDLE` (Video mode) | White outer ring (`#F2F5F3`), inner `28.dp` red circle (`#E05246`) | Enabled; tap dispatches `CameraEvent.VideoStartRequested(id)` and `RecordingSession.start()` | `"Start video recording"` |
+| `video.phase == STARTING` | White outer ring with subtle pulsing red dot | Disabled while awaiting encoder/muxer start (`VideoStarted`) | `"Starting video recording"` |
+| `video.phase == RECORDING` (After `CameraEvent.VideoStarted`) | White outer ring pulses subtly; inner circle morphs into `26.dp` rounded red square (`8.dp` corner radius) | Enabled; tap dispatches `CameraEvent.VideoStopRequested` (`RecordingSession.stop()`). Only activates **after** actual `VideoStarted` callback | `"Stop recording, elapsed time {mm:ss}"` |
+| `video.phase == FINALIZING` | Inner square dims with spinning border arc | Disabled until `CameraEvent.VideoFinalized(id, result)` returns | `"Finalizing video recording"` |
+| `preview == ERROR` or `thermalBlocked == true` (`RecoveryState.COOLING_DOWN`) | Hidden or replaced by explicit error recovery action button inside Zone 2 | Disabled | Announced by error/thermal banner |
 
-### 5.2 Gallery Thumbnail & Save Confirmation Component
+### 5.2 Gallery Thumbnail & Save Confirmation Component ([MediaOutcome.kt](../../core/contracts/src/main/kotlin/com/precisioncam/core/media/MediaOutcome.kt))
 - **Empty State (No session captures yet or permission restricted):** Displays a clean framed photo-stack glyph (`"Open gallery"`).
-- **In-Flight `SAVING` State:** Displays the previous thumbnail (or neutral placeholder) wrapped in a `2.dp` animated `CamAccentVerified` circular progress stroke. **Never** pops the new thumbnail into place on shutter click.
-- **Published `CaptureOutcome.Saved(contentUri)` State:** Only after `MediaStore` `IS_PENDING` is cleared (or legacy write verified) does the new thumbnail animate in (`180ms` scale + fade) with a brief `CamAccentVerified` checkmark badge (`600ms`) and screen-reader announcement `"Photo saved to gallery"`.
-- **Failed `CaptureOutcome.Failed` State:** Displays an amber warning badge (`!`) over the slot; tapping opens the **Save Recovery Sheet** (`Retry Save`, `Export via Files (SAF)`, or `View Error Details`).
+- **In-Flight `MediaSavingState.WRITING` State:** Displays the previous thumbnail (or neutral placeholder) wrapped in a `2.dp` animated `CamAccentVerified` circular progress stroke. **Never** pops the new thumbnail into place on `Shutter` or `ExposureCompleted`.
+- **Published `CaptureOutcome.Published(media, applied)` State (`MediaSavingState.PUBLISHED`):** Only after `PublishedMedia(uri: MediaUri, kind = PHOTO)` is confirmed by the repository does the new thumbnail animate in (`180ms` scale + fade) with a brief `CamAccentVerified` checkmark badge (`600ms`) and screen-reader announcement `"Photo saved to gallery"`.
+- **Retained Private `CaptureOutcome.Retained(media: RecoverableMedia)` State (`MediaSavingState.RECOVERABLE`):** Displays an amber archive/export badge (`#E5A93C`) over the slot and increments the top-bar `unexportedPrivateMediaCount` banner. **Never** announces `"Photo saved to gallery"`; tapping opens the **Private Media Export Sheet** (`Export via SAF`).
+- **Failed `CaptureOutcome.Failed(error)` State (`MediaSavingState.FAILED`):** Displays a red/amber warning badge (`!`) over the slot; tapping opens the **Save Recovery Sheet** (`Retry Save` or `View Error Details`).
 
-### 5.3 Processing Profile Selector (`PhotoProfile`)
-A compact pill in Zone 1 displays the active profile preference and its **actual runtime execution status**:
-- **`NAT` (`PhotoProfile.NATURAL`):** Single-frame verified hardware JPEG route. Pill color: neutral `CamInkPrimary`.
+### 5.3 Processing Profile Selector (`PhotoProfile` & `PhotoDecision`)
+A compact pill in Zone 1 displays the user's requested `PhotoProfile` alongside its **planned and applied runtime status**:
+- **`NAT` (`PhotoProfile.NATURAL`):** Single-frame verified hardware JPEG route (`PhotoPipeline.BASELINE_JPEG`). Pill color: neutral `CamInkPrimary`.
 - **`ADP` (`PhotoProfile.PRECISION_ADAPTIVE`):**
-  - When `PhotoDecision.Available.pipeline == MULTI_FRAME`: Pill shows `ADP · Multi-frame` in `CamAccentVerified` (`#B4D6BE`).
-  - When `fallback != null` (e.g., `ENGINE_NOT_VALIDATED`, `YUV_SESSION_NOT_VERIFIED`, `BUDGET_LIMIT`): Pill shows `ADP -> NAT` with an amber dot (`#E5A93C`). Tapping the pill opens a clear popover explaining the exact fallback reason (e.g., *"Using Natural baseline: Multi-frame engine is not active in this build"* or *"Using Natural baseline: Device is warm or memory reserved"*).
-- **`MAX` (`PhotoProfile.MAXIMUM_QUALITY`):** Same truthful fallback disclosure (`MAX -> NAT`); never displays an active enhancement badge if `fallback != null` or if no distinct `MAXIMUM_QUALITY` recipe is registered.
+  - When `PhotoDecision.Available.pipeline == MULTI_FRAME` and `plannedProfile == PRECISION_ADAPTIVE`: Pill shows `ADP · Multi-frame` in `CamAccentVerified` (`#B4D6BE`).
+  - When `fallbackReasons.isNotEmpty()` (`plannedProfile == NATURAL`): Pill shows `ADP -> NAT` with an amber dot (`#E5A93C`). Tapping the pill opens a clear popover listing the exact `FallbackReason` set (`PROFILE_NOT_QUALIFIED`, `PIPELINE_NOT_IMPLEMENTED`, `ENGINE_UNAVAILABLE`, `YUV_SESSION_NOT_VERIFIED`, `MEMORY_LIMIT`, `TIME_LIMIT`, `FRAME_LIMIT`, `THERMAL_UNKNOWN`, `THERMAL_UNQUALIFIED`, `THERMAL_THROTTLED`, or `RAW_BYPASSES_PROCESSING`).
+- **`MAX` (`PhotoProfile.MAXIMUM_QUALITY`):** Same truthful fallback disclosure (`MAX -> NAT`), including `FallbackReason.PROFILE_RECIPE_IDENTICAL` if a candidate shares the same execution signature (`RecipeSpec.sameExecutionAs`) as `PRECISION_ADAPTIVE`.
 
 ---
 
 ## 6. Motion, Mode-Switch Debouncing & Haptic Vocabulary
 
 ### 6.1 Motion & Smooth Mode-Switching Rules
-- **No Fake Shutter Blackout:** Do not blank the entire viewfinder to black for 300 ms to simulate a DSLR mirror slap. Instead, use a `90ms` `1.5.dp` inset white/sage border pulse around the viewfinder frame (`alpha 0.8f -> 0.0f`) at the exact moment sensor exposure completes.
-- **Debounced Mode Scrubbing (`120 ms` Settle Window):** When the user swipes or taps across multiple modes in Zone 3 (`Video -> Photo -> Pro`), the UI pill highlight and haptic tick respond instantaneously (`< 16 ms`), but the camera coordinator waits **`120 ms`** for selection to settle before issuing the serialized `CameraState.BINDING` session rebind. This prevents laggy intermediate camera session teardowns when scrubbing across the mode bar.
-- **Mode & Lens Rebind Cross-Dissolve:** Cross-dissolve a subtle frosted viewfinder overlay (`150ms`) while `CameraState == BINDING` so the user knows the surface is reconfiguring and never mistakes a frozen frame for a live preview.
+- **No Fake Shutter Blackout:** Do not blank the entire viewfinder to black for 300 ms to simulate a DSLR mirror slap. Instead, use a `90ms` `1.5.dp` inset white/sage border pulse around the viewfinder frame (`alpha 0.8f -> 0.0f`) at the exact moment `CameraEvent.ExposureCompleted` is emitted.
+- **Debounced Mode Scrubbing (`120 ms` Settle Window):** When the user swipes or taps across multiple modes in Zone 3 (`Video -> Photo -> Pro`), the UI pill highlight and haptic tick respond instantaneously (`< 16 ms`), but the camera coordinator waits **`120 ms`** for selection to settle before invalidating `SessionGeneration` and issuing the serialized `PreviewLifecycle.BINDING` session rebind.
+- **Mode & Lens Rebind Cross-Dissolve:** Cross-dissolve a subtle frosted viewfinder overlay (`150ms`) while `preview == PreviewLifecycle.BINDING` so the user knows the surface is reconfiguring and never mistakes a frozen frame for a live preview.
 - **Reduced Motion Support:** Respect `Settings.Global.TRANSITION_ANIMATION_SCALE == 0f` by replacing spring/scale transitions with instant state changes.
 
 ### 6.2 Haptic Feedback Mapping (Graceful No-Op on Devices Without Vibrator)
@@ -176,10 +179,10 @@ All haptics use standard `HapticFeedbackConstants` with hardware capability chec
 
 | User Action / Event | Android Constant | Fallback if Unsupported |
 | :--- | :--- | :--- |
-| Shutter press accepted (`CAPTURING`) | `CONFIRM` (API 30+) / `KEYBOARD_TAP` (API 23+) | Visual border pulse + shutter scale |
-| Exposure completed (long exposure / Night) | `CLOCK_TICK` | Visual exposure ring completion + audio/visual cue |
-| Video recording started (`RECORDING` event) | `LONG_PRESS` | Red tally timer start + border indicator |
-| Video recording stopped (`FINALIZING`) | `REJECT` / double tick | Red square morphs to circle + timer stops |
+| Shutter press accepted (`ExposureState.EXPOSING`) | `CONFIRM` (API 30+) / `KEYBOARD_TAP` (API 23+) | Visual shutter scale |
+| Sensor acquisition completed (`CameraEvent.ExposureCompleted`) | `CLOCK_TICK` | `90ms` viewfinder border pulse + exposure ring completion |
+| Video recording started (`CameraEvent.VideoStarted`) | `LONG_PRESS` | Red tally timer start + border indicator |
+| Video recording stopped (`RecordingState.FINALIZING`) | `REJECT` / double tick | Red square morphs to circle + timer stops |
 | Mode scrub / Pro dial / Zoom optical detent (`1.0x`, `2.0x`) | `SEGMENT_FREQUENT_TICK` (API 34+) / `CLOCK_TICK` | Visual tick highlight |
 | AF/AE Lock engaged | `LONG_PRESS` | Yellow padlock badge + scale bounce |
 
@@ -193,7 +196,7 @@ All haptics use standard `HapticFeedbackConstants` with hardware capability chec
    - Every pinch, swipe, or drag gesture (pinch-to-zoom, vertical drag for EV compensation, swipe to change mode, swipe-down for quick settings) has an explicit **single-tap button equivalent**:
      - Tapping the active zoom pill (`1.0x`) opens discrete zoom step buttons (`-`, `1.0x`, `1.5x`, `2.0x`, `+`).
      - Tapping the mode pills directly switches modes without swiping.
-     - Focusing via accessibility actions exposes `+0.3 EV` / `-0.3 EV` buttons.
+     - Focusing via accessibility actions exposes `+1 step` / `-1 step` EV buttons using `ExposureCompensation.evAt(index)`.
 3. **Live Region Announcements (`LiveRegionMode.Polite` / `Assertive`):**
-   - `Polite`: Camera switched (`"Back camera, 1x wide"`), Mode changed (`"Photo mode"`), Fallback engaged (`"Using Natural baseline due to budget limit"`), Photo saved (`"Photo saved"`).
-   - `Assertive`: Recording started/stopped, Critical thermal shutdown, Storage full error.
+   - `Polite`: Camera switched (`"Back camera, 1x wide"`), Mode changed (`"Photo mode"`), Fallback engaged (`"Using Natural baseline"`), Photo published (`"Photo saved to gallery"`), Photo retained privately (`"Photo retained in private app storage, export required"`).
+   - `Assertive`: Recording started/stopped, Critical thermal shutdown (`RecoveryState.COOLING_DOWN`), Storage full error.

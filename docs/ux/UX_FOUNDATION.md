@@ -1,9 +1,9 @@
 # Precision Cam — UX Foundation & Screen/State Architecture
 
-**Document status:** P0 Supporting Deliverable — Final Review Revision (Prompt B — Antigravity)
-**Version:** 1.1 — 2026-10-19
-**Owner:** Antigravity (UX & Compatibility Lead)
-**Aligned contracts:** `docs/product/PRODUCT_REQUIREMENTS.md`, `docs/product/EXPERIENCE_REQUIREMENTS.md`, `docs/architecture/SYSTEM_ARCHITECTURE.md`, `docs/architecture/CAPABILITY_CONTRACT.md`, `core/contracts`
+**Document status:** P0 Supporting Deliverable — Contract v0.2 Alignment Revision (Prompt B — Antigravity)
+**Version:** 1.2 — 2026-10-19
+**Owner:** Antigravity (UX, QA & Website Lead)
+**Aligned contracts:** [PRODUCT_REQUIREMENTS.md](../product/PRODUCT_REQUIREMENTS.md), [EXPERIENCE_REQUIREMENTS.md](../product/EXPERIENCE_REQUIREMENTS.md), [SYSTEM_ARCHITECTURE.md](../architecture/SYSTEM_ARCHITECTURE.md), [CAPABILITY_CONTRACT.md](../architecture/CAPABILITY_CONTRACT.md), [MEDIA_AND_PRIVACY_CONTRACT.md](../architecture/MEDIA_AND_PRIVACY_CONTRACT.md), [MASTER_PRODUCT_ROADMAP.md](../roadmap/MASTER_PRODUCT_ROADMAP.md), `core/contracts` (`v0.2`)
 
 ---
 
@@ -13,56 +13,69 @@ Precision Cam is designed as a **dependable, daily-driver optical instrument** f
 1. **Viewfinder First, Chrome Last:** The live preview occupies the primary visual stage with zero obstructive stickers, social overlays, or marketing badges.
 2. **One-Handed Thumb Ergonomics:** Over 90% of recurring capture interactions (shutter, mode switch, lens switch, camera flip, gallery check, EV scrub, and swipe-down Quick Settings) sit within the natural lower thumb arc in portrait and the grip-hand rail in landscape/tablet layouts.
 3. **Strict Truthfulness in Every Control (`QA-05`):**
-   - A control is visible and interactive **only** when its capability is `Support.VERIFIED` on the currently bound `cameraId` (never inferred from `HardwareLevel`) and its implementation exists in the current build.
-   - Exposure completion (`CAPTURING`), background processing/writing (`SAVING`), and confirmed publication (`CaptureOutcome.Saved(contentUri)`) have distinct, non-misleading visual and accessible states.
-   - When an advanced profile (`Precision Adaptive` or `Maximum Quality`) falls back to the single-frame `BASELINE_JPEG` route, the UI explicitly discloses the fallback (`FallbackReason`) rather than showing a placebo badge.
+   - A control is visible and interactive **only** when its capability or descriptor (`VerifiedControl<T>.availableFor(currentGeneration)`) is `Support.VERIFIED` with `EvidenceOrigin.DEVICE_OBSERVATION` on the currently bound `SessionGeneration` (never inferred from `HardwareLevel`) and its implementation exists in the current build.
+   - Sensor exposure (`ExposureState.EXPOSING` -> `CameraEvent.ExposureCompleted`), optional processing (`ProcessingState.RUNNING`), background writing (`MediaSavingState.WRITING`), private retention (`CaptureOutcome.Retained(RecoverableMedia)`), and confirmed gallery publication (`CaptureOutcome.Published(PublishedMedia, AppliedProcessing)`) have distinct, non-misleading visual and accessible states.
+   - When an advanced profile (`Precision Adaptive` or `Maximum Quality`) falls back to `PhotoPipeline.BASELINE_JPEG` (`plannedProfile = PhotoProfile.NATURAL`) or bypasses processing for RAW (`FallbackReason.RAW_BYPASSES_PROCESSING`), the UI explicitly discloses the active `PhotoDecision.Available.fallbackReasons` set rather than showing a placebo badge.
 
 > [!NOTE]
 > **P0 Specification Status:** All wireframes, state transitions, and layout adaptations in this document are **P0 design contracts for P1/MVP/1.0 implementation** and have not yet been executed or validated on physical devices (`NOT RUN` in P0).
 
 ---
 
-## 2. Master Screen & State Map (`CameraState` to UI Mapping)
+## 2. Master Screen & State Map (`CameraState` & `CameraReducer` Mapping)
 
-The UI is a deterministic projection of the immutable coordinator state (`CameraState`, `CameraCapabilities`, `PhotoDecision`, `RecordingState`, and `WorkloadBudget`).
+In Contract v0.2 ([CameraState.kt](../../core/contracts/src/main/kotlin/com/precisioncam/core/camera/CameraState.kt)), camera state is modeled orthogonally by `CameraReducer.reduce(state: CameraState, event: CameraEvent)` so live viewfinder continuity (`preview: PreviewLifecycle`) is never conflated with in-flight photo capture (`photo: PhotoState`), video recording (`video: VideoState`), or recovery (`recovery: RecoveryState`).
 
 ```mermaid
 stateDiagram-v2
     [*] --> CLOSED
-    CLOSED --> AWAITING_PERMISSION : App Foreground (CAMERA missing)
-    CLOSED --> DISCOVERING : App Foreground (CAMERA granted)
-    AWAITING_PERMISSION --> DISCOVERING : Permission Granted
-    AWAITING_PERMISSION --> AWAITING_PERMISSION : Denied (Show Rationale / Settings Button)
-    DISCOVERING --> BINDING : Accessible Camera IDs Probed
-    DISCOVERING --> ERROR : Empty cameraIdList / Hardware Absent
-    BINDING --> PREVIEWING : Session Bound + First Frame Received
-    BINDING --> ERROR : Baseline Bind Failed After Fallback
-    PREVIEWING --> CAPTURING : Shutter Tap Accepted
-    CAPTURING --> SAVING : Sensor Exposure Complete / Frames Acquired
-    SAVING --> PREVIEWING : MediaStore IS_PENDING Cleared (Saved URI)
-    SAVING --> ERROR : Write / Storage Full Failure (Recoverable Temp Held)
-    PREVIEWING --> RECORDING : Video Record Start Event Confirmed
-    RECORDING --> FINALIZING : Stop Tap / Background / Critical Thermal
-    FINALIZING --> PREVIEWING : Muxing Complete (Foreground)
-    FINALIZING --> SUSPENDED : Muxing Complete (Background)
-    PREVIEWING --> SUSPENDED : App Backgrounded
-    SUSPENDED --> DISCOVERING : App Foregrounded (Re-verify Grants & Capabilities)
+    CLOSED --> AWAITING_PERMISSION : Open(permissionGranted=false, generation)
+    CLOSED --> DISCOVERING : Open(permissionGranted=true, generation)
+    AWAITING_PERMISSION --> DISCOVERING : Open(permissionGranted=true, nextGeneration)
+    DISCOVERING --> BINDING : ProbeCompleted(generation)
+    DISCOVERING --> ERROR : CameraFailed(BIND_FAILED / CAMERA_DISCONNECTED)
+    BINDING --> ACTIVE : PreviewStarted(generation)
+    BINDING --> ERROR : CameraFailed(error)
+    ACTIVE --> SUSPENDED : Backgrounded (Photo saving continues; Video finalizes first)
+    ACTIVE --> AWAITING_PERMISSION : PermissionRevoked / CameraFailed(PERMISSION_REVOKED)
+    ACTIVE --> SUSPENDED : CriticalThermal / CameraFailed(THERMAL_LIMIT) -> RecoveryState.COOLING_DOWN
+    SUSPENDED --> DISCOVERING : Open(permissionGranted=true, nextGeneration)
+    ERROR --> DISCOVERING : Retry (when retriesRemaining > 0 and not thermalBlocked)
 ```
 
-### Complete State-to-Screen Matrix
+### 2.1 Orthogonal Photo & Video Sub-State Progression While `preview == PreviewLifecycle.ACTIVE`
 
-| `CameraState` | Viewfinder Stage (Zone 2) | Top Bar (Zone 1) | Mode & Lens Bars (Zone 3) | Capture Deck (Zone 4) |
+- **Photo Sub-State (`PhotoState`):**
+  1. `Shutter(id)` -> `exposure = EXPOSING` (`photo.busy == true`; viewfinder remains `ACTIVE`).
+  2. `ExposureCompleted(id, processingRequired)` -> `exposure = COMPLETE`, `processing = RUNNING` (if enhanced) or `COMPLETE` (if baseline). Viewfinder border pulses (`90 ms`); user may now lower the phone.
+  3. `ProcessingCompleted(id, applied)` -> `processing = COMPLETE`, `applied = AppliedProcessing(...)`.
+  4. `SaveStarted(id)` -> `saving = WRITING` (`preview` remains `ACTIVE`).
+  5. Terminal outcomes:
+     - `MediaPublished(id, PublishedMedia)` -> `saving = PUBLISHED`, `outcome = CaptureOutcome.Published(media, applied)`.
+     - `MediaRetained(id, RecoverableMedia)` -> `saving = RECOVERABLE`, `outcome = CaptureOutcome.Retained(media)` (held in private storage; **never** celebrated as a gallery save).
+     - `PhotoFailed(id, CameraError)` -> `saving = FAILED`, `outcome = CaptureOutcome.Failed(error)`.
+- **Video Sub-State (`VideoState`):**
+  1. `VideoStartRequested(id)` -> `phase = RecordingState.STARTING` (`video.busy == true`).
+  2. `VideoStarted(id)` -> `phase = RecordingState.RECORDING`.
+  3. `VideoStopRequested` (or interruption: `Backgrounded`, `PermissionRevoked`, `CriticalThermal`, `CameraFailed`) -> `phase = RecordingState.FINALIZING` with `CameraEffect.FINALIZE_VIDEO` (if interrupted, `releaseAfterFinalization = true` defers `RELEASE_CAMERA` until finalization completes).
+  4. `VideoFinalized(id, RecordingResult)` -> `phase = FINALIZED` (on `RecordingResult.Published`) or `FAILED` (on `RecordingResult.Failed(error, output)`), emitting `CameraEffect.RELEASE_CAMERA` if `releaseAfterFinalization` was set.
+
+### 2.2 Complete State-to-Screen Matrix
+
+| `CameraState` Combination | Viewfinder Stage (Zone 2) | Top Bar (Zone 1) | Mode & Lens Bars (Zone 3) | Capture Deck (Zone 4) |
 | :--- | :--- | :--- | :--- | :--- |
-| `AWAITING_PERMISSION` | Calm dark card (`CamScrimHeavy`): explains offline local-only camera need; single CTA (`Grant Camera Access` or `Open App Settings` if permanently denied) | Settings icon active (for privacy/about inspection) | Visible as read-only context or dimmed; no mode switching prompts permission loops | Shutter disabled (`#68736D`); Gallery picker button remains usable via system photo picker if desired |
-| `DISCOVERING` | Neutral dark surface with hairline border + subtle `"Inspecting camera capabilities…"` caption (if >200 ms) | Skeleton/disabled | Disabled until probe returns | Shutter disabled |
-| `BINDING` | Cross-dissolve frosted blur over previous frame (on switch) or dark frame (cold start) | Populated from probed `CameraCapabilities` | Selected mode highlighted; lens pills populated from `VERIFIED` routes | Shutter disabled until **first preview frame** is rendered |
-| `PREVIEWING` | Live `PreviewView` surface with active AF/AE tap target, swipe-down Quick Settings, and optional grid/level | Flash (if `VERIFIED`), Profile pill (`NAT`/`ADP`/`MAX`), Quick Settings | Active (`120 ms` debounced scrub); switching lens or mode triggers serialized rebind | Shutter enabled (`#F2F5F3`); Gallery and Camera Switch enabled |
-| `CAPTURING` | Live preview + `90ms` border pulse on exposure end; night/long exposure shows countdown ring | Locked during exposure | Locked during exposure | Shutter scales to 85% (`#B4D6BE`); duplicate taps rejected |
-| `SAVING` | **Live preview continues uninterrupted** (user can reframe/focus next shot) | Active | Locked in P1 single-in-flight mode | Shutter shows saving busy ring in P1; Gallery slot shows circular progress until `Saved(contentUri)` |
-| `RECORDING` | Live preview + top-center `REC 00:14` pill + audio level/mute indicator | Locked; displays active `1080p · 30 fps` + `Mic On` / `Muted` badge | **Locked** (`ADR 0005`): lens, mode, and still shutter rebinds are declined to protect recording | Center button morphs to red Stop square; Gallery & Camera Flip hidden/locked with tooltip on tap |
-| `FINALIZING` | Live or last frame with `"Saving video…"` status pill | Locked | Locked | Stop button shows finalizing spinner |
-| `SUSPENDED` | Surface released; neutral dark cover prevents stale freeze-frame display in app switcher | Hidden | Hidden | Disabled |
-| `ERROR` | Structured Error Recovery Card (see Section 6) | Settings accessible | Camera Switch accessible if error is per-lens (`BIND_FAILED`) | Shutter disabled; Recovery CTA shown in card |
+| `preview == AWAITING_PERMISSION` (`recovery == PERMISSION_REQUIRED`) | Calm dark card (`CamScrimHeavy`): explains offline local-only camera need; single CTA (`Grant Camera Access` or `Open App Settings` if permanently denied) | Settings icon active (for privacy/about inspection) | Visible as read-only context or dimmed; no mode switching prompts permission loops | Shutter disabled (`#68736D`); Gallery button usable via system photo picker if desired |
+| `preview == DISCOVERING` | Neutral dark surface with hairline border + subtle `"Inspecting camera capabilities…"` caption (if >200 ms) | Skeleton/disabled | Disabled until `ProbeCompleted(generation)` | Shutter disabled |
+| `preview == BINDING` | Cross-dissolve frosted blur over previous frame (on switch) or dark frame (cold start) | Populated from probed `CameraCapabilities` for current `SessionGeneration` | Selected mode highlighted; lens pills populated from `VerifiedControl<PhysicalLensRoute>` | Shutter disabled until `PreviewStarted(generation)` |
+| `preview == ACTIVE` (`!photo.busy && !video.busy`) | Live `PreviewView` surface with active AF/AE tap target, swipe-down Quick Settings, and optional grid/level | Flash (if `VERIFIED`), Profile pill (`NAT`/`ADP`/`MAX`), Quick Settings | Active (`120 ms` debounced scrub); switching lens or mode invalidates `SessionGeneration` | Shutter enabled (`#F2F5F3`); Gallery and Camera Switch enabled |
+| `preview == ACTIVE` & `photo.exposure == EXPOSING` | Live preview + countdown ring on long exposures | Locked during sensor acquisition | Locked during sensor acquisition | Shutter scales to 85% (`#B4D6BE`); duplicate `Shutter` events rejected |
+| `preview == ACTIVE` & `photo.processing == RUNNING` or `photo.saving == WRITING` | **Live preview continues uninterrupted** (`PreviewLifecycle.ACTIVE`) after `ExposureCompleted` `90 ms` border pulse | Active | Locked in P1 serialized single-in-flight mode (`photo.busy == true`) | Shutter shows subtle saving ring in P1; Gallery slot shows circular progress until `MediaPublished` |
+| `preview == ACTIVE` & `video.phase == STARTING` | Live preview; tally indicator preparing (`Starting…`) | Locked | Locked (`video.busy == true`) | Shutter shows starting pulse; does not show `REC` timer until `VideoStarted` |
+| `preview == ACTIVE` & `video.phase == RECORDING` | Live preview + top-center `REC 00:14` pill + audio level/mute indicator | Locked; displays active `1080p · 30 fps` + `Mic On` / `Muted` badge | **Locked** (`ADR 0005` / `UnavailableReason.RECORDING_ACTIVE`): lens, mode, and still capture rebinds are declined | Center button morphs to red Stop square; Gallery & Camera Flip locked with tooltip on tap |
+| `video.phase == FINALIZING` | Live or last frame with `"Finalizing video…"` status pill (`releaseAfterFinalization` guarded) | Locked | Locked | Stop button shows finalizing spinner |
+| `preview == SUSPENDED` (`recovery == COOLING_DOWN` / `thermalBlocked == true`) | Full Thermal Protection Card: *"Device temperature is critical. Camera paused to protect your phone."* | Settings accessible | Disabled until `ThermalRecovered` | Disabled |
+| `preview == SUSPENDED` (Backgrounded) | Surface released (`RELEASE_CAMERA`); neutral dark cover prevents stale freeze-frame in app switcher | Hidden | Hidden | Disabled |
+| `preview == ERROR` (`RETRY_AVAILABLE` or `USER_ACTION_REQUIRED`) | Structured Error Recovery Card (see Section 6) | Settings accessible | Camera Switch accessible if error is per-lens (`BIND_FAILED`) | Shutter disabled; `[ Try Again ]` shown when `retriesRemaining > 0` |
 
 ---
 
@@ -70,7 +83,7 @@ stateDiagram-v2
 
 ### 3.1 Portrait Layout — P1 / MVP Daily Photo Mode (No Unimplemented 1.0 Buttons)
 
-In P1 (Photo only) and MVP (Photo + SDR Video), only implemented and verified controls appear:
+In P1 (Photo only) and MVP (Photo + SDR Video), only implemented and `Support.VERIFIED` controls for the current `SessionGeneration` appear:
 
 ```text
 +-------------------------------------------------------------------+
@@ -101,14 +114,14 @@ In P1 (Photo only) and MVP (Photo + SDR Video), only implemented and verified co
 +-------------------------------------------------------------------+
 ```
 
-### 3.2 Portrait Layout — 1.0 Candidate Mode Expansion (`Pro`, `RAW`, `Portrait`, `Night`)
+### 3.2 Portrait Layout — 1.0 Candidate Mode Expansion (`Pro Photo`, `RAW/DNG`, `Portrait`, `Night`)
 
-In 1.0 builds, when `Feature.RAW`, `Feature.MANUAL_EXPOSURE`, `PORTRAIT_EXTENSION`, or `NIGHT` are implemented and `Support.VERIFIED` on the active `cameraId`:
+In 1.0 builds, when `Feature.RAW`, `Feature.MANUAL_EXPOSURE`, `ExtensionMode.PORTRAIT`, or `ExtensionMode.NIGHT` / multi-frame recipes are implemented and `Support.VERIFIED` for the current `SessionGeneration`:
 
 ```text
 +-------------------------------------------------------------------+
 |  [⚡ Off]       [ Profile: ADP · Multi ]         [RAW/DNG]  [ ⚙️ ] | <-- Zone 1: RAW pill shown only
-+-------------------------------------------------------------------+     when Feature.RAW == VERIFIED
++-------------------------------------------------------------------+     when supports(RAW, current)
 | . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . |
 | .                                                               . |
 | .                    4:3 LIVE VIEWFINDER STAGE                  . |
@@ -121,7 +134,7 @@ In 1.0 builds, when `Feature.RAW`, `Feature.MANUAL_EXPOSURE`, `PORTRAIT_EXTENSIO
 +-------------------------------------------------------------------+
 ```
 
-### 3.3 Portrait Layout — Active Video Recording (`RECORDING`)
+### 3.3 Portrait Layout — Active Video Recording (`VideoState.phase == RecordingState.RECORDING`)
 
 ```text
 +-------------------------------------------------------------------+
@@ -190,95 +203,107 @@ In 1.0 builds, when `Feature.RAW`, `Feature.MANUAL_EXPOSURE`, `PORTRAIT_EXTENSIO
 
 ### 4.1 Camera & Physical Lens Switching (`QA-05`)
 1. **Front / Rear Camera Toggle (`[ ↻ ]`):**
-   - Queries `List<CameraCapabilities>` for accessible cameras with `Facing.BACK`, `Facing.FRONT`, and `Facing.EXTERNAL`.
+   - Queries accessible `CameraCapabilities` for `Facing.BACK`, `Facing.FRONT`, and `Facing.EXTERNAL`.
    - **Single-Camera Devices:** If only one facing exists (e.g., front-only tablet or rear-only device), the `[ ↻ ]` button is **hidden** (not shown as a broken button).
    - **External USB/UVC Cameras (`Facing.EXTERNAL`):** If an external camera is detected alongside front/rear, tapping `[ ↻ ]` cycles `Back -> Front -> External` and displays a brief badge (`External Camera`).
-   - **Per-Camera Independence (`QA-05`):** Switching from `Back` to `Front` invalidates all bound session evidence (`bindingGeneration++`) and recomputes available flash, RAW, focus, and lens controls strictly from the front `CameraCapabilities` report, regardless of reported `HardwareLevel`.
-2. **Optical vs. Digital Zoom & Physical Lenses:**
-   - **Verified Physical Lenses:** Only lenses backed by verified logical zoom crossover points or openable physical camera IDs in `CameraCapabilities` appear as discrete optical pills (e.g., `0.6x`, `1.0x`, `3.0x`).
-   - **Single-Lens Devices (`physicalCameraIds.isEmpty()`):** Display a single `1.0x` pill. Tapping `1.0x` or pinching opens the continuous digital zoom arc (`1.0x` to `maxDigitalZoom`, capped at a practical limit such as `4.0x` or hardware max, clearly labeled `Digital Crop` above `1.0x`). Never invent a fake `0.6x` or `2x Optical` button on a single-lens camera.
+   - **Per-Camera Independence & Generation Invalidation (`QA-05`):** Switching from `Back` to `Front` advances `SessionGeneration` (`invalidate(InvalidationReason.CAMERA_SWITCH)`) and recomputes available flash, RAW, focus, EV, and lens controls strictly from the new camera's `CameraCapabilities` and `ControlCapabilities`, regardless of reported `HardwareLevel`.
+2. **Optical vs. Digital Zoom & Physical Lenses ([Controls.kt](../../core/contracts/src/main/kotlin/com/precisioncam/core/device/Controls.kt)):**
+   - **Verified Physical Lens Routes:** Only lenses backed by `ControlCapabilities.physicalRoutes` (`VerifiedControl<PhysicalLensRoute>.availableFor(currentGeneration)`) appear as discrete optical focal-length pills (e.g., `0.6x`, `1.0x`, `3.0x`). Logical `ZoomCapability(minRatio, maxRatio)` bounds alone never invent optical lens pills (`CAPABILITY_CONTRACT.md`).
+   - **Single-Lens Devices (`physicalRoutes.isEmpty()`):** Display a single `1.0x` pill. Tapping `1.0x` or pinching opens the continuous zoom arc within `ZoomCapability(minRatio, maxRatio)`, clearly labeled `Digital Crop` above `1.0x`. Never invent a fake `0.6x` or `2x Optical` button on a single-lens camera.
 
-### 4.2 Focus & Exposure (AF/AE) Interaction
-1. **Variable-Focus Cameras (`Feature.MANUAL_FOCUS == VERIFIED` or AF modes available with `minFocusDistance > 0`):**
-   - **Single Tap on Viewfinder:** Places the `CamFocusActive` reticle at `(x, y)`, triggers CameraX `FocusMeteringAction` (AF + AE + AWB weighted to tap coordinates), and reveals a vertical EV scrub slider (`-2.0 EV` to `+2.0 EV` in hardware `AE_COMPENSATION_STEP` increments, when exposed) beside the reticle.
+### 4.2 Focus & Exposure (AF/AE) Interaction ([Controls.kt](../../core/contracts/src/main/kotlin/com/precisioncam/core/device/Controls.kt))
+1. **Variable-Focus Cameras (`FocusCapability.type == FocusType.VARIABLE` and `supportsTapAf == true`, verified via `controls.focus?.availableFor(currentGeneration)`):**
+   - **Single Tap on Viewfinder:** Places the `CamFocusActive` reticle at `(x, y)`, triggers CameraX `FocusMeteringAction` (AF + AE + AWB weighted to tap coordinates), and reveals a vertical EV scrub slider when `controls.exposureCompensation?.availableFor(currentGeneration)` is non-null (`ExposureCompensation(minIndex, maxIndex, step: EvStep)`, converting index to EV via `evAt(index)` without hardcoding `±2.0 EV` or `1/3 EV` steps).
    - **Long Press (`500ms`) on Viewfinder:** Engages **AF/AE Lock**, plays a `LONG_PRESS` haptic, changes the reticle header to a locked padlock pill (`AF/AE LOCKED`), and holds focus/exposure across shots until the user taps elsewhere or taps `Unlock`.
-   - **Reset:** After `4 seconds` of inactivity (when not locked), the reticle fades to `30%` opacity; tapping the `[+0.7 EV]` badge in Zone 1 immediately resets exposure compensation to `0.0 EV`.
-2. **Fixed-Focus Cameras (`minFocusDistance == 0.0f`, common on front and ultra-wide lenses):**
-   - Single tap triggers **AE/AWB metering point only** and displays a circular `AE Metering` ring + EV slider without pretending to rack optical focus or showing a false "Focus failed" state.
+   - **Reset:** After `4 seconds` of inactivity (when not locked), the reticle fades to `30%` opacity; tapping the `[+0.7 EV]` badge in Zone 1 immediately resets exposure compensation to index `0` (`0.0 EV`).
+2. **Fixed-Focus Cameras (`FocusCapability.type == FocusType.FIXED`, `minimumFocusDistanceDiopters == 0.0`, `supportsTapAf == false`):**
+   - When `supportsTapAe == true`, single tap triggers **AE/AWB metering point only** and displays a circular `AE Metering` ring + EV slider (if `exposureCompensation` is verified) without pretending to rack optical focus or showing a false "Focus failed" state.
 
 ### 4.3 Flash, Mode Navigation & Three-State Gating (`Objective 3`, `QA-05`)
 - **Flash Control:**
-  - Hidden when `Feature.FLASH` is `UNSUPPORTED` or `UNKNOWN` on the active `cameraId`.
+  - Hidden when `!camera.supports(Feature.FLASH, currentGeneration)`.
   - When `VERIFIED`, cycles through `Off` -> `Auto` -> `On` -> `Torch (Fill)`.
   - In modes incompatible with flash (e.g., `Night` multi-frame, `Panorama`, `Time-lapse`), the Flash icon displays a slash with a tooltip on tap (`"Flash unavailable in Night mode"`).
 - **Smooth Mode Navigation (`120 ms` Debounced Scrubbing) & Three-State Gating:**
-  - Scrubbing across Zone 3 updates the visual mode pill and haptic detent immediately, waiting `120 ms` before issuing a session rebind (`DESIGN_SYSTEM.md` §6.1).
-  - **1. Unimplemented Modes (`Stage Gate`):** Modes scheduled for later milestones (`Pro`, `RAW`, `Portrait`, `Night` in P1/MVP; `Panorama`, `Slow Motion`, `Time-lapse`, `Macro`, `High Resolution`, `Document` before Post-1.0) **never appear as active capture buttons** in Zone 3.
-  - **2. Hardware / Session Unavailable Modes (`Capability Gate`, `QA-05`):** When an implemented mode is `Support.UNSUPPORTED` or `UNKNOWN` on the active `cameraId`, it is disabled in `More` with its exact hardware reason (`UnavailableReason.OUTPUT_NOT_VERIFIED`).
-  - **3. Temporarily Disabled / Degraded Modes (`Runtime Budget Gate`):** When thermal, memory, or active recording temporarily restricts a mode or profile, the UI shows an explicit amber runtime badge (`ADP -> NAT` or `Locked during recording`).
+  - Scrubbing across Zone 3 updates the visual mode pill and haptic detent immediately, waiting `120 ms` before issuing a session rebind ([DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) §6.1).
+  - **1. Unimplemented Modes (`Stage Gate`):** Modes not yet implemented in the current milestone (`Portrait`, `Pro Photo`, `Night`, `RAW/DNG` in P1/MVP; and modes with public 1.0 scheduling marked `OWNER DECISION REQUIRED`: `Pro Video`, `Panorama`, `Time-lapse`, `Slow Motion`, `Macro`, `High Resolution`, `Document`) **never appear as active capture buttons** in Zone 3 (`FallbackReason.PIPELINE_NOT_IMPLEMENTED`).
+  - **2. Hardware / Session Unavailable Modes (`Capability Gate`, `QA-05`):** When an implemented mode lacks `Support.VERIFIED` for its required `Feature` or `SessionConfiguration` on the current `SessionGeneration`, it is disabled in `More` with its exact hardware reason (`UnavailableReason.OUTPUT_NOT_VERIFIED`).
+  - **3. Temporarily Disabled / Degraded Modes (`Runtime Budget Gate`):** When thermal, memory, or active recording temporarily restricts a mode or profile, the UI shows an explicit runtime badge (`ADP -> NAT` or `Locked during recording`).
 
 ---
 
 ## 5. Processing Profile UX: Natural / Precision Adaptive / Maximum Quality
 
-Precision Cam replaces opaque "AI Scene Boost" toggles with a transparent three-tier **Processing Profile** selector (`PhotoProfile` in `core/contracts/camera/PhotoPolicy.kt`):
+Precision Cam replaces opaque "AI Scene Boost" toggles with a transparent three-tier **Processing Profile** selector (`PhotoProfile` in [RecipeQualification.kt](../../core/contracts/src/main/kotlin/com/precisioncam/core/processing/RecipeQualification.kt) and [PhotoPolicy.kt](../../core/contracts/src/main/kotlin/com/precisioncam/core/camera/PhotoPolicy.kt)):
 
-| Profile | User Intent | Expected Pipeline When Qualified | Truthful Behavior When Fallback Occurs (`FallbackReason != null`) |
+| Profile | User Intent | Expected Pipeline When Qualified | Truthful Behavior When Fallback Occurs (`fallbackReasons.isNotEmpty()`) |
 | :--- | :--- | :--- | :--- |
-| **Natural (`NATURAL`)** | Fast, zero-lag, single-frame capture with authentic sensor rendering and minimal intervention | `PhotoPipeline.BASELINE_JPEG` (`1 frame`) | Always runs `BASELINE_JPEG` if camera session is verified; zero fallback ambiguity |
-| **Precision Adaptive (`PRECISION_ADAPTIVE`)** | Balanced everyday computational photography: uses multi-frame fusion/denoise only when lighting, motion, thermal, and memory budgets allow | `PhotoPipeline.MULTI_FRAME` (when engine is validated, `YUV_420_888` session is verified, and `WorkloadBudget.permitsBurst()` is true) | Automatically drops to `BASELINE_JPEG` and updates top-bar pill to **`ADP -> NAT`** with tap-to-inspect reason |
-| **Maximum Quality (`MAXIMUM_QUALITY`)** | Prioritizes highest multi-frame stack depth and tone fidelity within safe device memory and thermal limits; user accepts longer background processing time | `PhotoPipeline.MULTI_FRAME` (highest qualified recipe within `WorkloadBudget`) | **Never overrides `CRITICAL` thermal, recording lock, or missing verification (`CAPABILITY_CONTRACT.md` Line 76).** Displays **`MAX -> NAT`** badge whenever downgraded |
+| **Natural (`NATURAL`)** | Fast, zero-lag, single-frame capture with authentic sensor rendering and minimal intervention | `PhotoPipeline.BASELINE_JPEG` (`plannedProfile = NATURAL`, `recipe = null`) | Always runs `BASELINE_JPEG` when `baselineStillSession(JPEG, current)` is verified; zero fallback ambiguity |
+| **Precision Adaptive (`PRECISION_ADAPTIVE`)** | Balanced everyday computational photography: uses multi-frame fusion/denoise only when an implemented, device-qualified recipe fits current memory, frame, time, and thermal allowances (` prefers lower p95Millis`) | `PhotoPipeline.MULTI_FRAME` (`plannedProfile = PRECISION_ADAPTIVE`, `recipe = RecipeSpec`) | Automatically plans `BASELINE_JPEG` (`plannedProfile = NATURAL`) and updates top-bar pill to **`ADP -> NAT`** with tap-to-inspect `fallbackReasons` |
+| **Maximum Quality (`MAXIMUM_QUALITY`)** | Prioritizes highest qualified `qualityRank` recipe within safe device memory, time, and thermal allowances; **cannot reuse an identical `PRECISION_ADAPTIVE` execution (`sameExecutionAs`)** | `PhotoPipeline.MULTI_FRAME` (`plannedProfile = MAXIMUM_QUALITY`, `recipe = RecipeSpec`) | **Never overrides `CRITICAL` thermal, recording lock, or missing verification ([CAPABILITY_CONTRACT.md](../architecture/CAPABILITY_CONTRACT.md)).** Displays **`MAX -> NAT`** badge whenever downgraded |
 
-### Truthful Fallback Disclosure Map (`FallbackReason`)
-When `PhotoDecision.Available.fallback` is non-null, tapping the profile pill in Zone 1 shows a plain-language card:
-- **`ENGINE_NOT_VALIDATED`:** *"Capturing via Natural baseline. Multi-frame Precision Engine is not active on this build/device."* (In P1/MVP before the multi-frame engine ships, the profile selector defaults to `Natural` and labels `Precision Adaptive` / `Maximum Quality` as `Baseline only in MVP build` so users never experience a placebo toggle.)
-- **`YUV_SESSION_NOT_VERIFIED`:** *"Capturing via Natural baseline. This lens does not support the required multi-frame YUV stream combination."*
-- **`BUDGET_LIMIT`:** *"Capturing via Natural baseline to keep your camera responsive (device warm, thermal status unknown, or memory reserved)."*
+> [!IMPORTANT]
+> **Plan vs. Execution Truthfulness:** `PhotoDecision.Available` represents a **capture plan**, not a claim that multi-frame or neural processing has already executed. Actual capture completion records `AppliedProcessing(profile, recipeId, recipeVersion)` inside `CaptureOutcome.Published` only after `PrecisionEngine` execution succeeds.
+
+### Truthful Fallback Disclosure Map (`FallbackReason` in Contract v0.2)
+When `PhotoDecision.Available.fallbackReasons` is non-empty, tapping the profile pill in Zone 1 shows a plain-language explanation mapped directly to each `FallbackReason`:
+- **`PROFILE_NOT_QUALIFIED` / `PIPELINE_NOT_IMPLEMENTED` / `ENGINE_UNAVAILABLE`:** *"Capturing via Natural baseline. Multi-frame Precision Engine is not active or qualified on this build/camera."* (In P1/MVP before multi-frame recipes ship, `Natural` is default and `Precision Adaptive` / `Maximum Quality` clearly display `Baseline only in current build`.)
+- **`SYNTHETIC_QUALIFICATION` / `QUALIFICATION_MISMATCH` / `RUNTIME_UNAVAILABLE`:** *"Capturing via Natural baseline. Recipe qualification or runtime/model version does not match current camera/driver state."*
+- **`PROFILE_RECIPE_IDENTICAL`:** *"Capturing via Natural baseline. Maximum Quality requires a distinct qualified recipe from Precision Adaptive."*
+- **`YUV_SESSION_NOT_VERIFIED`:** *"Capturing via Natural baseline. This camera has not verified the required Preview + YUV multi-frame stream combination."*
+- **`MEMORY_LIMIT` / `TIME_LIMIT` / `FRAME_LIMIT`:** *"Capturing via Natural baseline to stay within safe memory, frame-count, or latency budgets."*
+- **`THERMAL_UNKNOWN`:** *"Capturing via Natural baseline (OS thermal telemetry is unavailable on this Android version)."* (**Rule:** Never label `THERMAL_UNKNOWN` as `"Device warm"`.)
+- **`THERMAL_UNQUALIFIED`:** *"Capturing via Natural baseline (this multi-frame recipe is not qualified for the current thermal state)."*
+- **`THERMAL_THROTTLED`:** *"Capturing via Natural baseline while device thermal status is Severe."*
+- **`RAW_BYPASSES_PROCESSING`:** *"Capturing unmerged sensor RAW/DNG; multi-frame profile processing is bypassed for linear DNG output."*
 
 ---
 
 ## 6. Edge Cases, Permissions & Error Recovery Flows
 
-Every failure state in `SYSTEM_ARCHITECTURE.md` (Lines 107–115) and `CaptureSession.kt` (`CameraError`) maps to an actionable, non-dead-end UX flow:
+Every failure state in [SYSTEM_ARCHITECTURE.md](../architecture/SYSTEM_ARCHITECTURE.md), [CameraState.kt](../../core/contracts/src/main/kotlin/com/precisioncam/core/camera/CameraState.kt), and [CaptureSession.kt](../../core/contracts/src/main/kotlin/com/precisioncam/core/camera/CaptureSession.kt) (`CameraError`) maps to an actionable, non-dead-end UX flow:
 
 ### 6.1 Camera & Microphone Permissions
 1. **Camera Permission (`android.permission.CAMERA`):**
    - **Never requested at P0 foundation launch.** In P1+, requested when entering the camera capture screen.
-   - **Denied Once (`shouldShowRequestPermissionRationale == true`):** Zone 2 displays a calm explanation: *"Precision Cam needs camera access to show the viewfinder and take photos. All processing happens locally on your phone."* Button: `[ Grant Camera Access ]`.
-   - **Permanently Denied ("Don't ask again"):** We never loop permission prompts. Zone 2 displays: *"Camera access is turned off in Android Settings."* Primary CTA: `[ Open App Settings ]` (launches `ACTION_APPLICATION_DETAILS_SETTINGS`). Upon return (`onResume`), `DISCOVERING` runs automatically if granted.
+   - **Denied Once (`shouldShowRequestPermissionRationale == true`):** `CameraReducer` transitions to `PreviewLifecycle.AWAITING_PERMISSION` (`RecoveryState.PERMISSION_REQUIRED`). Zone 2 displays: *"Precision Cam needs camera access to show the viewfinder and take photos. All processing happens locally on your phone."* Button: `[ Grant Camera Access ]`.
+   - **Permanently Denied ("Don't ask again"):** We never loop permission prompts. Zone 2 displays: *"Camera access is turned off in Android Settings."* Primary CTA: `[ Open App Settings ]` (`ACTION_APPLICATION_DETAILS_SETTINGS`). Notice that in Contract v0.2 (`fc7afc8`), even if an adapter surfaces `CameraEvent.CameraFailed(CameraError.PERMISSION_REVOKED)`, `CameraReducer` routes through `PermissionRevoked` and rejects `CameraEvent.Retry` until a fresh `Open(permissionGranted = true, nextGeneration)` occurs.
 2. **Microphone Permission (`android.permission.RECORD_AUDIO`):**
-   - **Never requested during initial app launch or in Photo mode (`PRODUCT_REQUIREMENTS.md` Line 67).**
+   - **Never requested during initial app launch or in Photo mode ([PRODUCT_REQUIREMENTS.md](../product/PRODUCT_REQUIREMENTS.md)).**
    - Requested **in context** when the user first switches to `Video` mode or taps `Record` with audio enabled.
-   - **If Microphone is Denied:** Photo mode works normally with zero warnings. In Video mode, a persistent top banner states: *"Microphone access denied."* When the user taps Record (or in the banner), they are given two explicit choices:
-     - `[ Record Silent Video (No Audio) ]` — sets `audioEnabled = false` with explicit acknowledgement (`RecordingSession.start(audioEnabled = false)`) and shows a clear `[ 🔇 Muted ]` pill during recording.
+   - **If Microphone is Denied (`RecordingError.AUDIO_PERMISSION_DENIED`):** Photo mode works normally with zero warnings. In Video mode, a persistent top banner states: *"Microphone access denied."* When the user taps Record, they are given two explicit choices:
+     - `[ Record Silent Video (No Audio) ]` — calls `RecordingSession.start(audioEnabled = false)` and shows a clear `[ 🔇 Muted ]` pill during recording (`RecordingResult.Published(media, hasAudio = false)`).
      - `[ Audio Settings ]` — opens system permission settings.
 
 ### 6.2 Hardware Absence, Busy Camera & Session Bind Errors
 - **No Camera Hardware (`cameraIdList.isEmpty()`):** Displays `"No accessible camera detected on this device"` with a `[ Retry Detection ]` button and access to Settings / Diagnostic summary.
-- **`CameraError.CAMERA_BUSY` / Disconnected:** Coordinator performs **one automatic debounced retry (`350ms`)** when foregrounded. If still busy, displays: *"Camera is currently in use by another app or system service."* CTA: `[ Try Again ]`.
-- **`CameraError.BIND_FAILED` / `UnavailableReason.OUTPUT_NOT_VERIFIED`:** Coordinator automatically attempts one simpler baseline (`Preview + standard JPEG`). If that also fails on a secondary lens, offers `[ Switch to Primary Camera ]`.
+- **`CameraError.CAMERA_BUSY` / `CAMERA_DISCONNECTED`:** `CameraReducer` sets `RecoveryState.RETRY_AVAILABLE` while `retriesRemaining > 0` (1 bounded automatic retry). If the retry also fails (`retriesRemaining == 0`), `RecoveryState.USER_ACTION_REQUIRED` displays: *"Camera is currently in use by another app or system service."* CTA: `[ Try Again ]`.
+- **`CameraError.BIND_FAILED` / `UnavailableReason.OUTPUT_NOT_VERIFIED`:** Coordinator automatically attempts one simpler baseline (`baselineStillSession(OutputFormat.JPEG, current)`). If that also fails on a secondary lens, offers `[ Switch to Primary Camera ]`.
 
-### 6.3 Thermal Throttling (`ThermalState`)
-- **`UNKNOWN` (API 23–28):** Runs `Natural` baseline smoothly; disables speculative heavy bursts without alarming the user.
-- **`MODERATE` / `SEVERE`:** Displays a quiet amber status pill in Zone 1 (`🌡️ Warm · Baseline active`), automatically dropping optional `ImageAnalysis` and multi-frame bursts to prevent overheating.
-- **`CRITICAL` (`UnavailableReason.CRITICAL_THERMAL` / `CameraError.THERMAL_LIMIT`):**
-  - If recording video: immediately transitions to `FINALIZING`, saves the valid video clip up to that point, and releases camera/encoder surfaces.
-  - Displays full viewfinder protection state: *"Device temperature is critical. Camera resources are paused to protect your phone. Any active video was saved."* Automatically resumes `DISCOVERING` only after sustained safe thermal readings (hysteresis).
+### 6.3 Thermal Governance (`ThermalState` in Contract v0.2)
+- **`UNKNOWN` (e.g., API 23–28 where `PowerManager` thermal status is absent):** Runs `Natural` baseline (`FallbackReason.THERMAL_UNKNOWN`); never displays a false `"Device warm"` warning.
+- **`LIGHT` / `MODERATE`:**
+  - If the selected multi-frame recipe is device-qualified with `LIGHT`/`MODERATE` in `RecipeQualification.measuredThermalStates` and fits the current `WorkloadBudget`, it runs normally.
+  - If unqualified for `LIGHT`/`MODERATE` (`FallbackReason.THERMAL_UNQUALIFIED`), falls back to `BASELINE_JPEG` (`ADP -> NAT`).
+- **`SEVERE`:** Forces single-frame `BASELINE_JPEG` (`FallbackReason.THERMAL_THROTTLED`), drops optional `ImageAnalysis`, and displays a quiet amber status pill in Zone 1 (`🌡️ Warm · Baseline active`).
+- **`CRITICAL` (`UnavailableReason.CRITICAL_THERMAL` / `CameraEvent.CriticalThermal` / `CameraError.THERMAL_LIMIT`):**
+  - `CameraReducer` sets `thermalBlocked = true`, `recovery = RecoveryState.COOLING_DOWN`, cancels any in-progress exposure/optional processing (`CANCEL_EXPOSURE`, `CANCEL_OPTIONAL_PROCESSING`), and if video is busy, transitions to `RecordingState.FINALIZING` (`FINALIZE_VIDEO` with `releaseAfterFinalization = true`) before releasing camera surfaces (`RELEASE_CAMERA`).
+  - Displays full viewfinder protection state: *"Device temperature is critical. Camera resources are paused to protect your phone. Any active video was saved."* Rejects `Retry` and `Open` until `CameraEvent.ThermalRecovered` is emitted after sustained safe readings.
 
-### 6.4 Storage Full & Save Failure Recovery (`STORAGE_FULL` / `SAVE_FAILED`)
-- **Strict Anti-Data-Loss Flow (`SYSTEM_ARCHITECTURE.md` Line 112 & 129):**
-  - If `MediaStore` publication fails (e.g., shared storage full, or API 23–28 `WRITE_EXTERNAL_STORAGE` denied), the Media Repository holds the captured bytes in an **owned app-private temporary file** (when internal quota permits).
-  - The UI **never** shows the "Photo saved" checkmark. Instead, a high-priority recovery sheet appears:
-    - **Headline:** *"Could not save to device gallery (Storage full or permission restricted)."*
-    - **Primary CTA:** `[ Save to Another Location… ]` (launches Storage Access Framework `ACTION_CREATE_DOCUMENT` so the user can save to an SD card, USB drive, or chosen folder).
-    - **Secondary CTA:** `[ Retry Gallery Save ]` (after freeing space).
-    - **Persistent Unexported Warning (API 23–28 fallback):** If the user dismisses the sheet while app-private temp captures remain unexported, a persistent banner remains at the top of the screen: *"1 photo stored temporarily in app cache — Export before uninstalling."*
+### 6.4 Storage Full, Private Retention & Save Failure Recovery (`CaptureOutcome.Retained` vs `Failed`)
+- **Strict Separation of Published vs. Retained Media ([MEDIA_AND_PRIVACY_CONTRACT.md](../architecture/MEDIA_AND_PRIVACY_CONTRACT.md) & [MediaOutcome.kt](../../core/contracts/src/main/kotlin/com/precisioncam/core/media/MediaOutcome.kt)):**
+  - When shared `MediaStore` publication is unavailable (e.g., API 23–28 `WRITE_EXTERNAL_STORAGE` denied, or recoverable write fallback), the repository stores the validated image in durable app-private storage (`RetentionLocation.APP_PRIVATE_DURABLE`) and emits `CameraEvent.MediaRetained(id, RecoverableMedia(token, PHOTO, APP_PRIVATE_DURABLE, decodable = true))` -> `CaptureOutcome.Retained(media)`.
+  - **`CaptureOutcome.Retained` is NEVER celebrated as a gallery save.** Instead, the UI shows a recovery sheet:
+    - **Headline:** *"Saved to private app storage (not yet in your device gallery)."*
+    - **Primary CTA:** `[ Export to Device Storage… ]` (launches SAF `ACTION_CREATE_DOCUMENT`).
+    - **Persistent Unexported Warning (`PrivateMediaInventory.unexportedPrivateMediaCount > 0`):** Until exported, a persistent accessible banner remains visible in Zone 1: *"N photo(s) in private app storage (deleted if app is uninstalled) — [ Export ]."*
+  - When neither shared publication nor private retention can succeed (`CameraError.STORAGE_FULL` / `SAVE_FAILED`), `CameraEvent.PhotoFailed` -> `CaptureOutcome.Failed(error)` presents an explicit error banner with `[ Free Space & Retry ]`.
 
 ### 6.5 Background Interruptions & Process Death
-- **Backgrounding During Preview (`PREVIEWING -> SUSPENDED`):** Releases camera streams immediately; clears preview surface to neutral dark so recent-apps switcher does not display a deceptive "live" viewfinder.
-- **Backgrounding During `CAPTURING` / `SAVING`:** If sensor frames are already acquired (`SAVING`), the bounded media worker finishes writing and clears `IS_PENDING`. If still waiting for sensor exposure (`CAPTURING`), cancels cleanly, closes all `FrameLease` instances, and deletes any incomplete owned `IS_PENDING` row.
-- **Backgrounding During `RECORDING`:** Immediately stops and finalizes the recording (`FINALIZING -> SUSPENDED`), publishing the valid video clip and notifying the user on next return (`"Video recording was saved when you left the app"`).
-- **Process Death Reconciliation:** On next cold start, a background maintenance check prunes orphaned app-private scratch buffers and reconciles any owned stale `IS_PENDING` MediaStore rows without auto-starting the camera or recorder.
+- **Backgrounding During Preview (`CameraEvent.Backgrounded`):** Transitions `PreviewLifecycle.ACTIVE -> SUSPENDED`, emits `CameraEffect.INVALIDATE_CAPABILITIES` (`InvalidationReason.SURFACE_RECREATED`) and `RELEASE_CAMERA`, and clears the preview surface to neutral dark.
+- **Backgrounding During Photo Capture:** If `photo.exposure == EXPOSING`, `CameraReducer` emits `CANCEL_EXPOSURE` and marks `PhotoState` failed (`CameraError.CANCELLED`). Once `ExposureCompleted` has already occurred (`processing == RUNNING` or `saving == WRITING`), background saving continues independently of viewfinder suspension.
+- **Backgrounding During Video Recording (`video.busy == true`):** Transitions `VideoState.phase -> FINALIZING` (`interruption = RecordingError.LIFECYCLE_INTERRUPTED`, `releaseAfterFinalization = true`), finalizes the valid video clip (`MediaOutput.Published` or `Recoverable`), and only then emits `RELEASE_CAMERA`.
+- **Process Death Reconciliation:** Because `SessionGeneration` includes a per-process `processNonce`, any persisted generation is automatically stale after process restart. On cold start, a background maintenance check reconciles the durable private media journal (`PrivateMediaInventory`) and cleans up any owned stale `PENDING_MEDIASTORE` rows without auto-starting the camera or recorder.
 
 ---
 
@@ -288,15 +313,19 @@ Every failure state in `SYSTEM_ARCHITECTURE.md` (Lines 107–115) and `CaptureSe
 - **Zero Cloud / Zero Account Onboarding:** First launch goes straight to the camera (or single camera permission card in P1) with **zero sign-in walls, analytics consent popups, or network calls**. Works identically in Airplane Mode.
 - **Privacy Assurance Badge:** On the first-time permission card and at the top of Settings, a clear statement reads: *"100% On-Device · No internet permission, no cloud uploads, no telemetry."*
 
-### 7.2 Metadata & Orientation Transparency
-- **Location / GPS Tagging:** **Off by default** (and no location permission exists in P0/P1). When introduced as an optional setting in a later milestone, it requires an explicit user toggle and runtime permission grant, with a live `📍` indicator in Zone 1 whenever active so users never accidentally share home coordinates.
-- **Front Camera Mirroring Separation (`PRODUCT_REQUIREMENTS.md` Line 73):**
-  - The live front-camera viewfinder is always mirrored horizontally (like a physical mirror) for natural framing.
-  - In Settings (`Save mirrored selfies`), **Off by default** saves the true un-flipped orientation (so text on clothing reads correctly), while **On** saves the image as seen in the mirror.
-- **Orientation Integrity:** EXIF orientation (`0°`, `90°`, `180°`, `270°`) is written once and verified against sensor and display rotation so photos never open sideways in third-party galleries.
-- **Redacted Diagnostic Export:** In `Settings -> Device Capability Report`, users can inspect the exact `CameraCapabilities` JSON probed on their device and optionally export/share it via Android Share Sheet. Before sharing, the UI previews the exact text to prove it contains **no serial numbers, IMEIs, account names, location, or image data**.
+### 7.2 Ordinary Photographs vs. Diagnostic Exports ([MEDIA_AND_PRIVACY_CONTRACT.md](../architecture/MEDIA_AND_PRIVACY_CONTRACT.md))
+- **Ordinary Photographs Preserve Useful EXIF/DNG Metadata:**
+  - Normal user captures preserve exposure time, ISO, aperture, focal length, white balance, capture timestamp, color profile, dimensions, orientation, and DNG calibration tags (`ColorMatrix1/2`, `BlackLevel`, `WhiteLevel`, `LensShadingMap`).
+  - Orientation is normalized once without repeated lossy JPEG re-encoding, and **ordinary captures never perform blanket `MakerNote` deletion**.
+  - **Location / GPS Tagging:** **Off by default** (no location permission exists in P0/P1). When location is off, any GPS tags present in encoder output are removed before publication, and known serial/owner identifier tags are suppressed through tested parsing.
+- **Front Camera Mirroring Separation ([PRODUCT_REQUIREMENTS.md](../product/PRODUCT_REQUIREMENTS.md)):**
+  - The live front-camera viewfinder is always mirrored horizontally for natural framing.
+  - In Settings (`Save mirrored selfies`), **Off by default** saves the true un-flipped orientation (so text reads left-to-right), while **On** saves the image as seen in the mirror.
+- **Redacted v0.2 Diagnostic Export:**
+  - In `Settings -> Device Capability Report`, diagnostic exports are structured, allowlisted v0.2 JSON derivatives containing coarse device/software class, camera alias, exact stream parameters, typed failure/fallback reasons, durations/counts, and thermal category.
+  - Diagnostic exports **strictly exclude** EXIF blobs, `MakerNote`, `ImageDescription`, GPS, serial/owner identifiers, `processNonce`, raw build fingerprints/camera IDs, personal paths, and image bytes. An exported JSON report is diagnostic data only and is **never accepted as a live `EvidenceOrigin.DEVICE_OBSERVATION` verification proof**.
 
 ### 7.3 Original-vs-Processed Comparison UX (1.0+ Precision Engine)
 When multi-frame or RAW+JPEG modes are active in 1.0+:
-- **Dual-Output Clarity:** When capturing `RAW + JPEG` or when `Save Unenhanced Reference Frame` is enabled in Settings (with explicit storage usage disclosure, e.g., `"+3–5 MB per photo"`), both files are clearly labeled in metadata (`_RAW.dng`, `_NAT.jpg`, `_ADP.jpg`).
-- **Press-and-Hold Reference Inspection:** In the in-app post-capture review screen (1.0 target), pressing and holding on an enhanced photo temporarily displays the unenhanced anchor frame (`Original Reference`) with a clear top badge, allowing enthusiasts to verify that Precision Cam preserved real detail without AI hallucination.
+- **Dual-Output Clarity:** When capturing `RAW + JPEG` or when `Save Unenhanced Reference Frame` is enabled in Settings (with explicit storage usage disclosure), both files are clearly labeled in metadata (`_RAW.dng`, `_NAT.jpg`, `_ADP.jpg`).
+- **Press-and-Hold Reference Inspection:** In the in-app post-capture review screen (1.0 target), pressing and holding on an enhanced photo temporarily displays the unenhanced anchor frame (`Original Reference`) alongside `AppliedProcessing(profile, recipeId, recipeVersion)`.
