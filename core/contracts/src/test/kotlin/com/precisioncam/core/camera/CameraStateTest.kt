@@ -8,6 +8,38 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CameraStateTest {
+    @Test fun `surface replacement invalidates callbacks but preserves acquired saving`() {
+        val state = saving()
+        val transition = CameraReducer.reduce(state, CameraEvent.SessionInvalidated(com.precisioncam.core.device.InvalidationReason.SURFACE_RECREATED)) as CameraTransition.Accepted
+        assertEquals(PreviewLifecycle.SUSPENDED, transition.state.preview)
+        assertTrue(transition.state.foreground)
+        assertEquals(MediaSavingState.WRITING, transition.state.photo.saving)
+        assertNotEquals(state.generation, transition.state.generation)
+        rejected(transition.state, CameraEvent.PreviewStarted(state.generation!!))
+    }
+    @Test fun `camera switch cannot interrupt an in-flight photograph`() {
+        rejected(exposing(), CameraEvent.SessionInvalidated(com.precisioncam.core.device.InvalidationReason.CAMERA_SWITCH))
+        rejected(saving(), CameraEvent.SessionInvalidated(com.precisioncam.core.device.InvalidationReason.CAMERA_SWITCH))
+    }
+    @Test fun `explicit user recovery grants only a fresh bounded attempt`() {
+        val failed = step(step(step(active(), CameraEvent.CameraFailed(CameraError.BIND_FAILED)), CameraEvent.Retry), CameraEvent.CameraFailed(CameraError.BIND_FAILED))
+        rejected(failed, CameraEvent.Retry)
+        val restarted = step(failed, CameraEvent.UserRetry)
+        assertEquals(1, restarted.retriesRemaining)
+        assertEquals(PreviewLifecycle.DISCOVERING, restarted.preview)
+        assertNotEquals(failed.generation, restarted.generation)
+    }
+    @Test fun `explicit user retry cannot bypass permission or thermal lockout`() {
+        rejected(step(active(), CameraEvent.PermissionRevoked), CameraEvent.UserRetry)
+        rejected(step(step(active(), CameraEvent.CriticalThermal), CameraEvent.CameraFailed(CameraError.BIND_FAILED)), CameraEvent.UserRetry)
+    }
+    @Test fun `no accessible camera is a typed recoverable failure not an invented capability`() {
+        val opened = step(CameraState(), CameraEvent.Open(true, F.generation))
+        val failed = step(opened, CameraEvent.CameraFailed(CameraError.NO_CAMERA))
+        assertEquals(CameraError.NO_CAMERA, failed.recoveryError)
+        assertEquals(PreviewLifecycle.ERROR, failed.preview)
+        rejected(failed, CameraEvent.Shutter("no-camera"))
+    }
     private val photo = PublishedMedia(MediaUri("content://media/images/1"), MediaKind.PHOTO)
     private val video = PublishedMedia(MediaUri("content://media/video/1"), MediaKind.VIDEO)
     private fun step(state: CameraState, event: CameraEvent) = (CameraReducer.reduce(state, event) as CameraTransition.Accepted).state
