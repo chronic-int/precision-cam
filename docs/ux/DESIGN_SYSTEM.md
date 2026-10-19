@@ -1,10 +1,10 @@
 # Precision Cam — Design System Specification
 
-**Document status:** P0 Supporting Deliverable — Contract v0.2 Alignment Revision (Prompt B — Antigravity)
-**Version:** 1.2 — 2026-10-19
+**Document status:** P0 Supporting Deliverable — Final Contract v0.2 Alignment (Agent B — Antigravity)
+**Version:** 1.3 — 2026-10-19
 **Owner:** Antigravity (UX, QA & Website Lead)
-**Target implementation module:** `feature:camera-ui` (reserved until P1 Task 7 assignment)
-**Aligned contracts:** [EXPERIENCE_REQUIREMENTS.md](../product/EXPERIENCE_REQUIREMENTS.md), [CAPABILITY_CONTRACT.md](../architecture/CAPABILITY_CONTRACT.md), [MEDIA_AND_PRIVACY_CONTRACT.md](../architecture/MEDIA_AND_PRIVACY_CONTRACT.md), `core/contracts` (`CameraState`, `CameraReducer`, `PhotoProfile`, `PhotoDecision`, `Support`, `ThermalState`)
+**Target implementation module:** `feature:camera-ui` (reserved until P1 Task 7 assignment; only `:app` and `:core:contracts` exist in P0)
+**Aligned contracts:** [EXPERIENCE_REQUIREMENTS.md](../product/EXPERIENCE_REQUIREMENTS.md), [CAPABILITY_CONTRACT.md](../architecture/CAPABILITY_CONTRACT.md), [MEDIA_AND_PRIVACY_CONTRACT.md](../architecture/MEDIA_AND_PRIVACY_CONTRACT.md), `docs/coordination/P0_TECHNICAL_TRUTH_LEDGER.md`, `:core:contracts` (`CameraState`, `CameraReducer`, `PhotoPolicy`, `StillOutput`, `PhotoProfile`, `PhotoDecision`, `Support`, `EvidenceOrigin`, `ThermalState`)
 
 ---
 
@@ -13,7 +13,7 @@
 Precision Cam's visual identity is inspired by dedicated optical field instruments (spot meters, cinema rangefinders, machined anodized aluminum barrels, and high-contrast OLED viewfinders) rather than consumer phone-manufacturer skins or playful social filter apps.
 
 > [!NOTE]
-> **P0 Specification Status:** This document defines the proposed design system and layout architecture for P1+ implementation. Only the static P0 foundation shell ([MainActivity.kt](../../app/src/main/kotlin/com/precisioncam/app/MainActivity.kt)) exists in code today; **no camera viewfinder layout, haptic feedback, or foldable posture has yet been executed or validated on physical devices (`NOT RUN` in P0).**
+> **P0 Specification Status:** This document defines the proposed design system and layout architecture for P1+ implementation. Only the static P0 foundation shell ([MainActivity.kt](../../app/src/main/kotlin/com/precisioncam/app/MainActivity.kt), which is unlocked in [AndroidManifest.xml](../../app/src/main/AndroidManifest.xml) per `ADR 0003`) exists in code today; **no camera viewfinder layout, haptic feedback, or foldable posture has yet been executed or validated on physical devices (`NOT RUN` in P0).**
 
 ### Core Design Principles
 1. **Achromatic Surround Neutrality:** The UI frame around the viewfinder must be chromatically neutral (deep obsidian/carbon) so ambient UI color never biases the photographer's perception of white balance, skin tones, or shadow detail in the live preview.
@@ -126,7 +126,8 @@ The portrait screen is divided into four functional bands that respect `WindowIn
 - **Landscape Handset (`WindowWidthSizeClass.Compact` / `Medium` rotated 90° or 270°):**
   - The **Primary Capture Deck (Zone 4)** docks to the right (or camera-grip edge, `96.dp` rail width), the **Mode Selector (Zone 3)** docks as an inner vertical column (`56.dp` width) beside Zone 4, and the **Top Status Strip (Zone 1)** docks to the opposite cutout-safe edge.
   - When rotating between portrait and landscape on a fixed-size display, icons and telemetry labels counter-rotate smoothly (`150ms` `FastOutSlowInEasing`) while `DisplayListener` updates `ImageCapture.targetRotation` without dropping the bound camera preview session.
-- **Foldables & Tablets (`WindowSizeClass` + `FoldingFeature` Adaptation — TargetSdk 37 Ready):**
+- **Foldables & Tablets (`WindowSizeClass` + `FoldingFeature` Adaptation — Planned for P1+, TargetSdk 37 Ready, `T-16`):**
+  - *P0 Manifest Note:* In P0 ([AndroidManifest.xml](../../app/src/main/AndroidManifest.xml)), `MainActivity` has **no** portrait orientation lock (`ADR 0003`); however, runtime camera `DisplayListener` / `targetRotation` coordination and adaptive `WindowSizeClass` / `FoldingFeature` layouts are planned P1+ tasks (`compileSdk 37` / `targetSdk 37` in `app/build.gradle.kts` are build configuration properties, not physical hardware compatibility proof).
   - **Tabletop / Half-Opened Horizontal Hinge (`FoldingFeature.State == HALF_OPENED`, `Orientation == HORIZONTAL`):** Viewfinder stage is confined strictly to the upper half above `foldingFeature.bounds`; Zone 1, Zone 3, Zone 4, and Pro sliders arrange into an ergonomic control deck on the flat lower half below the hinge crease.
   - **Book / Unfolded Dual-Pane (`WindowWidthSizeClass.Medium` / `Expanded` with vertical hinge):** Left pane holds quick settings, Pro telemetry, or optional last-shot review; right pane holds the unobstructed 4:3 viewfinder and right-edge thumb capture rail.
   - **Expanded Tablet (`WindowWidthSizeClass.Expanded`, `sw >= 840.dp`):** Uses a **Split Two-Handed Instrument Rail**: Left vertical rail (`72.dp` wide, within left thumb reach) holds Flash, Profile, Lens/Zoom pills, and Settings; Center stage holds the 4:3/16:9 viewfinder; Right vertical rail (`96.dp` wide, within right thumb reach) holds Mode Strip, Shutter (`76.dp`), Camera Switch, and Gallery thumbnail. No interactive control sits stranded in the middle bottom edge of a wide tablet.
@@ -156,13 +157,13 @@ The portrait screen is divided into four functional bands that respect `WindowIn
 - **Retained Private `CaptureOutcome.Retained(media: RecoverableMedia)` State (`MediaSavingState.RECOVERABLE`):** Displays an amber archive/export badge (`#E5A93C`) over the slot and increments the top-bar `unexportedPrivateMediaCount` banner. **Never** announces `"Photo saved to gallery"`; tapping opens the **Private Media Export Sheet** (`Export via SAF`).
 - **Failed `CaptureOutcome.Failed(error)` State (`MediaSavingState.FAILED`):** Displays a red/amber warning badge (`!`) over the slot; tapping opens the **Save Recovery Sheet** (`Retry Save` or `View Error Details`).
 
-### 5.3 Processing Profile Selector (`PhotoProfile` & `PhotoDecision`)
-A compact pill in Zone 1 displays the user's requested `PhotoProfile` alongside its **planned and applied runtime status**:
-- **`NAT` (`PhotoProfile.NATURAL`):** Single-frame verified hardware JPEG route (`PhotoPipeline.BASELINE_JPEG`). Pill color: neutral `CamInkPrimary`.
+### 5.3 Processing Profile & Output Selector (`StillOutput`, `PhotoProfile`, & `PhotoDecision`)
+A compact pill in Zone 1 displays the user's requested `StillOutput` (`JPEG` vs. `RAW_DNG`) and `PhotoProfile` (`NATURAL`, `PRECISION_ADAPTIVE`, `MAXIMUM_QUALITY`) alongside its **planned and applied runtime status** evaluated by `PhotoPolicy.select(...)`:
+- **`NAT` (`PhotoProfile.NATURAL`):** Verified 2-output OEM/Camera2 hardware JPEG route (`PhotoPipeline.BASELINE_JPEG` for `StillOutput.JPEG`, or `PhotoPipeline.BASELINE_RAW` for `StillOutput.RAW_DNG`) with `fallbackReasons = emptySet()`. Note (`T-19`): `NATURAL` JPEG is the standard OEM/Camera2 JPEG path without custom post-processing, not unprocessed sensor data or a zero-shutter-lag guarantee. Pill color: neutral `CamInkPrimary`.
 - **`ADP` (`PhotoProfile.PRECISION_ADAPTIVE`):**
   - When `PhotoDecision.Available.pipeline == MULTI_FRAME` and `plannedProfile == PRECISION_ADAPTIVE`: Pill shows `ADP · Multi-frame` in `CamAccentVerified` (`#B4D6BE`).
-  - When `fallbackReasons.isNotEmpty()` (`plannedProfile == NATURAL`): Pill shows `ADP -> NAT` with an amber dot (`#E5A93C`). Tapping the pill opens a clear popover listing the exact `FallbackReason` set (`PROFILE_NOT_QUALIFIED`, `PIPELINE_NOT_IMPLEMENTED`, `ENGINE_UNAVAILABLE`, `YUV_SESSION_NOT_VERIFIED`, `MEMORY_LIMIT`, `TIME_LIMIT`, `FRAME_LIMIT`, `THERMAL_UNKNOWN`, `THERMAL_UNQUALIFIED`, `THERMAL_THROTTLED`, or `RAW_BYPASSES_PROCESSING`).
-- **`MAX` (`PhotoProfile.MAXIMUM_QUALITY`):** Same truthful fallback disclosure (`MAX -> NAT`), including `FallbackReason.PROFILE_RECIPE_IDENTICAL` if a candidate shares the same execution signature (`RecipeSpec.sameExecutionAs`) as `PRECISION_ADAPTIVE`.
+  - When `fallbackReasons.isNotEmpty()` (`plannedProfile == NATURAL`): Pill shows `ADP -> NAT` (or `RAW · ADP -> NAT` when `StillOutput.RAW_DNG` adds `RAW_BYPASSES_PROCESSING`) with an amber dot (`#E5A93C`). Tapping the pill opens a clear popover listing the exact `FallbackReason` set from all 15 Contract v0.2 values (`PROFILE_NOT_QUALIFIED`, `PIPELINE_NOT_IMPLEMENTED`, `ENGINE_UNAVAILABLE`, `SYNTHETIC_QUALIFICATION`, `QUALIFICATION_MISMATCH`, `PROFILE_RECIPE_IDENTICAL`, `RUNTIME_UNAVAILABLE`, `YUV_SESSION_NOT_VERIFIED`, `MEMORY_LIMIT`, `TIME_LIMIT`, `FRAME_LIMIT`, `THERMAL_UNKNOWN`, `THERMAL_UNQUALIFIED`, `THERMAL_THROTTLED`, or `RAW_BYPASSES_PROCESSING`).
+- **`MAX` (`PhotoProfile.MAXIMUM_QUALITY`):** Same truthful fallback disclosure (`MAX -> NAT`), including `FallbackReason.PROFILE_RECIPE_IDENTICAL` if a candidate shares the same execution signature (`RecipeSpec.sameExecutionAs`) as `PRECISION_ADAPTIVE`. When `PhotoPolicy.select(...)` returns `PhotoDecision.Unavailable(reason)`, `fallbackReasons` does not exist on that branch; instead the UI presents the exact `UnavailableReason` (`CAMERA_PERMISSION`, `CRITICAL_THERMAL`, `RECORDING_ACTIVE`, `STALE_GENERATION`, or `OUTPUT_NOT_VERIFIED`).
 
 ---
 

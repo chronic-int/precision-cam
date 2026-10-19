@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Precision Cam — Field-Grade Optical Instrument for Android</title>
-  <meta name="description" content="Precision Cam is an Android camera architecture engineered around verified hardware capabilities, deterministic state machines, explicit processing profiles, and privacy-safe media pipelines. Currently in Phase P0 Development Preview.">
+  <title>Precision Cam — Field-Grade Optical Instrument Architecture (P0 Development Preview)</title>
+  <meta name="description" content="Precision Cam is an Android camera architecture engineered around verified hardware capabilities, deterministic state machines, explicit processing profiles, and privacy-safe media pipelines. Currently in Phase P0 Development Preview; no public APK is released and live camera capture is not yet implemented.">
   <meta name="theme-color" content="#0B0D0C">
   <meta name="color-scheme" content="dark">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
@@ -18,10 +18,10 @@
     <div class="container preview-banner-inner">
       <span class="status-pill status-pill--amber">
         <span class="dot dot--amber" aria-hidden="true"></span>
-        Phase P0 Development Preview — Contract v0.2
+        Phase P0 Development Preview · Contract v0.2 · Site Rev 0.2-preview
       </span>
       <span class="mono">
-        No public APK is released yet · Live camera capture &amp; image processing begin in P1+
+        Public APK download disabled · Dev shell is 0.0.1-p0-dev (vc1) · Live camera capture begins in P1
       </span>
     </div>
   </div>
@@ -33,7 +33,7 @@
         <img src="./favicon.svg" alt="" class="brand-mark" width="34" height="34">
         <span class="brand-text">
           <span class="brand-title">Precision Cam</span>
-          <span class="brand-subtitle">OPTICAL INSTRUMENT · CONTRACT v0.2</span>
+          <span class="brand-subtitle">OPTICAL INSTRUMENT · CONTRACT v0.2 PREVIEW</span>
         </span>
       </a>
 
@@ -72,27 +72,27 @@
             <span>Zero silent degradation.</span>
           </h1>
           <p class="hero-description">
-            Precision Cam is an Android camera engineering effort built around a simple rule:
+            Precision Cam is an Android camera engineering project built around a strict contract:
             <strong>never advertise a control, lens, or computational recipe that the physical camera session cannot execute and verify.</strong>
-            Currently in Phase P0 (Architecture, Contract v0.2 &amp; UX/QA Foundation Preview).
+            The project is currently in <strong>Phase P0 (Architecture, Contract v0.2 &amp; UX/QA Foundation Preview)</strong>—the Android app is a non-functional foundation status screen, and no public APK download is enabled.
           </p>
 
           <div class="hero-specs-strip" aria-label="Technical Baseline Specifications">
             <div class="spec-chip">
-              <span class="spec-chip-label">Android API</span>
-              <span class="spec-chip-value tnum">23 – 37</span>
+              <span class="spec-chip-label">Build SDK Config</span>
+              <span class="spec-chip-value tnum">min 23 · target 37</span>
             </div>
             <div class="spec-chip">
-              <span class="spec-chip-label">Contract Schema</span>
-              <span class="spec-chip-value tnum">v0.2</span>
+              <span class="spec-chip-label">Contract Revision</span>
+              <span class="spec-chip-value tnum">v0.2 (:core:contracts)</span>
             </div>
             <div class="spec-chip">
-              <span class="spec-chip-label">Pure JVM Suite</span>
-              <span class="spec-chip-value tnum">98 / 98 PASS</span>
+              <span class="spec-chip-label">Dev Shell APK</span>
+              <span class="spec-chip-value tnum">0.0.1-p0-dev (vc1)</span>
             </div>
             <div class="spec-chip">
               <span class="spec-chip-label">Public Release</span>
-              <span class="spec-chip-value">Preview Only</span>
+              <span class="spec-chip-value">Disabled (Preview)</span>
             </div>
           </div>
 
@@ -106,46 +106,67 @@
           </div>
         </div>
 
-        <!-- Interactive Contract v0.2 Policy Simulator Instrument Frame -->
-        <aside class="instrument-card" aria-label="Interactive Contract v0.2 Policy Simulator">
+        <!-- Illustrative Contract v0.2 Policy Simulator Instrument Frame -->
+        <aside class="instrument-card" aria-label="Illustrative Contract v0.2 JavaScript Simulation">
           <div class="instrument-zone-top">
-            <span id="hud-profile-pill" class="mono">PROFILE: NAT</span>
+            <span id="hud-profile-pill" class="mono">JPEG · PROFILE: NAT</span>
             <span id="hud-thermal-pill" class="mono">THERMAL: NOMINAL</span>
           </div>
 
           <div class="vf-stage">
             <div class="vf-grid-lines" aria-hidden="true"></div>
             <div class="vf-overlay-header">
-              <span class="vf-sim-disclaimer">UI / POLICY SIMULATION ONLY — NOT A LIVE CAMERA</span>
+              <span class="vf-sim-disclaimer">ILLUSTRATIVE JS SIMULATION — NOT A LIVE CAMERA</span>
               <span class="vf-sim-disclaimer mono">GEN #01</span>
             </div>
 
             <div class="vf-reticle" aria-hidden="true">
-              <span class="vf-reticle-tag">AF/AE DETERMINISTIC</span>
+              <span class="vf-reticle-tag">MOCK FIXTURE VIEW</span>
             </div>
 
             <div class="vf-overlay-footer">
-              <span class="vf-sim-disclaimer mono">PhotoPolicy.evaluate()</span>
-              <span class="vf-sim-disclaimer mono">CameraReducer v0.2</span>
+              <span class="vf-sim-disclaimer mono">PhotoPolicy.select(...)</span>
+              <span class="vf-sim-disclaimer mono">CameraReducer.reduce(...)</span>
             </div>
           </div>
 
           <div class="instrument-controls">
+            <p class="mono" style="font-size: 0.72rem; color: var(--cam-ink-secondary); margin-bottom: 10px;">
+              <strong>Illustrative Simulation Notice:</strong> This widget is a static JavaScript illustration of <code>PhotoPolicy.select(...)</code> evaluation order using assumed fixture inputs. It does not operate an Android camera, read hardware capabilities, execute Kotlin directly, run a neural engine, or measure image quality.
+            </p>
+
             <div class="sim-control-row">
-              <span class="sim-control-label">Requested Profile</span>
-              <div class="sim-btn-group" role="group" aria-label="Simulated Processing Profile">
-                <button type="button" class="sim-btn" data-sim-profile="NATURAL" aria-pressed="true">NAT</button>
-                <button type="button" class="sim-btn" data-sim-profile="PRECISION_ADAPTIVE" aria-pressed="false">ADP</button>
-                <button type="button" class="sim-btn" data-sim-profile="MAXIMUM_QUALITY" aria-pressed="false">MAX</button>
-                <button type="button" class="sim-btn" data-sim-profile="RAW_DNG" aria-pressed="false">RAW</button>
+              <span class="sim-control-label">StillOutput</span>
+              <div class="sim-btn-group" role="group" aria-label="Simulated StillOutput">
+                <button type="button" class="sim-btn" data-sim-output="JPEG" aria-pressed="true">JPEG</button>
+                <button type="button" class="sim-btn" data-sim-output="RAW_DNG" aria-pressed="false">RAW_DNG</button>
               </div>
             </div>
 
             <div class="sim-control-row">
-              <span class="sim-control-label">Thermal State</span>
-              <div class="sim-btn-group" role="group" aria-label="Simulated Thermal Status">
+              <span class="sim-control-label">PhotoProfile</span>
+              <div class="sim-btn-group" role="group" aria-label="Simulated PhotoProfile">
+                <button type="button" class="sim-btn" data-sim-profile="NATURAL" aria-pressed="true">NAT</button>
+                <button type="button" class="sim-btn" data-sim-profile="PRECISION_ADAPTIVE" aria-pressed="false">ADP</button>
+                <button type="button" class="sim-btn" data-sim-profile="MAXIMUM_QUALITY" aria-pressed="false">MAX</button>
+              </div>
+            </div>
+
+            <div class="sim-control-row">
+              <span class="sim-control-label">Recipe Fixture</span>
+              <div class="sim-btn-group" role="group" aria-label="Assumed Recipe Qualification Fixture">
+                <button type="button" class="sim-btn" data-sim-scenario="P0_SHELL_EMPTY" aria-pressed="true">P0 Empty</button>
+                <button type="button" class="sim-btn" data-sim-scenario="FIXTURE_NOMINAL_ONLY" aria-pressed="false">Qual: NOMINAL</button>
+                <button type="button" class="sim-btn" data-sim-scenario="FIXTURE_NOMINAL_AND_MODERATE" aria-pressed="false">Qual: NOM+MOD</button>
+              </div>
+            </div>
+
+            <div class="sim-control-row">
+              <span class="sim-control-label">ThermalState</span>
+              <div class="sim-btn-group" role="group" aria-label="Simulated ThermalState">
                 <button type="button" class="sim-btn" data-sim-thermal="NOMINAL" aria-pressed="true">NOMINAL</button>
-                <button type="button" class="sim-btn" data-sim-thermal="MODERATE_UNQUALIFIED" aria-pressed="false">MOD (UNQUAL)</button>
+                <button type="button" class="sim-btn" data-sim-thermal="LIGHT" aria-pressed="false">LIGHT</button>
+                <button type="button" class="sim-btn" data-sim-thermal="MODERATE" aria-pressed="false">MODERATE</button>
                 <button type="button" class="sim-btn" data-sim-thermal="UNKNOWN" aria-pressed="false">UNKNOWN</button>
                 <button type="button" class="sim-btn" data-sim-thermal="SEVERE" aria-pressed="false">SEVERE</button>
                 <button type="button" class="sim-btn" data-sim-thermal="CRITICAL" aria-pressed="false">CRITICAL</button>
@@ -153,7 +174,7 @@
             </div>
 
             <div id="sim-decision-output" class="sim-output-box" role="status" aria-live="polite">
-              PhotoDecision.Available(pipeline = BASELINE_JPEG, requestedProfile = NATURAL, plannedProfile = NATURAL, fallbackReasons = []). Single-frame verified SDR route.
+              [Illustrative JS Simulation — Assumed verified 2-output JPEG baseline session] PhotoPolicy.select(...) returns PhotoDecision.Available(pipeline = PhotoPipeline.BASELINE_JPEG, requestedProfile = NATURAL, plannedProfile = NATURAL, recipe = null, fallbackReasons = emptySet()).
             </div>
           </div>
         </aside>
@@ -164,86 +185,87 @@
     <section id="platform" class="section" aria-labelledby="platform-heading">
       <div class="container">
         <div class="section-header">
-          <span class="section-eyebrow">02 · Product Architecture &amp; Platform Support</span>
+          <span class="section-eyebrow">02 · Product Architecture &amp; Platform Configuration</span>
           <h2 id="platform-heading" class="section-title">
-            Designed as an honest optical instrument across Android 6.0 through Android 17
+            Engineered as an honest optical instrument with `minSdk 23` and `targetSdk 37`
           </h2>
           <p class="section-lead">
-            Precision Cam separates what a camera sensor can physically guarantee from speculative assumptions.
-            Every mode, manual parameter, and multi-frame profile is governed by pure, testable domain contracts before hardware implementation begins.
+            Precision Cam separates what a camera session has verified in the current process from unverified assumptions.
+            In Phase P0, the codebase consists of two Gradle modules—<code>:app</code> (Compose foundation status shell) and <code>:core:contracts</code> (seven pure JVM contract packages)—establishing deterministic rules before hardware adapters are written in P1.
           </p>
         </div>
 
         <div class="grid-3">
           <article class="card card--highlight">
             <h3 class="card-title">
-              <span>Capability Honesty</span>
+              <span>Capability &amp; Evidence Honesty</span>
               <span class="status-pill status-pill--green">Contract v0.2</span>
             </h3>
             <p>
-              Hardware levels (<code>LEGACY</code>, <code>LIMITED</code>, <code>FULL</code>, <code>LEVEL_3</code>) are recorded as descriptive metadata only.
-              Features such as manual exposure/ISO, focus distance, RAW/DNG, or multi-camera zoom require explicit feature and session verification (<code>Support.VERIFIED</code>) with <code>EvidenceOrigin.DEVICE_OBSERVATION</code>.
+              <code>HardwareLevel</code> (<code>LEGACY</code>, <code>LIMITED</code>, <code>FULL</code>, <code>LEVEL_3</code>, <code>EXTERNAL</code>, <code>UNKNOWN</code>) is descriptive context only and never enables a feature or stream.
+              <code>CapabilityEvidence.isVerifiedFor(current)</code> requires <code>Support.VERIFIED</code>, <code>EvidenceOrigin.DEVICE_OBSERVATION</code> (the two-value enum <code>SYNTHETIC</code> vs. <code>DEVICE_OBSERVATION</code>), and exact equality with the current <code>SessionGeneration(cameraId, processNonce, number)</code>.
             </p>
           </article>
 
           <article class="card">
             <h3 class="card-title">
-              <span>Explicit Processing Profiles</span>
+              <span>Truthful Profiles &amp; Outputs</span>
               <span class="status-pill status-pill--neutral">No Fake AI</span>
             </h3>
             <p>
-              Three planned processing profiles—<strong>Natural</strong>, <strong>Precision Adaptive</strong>, and <strong>Maximum Quality</strong>—plus true sensor <strong>RAW/DNG</strong>.
-              Precision Cam never invents detail with generative hallucinations and never silently downgrades RAW to JPEG.
-              Any thermal or budget fallback surfaces an explicit <code>FallbackReason</code> in the HUD.
+              <code>StillOutput</code> (<code>JPEG</code> vs. <code>RAW_DNG</code>) and <code>PhotoProfile</code> (<code>NATURAL</code>, <code>PRECISION_ADAPTIVE</code>, <code>MAXIMUM_QUALITY</code>) are evaluated by <code>PhotoPolicy.select(...)</code>.
+              <strong>Natural</strong> uses the camera's verified 2-output OEM/Camera2 JPEG route (<code>PhotoPipeline.BASELINE_JPEG</code>) without custom post-processing—it is not unprocessed sensor data or a zero-shutter-lag guarantee.
+              Any downgrade surfaces <code>PhotoDecision.Available.fallbackReasons</code>, while unverified outputs return <code>PhotoDecision.Unavailable(reason)</code>.
             </p>
           </article>
 
           <article class="card">
             <h3 class="card-title">
-              <span>Generation-Fenced Lifecycle</span>
+              <span>Generation-Scoped Reducer</span>
               <span class="status-pill status-pill--neutral">Deterministic</span>
             </h3>
             <p>
-              Every camera open/close cycle and lens switch increments a strictly monotonic <code>SessionGeneration</code>.
-              Stale callbacks from closed sessions are ignored by <code>CameraReducer</code>, and every frame lease is deterministically released on a single close path.
+              <code>CameraReducer.reduce(state, event)</code> models orthogonal <code>PreviewLifecycle</code>, <code>PhotoState</code>, <code>VideoState</code>, and <code>RecoveryState</code> axes.
+              <code>CameraEvent.Open</code> validates the supplied <code>SessionGeneration</code>, while interruptions advance the generation via <code>invalidate(reason)</code> and emit <code>CameraEffect</code> values.
+              Deterministic <code>FrameLease.close()</code> execution is a required P1+ adapter/engine obligation, not performed by the pure reducer.
             </p>
           </article>
         </div>
 
-        <div class="table-wrap" role="region" aria-label="Supported Android Platform Matrix" tabindex="0">
+        <div class="table-wrap" role="region" aria-label="Android Build and Platform Tier Matrix" tabindex="0">
           <table>
             <thead>
               <tr>
-                <th scope="col">Android Platform Tier</th>
-                <th scope="col">API Level</th>
-                <th scope="col">Architectural &amp; Contract Support</th>
-                <th scope="col">Thermal &amp; Media Storage Path</th>
+                <th scope="col">Android OS / API Tier</th>
+                <th scope="col">Build / API Scope</th>
+                <th scope="col">Planned Runtime &amp; Session Contract (P1+)</th>
+                <th scope="col">Thermal &amp; Media Storage Contract</th>
               </tr>
             </thead>
             <tbody>
               <tr>
                 <td><strong>Android 6.0 – 8.1</strong> (Marshmallow – Oreo)</td>
-                <td class="mono tnum">API 23 – 27</td>
-                <td>Baseline single-camera session contract; explicit feature probing without assuming <code>FULL</code> capabilities.</td>
-                <td><code>ThermalState.UNKNOWN</code> defaults conservatively to single-frame <code>NATURAL</code>; legacy MediaStore publication without <code>IS_PENDING</code>.</td>
+                <td class="mono tnum">API 23 – 27 (minSdk 23)</td>
+                <td>Baseline single-camera session contract; per-camera feature/control probing without inferring support from <code>HardwareLevel</code>.</td>
+                <td>Absent OS thermal status maps to <code>ThermalState.UNKNOWN</code> (refuses multi-frame recipes with <code>FallbackReason.THERMAL_UNKNOWN</code> when qualified candidates exist; <code>NATURAL</code> JPEG/RAW bypass burst assessment). Shared export uses <code>WRITE_EXTERNAL_STORAGE</code> (<code>maxSdkVersion 28</code>) or durable private retention (<code>CaptureOutcome.Retained</code>) + SAF.</td>
               </tr>
               <tr>
                 <td><strong>Android 9</strong> (Pie)</td>
                 <td class="mono tnum">API 28</td>
-                <td>Logical multi-camera API introduction; physical sub-camera switching only when verified.</td>
-                <td><code>ThermalState.UNKNOWN</code> conservative baseline; pre-Scoped-Storage MediaStore transaction rules.</td>
+                <td>Logical multi-camera API introduction; physical sub-camera routing (<code>PhysicalLensRoute</code>) exposed only when independently verified beyond logical zoom ratios.</td>
+                <td><code>ThermalState.UNKNOWN</code> conservative handling; upper boundary of legacy storage permission before Scoped Storage.</td>
               </tr>
               <tr>
                 <td><strong>Android 10 – 12L</strong> (Q – S_V2)</td>
                 <td class="mono tnum">API 29 – 32</td>
-                <td>Scoped Storage (<code>IS_PENDING = 1 -&gt; 0</code>) atomic media publication and native PowerManager thermal status listener.</td>
-                <td><code>NOMINAL</code> reliable; <code>LIGHT</code>/<code>MODERATE</code> require explicit per-device <code>RecipeQualification</code> plus live <code>WorkloadBudget.assess()</code>.</td>
+                <td>Scoped Storage (<code>PENDING_MEDIASTORE</code> / <code>IS_PENDING</code>) atomic publication (<code>CaptureOutcome.Published</code>) and <code>PowerManager</code> thermal status APIs where provided by the device.</td>
+                <td>Any missing or untrusted thermal telemetry on any OS is treated as <code>ThermalState.UNKNOWN</code>. <code>NOMINAL</code>, <code>LIGHT</code>, and <code>MODERATE</code> each require explicit measured coverage in <code>RecipeQualification.measuredThermalStates</code> plus fitting <code>WorkloadBudget.assess(...)</code>.</td>
               </tr>
               <tr>
-                <td><strong>Android 13 – 17</strong> (Tiramisu – Baklava / Target SDK)</td>
-                <td class="mono tnum">API 33 – 37</td>
-                <td>Target/Compile SDK 37 baseline; foldable posture awareness, modern Camera2/CameraX interoperability contracts, and Ultra HDR / 10-bit roadmap hooks.</td>
-                <td>Full thermal telemetry, bounded <code>WorkloadBudget</code> queue discipline, and privacy-redacted diagnostic reports (<code>schemaVersion: "0.2"</code>).</td>
+                <td><strong>Android 13 – 17+</strong> (Tiramisu – Baklava)</td>
+                <td class="mono tnum">compileSdk / targetSdk 37</td>
+                <td><code>minSdk 23</code> and <code>targetSdk 37</code> are build configuration properties (not physical compatibility proof or an upper OS ceiling). Unlocked orientation and foldable/large-screen layout contracts are planned for P1+.</td>
+                <td><code>SEVERE</code> forces baseline (<code>THERMAL_THROTTLED</code>); <code>CRITICAL</code> blocks capture and routes through <code>CameraReducer</code> (<code>COOLING_DOWN</code>), preserving thermal block across any subsequent camera error until measured recovery.</td>
               </tr>
             </tbody>
           </table>
@@ -255,52 +277,64 @@
     <section id="status" class="section" aria-labelledby="status-heading">
       <div class="container">
         <div class="section-header">
-          <span class="section-eyebrow">03 · Version &amp; Build Status</span>
+          <span class="section-eyebrow">03 · Version, Identity &amp; Build Status</span>
           <h2 id="status-heading" class="section-title">
-            Phase P0 Foundation Status &amp; Verification Matrix
+            Distinguishing Contract, Site, APK &amp; Artifact Identities
           </h2>
           <p class="section-lead">
-            Precision Cam is developed in strict milestone gates. Phase P0 establishes the pure Kotlin domain contracts, UX/Design System specifications, 13-mode product architecture, and QA protocols.
-            <strong>Live camera preview, photo capture, video recording, and computational processing are not implemented in P0.</strong>
+            Precision Cam strictly separates architecture contract revisions, static website preview revisions, actual Android APK version metadata, and commit-pinned build artifacts.
+            <strong>Live camera preview, photo capture, video recording, and image processing are not implemented in P0.</strong>
           </p>
         </div>
 
         <div class="grid-2">
           <div class="card">
             <h3 class="card-title">
-              <span>Current Milestone &amp; Build Telemetry</span>
-              <span class="status-pill status-pill--amber">P0 Foundation</span>
+              <span>Canonical P0 Identity &amp; Verification Ledger</span>
+              <span class="status-pill status-pill--amber">P0 Shell Only</span>
             </h3>
             <div class="table-wrap">
               <table>
                 <tbody>
                   <tr>
-                    <th scope="row">Version Name</th>
-                    <td class="mono">0.2.0-p0-preview</td>
+                    <th scope="row">1. Contract Revision</th>
+                    <td class="mono">0.2 (in :core:contracts; 7 packages under com.precisioncam.core)</td>
                   </tr>
                   <tr>
-                    <th scope="row">Contract Schema</th>
-                    <td class="mono">0.2 (core:contracts + core:cameraruntime)</td>
+                    <th scope="row">2. Website Preview Revision</th>
+                    <td class="mono">0.2-preview (release-config.json schemaVersion: "1.0")</td>
                   </tr>
                   <tr>
-                    <th scope="row">Source Repository</th>
-                    <td><code>chronic-int/precision-cam</code> <span class="status-pill status-pill--neutral">PRIVATE</span></td>
+                    <th scope="row">3. Android Dev APK Identity</th>
+                    <td class="mono">versionName = 0.0.1-p0-dev · versionCode = 1 (Precision Cam Dev Preview)</td>
                   </tr>
                   <tr>
-                    <th scope="row">Distribution Repository</th>
-                    <td><code>chronic-int/precision-cam-downloads</code> <span class="status-pill status-pill--amber">PROPOSED PUBLIC</span></td>
+                    <th scope="row">4. Controlled Internal Candidate</th>
+                    <td class="mono">versionName = 0.0.1-p0-internal · explicit versionCode &gt; 1 (unsigned; BLOCKED on owner key)</td>
                   </tr>
                   <tr>
-                    <th scope="row">Pure JVM Contract Tests</th>
-                    <td class="mono">98 / 98 PASS (6 suites)</td>
+                    <th scope="row">5. Public Release APK</th>
+                    <td class="mono">None (versionName = null, versionCode = null, apkDownloadUrl = null)</td>
                   </tr>
                   <tr>
-                    <th scope="row">Android Debug Shell Build</th>
-                    <td class="mono">PASS (:app:assembleDebug · :app:lintDebug 0 issues)</td>
+                    <th scope="row">6. Pinned Git Baselines</th>
+                    <td class="mono">integration/p0: d42c19d80ebc · final-codex-sync: df5d96697a41 (tested input ba4e9a6fc909)</td>
                   </tr>
                   <tr>
-                    <th scope="row">Physical Device Runtime QA</th>
-                    <td class="mono">NOT RUN (Begins in P1–P4)</td>
+                    <th scope="row">7. Pure JVM Contract Tests</th>
+                    <td class="mono">100 / 100 PASS at ba4e9a6 / df5d966 (98 / 98 at staging d42c19d; 16 / 16 at v0.1 a4398cb)</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">8. Python APK Policy Tests</th>
+                    <td class="mono">14 / 14 PASS (tools/test_apk_bundle.py at ba4e9a6 / df5d966 &amp; d42c19d)</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">9. Persistent Internal Signing</th>
+                    <td class="mono">BLOCKED (Owner keystore, custody &amp; pinned certificate fingerprint absent)</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">10. Physical / Emulator Runtime QA</th>
+                    <td class="mono">NOT RUN (No camera adapter, ISP, thermal, or device install executed in P0)</td>
                   </tr>
                 </tbody>
               </table>
@@ -309,17 +343,18 @@
 
           <div class="card">
             <h3 class="card-title">
-              <span>13-Mode Master Product Architecture</span>
-              <span class="status-pill status-pill--neutral">Roadmap Honesty</span>
+              <span>Master Roadmap Milestones &amp; All 13 Modes</span>
+              <span class="status-pill status-pill--neutral">Roadmap Authority</span>
             </h3>
             <p>
-              All 13 modes in the Precision Cam master vision are preserved in specification. None are functional in the P0 foundation shell:
+              Per <code>docs/roadmap/MASTER_PRODUCT_ROADMAP.md</code> and <code>docs/roadmap/P1_IMPLEMENTATION_PLAN.md</code>, all <strong>13 camera modes</strong> are retained in the full product vision with strict milestone boundaries:
             </p>
             <ul>
-              <li><strong>P1 Core Camera Baseline (Planned 1.0 Core):</strong> Photo (<code>NATURAL</code>), Video.</li>
-              <li><strong>P2 Manual &amp; Sensor Authority (Planned 1.0 Core):</strong> Pro Photo, RAW/DNG.</li>
-              <li><strong>P3 Computational &amp; Multi-Frame (Planned 1.0 Core):</strong> Night, Portrait (plus Precision Adaptive &amp; Maximum Quality profiles).</li>
-              <li><strong>P2–P4 Modes Requiring Owner 1.0 Cut Line Decision:</strong> Pro Video, Macro, High Resolution, Slow Motion, Time-lapse, Panorama, Document (marked <code>OWNER DECISION REQUIRED</code>).</li>
+              <li><strong>P0 (Foundation / Hardening — Current):</strong> Pure Kotlin contracts, unit tests, CI/APK verification scripts, UX/mode/QA specs, and a static Compose status screen. No working camera.</li>
+              <li><strong>Internal Alpha (P1 — Requires Owner Authorization):</strong> Real CameraX preview and baseline JPEG still capture foundation for <strong>Photo</strong>, truthful per-camera probing, lifecycle/orientation, and media saving. (Excludes Video, multi-frame, and neural runtime.)</li>
+              <li><strong>MVP (After P1):</strong> Dependable everyday <strong>Photo</strong> and <strong>SDR Video</strong> recording, plus supported controls (front/rear switch, verified lens routes, tap AF, EV compensation, zoom, gallery entry, settings).</li>
+              <li><strong>Public 1.0 Target (Scope Requires Owner Approval):</strong> Existing proposal expands MVP with <strong>Pro Photo</strong>, <strong>RAW/DNG</strong>, and supported <strong>Portrait</strong> and <strong>Night</strong> (plus qualified <code>Precision Adaptive</code> / <code>Maximum Quality</code> recipes) where hardware/sessions qualify.</li>
+              <li><strong>Full Product Vision (7 Modes Marked <code>OWNER RELEASE DECISION REQUIRED</code>):</strong> <strong>Pro Video</strong>, <strong>Panorama</strong>, <strong>Time-lapse</strong>, <strong>Slow Motion</strong>, <strong>Macro</strong>, <strong>High Resolution</strong>, and <strong>Document</strong> remain fully specified in the master vision; their public release assignment requires an explicit owner decision (never silently cancelled or automatically relegated to Post-1.0).</li>
             </ul>
           </div>
         </div>
@@ -330,12 +365,13 @@
     <section id="download" class="section" aria-labelledby="download-heading">
       <div class="container">
         <div class="section-header">
-          <span class="section-eyebrow">04 · Official APK Distribution</span>
+          <span class="section-eyebrow">04 · Official APK Distribution Gate</span>
           <h2 id="download-heading" class="section-title">
             Download Precision Cam APK
           </h2>
           <p class="section-lead">
-            This distribution portal is controlled by <a href="./release-config.json"><code>release-config.json</code></a> and only activates when an owner-approved, cryptographically signed APK asset is published to GitHub Releases.
+            Public APK downloads are disabled during Phase P0. This panel reads <a href="./release-config.json"><code>release-config.json</code></a> (currently set to <code>"releaseStatus": "DEVELOPMENT_PREVIEW"</code> with <code>null</code> APK fields).
+            Client-side JSON validation only checks field shapes to prevent accidental button activation; actual cryptographic signature verification, device testing, and explicit owner release approval must occur offline before any public asset is configured.
           </p>
         </div>
 
@@ -347,28 +383,36 @@
               </span>
             </div>
             <h3 style="font-size: 1.35rem; margin-bottom: 10px;">
-              Precision Cam for Android (API 23+)
+              Precision Cam for Android (<code>com.precisioncam.app</code>)
             </h3>
             <p id="download-status-text" style="color: var(--cam-ink-secondary); margin-bottom: 16px;">
-              Download not yet available. Precision Cam is currently in Phase P0 (Architecture, Contract v0.2 &amp; UX/QA Foundation Preview). No public APK has been released yet, and live camera capture is not yet implemented.
+              Download not yet available. Precision Cam is currently in Phase P0 (Architecture, Contract v0.2 &amp; UX/QA Foundation Preview). The Android app module builds a non-functional foundation status shell (0.0.1-p0-dev, versionCode 1) for internal build verification only. No public APK has been released, and live camera capture is not yet implemented.
             </p>
 
             <div class="download-meta-list">
               <div class="download-meta-item">
-                <span>Version</span>
-                <strong id="meta-version">0.2.0-p0-preview</strong>
+                <span>Site Preview Revision</span>
+                <strong id="meta-site-revision">0.2-preview</strong>
               </div>
               <div class="download-meta-item">
-                <span>Milestone</span>
-                <strong id="meta-milestone">P0 — Foundation &amp; Contract v0.2 Preview</strong>
+                <span>Architecture Contract</span>
+                <strong id="meta-contract-revision">Contract v0.2</strong>
               </div>
               <div class="download-meta-item">
-                <span>Release Asset</span>
-                <strong id="meta-filename">None (P0 Development Preview)</strong>
+                <span>Internal Dev Shell APK</span>
+                <strong id="meta-dev-apk-version">0.0.1-p0-dev (versionCode 1)</strong>
               </div>
               <div class="download-meta-item">
-                <span>Package Size</span>
-                <strong id="meta-filesize">N/A — Not yet published</strong>
+                <span>Public Release Version</span>
+                <strong id="meta-public-version">None (Not yet published)</strong>
+              </div>
+              <div class="download-meta-item">
+                <span>Public Release Asset</span>
+                <strong id="meta-filename">null (Public download disabled)</strong>
+              </div>
+              <div class="download-meta-item">
+                <span>Public Package Size</span>
+                <strong id="meta-filesize">N/A — No public release artifact</strong>
               </div>
             </div>
           </div>
@@ -384,7 +428,8 @@
               Download not yet available
             </a>
             <p class="mono" style="font-size: 0.76rem; color: var(--cam-ink-secondary);">
-              Requires owner-approved GitHub Release asset in<br>
+              Disabled in P0 Development Preview.<br>
+              Future approved assets will be hosted in<br>
               <code>chronic-int/precision-cam-downloads</code>
             </p>
           </div>
@@ -398,43 +443,44 @@
         <div class="section-header">
           <span class="section-eyebrow">05 · Android / Chrome Installation Guide</span>
           <h2 id="install-heading" class="section-title">
-            How to Verify and Install When the Public APK Is Released
+            How to Verify and Install When an Approved Release Is Published
           </h2>
           <p class="section-lead">
-            Once the first signed public build is published, follow these steps on Android (Chrome) or via Android Platform Tools (<code>adb</code>) to verify package integrity before installation.
+            No public APK is available today, and physical/emulator installation has not been executed in P0 (<code>NOT RUN</code>). When the owner approves and publishes a signed release in a later milestone, follow these verification steps.
           </p>
         </div>
 
         <div class="grid-3">
           <article class="card">
             <h3 class="card-title">
-              <span>1. Download &amp; Check SHA-256</span>
+              <span>1. Verify SHA-256 &amp; Signer</span>
               <span class="mono">STEP 01</span>
             </h3>
             <p>
-              Download the signed <code>.apk</code> file using Chrome on Android (8.0+ recommended for per-app install permissions, API 23+ supported) or on a desktop workstation.
-              Before opening the package, compare its SHA-256 checksum against the value published in <a href="#verification">Section 08</a>.
+              Download the versioned <code>.apk</code> asset using Chrome on Android (API 23+ supported) or on a workstation.
+              Before installing, verify both the file's SHA-256 digest and its signing certificate SHA-256 against an independently pinned owner certificate fingerprint (<a href="#verification">Section 08</a>).
+              Note that switching between a local debug build and a differently signed internal/release build requires an explicit uninstall/reinstall because Android signing identities are not interchangeable.
             </p>
           </article>
 
           <article class="card">
             <h3 class="card-title">
-              <span>2. Allow Chrome Package Install</span>
+              <span>2. Chrome Package Installer</span>
               <span class="mono">STEP 02</span>
             </h3>
             <p>
-              Open the downloaded file from Chrome's <strong>Downloads</strong> sheet. If prompted by Android security, enable <em>"Allow from this source"</em> for Chrome, complete the installation, and then revoke <em>Install unknown apps</em> permission for Chrome afterward for best security hygiene.
+              Open the verified APK from Chrome's <strong>Downloads</strong> list. On Android 8.0+ (API 26+), grant temporary <em>Install unknown apps</em> permission to Chrome if prompted, complete installation, and revoke the install permission afterward.
             </p>
           </article>
 
           <article class="card">
             <h3 class="card-title">
-              <span>3. Grant Runtime Permissions</span>
+              <span>3. Runtime Permissions (P1+)</span>
               <span class="mono">STEP 03</span>
             </h3>
             <p>
-              On first launch (once P1 runtime camera features are released), Android will request <strong>Camera</strong> permission for photo capture and <strong>Microphone</strong> permission when entering Video modes.
-              If Microphone is denied in Photo mode, photo capture remains 100% functional.
+              The current P0 foundation shell requests <strong>zero</strong> runtime hardware, storage, or network permissions.
+              Once P1/MVP camera features are implemented, the app will request <strong>Camera</strong> permission for photography and optional <strong>Microphone</strong> permission only when recording Video with audio enabled.
             </p>
           </article>
         </div>
@@ -445,44 +491,43 @@
     <section id="changelog" class="section" aria-labelledby="changelog-heading">
       <div class="container">
         <div class="section-header">
-          <span class="section-eyebrow">06 · Release &amp; Architecture Changelog</span>
+          <span class="section-eyebrow">06 · Architecture &amp; Contract Changelog</span>
           <h2 id="changelog-heading" class="section-title">
-            Engineering History
+            Phase P0 Engineering History
           </h2>
           <p class="section-lead">
-            Transparent log of verified contract, UX, and QA milestones.
+            Commit-pinned log of verified P0 contract, build-policy, UX, and QA milestones.
           </p>
         </div>
 
         <div class="card">
           <div class="changelog-entry">
             <div class="changelog-header">
-              <span class="changelog-version">v0.2.0-p0-preview (Contract v0.2)</span>
+              <span class="changelog-version">Contract v0.2 Final Alignment · Dev APK 0.0.1-p0-dev (vc1)</span>
               <span class="changelog-date">2026-10-19</span>
-              <span class="status-pill status-pill--amber">Development Preview · No Public APK</span>
+              <span class="status-pill status-pill--amber">P0 Foundation · No Public APK</span>
             </div>
             <p>
-              Hardened P0 domain contracts and aligned UX, 13-mode specifications, and QA protocols with Contract v0.2:
+              Technical truth synchronization (<code>ba4e9a6fc909</code> / <code>df5d96697a41</code> on <code>p0/final-codex-sync</code>) and supporting UX/QA/site alignment on <code>p0/final-antigravity-alignment</code> from integration baseline <code>d42c19d80ebc</code>:
             </p>
             <ul>
-              <li><strong>Deterministic State &amp; Generation Fencing:</strong> Introduced <code>CameraReducer</code>, <code>CameraEvent</code>, <code>CameraEffect</code>, and monotonic <code>SessionGeneration</code> to prevent stale callback corruption and enforce single-path frame lease release.</li>
-              <li><strong>Explicit Evidence Provenance:</strong> Added <code>EvidenceOrigin</code> (<code>NONE</code>, <code>DECLARED_CAPABILITY</code>, <code>DEVICE_OBSERVATION</code>, <code>SIMULATED</code>, <code>IMPORTED_DIAGNOSTIC</code>) and <code>RecipeQualification</code> so synthetic/imported reports can never enable live camera features.</li>
-              <li><strong>Explicit Fallback Reasons &amp; Media Outcomes:</strong> Added <code>PhotoDecision.fallbackReasons</code> (including <code>RAW_BYPASSES_PROCESSING</code>, <code>THERMAL_UNKNOWN</code>, <code>THERMAL_UNQUALIFIED</code>, <code>BUDGET_CONSTRAINED</code>) and split media persistence into <code>CaptureOutcome.Published</code> vs. <code>CaptureOutcome.Retained</code>.</li>
-              <li><strong>Expanded Pure JVM Verification:</strong> Expanded contract test suite from 16 initial v0.1 tests to <strong>98 passing unit tests</strong> across 6 test classes, plus passing <code>:app:assembleDebug</code> and <code>:app:lintDebug</code>.</li>
+              <li><strong>Thermal Block Preservation Across Errors (<code>d1d6bb2</code>):</strong> Hardened <code>CameraReducer.reduce(...)</code> in <code>:core:contracts</code> so a subsequent <code>CameraEvent.CameraFailed</code> while <code>thermalBlocked == true</code> preserves <code>RecoveryState.COOLING_DOWN</code>, rejects <code>CameraEvent.Retry</code> until <code>ThermalRecovered</code>, and restores the remaining retry state without replenishing exhausted retry counts. Expanded pure JVM suite to <strong>100 passing tests</strong> across 6 test classes.</li>
+              <li><strong>APK Distribution Foundation &amp; Policy Suite (<code>8287d0a</code> / <code>2301dc8</code>):</strong> Configured <code>0.0.1-p0-dev</code> (<code>versionCode = 1</code>) debug preview and unsigned non-debuggable <code>internalTesting</code> candidate, added <code>tools/apk_bundle.py</code> with <strong>14 passing Python policy tests</strong> (<code>tools/test_apk_bundle.py</code>), and enforced explicit Bash <code>pipefail</code> propagation in CI.</li>
+              <li><strong>Canonical Contract v0.2 Surface (<code>10c25c5</code> / <code>e58d0d7</code> / <code>fc7afc8</code>):</strong> Established two-value <code>EvidenceOrigin { SYNTHETIC, DEVICE_OBSERVATION }</code>, four-value <code>Support { UNKNOWN, UNSUPPORTED, ADVERTISED, VERIFIED }</code>, <code>SessionGeneration(cameraId, processNonce, number)</code>, <code>ControlCapabilities</code>, <code>RecipeQualification</code>, overflow-safe <code>WorkloadBudget.assess(cost, measuredThermalStates)</code>, <code>PhotoPolicy.select(...)</code> with typed <code>PhotoDecision.Available.fallbackReasons</code> (<code>PROFILE_NOT_QUALIFIED</code>, <code>PIPELINE_NOT_IMPLEMENTED</code>, <code>ENGINE_UNAVAILABLE</code>, <code>SYNTHETIC_QUALIFICATION</code>, <code>QUALIFICATION_MISMATCH</code>, <code>PROFILE_RECIPE_IDENTICAL</code>, <code>RUNTIME_UNAVAILABLE</code>, <code>YUV_SESSION_NOT_VERIFIED</code>, <code>MEMORY_LIMIT</code>, <code>TIME_LIMIT</code>, <code>FRAME_LIMIT</code>, <code>THERMAL_UNKNOWN</code>, <code>THERMAL_UNQUALIFIED</code>, <code>THERMAL_THROTTLED</code>, <code>RAW_BYPASSES_PROCESSING</code>) and <code>PhotoDecision.Unavailable(reason)</code>, and separate <code>CaptureOutcome.Published</code> vs. <code>CaptureOutcome.Retained</code> media outcomes (98-test staging baseline at <code>d42c19d80ebc</code>).</li>
             </ul>
           </div>
 
           <div class="changelog-entry">
             <div class="changelog-header">
-              <span class="changelog-version">v0.1.0-p0-draft (Contract v0.1)</span>
+              <span class="changelog-version">Historical Contract v0.1 Baseline (a4398cb479e5)</span>
               <span class="changelog-date">2026-10-19</span>
-              <span class="status-pill status-pill--neutral">Historical Milestone</span>
+              <span class="status-pill status-pill--neutral">Historical Record</span>
             </div>
             <p>
-              Initial P0 foundation baseline:
+              Initial P0 baseline at commit <code>a4398cb479e50999eae0c5d3557c7dff0c1c8e1b</code>:
             </p>
             <ul>
-              <li>Established initial Kotlin contract models, Android foundation status shell, Field-Grade Optical Instrument design system tokens, 13-mode product catalog, and initial 16-test unit suite.</li>
+              <li>Initial pure JVM contract model (16 unit tests in historical v0.1), Compose status shell (<code>ec0c6c12b140</code>), Field-Grade Optical Instrument design tokens, 13-mode product catalog, and initial QA protocols.</li>
             </ul>
           </div>
         </div>
@@ -498,32 +543,32 @@
             What Does Not Work Yet (P0 Honest Disclosure)
           </h2>
           <p class="section-lead">
-            Precision Cam enforces strict engineering honesty. The current repository state is a <strong>Phase P0 Foundation Preview</strong>.
+            Precision Cam enforces strict engineering honesty. The current repository state is a <strong>Phase P0 Foundation Preview</strong>, not a working camera application.
           </p>
         </div>
 
         <div class="grid-2">
           <article class="card card--warning">
             <h3 class="card-title">
-              <span>Unimplemented Camera &amp; Processing Features</span>
-              <span class="status-pill status-pill--amber">Not Yet Implemented</span>
+              <span>Unimplemented Camera &amp; Runtime Features (NOT RUN)</span>
+              <span class="status-pill status-pill--amber">Not Implemented</span>
             </h3>
             <ul>
-              <li><strong>No Live Camera Preview or Capture:</strong> The P0 Android app module is a foundation status shell only. Photo capture, Video recording, Portrait depth rendering, Pro manual controls, Night mode, and RAW/DNG capture are <strong>not yet implemented</strong>.</li>
-              <li><strong>No Multi-Frame, AI, or Neural Enhancement:</strong> Precision Adaptive and Maximum Quality processing engines do not exist in P0. Precision Cam does not include neural or AI image enhancement.</li>
-              <li><strong>Zero Physical Device Runtime Claims:</strong> All 98 automated tests in P0 are pure JVM contract simulations. Zero physical Android devices have executed runtime camera tests yet.</li>
+              <li><strong>No Live Camera Preview, Capture, or Recording:</strong> <code>MainActivity</code> renders four static status text resources only. Photo capture, Video recording, Portrait depth rendering, Pro manual controls, Night mode, RAW/DNG capture, media storage journals, EXIF sanitizers, and diagnostic exporters are <strong>not yet implemented</strong>.</li>
+              <li><strong>No Multi-Frame, AI, or Neural Processing:</strong> No <code>PrecisionEngine</code> implementation, <code>NeuralRuntime</code> model, or registered recipe exists in P0. Precision Cam never uses generative AI to invent detail.</li>
+              <li><strong>Zero Physical Device or Emulator Runtime Claims:</strong> All 100 Kotlin contract tests and 14 Python APK policy tests are host-side simulations and static artifact checks. Physical/emulator installation, in-place updates, HAL/ISP behavior, thermal response, and image quality are <strong><code>NOT RUN</code></strong>.</li>
             </ul>
           </article>
 
           <article class="card">
             <h3 class="card-title">
-              <span>Testing &amp; Thermal Safety Disclaimer</span>
-              <span class="status-pill status-pill--neutral">QA Protocol</span>
+              <span>Blocked Signing &amp; Hardware Qualification Gates</span>
+              <span class="status-pill status-pill--neutral">BLOCKED / Gated</span>
             </h3>
             <ul>
-              <li><strong>Pre-Release Testing Software:</strong> Future preview builds are intended for controlled evaluation and QA verification. Do not rely on development preview builds as your sole camera for critical events.</li>
-              <li><strong>Hardware-Dependent Capabilities:</strong> Even after P1–P4 implementation, modes such as RAW/DNG, 120/240 fps Slow Motion, High Resolution remosaic, and physical lens selection will only appear on devices where the hardware and active Camera2 session pass runtime verification.</li>
-              <li><strong>Thermal Protection:</strong> Under severe or critical device temperatures, Precision Cam intentionally sheds multi-frame workloads or suspends the camera session to protect hardware and in-progress recordings.</li>
+              <li><strong>Persistent Signing is <code>BLOCKED</code>:</strong> No owner-supplied persistent internal-testing or production keystore, credential custody policy, or independently pinned certificate fingerprint exists yet. Local and CI debug builds use transient debug keys that do not support cross-runner in-place updates.</li>
+              <li><strong>Hardware-Dependent Capabilities:</strong> Even after P1/MVP/1.0 implementation, features such as <code>RAW_DNG</code>, manual exposure/focus, high-speed Slow Motion, unbinned High Resolution, and physical lens routing will only activate on camera IDs where the live session passes runtime <code>DEVICE_OBSERVATION</code> verification.</li>
+              <li><strong>Thermal Protection:</strong> Under severe or critical device temperatures, Precision Cam sheds multi-frame workloads or suspends the camera session to protect hardware and active video recordings.</li>
             </ul>
           </article>
         </div>
@@ -534,60 +579,60 @@
     <section id="verification" class="section" aria-labelledby="verification-heading">
       <div class="container">
         <div class="section-header">
-          <span class="section-eyebrow">08 · Cryptographic Verification</span>
+          <span class="section-eyebrow">08 · Cryptographic &amp; Artifact Verification</span>
           <h2 id="verification-heading" class="section-title">
-            SHA-256 Checksum &amp; Signing Certificate Verification
+            SHA-256 Checksum, APK Signing Schemes (v1/v2) &amp; Artifact Provenance
           </h2>
           <p class="section-lead">
-            Every public APK distributed through <code>chronic-int/precision-cam-downloads</code> must be verified by its SHA-256 file digest and APK Signing Scheme v2/v3 certificate fingerprint.
+            Every future public APK distributed through <code>chronic-int/precision-cam-downloads</code> must be verified offline using its full-file SHA-256 digest and its APK Signing Scheme <strong>v1 (API 23 JAR) and v2</strong> signature against an independently pinned owner certificate fingerprint (v3 and v4 are not claimed).
           </p>
         </div>
 
         <div class="grid-2">
           <div class="card">
             <h3 class="card-title">
-              <span>Published Release Digests</span>
-              <span class="mono">SCHEMA v1.0</span>
+              <span>Public Release Digests (Currently Null)</span>
+              <span class="mono">CONFIG SCHEMA v1.0</span>
             </h3>
             <p>
-              <strong>Public Release APK SHA-256:</strong>
+              <strong>Approved Public Release APK SHA-256:</strong>
             </p>
             <div class="code-block-wrap">
               <div class="code-block-header">
-                <span>APK SHA-256 (release-config.json)</span>
+                <span>Public APK SHA-256 (release-config.json)</span>
                 <button type="button" class="copy-btn" data-copy-target="release-apk-sha256">Copy</button>
               </div>
-              <pre><code id="release-apk-sha256">Pending first owner-approved public release APK</code></pre>
+              <pre><code id="release-apk-sha256">null — Pending first owner-approved public release APK</code></pre>
             </div>
 
             <p style="margin-top: 16px;">
-              <strong>Release Signing Certificate SHA-256 Fingerprint:</strong>
+              <strong>Independently Pinned Release Signing Certificate SHA-256:</strong>
             </p>
             <div class="code-block-wrap">
               <div class="code-block-header">
-                <span>Certificate SHA-256</span>
+                <span>Public Certificate SHA-256</span>
                 <button type="button" class="copy-btn" data-copy-target="release-cert-sha256">Copy</button>
               </div>
-              <pre><code id="release-cert-sha256">Pending owner release signing certificate publication</code></pre>
+              <pre><code id="release-cert-sha256">null — BLOCKED on owner-supplied persistent keystore &amp; pinned fingerprint</code></pre>
             </div>
 
             <p style="margin-top: 16px; font-size: 0.84rem;">
-              <em>Internal P0 CI Reference Only (Not a public download):</em> Local P0 foundation debug shell build artifact <code>app-debug.apk</code> SHA-256 recorded in integration verification is <code>467346045b365530ad493e3a8bc51ea3101679b3428634eb6313ad956d354f35</code>. Debug builds are signed with transient local debug keys and are never distributed publicly.
+              <strong>Security Note:</strong> A JSON configuration flag or a digest displayed on the same web page is not self-authenticating cryptographic proof. Before installing any future release, compare the output of <code>apksigner verify --min-sdk-version 23 --print-certs</code> against the owner's independently published certificate pin.
             </p>
           </div>
 
           <div class="card">
             <h3 class="card-title">
-              <span>Verification Commands</span>
-              <span class="mono">POWERSHELL / BASH / APKSIGNER</span>
+              <span>Offline Verification Commands</span>
+              <span class="mono">POWERSHELL / SHASUM / APKSIGNER</span>
             </h3>
             <p>
-              Run these commands on your workstation after downloading an approved release APK:
+              Use these commands on your workstation when verifying a downloaded APK bundle:
             </p>
 
             <div class="code-block-wrap">
               <div class="code-block-header">
-                <span>Windows PowerShell</span>
+                <span>Windows PowerShell (File SHA-256)</span>
                 <button type="button" class="copy-btn" data-copy-target="cmd-ps-sha">Copy</button>
               </div>
               <pre><code id="cmd-ps-sha">Get-FileHash .\precision-cam-release.apk -Algorithm SHA256</code></pre>
@@ -595,7 +640,7 @@
 
             <div class="code-block-wrap">
               <div class="code-block-header">
-                <span>macOS / Linux</span>
+                <span>macOS / Linux (File SHA-256)</span>
                 <button type="button" class="copy-btn" data-copy-target="cmd-sh-sha">Copy</button>
               </div>
               <pre><code id="cmd-sh-sha">shasum -a 256 precision-cam-release.apk</code></pre>
@@ -603,12 +648,51 @@
 
             <div class="code-block-wrap">
               <div class="code-block-header">
-                <span>Android SDK apksigner Certificate Check</span>
+                <span>Android Build Tools 36.0.0 (API 23+ v1/v2 Signature &amp; Cert Check)</span>
                 <button type="button" class="copy-btn" data-copy-target="cmd-apksigner">Copy</button>
               </div>
-              <pre><code id="cmd-apksigner">apksigner verify --print-certs precision-cam-release.apk</code></pre>
+              <pre><code id="cmd-apksigner">apksigner verify --min-sdk-version 23 --print-certs precision-cam-release.apk</code></pre>
             </div>
           </div>
+        </div>
+
+        <div class="table-wrap" role="region" aria-label="Historical and Internal Non-Public Debug Build Artifact Ledger" tabindex="0">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Internal Non-Public Artifact &amp; Environment</th>
+                <th scope="col">Exact Source Commit SHA</th>
+                <th scope="col">APK Version / Code / Filename</th>
+                <th scope="col">Observed APK SHA-256 &amp; Ephemeral Debug Certificate SHA-256</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Local Final-Alignment Debug Bundle</strong><br>(Workstation build; not a public release)</td>
+                <td class="mono">ba4e9a6fc9090f4c04f0f4051cb6efc20de8abab</td>
+                <td class="mono">0.0.1-p0-dev · vc 1<br>precision-cam-0.0.1-p0-dev-vc1-ba4e9a6fc9090f4c04f0f4051cb6efc20de8abab-debug.apk</td>
+                <td class="mono">APK: e18e0a47c346903952521a369f1018487c6afce3588f23a83922d97a9fe20ba1<br>Cert: 80cbe446281e9e20c9b84c7881125994eefd49346888a08e8094940e65132d04</td>
+              </tr>
+              <tr>
+                <td><strong>Private CI Debug Artifact (Run 39283062539)</strong><br>(14-day private repo retention; ephemeral runner key)</td>
+                <td class="mono">df5d96697a415c0367fb55450663486f52cd7523</td>
+                <td class="mono">0.0.1-p0-dev · vc 1<br>precision-cam-0.0.1-p0-dev-vc1-df5d96697a415c0367fb55450663486f52cd7523-debug.apk</td>
+                <td class="mono">APK: 56e97dba6d9f1b446cdd28790b2f72749decf7b6d916b08755b1d76a584e2faf<br>Cert: e207213b71e1672e7fb5584086d1a5cec8c9e4f776dd52dfb2429d80f83eb0da</td>
+              </tr>
+              <tr>
+                <td><strong>Private CI Staging Candidate (Run 39240686311)</strong><br>(Historical staging merge candidate)</td>
+                <td class="mono">8f8458580b0a8eb1e60676dd72da84b092110ce6</td>
+                <td class="mono">0.0.1-p0-dev · vc 1<br>precision-cam-0.0.1-p0-dev-vc1-8f8458580b0a8eb1e60676dd72da84b092110ce6-debug.apk</td>
+                <td class="mono">APK: 4ade8c8735f1268ba240c6c00a7daad178358602c4a1dcb56e09d536a14f03bb<br>Cert: 0e8b77600410c56cf459c364abea4f8a33ac112b0e51fdb81008e76a26e27f42</td>
+              </tr>
+              <tr>
+                <td><strong>Historical First-Integration Local Debug Build</strong><br>(Pre-<code>8287d0a</code> packaging baseline; superseded)</td>
+                <td class="mono">7bbad750918299c8d773c143bb41bdc9cb8cb22b</td>
+                <td class="mono">0.0.1-p0-dev · vc 1<br>app-debug.apk (historical local artifact)</td>
+                <td class="mono">APK: 467346045b365530ad493e3a8bc51ea3101679b3428634eb6313ad956d354f35<br>Cert: local ephemeral debug keystore (not reusable)</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </section>
@@ -619,40 +703,42 @@
         <div class="section-header">
           <span class="section-eyebrow">09 · Privacy &amp; Data Governance</span>
           <h2 id="privacy-heading" class="section-title">
-            Zero Telemetry, Local Media Ownership &amp; Redacted Diagnostics
+            Zero Telemetry Website &amp; Contracted Local-First Media Privacy
           </h2>
           <p class="section-lead">
-            Governed by the Precision Cam Media and Privacy Contract (v0.2), both this static website and the Android application are engineered for strict user privacy.
+            Governed by <code>docs/architecture/MEDIA_AND_PRIVACY_CONTRACT.md</code>, this static website embeds zero tracking scripts, and the Android application is architected for local-first operation.
           </p>
         </div>
 
         <div class="grid-3">
           <article class="card">
             <h3 class="card-title">
-              <span>No Analytics or Network Tracking</span>
+              <span>Current P0 Build Reality</span>
             </h3>
             <p>
-              Neither this website nor the Precision Cam Android application embeds advertising SDKs, third-party analytics, crash-reporting beacons, or hidden telemetry.
-              All camera capture and image processing run 100% locally on your device.
+              Neither this static website nor the P0 Android foundation shell includes advertising SDKs, analytics, crash beacons, or network permissions.
+              In P0, the Android app renders a static status screen only, requests zero runtime hardware/storage/network permissions, and disables OS cloud backup and device-to-device transfer in <code>AndroidManifest.xml</code> and <code>data_extraction_rules.xml</code>.
             </p>
           </article>
 
           <article class="card">
             <h3 class="card-title">
-              <span>Standard EXIF vs. GPS Opt-In</span>
+              <span>Planned P1+ Photo Metadata Rules</span>
             </h3>
             <p>
-              User-captured photos preserve standard photographic EXIF metadata (shutter speed, ISO, aperture, focal length, orientation, and capture timestamp) expected by photographers.
-              <strong>GPS/location coordinates are omitted by default</strong> unless you explicitly enable location tagging and grant OS location permission.
+              When camera capture and the media repository are implemented in P1+, ordinary user photographs are required to preserve useful photographic EXIF/DNG metadata (shutter speed, ISO, aperture, focal length, orientation, timestamp, and DNG calibration tags) without blanket destructive <code>MakerNote</code> stripping.
+              <strong>GPS/location tagging is off by default</strong>, and known serial/owner tags will be suppressed via tested parsing.
             </p>
           </article>
 
           <article class="card">
             <h3 class="card-title">
-              <span>Allowlisted Diagnostic Exports</span>
+              <span>Proposed Diagnostic Export Design</span>
             </h3>
             <p>
-              Optional JSON diagnostic capability reports (<code>schemaVersion: "0.2"</code>) are strictly allowlisted and redact device serials, ANDROID_ID/IMEI, file paths, user media URIs, account names, and GPS coordinates—and are tagged <code>IMPORTED_DIAGNOSTIC</code> so they can never spoof live hardware capabilities.
+              The <code>schemaVersion: "0.2"</code> capability report is a <strong>proposed design envelope (not yet implemented in P0 code)</strong>.
+              When implemented in P1+, exports must be strictly allowlisted derivatives that exclude raw build fingerprints, raw camera IDs, <code>SessionGeneration.processNonce</code>, device serials, personal file paths, EXIF/<code>MakerNote</code> blobs, GPS, and image bytes.
+              Diagnostic JSON has no live import path in <code>:core:contracts</code> and can never grant <code>EvidenceOrigin.DEVICE_OBSERVATION</code> proof.
             </p>
           </article>
         </div>
@@ -665,49 +751,46 @@
         <div class="section-header">
           <span class="section-eyebrow">10 · QA &amp; Engineering Feedback</span>
           <h2 id="feedback-heading" class="section-title">
-            How to Submit Structured Bug Reports &amp; Device Evidence
+            How to Submit Privacy-Safe QA Feedback on Future Preview Builds
           </h2>
           <p class="section-lead">
             The core Android source repository (<code>chronic-int/precision-cam</code>) is <strong>PRIVATE</strong>.
-            Public APK distribution and external issue tracking are planned for the dedicated public distribution repository (<code>chronic-int/precision-cam-downloads</code>) once published by the repository owner.
+            Public APK distribution and external feedback collection are planned for the proposed public repository (<code>chronic-int/precision-cam-downloads</code>) once created and authorized by the owner.
           </p>
         </div>
 
         <div class="grid-2">
           <div class="card">
             <h3 class="card-title">
-              <span>Required Diagnostic Context</span>
-              <span class="mono">CONTRACT v0.2</span>
+              <span>Sanitized Diagnostic Context Rules</span>
+              <span class="mono">PRIVACY SAFE</span>
             </h3>
             <p>
-              When submitting feedback or reporting a device-specific camera anomaly on future preview builds, include the following non-PII technical evidence:
+              When reporting issues on future internal or public preview builds, provide only <strong>allowlisted, coarse technical context</strong>:
             </p>
             <ul>
-              <li><strong>Device &amp; OS:</strong> Manufacturer, model identifier, Android OS version, API level, and build fingerprint.</li>
-              <li><strong>Redacted Capability Report:</strong> Attach the exported <code>schemaVersion: "0.2"</code> diagnostic JSON (never include personal photos or unredacted system dumps).</li>
-              <li><strong>Thermal &amp; Budget State:</strong> Note both the OS <code>ThermalState</code> (<code>NOMINAL</code>..<code>CRITICAL</code> or <code>UNKNOWN</code>) and battery temperature (°C) as separate signals.</li>
-              <li><strong>Expected vs. Observed Contract Outcome:</strong> State the requested mode/profile, active <code>FallbackReason</code> badge, and media outcome (<code>Published</code>, <code>Retained</code>, or error code).</li>
+              <li><strong>Coarse Platform &amp; Build Context:</strong> Exact APK <code>versionName</code> / <code>versionCode</code> (e.g., <code>0.0.1-p0-dev</code> / <code>vc1</code>), source commit SHA, Android OS release &amp; API level, security patch month, and coarse SoC/driver class.</li>
+              <li><strong>Independent Thermal Signals:</strong> Record the Android OS <code>ThermalState</code> category (<code>NOMINAL</code>..<code>CRITICAL</code> or <code>UNKNOWN</code>) and physical battery/skin temperature (<code>°C</code>) as separate signals (never equate a temperature in <code>°C</code> with <code>NOMINAL</code>).</li>
+              <li><strong>Strict Redaction Prohibition:</strong> <strong>Do NOT submit</strong> raw device serial numbers, full unredacted build fingerprints, <code>ANDROID_ID</code>/IMEI, <code>SessionGeneration.processNonce</code>, personal photographs, private media libraries, or unredacted camera/system logs.</li>
             </ul>
           </div>
 
           <div class="card">
             <h3 class="card-title">
-              <span>Feedback Template</span>
+              <span>Redacted Feedback Template</span>
               <button type="button" class="copy-btn" data-copy-target="feedback-template">Copy Template</button>
             </h3>
             <div class="code-block-wrap">
-              <pre><code id="feedback-template">### Precision Cam QA Feedback Report
-- App Version / Commit: 0.2.0-p0-preview
-- Device Model &amp; SoC: [e.g., Pixel 8 / Tensor G3]
-- Android API Level: [e.g., API 35]
-- Camera Lens &amp; Mode: [e.g., Rear Primary / Photo / Precision Adaptive]
-- OS Thermal Status: [NOMINAL | LIGHT | MODERATE | SEVERE | CRITICAL | UNKNOWN]
-- Battery Temp (Separate Signal): [e.g., 36.4 C]
-- Observed HUD Fallback Badge: [e.g., ADP -> NAT (THERMAL_UNQUALIFIED)]
-- Steps to Reproduce:
-  1.
-  2.
-- Attached Redacted v0.2 Capability Report: [Yes / No]</code></pre>
+              <pre><code id="feedback-template">### Precision Cam Sanitized QA Feedback Report
+- APK Version &amp; Code: 0.0.1-p0-dev (versionCode 1)
+- Source Commit SHA: [e.g., ba4e9a6fc9090f4c04f0f4051cb6efc20de8abab]
+- Device Tier &amp; Coarse SoC Class: [e.g., PHY-C3 / Tensor G-series]
+- Android OS &amp; API Level: [e.g., Android 15 / API 35 / Patch 2026-10]
+- Logical Camera Alias &amp; Mode: [e.g., rear-primary / Photo / NATURAL]
+- OS ThermalState Signal: [NOMINAL | LIGHT | MODERATE | SEVERE | CRITICAL | UNKNOWN]
+- Separate Battery Temp Signal: [e.g., 34.0 C — recorded independently]
+- Observed Contract / HUD State: [e.g., PhotoDecision.Available / fallbackReasons]
+- Privacy Check: [Confirmed NO raw serials, NO full build fingerprint, NO personal photos, NO unredacted logs]</code></pre>
             </div>
           </div>
         </div>
@@ -718,8 +801,8 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <div>
-        <strong>PRECISION CAM</strong> · Field-Grade Optical Instrument Architecture<br>
-        <span>Source repository (<code>chronic-int/precision-cam</code>) is private. Proposed public distribution repository: <code>chronic-int/precision-cam-downloads</code>.</span>
+        <strong>PRECISION CAM</strong> · Field-Grade Optical Instrument Architecture (P0 Preview)<br>
+        <span>Source repository (<code>chronic-int/precision-cam</code>) is private. Proposed public distribution repository: <code>chronic-int/precision-cam-downloads</code> (not yet created).</span>
       </div>
       <div class="mono">
         <a href="./release-config.json">release-config.json</a> ·
