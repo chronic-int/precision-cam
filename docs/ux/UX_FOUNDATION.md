@@ -1,9 +1,9 @@
 # Precision Cam — UX Foundation & Screen/State Architecture
 
-**Document status:** P0 Supporting Deliverable — Final Contract v0.2 Alignment (Agent B — Antigravity)
-**Version:** 1.3 — 2026-10-19
+**Document status:** P0/P1 UX Architecture Baseline — Evolved in P1 Specifications (Agent B — Antigravity)
+**Version:** 1.4 — 2026-10-19 (Approved P0 Baseline `5030c2648eedda8e81121e0ebd9c9cfcb7878990`)
 **Owner:** Antigravity (UX, QA & Website Lead)
-**Aligned contracts:** [PRODUCT_REQUIREMENTS.md](../product/PRODUCT_REQUIREMENTS.md), [EXPERIENCE_REQUIREMENTS.md](../product/EXPERIENCE_REQUIREMENTS.md), [SYSTEM_ARCHITECTURE.md](../architecture/SYSTEM_ARCHITECTURE.md), [CAPABILITY_CONTRACT.md](../architecture/CAPABILITY_CONTRACT.md), [MEDIA_AND_PRIVACY_CONTRACT.md](../architecture/MEDIA_AND_PRIVACY_CONTRACT.md), [MASTER_PRODUCT_ROADMAP.md](../roadmap/MASTER_PRODUCT_ROADMAP.md), `docs/coordination/P0_TECHNICAL_TRUTH_LEDGER.md`, `:core:contracts` (`v0.2`)
+**Aligned contracts:** [P1_CAMERA_EXPERIENCE.md](P1_CAMERA_EXPERIENCE.md), [P1_CAMERA_STATES_AND_INTERACTIONS.md](P1_CAMERA_STATES_AND_INTERACTIONS.md), [PRODUCT_REQUIREMENTS.md](../product/PRODUCT_REQUIREMENTS.md), [EXPERIENCE_REQUIREMENTS.md](../product/EXPERIENCE_REQUIREMENTS.md), [SYSTEM_ARCHITECTURE.md](../architecture/SYSTEM_ARCHITECTURE.md), [CAPABILITY_CONTRACT.md](../architecture/CAPABILITY_CONTRACT.md), [MEDIA_AND_PRIVACY_CONTRACT.md](../architecture/MEDIA_AND_PRIVACY_CONTRACT.md), [MASTER_PRODUCT_ROADMAP.md](../roadmap/MASTER_PRODUCT_ROADMAP.md), `docs/coordination/P0_TECHNICAL_TRUTH_LEDGER.md`, `:core:contracts` (`v0.2`)
 
 ---
 
@@ -18,7 +18,7 @@ Precision Cam is designed as a **dependable, daily-driver optical instrument** f
    - When an advanced profile (`Precision Adaptive` or `Maximum Quality`) falls back to `PhotoPipeline.BASELINE_JPEG` (`plannedProfile = PhotoProfile.NATURAL`) or bypasses processing for RAW (`FallbackReason.RAW_BYPASSES_PROCESSING`), the UI explicitly discloses the active `PhotoDecision.Available.fallbackReasons` set rather than showing a placebo badge.
 
 > [!NOTE]
-> **P0 Specification Status:** All wireframes, state transitions, and layout adaptations in this document are **P0 design contracts for P1/MVP/1.0 implementation** and have not yet been executed or validated on physical devices (`NOT RUN` in P0). Only two Gradle modules exist in P0 (`:app` and `:core:contracts`).
+> **P0/P1 Specification Status:** This document establishes the multi-milestone UX architecture (P1 through Public 1.0). For the dedicated, implementation-ready **P1 Baseline Photo Experience** and **16-flow state-to-screen contract**, see [P1_CAMERA_EXPERIENCE.md](P1_CAMERA_EXPERIENCE.md) and [P1_CAMERA_STATES_AND_INTERACTIONS.md](P1_CAMERA_STATES_AND_INTERACTIONS.md). Physical-device execution remains `NOT RUN` until Codex's P1 camera runtime is executed on hardware.
 
 ---
 

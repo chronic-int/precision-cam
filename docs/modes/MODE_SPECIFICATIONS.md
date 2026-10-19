@@ -1,9 +1,9 @@
 # Precision Cam — Camera Mode Specifications & Capability Contracts
 
-**Document status:** P0 Supporting Deliverable — Final Contract v0.2 Alignment (Agent B — Antigravity)
-**Version:** 1.3 — 2026-10-19
+**Document status:** Master 13-Mode Specification — P1 Authorized (`Photo` Baseline in P1; All 13 Modes Preserved)
+**Version:** 1.4 — 2026-10-19 (Approved P0 Baseline `5030c2648eedda8e81121e0ebd9c9cfcb7878990`)
 **Owner:** Antigravity (UX, QA & Website Lead)
-**Aligned contracts:** [PRODUCT_REQUIREMENTS.md](../product/PRODUCT_REQUIREMENTS.md), [MASTER_PRODUCT_ROADMAP.md](../roadmap/MASTER_PRODUCT_ROADMAP.md), [CAPABILITY_CONTRACT.md](../architecture/CAPABILITY_CONTRACT.md), [PRECISION_ENGINE_CONTRACT.md](../architecture/PRECISION_ENGINE_CONTRACT.md), [MEDIA_AND_PRIVACY_CONTRACT.md](../architecture/MEDIA_AND_PRIVACY_CONTRACT.md), [QUALITY_GATES.md](../architecture/QUALITY_GATES.md), `docs/coordination/P0_TECHNICAL_TRUTH_LEDGER.md`, `:core:contracts` (`v0.2`)
+**Aligned contracts:** [P1_CAMERA_EXPERIENCE.md](../ux/P1_CAMERA_EXPERIENCE.md), [P1_CAMERA_STATES_AND_INTERACTIONS.md](../ux/P1_CAMERA_STATES_AND_INTERACTIONS.md), [PRODUCT_REQUIREMENTS.md](../product/PRODUCT_REQUIREMENTS.md), [MASTER_PRODUCT_ROADMAP.md](../roadmap/MASTER_PRODUCT_ROADMAP.md), [CAPABILITY_CONTRACT.md](../architecture/CAPABILITY_CONTRACT.md), [PRECISION_ENGINE_CONTRACT.md](../architecture/PRECISION_ENGINE_CONTRACT.md), [MEDIA_AND_PRIVACY_CONTRACT.md](../architecture/MEDIA_AND_PRIVACY_CONTRACT.md), [QUALITY_GATES.md](../architecture/QUALITY_GATES.md), `docs/coordination/P0_TECHNICAL_TRUTH_LEDGER.md`, `:core:contracts` (`v0.2`)
 
 ---
 
