@@ -69,6 +69,11 @@ sealed interface CameraTransition {
 /** Pure protocol reducer only: it performs no Android camera, permission, processing or IO work. */
 object CameraReducer {
     fun reduce(state: CameraState, event: CameraEvent): CameraTransition {
+        // Generic adapter errors must not bypass the dedicated permission/thermal safety paths.
+        if (event is CameraEvent.CameraFailed) {
+            if (event.error == CameraError.PERMISSION_REVOKED) return reduce(state, CameraEvent.PermissionRevoked)
+            if (event.error == CameraError.THERMAL_LIMIT) return reduce(state, CameraEvent.CriticalThermal)
+        }
         fun accept(next: CameraState, effects: Set<CameraEffect> = emptySet()) = CameraTransition.Accepted(next, effects)
         fun reject() = CameraTransition.Rejected("Event is stale or invalid for the current operation")
         fun photoMatches(id: String) = state.photo.id == id

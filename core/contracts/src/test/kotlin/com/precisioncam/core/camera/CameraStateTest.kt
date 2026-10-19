@@ -176,4 +176,17 @@ class CameraStateTest {
         val next = current.copy(cameraId = "unit-front", number = current.number + 1)
         assertEquals(next, step(suspended, CameraEvent.Open(true, next)).generation)
     }
+    @Test fun `generic permission failure cannot enable a camera retry without a grant`() {
+        val failed = step(active(), CameraEvent.CameraFailed(CameraError.PERMISSION_REVOKED))
+        assertFalse(failed.permissionGranted)
+        assertEquals(PreviewLifecycle.AWAITING_PERMISSION, failed.preview)
+        rejected(failed, CameraEvent.Retry)
+    }
+    @Test fun `generic thermal failure takes the same conservative shutdown path`() {
+        val failed = step(recording(), CameraEvent.CameraFailed(CameraError.THERMAL_LIMIT))
+        assertTrue(failed.thermalBlocked)
+        assertEquals(RecordingError.THERMAL_CRITICAL, failed.video.interruption)
+        assertEquals(RecordingState.FINALIZING, failed.video.phase)
+        rejected(failed, CameraEvent.Retry)
+    }
 }
