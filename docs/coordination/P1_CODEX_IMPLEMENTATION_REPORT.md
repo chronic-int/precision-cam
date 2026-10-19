@@ -1,8 +1,17 @@
 # P1 Codex implementation report
 
-2026-10-19. Branch: p1/codex-camera-runtime. **Implementation delivered for review;
-P1 acceptance remains BLOCKED on physical-device validation.** A build or emulated
+2026-10-19. Branch: p1/codex-camera-runtime. **Implementation delivered for review.**
+At the initial handoff, physical-device validation was BLOCKED by device availability.
+The follow-up below supersedes that availability blocker for one phone; P1 acceptance
+remains subject to independent review and outstanding coverage. A build or emulated
 sensor cannot establish physical camera, ISP, thermal or image-quality behavior.
+
+**Physical follow-up, 2026-10-19:** the owner subsequently connected a phone.
+[P1_PHYSICAL_VALIDATION_REPORT.md](P1_PHYSICAL_VALIDATION_REPORT.md) records successful
+installation, seven physical native passes/one API-specific skip, controls/permission
+checks and owner visual confirmation. The initial no-device blocker below is
+historical for that handoff; modern single-device evidence is now available. Flash,
+older-camera reproduction and broader acceptance coverage remain open.
 
 ## Authorization and source identity
 
@@ -242,7 +251,7 @@ source-visibility change or owner signing secrets are involved.
 
 | Rank | Remaining work |
 | --- | --- |
-| BLOCKER | Physical evidence absent: no P1 acceptance/promotion based on build or emulator checks |
+| HIGH | Initial physical-availability blocker superseded for one modern phone by the linked physical follow-up. Broader device/rotation/storage/thermal acceptance remains open; no automatic P1 promotion |
 | HIGH | API 28 capture/close sequence failed amid HAL queue timeouts and System UI ANR. Reproduce on another image and physical API 23-28 hardware; no older-camera compatibility claim is justified |
 | HIGH | Verify actual front/rear readiness/JPEG, 0/90/180/270 orientation, flash, AF/AE/EV/zoom, contention/privacy-switch and repeated permission/lifecycle/surface interruptions across OEMs |
 | HIGH | Physical/OEM legacy gallery/permission and modern pending-output acceptance, actual disk-full/interrupted-write/process-death recovery and external SAF providers remain unverified. API 28 fixture storage and API 29 emulator publication passes are narrower evidence. Provider I/O can hang and hold the serialized queue; never report it as saved |
