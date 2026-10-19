@@ -1,6 +1,14 @@
 package com.precisioncam.core.video
 
+import com.precisioncam.core.media.MediaKind
+import com.precisioncam.core.media.MediaOutput
+import com.precisioncam.core.media.PublishedMedia
+
 enum class RecordingState { IDLE, STARTING, RECORDING, FINALIZING, FINALIZED, FAILED }
+enum class RecordingError {
+    AUDIO_PERMISSION_DENIED, CAMERA_PERMISSION_REVOKED, STORAGE_FULL, THERMAL_CRITICAL,
+    LIFECYCLE_INTERRUPTED, CAMERA_DISCONNECTED, CAMERA_UNAVAILABLE, ENCODER_FAILED, FINALIZATION_FAILED, CANCELLED, UNKNOWN,
+}
 
 /** Video has its own encoder/surface ownership, executor and finalize path. */
 interface RecordingSession {
@@ -12,6 +20,17 @@ interface RecordingSession {
 }
 
 sealed interface RecordingResult {
-    data class Saved(val contentUri: String, val hasAudio: Boolean) : RecordingResult
-    data class Failed(val reason: String, val recoverableContentUri: String? = null) : RecordingResult
+    data class Published(val media: PublishedMedia, val hasAudio: Boolean) : RecordingResult {
+        init { require(media.kind == MediaKind.VIDEO) }
+    }
+    /** Cause and preservation are independent: an interrupted clip can still be valid/published. */
+    data class Failed(val error: RecordingError, val output: MediaOutput = MediaOutput.None) : RecordingResult {
+        init {
+            when (output) {
+                MediaOutput.None -> Unit
+                is MediaOutput.Published -> require(output.media.kind == MediaKind.VIDEO)
+                is MediaOutput.Recoverable -> require(output.media.kind == MediaKind.VIDEO)
+            }
+        }
+    }
 }

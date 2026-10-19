@@ -1,164 +1,167 @@
 package com.precisioncam.core.camera
 
-import com.precisioncam.core.device.CameraCapabilities
-import com.precisioncam.core.device.CapabilityEvidence
-import com.precisioncam.core.device.Facing
-import com.precisioncam.core.device.Feature
-import com.precisioncam.core.device.HardwareLevel
-import com.precisioncam.core.device.OutputFormat
-import com.precisioncam.core.device.SessionCombination
-import com.precisioncam.core.device.StreamSpec
-import com.precisioncam.core.device.Support
-import com.precisioncam.core.performance.ThermalState
-import com.precisioncam.core.performance.WorkloadBudget
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import com.precisioncam.core.ContractFixtures as F
+import com.precisioncam.core.device.*
+import com.precisioncam.core.performance.*
+import com.precisioncam.core.processing.*
+import org.junit.Assert.*
 import org.junit.Test
 
 class PhotoPolicyTest {
-    private val budget = WorkloadBudget(128L * 1024 * 1024, 4, 1500, ThermalState.NOMINAL, false)
-    private val burst = BurstCandidate(4, 16L * 1024 * 1024, 1000)
-
-    private fun session(format: OutputFormat, support: Support = Support.VERIFIED) = SessionCombination(
-        setOf(StreamSpec(OutputFormat.PRIVATE_PREVIEW, 1280, 720), StreamSpec(format, 1920, 1080)),
-        CapabilityEvidence(support, "synthetic unit-test evidence; not a device result"),
-    )
-
-    private fun camera(
-        level: HardwareLevel = HardwareLevel.LEGACY,
-        formats: List<OutputFormat> = listOf(OutputFormat.JPEG),
-        rawSupport: Support = Support.UNKNOWN,
-    ) = CameraCapabilities(
-        "synthetic-camera", Facing.BACK, level,
-        features = mapOf(Feature.RAW to CapabilityEvidence(rawSupport, "synthetic")),
-        sessions = formats.map { session(it) },
-    )
-
     private fun decide(
-        camera: CameraCapabilities = camera(),
-        profile: PhotoProfile = PhotoProfile.PRECISION_ADAPTIVE,
-        output: StillOutput = StillOutput.JPEG,
-        permission: Boolean = true,
-        budget: WorkloadBudget = this.budget,
-        burst: BurstCandidate? = null,
-    ) = PhotoPolicy.select(camera, permission, output, profile, budget, burst)
+        camera: CameraCapabilities = F.camera(), profile: PhotoProfile = PhotoProfile.PRECISION_ADAPTIVE,
+        output: StillOutput = StillOutput.JPEG, permission: Boolean = true,
+        budget: WorkloadBudget = F.budget, recipes: List<RecipeRegistration> = emptyList(),
+        runtime: ProcessingRuntime? = F.runtime, generation: SessionGeneration = F.generation,
+    ) = PhotoPolicy.select(camera, generation, permission, output, profile, budget, recipes, runtime)
+    private fun available(vararg recipes: RecipeRegistration, budget: WorkloadBudget = F.budget) =
+        decide(recipes = recipes.toList(), budget = budget) as PhotoDecision.Available
 
-    @Test fun `permission denial blocks every profile and format`() {
-        for (profile in PhotoProfile.entries) for (format in StillOutput.entries) {
-            assertEquals(PhotoDecision.Unavailable(UnavailableReason.CAMERA_PERMISSION),
-                decide(profile = profile, output = format, permission = false))
-        }
+    @Test fun `permission denial blocks every profile and output`() {
+        for (profile in PhotoProfile.entries) for (output in StillOutput.entries)
+            assertEquals(PhotoDecision.Unavailable(UnavailableReason.CAMERA_PERMISSION), decide(profile = profile, output = output, permission = false))
     }
-
-    @Test fun `hardware level never invents a stream or raw feature`() {
+    @Test fun `hardware levels never invent sessions or RAW`() {
         for (level in HardwareLevel.entries) {
+            assertEquals(PhotoDecision.Unavailable(UnavailableReason.OUTPUT_NOT_VERIFIED), decide(F.camera(emptyList(), level = level)))
             assertEquals(PhotoDecision.Unavailable(UnavailableReason.OUTPUT_NOT_VERIFIED),
-                decide(camera(level, emptyList())))
-            assertEquals(PhotoDecision.Unavailable(UnavailableReason.OUTPUT_NOT_VERIFIED),
-                decide(camera(level, listOf(OutputFormat.RAW_SENSOR)), output = StillOutput.RAW_DNG))
+                decide(F.camera(listOf(OutputFormat.RAW_SENSOR), level = level), output = StillOutput.RAW_DNG))
         }
     }
-
-    @Test fun `advertised and unknown sessions cannot enable capture`() {
+    @Test fun `unknown unsupported and advertised sessions stay disabled`() {
         for (support in Support.entries.filter { it != Support.VERIFIED }) {
-            val unverified = camera().copy(sessions = listOf(session(OutputFormat.JPEG, support)))
-            assertEquals(PhotoDecision.Unavailable(UnavailableReason.OUTPUT_NOT_VERIFIED), decide(unverified))
+            val camera = F.camera().copy(sessions = listOf(F.bound(F.config(OutputFormat.JPEG), F.evidence(support))))
+            assertEquals(PhotoDecision.Unavailable(UnavailableReason.OUTPUT_NOT_VERIFIED), decide(camera))
         }
     }
-
-    @Test fun `natural profile keeps baseline even with a qualified burst`() {
-        val result = decide(camera(formats = listOf(OutputFormat.JPEG, OutputFormat.YUV_420_888)),
-            profile = PhotoProfile.NATURAL, burst = burst) as PhotoDecision.Available
-        assertEquals(PhotoPipeline.BASELINE_JPEG, result.pipeline)
-        assertEquals(null, result.fallback)
+    @Test fun `synthetic VERIFIED report cannot enable a real plan`() {
+        val camera = F.camera().copy(sessions = listOf(F.bound(F.config(OutputFormat.JPEG), F.evidence(origin = EvidenceOrigin.SYNTHETIC))))
+        assertEquals(PhotoDecision.Unavailable(UnavailableReason.OUTPUT_NOT_VERIFIED), decide(camera))
     }
-
-    @Test fun `advanced profiles fall back when engine is absent`() {
+    @Test fun `old generation cannot enable capture`() {
+        assertEquals(PhotoDecision.Unavailable(UnavailableReason.STALE_GENERATION),
+            decide(generation = F.generation.invalidate(InvalidationReason.PERMISSION_LOST).current))
+    }
+    @Test fun `Natural never selects processing even when qualified recipes exist`() {
+        val result = decide(profile = PhotoProfile.NATURAL, recipes = listOf(F.registered())) as PhotoDecision.Available
+        assertEquals(PhotoPipeline.BASELINE_JPEG, result.pipeline)
+        assertNull(result.recipe)
+        assertTrue(result.fallbackReasons.isEmpty())
+    }
+    @Test fun `unregistered profiles truthfully plan Natural fallback`() {
         for (profile in listOf(PhotoProfile.PRECISION_ADAPTIVE, PhotoProfile.MAXIMUM_QUALITY)) {
             val result = decide(profile = profile) as PhotoDecision.Available
-            assertEquals(PhotoPipeline.BASELINE_JPEG, result.pipeline)
-            assertEquals(FallbackReason.ENGINE_NOT_VALIDATED, result.fallback)
+            assertEquals(profile, result.requestedProfile)
+            assertEquals(PhotoProfile.NATURAL, result.plannedProfile)
+            assertEquals(setOf(FallbackReason.PROFILE_NOT_QUALIFIED), result.fallbackReasons)
         }
     }
-
-    @Test fun `individual jpeg support does not imply yuv session support`() {
-        val result = decide(burst = burst) as PhotoDecision.Available
-        assertEquals(FallbackReason.YUV_SESSION_NOT_VERIFIED, result.fallback)
+    @Test fun `unimplemented pipeline and unavailable engine are different reasons`() {
+        assertTrue(available(F.registered(status = ImplementationStatus.UNIMPLEMENTED)).fallbackReasons.contains(FallbackReason.PIPELINE_NOT_IMPLEMENTED))
+        val result = decide(recipes = listOf(F.registered()), runtime = null) as PhotoDecision.Available
+        assertTrue(result.fallbackReasons.contains(FallbackReason.ENGINE_UNAVAILABLE))
     }
-
-    @Test fun `verified yuv session plus measured budget enables burst`() {
-        val result = decide(camera(formats = listOf(OutputFormat.JPEG, OutputFormat.YUV_420_888)),
-            burst = burst) as PhotoDecision.Available
+    @Test fun `implementation declaration alone does not qualify a recipe`() {
+        assertEquals(setOf(FallbackReason.PROFILE_NOT_QUALIFIED), available(F.registered(qualification = null)).fallbackReasons)
+    }
+    @Test fun `synthetic processing measurements never admit enhancement`() {
+        val result = available(F.registered(qualification = F.qualify(origin = EvidenceOrigin.SYNTHETIC)))
+        assertEquals(PhotoPipeline.BASELINE_JPEG, result.pipeline)
+        assertTrue(result.fallbackReasons.contains(FallbackReason.SYNTHETIC_QUALIFICATION))
+    }
+    @Test fun `correctness and baseline encoding fallback are both mandatory`() {
+        for (q in listOf(F.qualify(correctness = false), F.qualify(fallback = false)))
+            assertTrue(available(F.registered(qualification = q)).fallbackReasons.contains(FallbackReason.QUALIFICATION_MISMATCH))
+    }
+    @Test fun `recipe parameter change invalidates existing qualification`() {
+        val original = F.spec()
+        assertTrue(available(F.registered(original.copy(parametersVersion = "changed"), F.qualify(original)))
+            .fallbackReasons.contains(FallbackReason.QUALIFICATION_MISMATCH))
+    }
+    @Test fun `camera and runtime qualifications cannot be borrowed`() {
+        assertTrue(available(F.registered(qualification = F.qualify(cameraId = "unit-front")))
+            .fallbackReasons.contains(FallbackReason.QUALIFICATION_MISMATCH))
+        assertTrue(available(F.registered(qualification = F.qualify(runtimeKey = F.runtimeKey.copy(driverVersion = "other"))))
+            .fallbackReasons.contains(FallbackReason.RUNTIME_UNAVAILABLE))
+    }
+    @Test fun `neural recipe requires its model to be locally available`() {
+        val spec = F.spec().copy(modelSha256 = "a".repeat(64))
+        assertTrue(available(F.registered(spec)).fallbackReasons.contains(FallbackReason.RUNTIME_UNAVAILABLE))
+        val result = decide(recipes = listOf(F.registered(spec)),
+            runtime = F.runtime.copy(availableModelHashes = setOf(spec.modelSha256!!))) as PhotoDecision.Available
         assertEquals(PhotoPipeline.MULTI_FRAME, result.pipeline)
-        assertEquals(4, result.frames)
-        assertTrue(result.session.isVerifiedStillSession(OutputFormat.YUV_420_888))
     }
-
-    @Test fun `a third output invalidates the assumed two stream route`() {
-        val triple = session(OutputFormat.JPEG).let {
-            it.copy(streams = it.streams + StreamSpec(OutputFormat.RAW_SENSOR, 1920, 1080))
-        }
-        assertFalse(triple.isVerifiedStillSession(OutputFormat.JPEG))
+    @Test fun `verified JPEG does not imply an eligible YUV session`() {
+        val result = decide(F.camera(listOf(OutputFormat.JPEG)), recipes = listOf(F.registered())) as PhotoDecision.Available
+        assertEquals(setOf(FallbackReason.YUV_SESSION_NOT_VERIFIED), result.fallbackReasons)
     }
-
-    @Test fun `raw never silently becomes jpeg and requires both evidence kinds`() {
-        assertEquals(PhotoDecision.Unavailable(UnavailableReason.OUTPUT_NOT_VERIFIED),
-            decide(output = StillOutput.RAW_DNG))
-        for (support in Support.entries.filter { it != Support.VERIFIED }) {
-            assertEquals(PhotoDecision.Unavailable(UnavailableReason.OUTPUT_NOT_VERIFIED),
-                decide(camera(formats = listOf(OutputFormat.RAW_SENSOR), rawSupport = support), output = StillOutput.RAW_DNG))
-        }
-        val result = decide(camera(formats = listOf(OutputFormat.RAW_SENSOR), rawSupport = Support.VERIFIED),
-            output = StillOutput.RAW_DNG) as PhotoDecision.Available
-        assertEquals(PhotoPipeline.BASELINE_RAW, result.pipeline)
+    @Test fun `qualified implementation with current exact session can plan enhancement`() {
+        val result = available(F.registered())
+        assertEquals(PhotoPipeline.MULTI_FRAME, result.pipeline)
+        assertEquals(PhotoProfile.PRECISION_ADAPTIVE, result.plannedProfile)
+        assertNotNull(result.recipe)
     }
-
-    @Test fun `front camera cannot borrow rear evidence`() {
-        val rear = camera(formats = listOf(OutputFormat.RAW_SENSOR), rawSupport = Support.VERIFIED)
-        val front = CameraCapabilities("front", Facing.FRONT, rear.hardwareLevel)
-        assertEquals(PhotoDecision.Unavailable(UnavailableReason.OUTPUT_NOT_VERIFIED),
-            decide(front, output = StillOutput.RAW_DNG))
+    @Test fun `distinct Maximum recipe is selected by its actual profile`() {
+        val adaptive = F.registered()
+        val maximum = F.registered(F.spec(PhotoProfile.MAXIMUM_QUALITY))
+        val result = decide(profile = PhotoProfile.MAXIMUM_QUALITY, recipes = listOf(adaptive, maximum)) as PhotoDecision.Available
+        assertEquals(maximum.recipe, result.recipe)
+        assertEquals(PhotoProfile.MAXIMUM_QUALITY, result.plannedProfile)
     }
-
-    @Test fun `non nominal thermal states keep baseline and critical blocks camera`() {
-        for (thermal in listOf(ThermalState.UNKNOWN, ThermalState.MODERATE, ThermalState.SEVERE)) {
-            val result = decide(camera(formats = listOf(OutputFormat.JPEG, OutputFormat.YUV_420_888)),
-                budget = budget.copy(thermalState = thermal), burst = burst) as PhotoDecision.Available
-            assertEquals(FallbackReason.BUDGET_LIMIT, result.fallback)
-        }
-        assertEquals(PhotoDecision.Unavailable(UnavailableReason.CRITICAL_THERMAL),
-            decide(budget = budget.copy(thermalState = ThermalState.CRITICAL)))
+    @Test fun `renaming an Adaptive recipe cannot create Maximum quality`() {
+        val adaptive = F.spec()
+        val placebo = adaptive.copy(id = "maximum-name", profile = PhotoProfile.MAXIMUM_QUALITY, qualityRank = 100)
+        val result = decide(profile = PhotoProfile.MAXIMUM_QUALITY, recipes = listOf(F.registered(adaptive), F.registered(placebo))) as PhotoDecision.Available
+        assertEquals(setOf(FallbackReason.PROFILE_RECIPE_IDENTICAL), result.fallbackReasons)
     }
-
-    @Test fun `recording refuses still rebind for all profiles`() {
-        for (profile in PhotoProfile.entries) {
+    @Test fun `memory time and frame constraints retain distinct fallback reasons`() {
+        val cases = listOf(F.budget.copy(processingMemoryBytes = 0) to FallbackReason.MEMORY_LIMIT,
+            F.budget.copy(maxProcessingMillis = 1) to FallbackReason.TIME_LIMIT,
+            F.budget.copy(maxPhotoFrames = 1) to FallbackReason.FRAME_LIMIT)
+        for ((budget, reason) in cases) assertEquals(setOf(reason), available(F.registered(), budget = budget).fallbackReasons)
+    }
+    @Test fun `simultaneous limits are all reported`() {
+        assertEquals(setOf(FallbackReason.MEMORY_LIMIT, FallbackReason.TIME_LIMIT, FallbackReason.FRAME_LIMIT),
+            available(F.registered(), budget = F.budget.copy(processingMemoryBytes = 0, maxProcessingMillis = 1, maxPhotoFrames = 1)).fallbackReasons)
+    }
+    @Test fun `unknown thermal is distinct from measured warmth and severe throttling`() {
+        for ((state, reason) in listOf(ThermalState.UNKNOWN to FallbackReason.THERMAL_UNKNOWN,
+            ThermalState.MODERATE to FallbackReason.THERMAL_UNQUALIFIED, ThermalState.SEVERE to FallbackReason.THERMAL_THROTTLED))
+            assertEquals(setOf(reason), available(F.registered(), budget = F.budget.copy(thermalState = state)).fallbackReasons)
+        assertEquals(PhotoDecision.Unavailable(UnavailableReason.CRITICAL_THERMAL), decide(budget = F.budget.copy(thermalState = ThermalState.CRITICAL)))
+    }
+    @Test fun `MODERATE can select only a separately measured reduced recipe that fits`() {
+        val big = F.spec().copy(id = "unit-big", cost = ProcessingCost(6, 100, 100, 900))
+        val reduced = F.spec().copy(id = "unit-reduced", parametersVersion = "reduced-parameters")
+        val measured = setOf(ThermalState.NOMINAL, ThermalState.MODERATE)
+        val result = available(F.registered(big), F.registered(reduced, F.qualify(reduced, thermal = measured)),
+            budget = F.budget.copy(thermalState = ThermalState.MODERATE, maxPhotoFrames = 2, maxProcessingMillis = 400))
+        assertEquals(reduced, result.recipe)
+    }
+    @Test fun `thermal qualification never overrides UNKNOWN or SEVERE`() {
+        val declared = F.registered(qualification = F.qualify(thermal = ThermalState.entries.toSet()))
+        for (state in listOf(ThermalState.UNKNOWN, ThermalState.SEVERE))
+            assertEquals(PhotoPipeline.BASELINE_JPEG, available(declared, budget = F.budget.copy(thermalState = state)).pipeline)
+    }
+    @Test fun `recording blocks every still profile and output`() {
+        for (profile in PhotoProfile.entries) for (output in StillOutput.entries)
             assertEquals(PhotoDecision.Unavailable(UnavailableReason.RECORDING_ACTIVE),
-                decide(profile = profile, budget = budget.copy(recordingActive = true)))
-        }
+                decide(profile = profile, output = output, budget = F.budget.copy(recordingActive = true)))
     }
-
-    @Test fun `memory frame count and time limits independently fall back`() {
-        val limitedBudgets = listOf(budget.copy(processingMemoryBytes = 0),
-            budget.copy(maxPhotoFrames = 2), budget.copy(maxProcessingMillis = 999))
-        for (limit in limitedBudgets) {
-            val result = decide(camera(formats = listOf(OutputFormat.JPEG, OutputFormat.YUV_420_888)),
-                budget = limit, burst = burst) as PhotoDecision.Available
-            assertEquals(FallbackReason.BUDGET_LIMIT, result.fallback)
-        }
+    @Test fun `RAW never silently becomes JPEG and requires both feature and session`() {
+        assertEquals(PhotoDecision.Unavailable(UnavailableReason.OUTPUT_NOT_VERIFIED), decide(output = StillOutput.RAW_DNG))
+        for (support in Support.entries.filter { it != Support.VERIFIED })
+            assertEquals(PhotoDecision.Unavailable(UnavailableReason.OUTPUT_NOT_VERIFIED),
+                decide(F.camera(listOf(OutputFormat.RAW_SENSOR), support), output = StillOutput.RAW_DNG))
+        assertEquals(PhotoPipeline.BASELINE_RAW, (decide(F.camera(listOf(OutputFormat.RAW_SENSOR), Support.VERIFIED), output = StillOutput.RAW_DNG) as PhotoDecision.Available).pipeline)
     }
-
-    @Test fun `budget rejects multiplication overflow and accepts exact boundary`() {
-        assertFalse(budget.copy(processingMemoryBytes = Long.MAX_VALUE, maxPhotoFrames = Int.MAX_VALUE)
-            .permitsBurst(Int.MAX_VALUE, Long.MAX_VALUE, 1))
-        assertTrue(budget.copy(processingMemoryBytes = burst.frames * burst.peakBytesPerFrame,
-            maxProcessingMillis = burst.estimatedMillis)
-            .permitsBurst(burst.frames, burst.peakBytesPerFrame, burst.estimatedMillis))
+    @Test fun `front camera cannot borrow rear verification even with matching formats`() {
+        val frontGeneration = F.generation.copy(cameraId = "unit-front")
+        val front = F.camera(listOf(OutputFormat.RAW_SENSOR), Support.VERIFIED).copy(cameraId = frontGeneration.cameraId, facing = Facing.FRONT, generation = frontGeneration)
+        assertEquals(PhotoDecision.Unavailable(UnavailableReason.OUTPUT_NOT_VERIFIED), decide(front, output = StillOutput.RAW_DNG, generation = frontGeneration))
     }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun `invalid dimensions fail before camera work`() { StreamSpec(OutputFormat.JPEG, 0, 1080) }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun `negative processing budget is rejected`() { budget.copy(processingMemoryBytes = -1) }
+    @Test fun `a missing baseline never admits enhancement even with verified YUV`() {
+        assertEquals(PhotoDecision.Unavailable(UnavailableReason.OUTPUT_NOT_VERIFIED),
+            decide(F.camera(listOf(OutputFormat.YUV_420_888)), recipes = listOf(F.registered())))
+    }
 }

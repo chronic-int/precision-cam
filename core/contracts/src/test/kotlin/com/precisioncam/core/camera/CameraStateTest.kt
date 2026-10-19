@@ -1,0 +1,179 @@
+package com.precisioncam.core.camera
+
+import com.precisioncam.core.media.*
+import com.precisioncam.core.ContractFixtures as F
+import com.precisioncam.core.processing.PhotoProfile
+import com.precisioncam.core.video.*
+import org.junit.Assert.*
+import org.junit.Test
+
+class CameraStateTest {
+    private val photo = PublishedMedia(MediaUri("content://media/images/1"), MediaKind.PHOTO)
+    private val video = PublishedMedia(MediaUri("content://media/video/1"), MediaKind.VIDEO)
+    private fun step(state: CameraState, event: CameraEvent) = (CameraReducer.reduce(state, event) as CameraTransition.Accepted).state
+    private fun active(): CameraState = listOf(CameraEvent.Open(true, F.generation), CameraEvent.ProbeCompleted(F.generation), CameraEvent.PreviewStarted(F.generation))
+        .fold(CameraState()) { state, event -> step(state, event) }
+    private fun exposing() = step(active(), CameraEvent.Shutter("photo-1"))
+    private fun acquired(processing: Boolean = false) = step(exposing(), CameraEvent.ExposureCompleted("photo-1", processing))
+    private fun saving() = step(acquired(), CameraEvent.SaveStarted("photo-1"))
+    private fun recording() = step(step(active(), CameraEvent.VideoStartRequested("video-1")), CameraEvent.VideoStarted("video-1"))
+    private fun rejected(state: CameraState, event: CameraEvent) = assertTrue(CameraReducer.reduce(state, event) is CameraTransition.Rejected)
+
+    @Test fun `denial blocks preview and shutter until a granted open`() {
+        val denied = step(CameraState(), CameraEvent.Open(false, F.generation))
+        assertEquals(PreviewLifecycle.AWAITING_PERMISSION, denied.preview)
+        rejected(denied, CameraEvent.Shutter("p"))
+        rejected(denied, CameraEvent.PreviewStarted(F.generation))
+        assertEquals(PreviewLifecycle.DISCOVERING, step(denied, CameraEvent.Open(true, F.generation)).preview)
+    }
+    @Test fun `exposure completion preserves preview and does not publish media`() {
+        val state = acquired(true)
+        assertEquals(PreviewLifecycle.ACTIVE, state.preview)
+        assertEquals(ExposureState.COMPLETE, state.photo.exposure)
+        assertEquals(ProcessingState.RUNNING, state.photo.processing)
+        assertNull(state.photo.outcome)
+    }
+    @Test fun `processing and saving are distinct and preserve live preview`() {
+        val processed = step(acquired(true), CameraEvent.ProcessingCompleted("photo-1", AppliedProcessing(PhotoProfile.PRECISION_ADAPTIVE, "fixture", 1)))
+        val state = step(processed, CameraEvent.SaveStarted("photo-1"))
+        assertEquals(PreviewLifecycle.ACTIVE, state.preview)
+        assertEquals(MediaSavingState.WRITING, state.photo.saving)
+        assertNull(state.photo.outcome)
+    }
+    @Test fun `publication is emitted only after save begins`() {
+        rejected(acquired(), CameraEvent.MediaPublished("photo-1", photo))
+        val state = step(saving(), CameraEvent.MediaPublished("photo-1", photo))
+        assertTrue(state.photo.outcome is CaptureOutcome.Published)
+        assertFalse(state.photo.busy)
+        assertEquals(PreviewLifecycle.ACTIVE, state.preview)
+    }
+    @Test fun `stale and out of order capture callbacks are rejected`() {
+        rejected(exposing(), CameraEvent.ExposureCompleted("old-photo", true))
+        rejected(exposing(), CameraEvent.SaveStarted("photo-1"))
+        rejected(acquired(true), CameraEvent.SaveStarted("photo-1"))
+        rejected(saving(), CameraEvent.MediaPublished("old-photo", photo))
+    }
+    @Test fun `duplicate shutter and reused completed operation ID are rejected`() {
+        rejected(exposing(), CameraEvent.Shutter("another-photo"))
+        val completed = step(saving(), CameraEvent.MediaPublished("photo-1", photo))
+        rejected(completed, CameraEvent.Shutter("photo-1"))
+        assertEquals(ExposureState.EXPOSING, step(completed, CameraEvent.Shutter("photo-2")).photo.exposure)
+    }
+    @Test fun `private retention is visible but never gallery publication`() {
+        val retained = RecoverableMedia("private-photo", MediaKind.PHOTO, RetentionLocation.APP_PRIVATE_DURABLE, true)
+        val state = step(saving(), CameraEvent.MediaRetained("photo-1", retained))
+        assertTrue(state.photo.outcome is CaptureOutcome.Retained)
+        assertEquals(MediaSavingState.RECOVERABLE, state.photo.saving)
+        assertFalse(state.photo.busy)
+    }
+    @Test fun `backgrounding cancels exposure but preserves independent saving`() {
+        val interrupted = CameraReducer.reduce(exposing(), CameraEvent.Backgrounded) as CameraTransition.Accepted
+        assertTrue(interrupted.effects.contains(CameraEffect.CANCEL_EXPOSURE))
+        assertEquals(ExposureState.FAILED, interrupted.state.photo.exposure)
+        val backgroundSave = step(saving(), CameraEvent.Backgrounded)
+        assertEquals(PreviewLifecycle.SUSPENDED, backgroundSave.preview)
+        assertEquals(MediaSavingState.WRITING, backgroundSave.photo.saving)
+        assertTrue(step(backgroundSave, CameraEvent.MediaPublished("photo-1", photo)).photo.outcome is CaptureOutcome.Published)
+    }
+    @Test fun `background processing can complete without claiming a live preview`() {
+        val state = step(acquired(true), CameraEvent.Backgrounded)
+        val processed = step(state, CameraEvent.ProcessingCompleted("photo-1", AppliedProcessing(PhotoProfile.NATURAL)))
+        assertEquals(PreviewLifecycle.SUSPENDED, processed.preview)
+        assertEquals(MediaSavingState.WRITING, step(processed, CameraEvent.SaveStarted("photo-1")).photo.saving)
+    }
+    @Test fun `video cannot begin during an in-flight photo operation`() {
+        for (state in listOf(exposing(), acquired(true), saving())) rejected(state, CameraEvent.VideoStartRequested("video-1"))
+    }
+    @Test fun `photo is blocked throughout video start recording and finalization`() {
+        val starting = step(active(), CameraEvent.VideoStartRequested("video-1"))
+        for (state in listOf(starting, recording(), step(recording(), CameraEvent.VideoStopRequested))) rejected(state, CameraEvent.Shutter("photo-1"))
+    }
+    @Test fun `video stop enters finalization before publication`() {
+        val state = step(recording(), CameraEvent.VideoStopRequested)
+        assertEquals(RecordingState.FINALIZING, state.video.phase)
+        assertNull(state.video.result)
+        assertEquals(PreviewLifecycle.ACTIVE, state.preview)
+        rejected(state, CameraEvent.VideoStarted("video-1"))
+    }
+    @Test fun `background video finalizes before camera release`() {
+        val interrupted = CameraReducer.reduce(recording(), CameraEvent.Backgrounded) as CameraTransition.Accepted
+        assertEquals(setOf(CameraEffect.INVALIDATE_CAPABILITIES, CameraEffect.FINALIZE_VIDEO), interrupted.effects)
+        assertEquals(RecordingError.LIFECYCLE_INTERRUPTED, interrupted.state.video.interruption)
+        val finalized = CameraReducer.reduce(interrupted.state, CameraEvent.VideoFinalized("video-1", RecordingResult.Published(video, false))) as CameraTransition.Accepted
+        assertEquals(setOf(CameraEffect.RELEASE_CAMERA), finalized.effects)
+        assertEquals(PreviewLifecycle.SUSPENDED, finalized.state.preview)
+    }
+    @Test fun `repeated background while finalizing never requests a second finalization`() {
+        val interrupted = step(recording(), CameraEvent.Backgrounded)
+        val repeated = CameraReducer.reduce(interrupted, CameraEvent.Backgrounded) as CameraTransition.Accepted
+        assertFalse(repeated.effects.contains(CameraEffect.FINALIZE_VIDEO))
+        assertFalse(repeated.effects.contains(CameraEffect.RELEASE_CAMERA))
+    }
+    @Test fun `permission revocation invalidates capabilities and still access`() {
+        val revoked = CameraReducer.reduce(active(), CameraEvent.PermissionRevoked) as CameraTransition.Accepted
+        assertTrue(revoked.effects.contains(CameraEffect.INVALIDATE_CAPABILITIES))
+        assertFalse(revoked.state.permissionGranted)
+        assertEquals(PreviewLifecycle.AWAITING_PERMISSION, revoked.state.preview)
+        rejected(revoked.state, CameraEvent.Shutter("p"))
+    }
+    @Test fun `permission loss during recording uses typed interruption and defers release`() {
+        val revoked = CameraReducer.reduce(recording(), CameraEvent.PermissionRevoked) as CameraTransition.Accepted
+        assertEquals(RecordingError.CAMERA_PERMISSION_REVOKED, revoked.state.video.interruption)
+        assertTrue(revoked.effects.contains(CameraEffect.FINALIZE_VIDEO))
+        assertFalse(revoked.effects.contains(CameraEffect.RELEASE_CAMERA))
+    }
+    @Test fun `critical thermal stops optional work and blocks reopening until recovery`() {
+        val interrupted = CameraReducer.reduce(acquired(true), CameraEvent.CriticalThermal) as CameraTransition.Accepted
+        assertTrue(interrupted.effects.contains(CameraEffect.CANCEL_OPTIONAL_PROCESSING))
+        rejected(interrupted.state, CameraEvent.Open(true, interrupted.state.generation!!))
+        val recovered = step(interrupted.state, CameraEvent.ThermalRecovered)
+        assertEquals(PreviewLifecycle.DISCOVERING, step(recovered, CameraEvent.Open(true, recovered.generation!!)).preview)
+    }
+    @Test fun `camera retry is bounded and never races video finalization`() {
+        val failed = step(active(), CameraEvent.CameraFailed(CameraError.BIND_FAILED))
+        val retried = step(failed, CameraEvent.Retry)
+        val failedAgain = step(retried, CameraEvent.CameraFailed(CameraError.BIND_FAILED))
+        assertEquals(RecoveryState.USER_ACTION_REQUIRED, failedAgain.recovery)
+        rejected(failedAgain, CameraEvent.Retry)
+        rejected(step(recording(), CameraEvent.CameraFailed(CameraError.CAMERA_BUSY)), CameraEvent.Retry)
+    }
+    @Test fun `stale recorder finalization cannot release another session`() {
+        rejected(step(recording(), CameraEvent.VideoStopRequested), CameraEvent.VideoFinalized("old-video", RecordingResult.Published(video, true)))
+    }
+    @Test fun `permission events do not erase a critical thermal block`() {
+        val hot = step(active(), CameraEvent.CriticalThermal)
+        val revoked = step(hot, CameraEvent.PermissionRevoked)
+        assertTrue(revoked.thermalBlocked)
+        rejected(revoked, CameraEvent.Open(true, revoked.generation!!))
+        assertEquals(PreviewLifecycle.DISCOVERING, step(step(revoked, CameraEvent.ThermalRecovered), CameraEvent.Open(true, revoked.generation)).preview)
+    }
+    @Test fun `photo failures do not imply stopped preview`() {
+        val failed = step(saving(), CameraEvent.PhotoFailed("photo-1", CameraError.STORAGE_FULL))
+        assertEquals(PreviewLifecycle.ACTIVE, failed.preview)
+        assertEquals(CaptureOutcome.Failed(CameraError.STORAGE_FULL), failed.photo.outcome)
+    }
+    @Test fun `preview callbacks cannot activate a stale bind generation`() {
+        val suspended = step(active(), CameraEvent.Backgrounded)
+        val resumed = step(suspended, CameraEvent.Open(true, suspended.generation!!))
+        rejected(resumed, CameraEvent.ProbeCompleted(F.generation))
+        val binding = step(resumed, CameraEvent.ProbeCompleted(resumed.generation!!))
+        rejected(binding, CameraEvent.PreviewStarted(F.generation))
+        assertEquals(PreviewLifecycle.ACTIVE, step(binding, CameraEvent.PreviewStarted(binding.generation!!)).preview)
+    }
+    @Test fun `a revoked generation cannot be revived by reopening it`() {
+        val revoked = step(active(), CameraEvent.PermissionRevoked)
+        rejected(revoked, CameraEvent.Open(true, F.generation))
+        assertEquals(CameraError.PERMISSION_REVOKED, revoked.recoveryError)
+    }
+    @Test fun `process nonces cannot be replaced inside a live coordinator`() {
+        val suspended = step(active(), CameraEvent.Backgrounded)
+        rejected(suspended, CameraEvent.Open(true, F.generation.copy(processNonce = "old-process", number = 100)))
+    }
+    @Test fun `switching camera requires a new process-wide generation number`() {
+        val suspended = step(active(), CameraEvent.Backgrounded)
+        val current = suspended.generation!!
+        rejected(suspended, CameraEvent.Open(true, current.copy(cameraId = "unit-front")))
+        val next = current.copy(cameraId = "unit-front", number = current.number + 1)
+        assertEquals(next, step(suspended, CameraEvent.Open(true, next)).generation)
+    }
+}
