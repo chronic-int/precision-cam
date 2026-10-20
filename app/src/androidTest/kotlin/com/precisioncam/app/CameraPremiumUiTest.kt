@@ -75,17 +75,22 @@ class CameraPremiumUiTest {
                 android.util.Log.i("P19Layout", "$label target=${bounds.width()}x${bounds.height()}px; minimum=${minimum}px")
             }
             fun click(label: String) { assertTrue("$label clickable", find(label, clickable = true).performAction(AccessibilityNodeInfo.ACTION_CLICK)) }
-            fun scrollSettings() {
-                val deadline = android.os.SystemClock.elapsedRealtime() + 5_000
+            fun scrollSettingsTo(label: String) {
+                val deadline = android.os.SystemClock.elapsedRealtime() + 8_000
                 while (android.os.SystemClock.elapsedRealtime() < deadline) {
+                    // Expansion and accessible scrolling are asynchronous. Inspect the actual
+                    // destination after each movement rather than assuming one page reaches it.
+                    Thread.sleep(400)
                     val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
                     instrumentation.uiAutomation.rootInActiveWindow?.let(queue::add)
+                    var scroller: AccessibilityNodeInfo? = null
                     while (queue.isNotEmpty()) {
                         val node = queue.removeFirst()
-                        if (node.isScrollable && node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) return
+                        if ((node.text?.toString() == label || node.contentDescription?.toString() == label) && node.isVisibleToUser) return
+                        if (node.isScrollable) scroller = node
                         repeat(node.childCount) { node.getChild(it)?.let(queue::add) }
                     }
-                    Thread.sleep(100)
+                    scroller?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
                 }
                 fail("Settings tray must expose its lower options by accessible scrolling")
             }
@@ -114,7 +119,7 @@ class CameraPremiumUiTest {
                 ready()
             }
             click(context.getString(R.string.quick_settings))
-            scrollSettings()
+            scrollSettingsTo(context.getString(R.string.feedback_title))
             click(context.getString(R.string.feedback_title))
             find(context.getString(R.string.feedback_privacy))
             // Opening the draft does not launch a chooser or transmit anything.
