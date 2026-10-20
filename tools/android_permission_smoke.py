@@ -18,6 +18,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--serial", required=True)
     parser.add_argument("--report", type=Path, required=True)
+    parser.add_argument("--capture-permission-ui", action="store_true",
+                        help="Capture only the denied-permission page; requires explicit owner screenshot consent")
     args = parser.parse_args()
     if not re.fullmatch(r"emulator-[0-9]+", args.serial):
         parser.error("Only an isolated emulator is supported")
@@ -57,11 +59,12 @@ def main():
         # This workflow owns this fresh emulator and its installation only.
         launch()
         node("Camera access required")
-        # Permission is absent, so this UI screenshot contains no camera frames.
-        screenshot = subprocess.run(["adb", "-s", args.serial, "exec-out", "screencap", "-p"],
-                                    check=True, capture_output=True, timeout=25).stdout
-        args.report.parent.mkdir(parents=True, exist_ok=True)
-        args.report.with_name("permission-ui.png").write_bytes(screenshot)
+        if args.capture_permission_ui:
+            # Opt-in only, after owner consent. No live camera frames on this page.
+            screenshot = subprocess.run(["adb", "-s", args.serial, "exec-out", "screencap", "-p"],
+                                        check=True, capture_output=True, timeout=25).stdout
+            args.report.parent.mkdir(parents=True, exist_ok=True)
+            args.report.with_name("permission-ui.png").write_bytes(screenshot)
         results["initial_denial_state"] = "PASS"
         tap(node("Allow camera"))
         tap(node("Deny"))
