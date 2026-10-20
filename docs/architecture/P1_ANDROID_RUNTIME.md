@@ -33,7 +33,7 @@ Camera2 physical membership is not verified routing or optical access.
 Camera2 reads establish DEVICE_OBSERVATION with ADVERTISED/UNSUPPORTED individual
 features. They do not verify combined sessions. Preview and JPEG use a preferred
 4:3 resolution strategy (preview target 1280x960; still target selected from normal
-advertised outputs up to 12.5 MP by JpegCapturePolicy, supported fallback negotiated
+advertised ordinary outputs up to 12.9 MP by JpegCapturePolicy, supported fallback negotiated
 by CameraX). The former 1920x1440 still target is historical. Readiness requires all
 of: current Camera2 session configured callback,
 actual Preview surface size, ImageCapture negotiated size, and STREAMING observed

@@ -1,0 +1,33 @@
+{
+  "fixture_bytes": 1179677,
+  "pairs": 10,
+  "previous_ns": [
+    37792900,
+    39142000,
+    40220400,
+    42285600,
+    36248200,
+    37474000,
+    39025700,
+    37504200,
+    39422800,
+    37178300
+  ],
+  "streaming_ns": [
+    670500,
+    442900,
+    734500,
+    603600,
+    794100,
+    655700,
+    561500,
+    587600,
+    808900,
+    992800
+  ],
+  "synthetic": true,
+  "schema": 1,
+  "source_commit": "ff2c6097ac9b518e6e43acc15bee8e83c676193f",
+  "scope": "Host JVM structural metadata fixture; not camera timing",
+  "coded_payload_hash_equal": true
+}

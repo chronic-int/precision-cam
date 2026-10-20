@@ -1,6 +1,6 @@
 # APK build, installation and P1 camera testing
 
-2026-10-19. The authorized P1 alpha implements CameraX preview and Natural JPEG.
+2026-10-20. The authorized P1 alpha implements CameraX preview and Natural JPEG.
 An APK build, signature check or installation does not verify photography, video,
 ISP, thermal behavior, image quality or device compatibility. No simulated camera
 controls or camera output are included in production. Synthetic Android-test
@@ -27,7 +27,7 @@ Output: `app/build/outputs/apk/debug/app-debug.apk`. Default identity:
 | Property | Value |
 | --- | --- |
 | Application ID | com.precisioncam.app (unchanged; no build-type ID suffix) |
-| versionName / versionCode | 0.1.0-p1-dev / 2 |
+| versionName / versionCode | 0.1.10-p1-dev / 4 |
 | Launcher label | Precision Cam Dev Preview |
 | In-app status | P1 / Internal camera alpha; Natural JPEG only |
 | Minimum / target API | 23 (Android 6.0) / 37 |
@@ -109,7 +109,7 @@ thermal safety or OEM compatibility.
    your intended installation. A green workflow is not owner publication approval.
 
 The APK filename is
-`precision-cam-0.1.0-p1-dev-vc2-<40-character-commit>-debug.apk` by default.
+`precision-cam-0.1.10-p1-dev-vc4-<40-character-commit>-debug.apk` by default.
 Reports are separate `contract-reports-<sha>-<run>-<attempt>` (JUnit XML, HTML,
 Python policy-test log and provenance) and `android-lint-reports-<sha>-<run>-<attempt>`.
 Reports upload on failure where available; an APK uploads only after successful

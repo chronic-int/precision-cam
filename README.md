@@ -71,7 +71,7 @@ The standalone APK command is:
 
 On Windows use `.\gradlew.bat :app:assembleDebug`. This produces the development
 preview at `app/build/outputs/apk/debug/app-debug.apk`, application ID
-`com.precisioncam.app`, version `0.1.0-p1-dev` / code `2`, minimum Android 6.0
+`com.precisioncam.app`, version `0.1.10-p1-dev` / code `4`, minimum Android 6.0
 (API 23). These are manifest/build properties, not evidence of device installation.
 See [APK build, internal artifacts and installation](docs/coordination/APK_BUILD_AND_INSTALL.md)
 and [signing and proposed release architecture](docs/architecture/APK_DISTRIBUTION.md).
@@ -109,6 +109,7 @@ separate performance stages, and keeps the 32 MiB payload gate. P1.11 adds plann
 contracts and an isolated host CPU control experiment; no neural enhancement is active
 in the camera APK. Read the [resolution/performance report](docs/coordination/P1_10_RESOLUTION_PERFORMANCE_REPORT.md)
 and [neural feasibility report](docs/coordination/P1_11_NEURAL_FEASIBILITY_REPORT.md).
+The late UX/QA handoff is reconciled in the [technical alignment](docs/coordination/P1_10_ANTIGRAVITY_TECHNICAL_ALIGNMENT.md).
 Earlier physical results do not validate this build. Default identity is 0.1.10-p1-dev,
 versionCode 4; controlled candidates require an explicitly allocated code above 4.
 GitHub Actions validates JVM contracts and Android compile/lint in separate jobs.

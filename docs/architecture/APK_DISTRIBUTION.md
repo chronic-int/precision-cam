@@ -1,6 +1,6 @@
 # APK signing and proposed test-distribution architecture
 
-2026-10-19. Private source remains chronic-int/precision-cam. Proposed public
+2026-10-20. Private source remains chronic-int/precision-cam. Proposed public
 delivery repository: chronic-int/precision-cam-downloads, not created by this
 assignment. No APK, Release, Pages site, production key or main change is approved
 by this document. P1 implements an internal Natural JPEG camera alpha; physical
@@ -10,8 +10,8 @@ compatibility and release approval are separate gates.
 
 | Channel | Build / label | Certificate and intended use |
 | --- | --- | --- |
-| Development | assembleDebug; Precision Cam Dev Preview; default 0.1.0-p1-dev / code 2; debuggable | Android debug key local to developer/runner. Private alpha testing only; no cross-run update guarantee |
-| Controlled internal testing | assembleInternalTesting; Precision Cam Internal Preview; non-debuggable, unshrunk unsigned candidate; explicit code >2 | Sign separately with an owner-supplied persistent internal-testing key, then require its pinned SHA-256 fingerprint. BLOCKED until that key and pin exist |
+| Development | assembleDebug; Precision Cam Dev Preview; default 0.1.10-p1-dev / code 4; debuggable | Android debug key local to developer/runner. Private alpha testing only; no cross-run update guarantee |
+| Controlled internal testing | assembleInternalTesting; Precision Cam Internal Preview; non-debuggable, unshrunk unsigned candidate; explicit code >4 | Sign separately with an owner-supplied persistent internal-testing key, then require its pinned SHA-256 fingerprint. BLOCKED until that key and pin exist |
 | Production | No production distribution pipeline is configured | Owner separately decides identity, signing custody, release gates and any store enrollment. No production credential is generated or rotated here |
 
 All current variants retain application ID com.precisioncam.app without a suffix.
@@ -21,11 +21,11 @@ before a differently signed internal APK. Within a controlled update train keep
 the application ID, signing identity and compatible versionCode sequence stable.
 Public releases require strictly increasing codes (positive integers up to
 2,100,000,000); do not use timestamps/commit hashes as unchecked versionCodes.
-Repeated debug builds retaining code 2 are not a promised public update.
+Repeated debug builds retaining code 4 are not a promised public update.
 
-Base version defaults to 0.1.0-p1. Gradle properties precisionVersionName and
+Base version defaults to 0.1.10-p1. Gradle properties precisionVersionName and
 precisionVersionCode allow reviewed allocations; build types append -dev or
--internal. An internal candidate requires an explicit precisionVersionCode >2;
+-internal. An internal candidate requires an explicit precisionVersionCode >4;
 that check never allocates the next code or proves it exceeds installed releases.
 Maintain an owner-approved allocation ledger before distributing actual updates.
 Use semantic preview versions; do not imply stable 1.0 or physical compatibility.
@@ -46,10 +46,10 @@ For an authorized operator after those prerequisites:
 
 1. Check out the approved clean source SHA. Allocate a new code and record base
    version. Run the full contract/configuration/Lint checks for the candidate.
-   For example, code 3 below is illustrative, not a published allocation:
+   For example, code 5 below is illustrative, not a published allocation:
 
    ```sh
-   ./gradlew :app:assembleInternalTesting :app:lintInternalTesting -PprecisionVersionCode=3 -PprecisionVersionName=0.1.0-p1
+   ./gradlew :app:assembleInternalTesting :app:lintInternalTesting -PprecisionVersionCode=5 -PprecisionVersionName=0.1.10-p1
    ```
 
 2. Candidate: app/build/outputs/apk/internalTesting/app-internalTesting-unsigned.apk.
@@ -113,7 +113,7 @@ no private source/history, keystores, credentials, private reports or embedded t
 Do not mirror the private repository or change its visibility.
 
 Proposed Release tag: `v<versionName>-vc<versionCode>`; for example,
-`v0.1.0-p1-internal-vc3`. APK:
+`v0.1.10-p1-internal-vc5`. APK:
 `precision-cam-<versionName>-vc<versionCode>-<40-character-source-sha>-internalTesting.apk`.
 Each Release also has SHA256SUMS and a curated public build record containing
 source SHA, version/code, application ID, minSdk, ABI list, APK hash, certificate
