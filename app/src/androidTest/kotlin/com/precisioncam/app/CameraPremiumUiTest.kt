@@ -46,7 +46,18 @@ class CameraPremiumUiTest {
                     instrumentation.uiAutomation.rootInActiveWindow?.let(queue::add)
                     while (queue.isNotEmpty()) {
                         val node = queue.removeFirst()
-                        if ((node.contentDescription?.toString() == label || node.text?.toString() == label) && node.isVisibleToUser && (!progress || node.rangeInfo != null) && (!clickable || node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK })) return node
+                        if ((node.contentDescription?.toString() == label || node.text?.toString() == label) && node.isVisibleToUser && (!progress || node.rangeInfo != null)) {
+                            if (!clickable) return node
+                            // Material text buttons expose their label as a child of the action node.
+                            // Follow only the containing button, never an unrelated screen action.
+                            var actionNode: AccessibilityNodeInfo? = node
+                            repeat(3) {
+                                actionNode?.let { candidate ->
+                                    if (candidate.isVisibleToUser && candidate.isEnabled && candidate.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }) return candidate
+                                    actionNode = candidate.parent
+                                }
+                            }
+                        }
                         repeat(node.childCount) { node.getChild(it)?.let(queue::add) }
                     }
                     Thread.sleep(100)
