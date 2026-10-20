@@ -61,6 +61,7 @@ class CameraPremiumUiTest {
                 assertTrue("$label height", bounds.height() >= minimum)
                 val root = Rect().also { instrumentation.uiAutomation.rootInActiveWindow!!.getBoundsInScreen(it) }
                 assertTrue("$label outside window", root.contains(bounds))
+                android.util.Log.i("P19Layout", "$label target=${bounds.width()}x${bounds.height()}px; minimum=${minimum}px")
             }
             fun click(label: String) { assertTrue("$label clickable", find(label).performAction(AccessibilityNodeInfo.ACTION_CLICK)) }
             for (orientation in listOf(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)) {
@@ -80,6 +81,7 @@ class CameraPremiumUiTest {
                 if (snapshot().choices.size > 1) target(context.getString(R.string.switch_camera))
                 val previewBounds = Rect().also { find(context.getString(R.string.live_viewfinder)).getBoundsInScreen(it) }
                 assertEquals(orientation == ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, previewBounds.width() > previewBounds.height())
+                android.util.Log.i("P19Layout", "orientation=$expectedConfiguration; preview=${previewBounds.width()}x${previewBounds.height()}px")
                 click(context.getString(R.string.quick_settings))
                 val grid = find(context.getString(R.string.grid_label))
                 assertTrue(grid.performAction(AccessibilityNodeInfo.ACTION_CLICK))
@@ -101,6 +103,13 @@ class CameraPremiumUiTest {
                 val progress = find(context.getString(R.string.ev_control), true)
                 assertTrue(progress.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id,
                     Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, ev.maxIndex.toFloat()) }))
+                val acknowledgedBy = android.os.SystemClock.elapsedRealtime() + 8_000
+                while (snapshot().ev != ev.maxIndex && android.os.SystemClock.elapsedRealtime() < acknowledgedBy) Thread.sleep(100)
+                assertEquals("CameraX must acknowledge the UI EV command", ev.maxIndex, snapshot().ev)
+                click(context.getString(R.string.ev_reset))
+                val resetBy = android.os.SystemClock.elapsedRealtime() + 8_000
+                while (snapshot().ev != 0 && android.os.SystemClock.elapsedRealtime() < resetBy) Thread.sleep(100)
+                assertEquals(0, snapshot().ev)
             }
         }
     }
