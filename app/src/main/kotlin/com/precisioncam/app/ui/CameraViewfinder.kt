@@ -40,6 +40,8 @@ import com.precisioncam.core.device.ZoomCapability
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
+private data class MeteringPointUi(val generation: com.precisioncam.core.device.SessionGeneration?, val offset: Offset)
+
 @Composable fun CameraViewfinder(controller: CameraCoordinator, owner: LifecycleOwner, model: CameraUiState,
     landscape: Boolean, ready: Boolean, interactive: Boolean, grid: Boolean, zoom: ZoomCapability?,
     ev: ExposureCompensation?, zoomRequest: (Float) -> Unit, evRequest: (Int) -> Unit,
@@ -54,11 +56,16 @@ import kotlin.math.roundToInt
     val latestInteractive = rememberUpdatedState(interactive)
     val latestZoomRange = rememberUpdatedState(zoom)
     val latestSettings = rememberUpdatedState(openSettings)
-    var point by remember(model.camera.generation) { mutableStateOf<Offset?>(null) }
-    var reticleVisible by remember(model.camera.generation) { mutableStateOf(false) }
-    var pointerActive by remember(model.camera.generation) { mutableStateOf(false) }
+    // AndroidView's factory/listeners outlive a camera generation. Keep listener
+    // state references stable and stamp the visual point with the live generation.
+    var meteringPoint by remember { mutableStateOf<MeteringPointUi?>(null) }
+    val point = meteringPoint?.takeIf { it.generation == model.camera.generation }?.offset
+    var reticleVisible by remember { mutableStateOf(false) }
+    var pointerActive by remember { mutableStateOf(false) }
     var tapSequence by remember { mutableIntStateOf(0) }
-    var evDraft by remember(model.ev) { mutableIntStateOf(model.ev) }
+    var evDraft by remember { mutableIntStateOf(model.ev) }
+    LaunchedEffect(model.ev) { evDraft = model.ev }
+    LaunchedEffect(model.camera.generation) { meteringPoint = null; reticleVisible = false; pointerActive = false }
     var pulse by remember { mutableStateOf(false) }
     LaunchedEffect(model.camera.photo.id, model.camera.photo.exposure) {
         if (model.camera.photo.exposure == ExposureState.COMPLETE) { pulse = true; delay(90); pulse = false }
@@ -97,7 +104,7 @@ import kotlin.math.roundToInt
                         override fun performAccessibilityAction(host: android.view.View, action: Int, arguments: android.os.Bundle?): Boolean {
                             if (action == android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) {
                                 if (latestInteractive.value && controller.focus(width / 2f, height / 2f)) {
-                                    point = Offset(width / 2f, height / 2f); tapSequence++; return true
+                                    meteringPoint = MeteringPointUi(latestModel.value.camera.generation, Offset(width / 2f, height / 2f)); tapSequence++; return true
                                 }
                                 return false
                             }
@@ -119,7 +126,7 @@ import kotlin.math.roundToInt
                         override fun onDown(event: MotionEvent) = true
                         override fun onSingleTapUp(event: MotionEvent): Boolean {
                             if (latestInteractive.value && controller.focus(event.x, event.y)) {
-                                point = Offset(event.x, event.y); tapSequence++
+                                meteringPoint = MeteringPointUi(latestModel.value.camera.generation, Offset(event.x, event.y)); tapSequence++
                             }
                             return true
                         }
