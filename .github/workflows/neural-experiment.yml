@@ -1,0 +1,40 @@
+name: Isolated CPU inference experiment
+
+on:
+  push:
+    branches: [p1/codex-camera-runtime]
+    paths: ['experiments/neural/**', '.github/workflows/neural-experiment.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cpu-reference:
+    if: github.ref == 'refs/heads/p1/codex-camera-runtime' && github.event.repository.private == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13.12'
+      - name: Install isolated host runtime, without Android or APK dependencies
+        run: python -m pip install -r experiments/neural/requirements-lock.txt
+      - name: Execute reference controls and record provenance
+        shell: bash
+        run: |
+          mkdir -p .verification/neural
+          printf 'commit_sha=%s\nrun_id=%s\nrun_attempt=%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > .verification/neural/provenance.txt
+          python -m unittest discover -s experiments/neural -p 'test_*.py' -v 2>&1 | tee .verification/neural/tests.txt
+          python experiments/neural/benchmark.py --output .verification/neural/cpu-reference.json
+      - name: Retain private text evidence only
+        if: always() && github.repository == 'chronic-int/precision-cam' && github.event.repository.private == true
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: cpu-reference-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .verification/neural/
+          if-no-files-found: error
+          retention-days: 14
