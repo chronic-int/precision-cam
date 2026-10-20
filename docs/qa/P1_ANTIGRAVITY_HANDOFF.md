@@ -104,3 +104,17 @@ No conflicts requiring breaking changes to `:core:contracts` were found. Five co
    - Before P1 can be declared complete ([P1_IMPLEMENTATION_PLAN.md](../roadmap/P1_IMPLEMENTATION_PLAN.md) Task 9–10), Codex and QA must execute [P1_DEVICE_VALIDATION_PROTOCOL.md](P1_DEVICE_VALIDATION_PROTOCOL.md) across the mandatory emulator cohorts (`EMU-23`, `EMU-29`, `EMU-37`, `EMU-NOCAM`) and **at least 2 physical device cohorts** (`PHY-C1` or `PHY-C2` older/low-memory device + `PHY-C3` or `PHY-C4` modern multi-camera device) and attach measured `.verification/p1/<cohort-id>/` evidence bundles.
 2. **Explicit Non-Certification Declaration:**
    > **DECLARATION:** Approval of these P1 UX and QA specifications, passing static Markdown/link validation, or passing the P0 pure-JVM contract unit suite **does NOT constitute operational camera certification**. Operational P1 certification can only be granted after Codex's real CameraX/Camera2 implementation is executed and verified on physical Android hardware with real sensor preview, real JPEG capture, verified orientation/storage behavior, and attached physical device evidence.
+
+---
+
+## 8. P1.8 Obsidian Optics Redesign Package for Codex
+
+In response to the product owner's review rejecting the initial functional shell as antiquated and overly technical, Antigravity has delivered the complete **P1.8 Obsidian Optics Premium Redesign Package**:
+
+| Specification Document | Purpose & Key Contents |
+| :--- | :--- |
+| [docs/ux/P1_PREMIUM_REDESIGN.md](../ux/P1_PREMIUM_REDESIGN.md) | **Obsidian Optics Architecture:** Executive summary of changes, teardown of rejected functional UI, color palette, surface tokens, component redesigns (Top Bar, Viewfinder, Zoom, Focus/Exposure, Capture Deck, Quick Settings), and 5-phase PR breakdown for Codex. |
+| [docs/ux/P1_CAMERA_LAYOUT_SPECIFICATION.md](../ux/P1_CAMERA_LAYOUT_SPECIFICATION.md) | **Layout & Responsive Blueprints:** Viewfinder `FIT_CENTER` WYSIWYG framing contract, detailed wireframes for Portrait (Standard/Tall), Landscape (Left/Right), Tablet (Split Rail), and Foldable (Tabletop), exact Compose dimensions, touch targets (`>= 48.dp`), and Compose layout tree hierarchy. |
+| [docs/ux/P1_INTERACTION_AND_MOTION_SPEC.md](../ux/P1_INTERACTION_AND_MOTION_SPEC.md) | **Microinteraction & Tactile Choreography:** Two-piece mechanical shutter physics (`scale 0.88f`), `90ms` inset frame pulse (zero blackout), Rangefinder Reticle springs (`56.dp -> 44.dp`), contextual EV micro-scrubber, pinch/radial dial zoom, thumbnail ingestion, haptic vocabulary (`HapticFeedbackConstants`), and reduced-motion enforcement. |
+| [docs/qa/P1_VISUAL_ACCEPTANCE_CHECKLIST.md](P1_VISUAL_ACCEPTANCE_CHECKLIST.md) | **Visual & Ergonomic Acceptance Checklist:** 10 objective comparative criteria (`VC-01`..`VC-10`), touch target audit, sunlight/contrast verification (`18.2:1` AAA), performance gates (`<= 16ms` touch response, `30fps` sustained preview, zero blur shaders), implementation risk register, and Codex execution roadmap. |
+| [docs/ux/P1_8_VISUAL_PREVIEW.svg](../ux/P1_8_VISUAL_PREVIEW.svg) | **High-Fidelity Visual Reference:** Side-by-side graphical comparison of the rejected functional shell versus the approved P1.8 Obsidian Optics interface. |
