@@ -1,0 +1,163 @@
+{
+  "schema": 1,
+  "source_commit": "ff2c6097ac9b518e6e43acc15bee8e83c676193f",
+  "environment": "Windows WHPX API29 virtual-scene emulator, NOT physical quality/thermal/FPS evidence",
+  "capture_samples": [
+    {
+      "schema": 1,
+      "app_version": "0.1.10-p1-dev",
+      "version_code": 4,
+      "android_api": 29,
+      "device_category": "handheld",
+      "stage": "camera",
+      "status_code": "SAVED",
+      "description": "isolated instrumentation sample; not physical quality evidence",
+      "last_capture_measurements": {
+        "requested_jpeg_quality": 95,
+        "facing": "BACK",
+        "capture_mode": "MINIMIZE_LATENCY",
+        "negotiated_dimensions": "1280x960",
+        "requested_dimensions": "1280x960",
+        "acquired_dimensions": "1280x960",
+        "rotation_degrees": 90,
+        "shutter_to_callback_ms": 1148.4996,
+        "shutter_to_exposure_ms": null,
+        "shutter_to_storage_result_ms": 2732.8757,
+        "capture_result_match": "exact_sensor_timestamp_and_generation",
+        "af_state": "INACTIVE",
+        "ae_state": "CONVERGED",
+        "sensor_exposure_ns": 10000000,
+        "sensor_iso": 100,
+        "advertised_normal_jpeg": [
+          "1280x960",
+          "1280x720",
+          "640x480",
+          "352x288",
+          "320x240"
+        ],
+        "advertised_slow_jpeg": null,
+        "advertised_maximum_sensor_jpeg": null,
+        "maximum_sensor_capability_advertised": false,
+        "saved_dimensions": "1280x960",
+        "saved_bytes": 213816,
+        "exif_exposure_seconds": 0.01,
+        "exif_iso": 100,
+        "exif_orientation": 6,
+        "encoded_jpeg_preserved": true,
+        "jpeg_copy_ms": 0.4322,
+        "managed_used_bytes_after_copy": 9450968,
+        "native_allocated_bytes_after_copy": 23138712,
+        "repository_private_write_ms": 139.3673,
+        "repository_render_validate_ms": 167.2063,
+        "repository_publication_ms": 1069.5537,
+        "repository_total_ms": 1383.9926,
+        "preview_responsiveness": {
+          "ui_callback_cadence": {
+            "intervals": 28,
+            "rejected_timestamps": 0,
+            "median_gap_ms": 39.506,
+            "p95_gap_ms": 107.2077,
+            "max_gap_ms": 122.9669
+          },
+          "preview_result_cadence": {
+            "intervals": 18,
+            "rejected_timestamps": 2,
+            "median_gap_ms": 0.068302,
+            "p95_gap_ms": 0.174261,
+            "max_gap_ms": 0.174261
+          }
+        }
+      }
+    },
+    {
+      "schema": 1,
+      "app_version": "0.1.10-p1-dev",
+      "version_code": 4,
+      "android_api": 29,
+      "device_category": "handheld",
+      "stage": "camera",
+      "status_code": "SAVED",
+      "description": "isolated landscape instrumentation sample; not physical quality evidence",
+      "last_capture_measurements": {
+        "requested_jpeg_quality": 95,
+        "facing": "FRONT",
+        "capture_mode": "MINIMIZE_LATENCY",
+        "negotiated_dimensions": "1280x960",
+        "requested_dimensions": "1280x960",
+        "acquired_dimensions": "1280x960",
+        "rotation_degrees": 180,
+        "shutter_to_callback_ms": 422.9681,
+        "shutter_to_exposure_ms": null,
+        "shutter_to_storage_result_ms": 1332.5242,
+        "capture_result_match": "exact_sensor_timestamp_and_generation",
+        "af_state": "INACTIVE",
+        "ae_state": "CONVERGED",
+        "sensor_exposure_ns": 10000000,
+        "sensor_iso": 100,
+        "advertised_normal_jpeg": [
+          "1280x960",
+          "1280x720",
+          "640x480",
+          "352x288",
+          "320x240"
+        ],
+        "advertised_slow_jpeg": null,
+        "advertised_maximum_sensor_jpeg": null,
+        "maximum_sensor_capability_advertised": false,
+        "saved_dimensions": "1280x960",
+        "saved_bytes": 154269,
+        "exif_exposure_seconds": 0.01,
+        "exif_iso": 100,
+        "exif_orientation": 3,
+        "encoded_jpeg_preserved": true,
+        "jpeg_copy_ms": 0.1859,
+        "managed_used_bytes_after_copy": 8298872,
+        "native_allocated_bytes_after_copy": 24391568,
+        "repository_private_write_ms": 38.0906,
+        "repository_render_validate_ms": 208.8202,
+        "repository_publication_ms": 575.4124,
+        "repository_total_ms": 823.4505,
+        "preview_responsiveness": {
+          "ui_callback_cadence": {
+            "intervals": 21,
+            "rejected_timestamps": 0,
+            "median_gap_ms": 40.4327,
+            "p95_gap_ms": 83.3273,
+            "max_gap_ms": 85.8726
+          },
+          "preview_result_cadence": {
+            "intervals": 14,
+            "rejected_timestamps": 1,
+            "median_gap_ms": 0.065617,
+            "p95_gap_ms": 0.124372,
+            "max_gap_ms": 0.124372
+          }
+        }
+      }
+    }
+  ],
+  "independent_no_shutter_preview": {
+    "ui_callback_cadence": {
+      "intervals": 91,
+      "rejected_timestamps": 0,
+      "median_gap_ms": 18.9681,
+      "p95_gap_ms": 43.4148,
+      "max_gap_ms": 64.6056
+    },
+    "preview_result_cadence": {
+      "intervals": 36,
+      "rejected_timestamps": 10,
+      "median_gap_ms": 0.064484,
+      "p95_gap_ms": 0.111908,
+      "max_gap_ms": 0.135982
+    },
+    "phase": "preview-without-shutter"
+  },
+  "layout_regression": {
+    "accessible_metering_feedback": "METERING_COMPLETE",
+    "elapsed_ms": 565,
+    "stationary_contact_ms": 5000,
+    "retained_during_contact": true,
+    "dismissed_after_release_and_inactivity": true
+  }
+}

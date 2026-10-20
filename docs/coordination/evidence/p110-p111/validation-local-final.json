@@ -1,0 +1,114 @@
+{
+  "schema": 1,
+  "source_commit": "ff2c6097ac9b518e6e43acc15bee8e83c676193f",
+  "source_scope": "All tracked code matches HEAD; only untracked documentation/evidence present during local build",
+  "configuration_build_lint": {
+    "status": "PASS",
+    "rerun_tasks": true,
+    "executed_tasks": 85,
+    "seconds": 146,
+    "lint_issues": 0
+  },
+  "jvm": {
+    "status": "PASS",
+    "tests": 163,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "api29": {
+    "scope": "Windows WHPX virtual environment cameras, not physical",
+    "status": "PASS",
+    "seconds": 46.148,
+    "tests": [
+      {
+        "class": "com.precisioncam.app.CameraPremiumUiTest",
+        "test": "compactControlsAndSettingsRemainAccessibleInPortraitAndLandscape",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.CameraRuntimeTest",
+        "test": "liveBindingJpegPublicationSwitchAndLifecycleUseFreshEvidence",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.FeedbackReportTest",
+        "test": "recoveredPreviewDoesNotReportAFailedPhotoAsReady",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.FeedbackReportTest",
+        "test": "frameMatchingIsExactAndNeverCrossesGeneration",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.FeedbackReportTest",
+        "test": "automaticFieldsAreAllowlistedAndMeasurementsRequireOptIn",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "legacyPrivateRetentionThenExplicitGrantPublishes",
+        "status": "NOT RUN",
+        "reason": "JUnit assumption excludes API<=28 case on API29 (status code -4)"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "retainedCopyRemovesKnownPrivateTagsAndPreservesExposureAndRotation",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "restartDiscardsOnlyJournalOwnedPendingRowAndKeepsOriginal",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "pendingRowIsCommittedBeforePublishedAndPrivateCopiesAreRemoved",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "malformedJpegNeverAcknowledgesPublication",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "truncatedOriginalCannotBeReclassifiedAsComplete",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "interruptedSanitizationCanBeRebuiltFromExactOriginal",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PreviewResponsivenessTest",
+        "test": "observePreviewWithoutTakingAPhotographOrWritingPerFrameComposeState",
+        "status": "PASS"
+      }
+    ],
+    "counts": {
+      "PASS": 12,
+      "FAIL": 0,
+      "NOT RUN": 1
+    }
+  },
+  "physical_device": "NOT RUN",
+  "legacy_camera": "BLOCKED/OPEN; prior aa1728d API28 run, not rerun for UI-only increment",
+  "publication_approved": false,
+  "apk_policy_tests": {
+    "status": "PASS",
+    "tests": 23,
+    "seconds": 0.004
+  },
+  "cpu_reference_tests_windows": {
+    "status": "PASS",
+    "tests": 10,
+    "seconds": 0.373
+  },
+  "actionlint": {
+    "status": "PASS",
+    "shellcheck": "NOT RUN: not installed"
+  }
+}

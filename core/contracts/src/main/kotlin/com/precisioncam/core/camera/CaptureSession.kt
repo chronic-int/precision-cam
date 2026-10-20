@@ -5,7 +5,7 @@ import com.precisioncam.core.media.PublishedMedia
 import com.precisioncam.core.media.RecoverableMedia
 import com.precisioncam.core.processing.PhotoProfile
 
-enum class CameraError { PERMISSION_REVOKED, CAMERA_BUSY, CAMERA_DISCONNECTED, BIND_FAILED, CAPTURE_FAILED, STORAGE_FULL, SAVE_FAILED, THERMAL_LIMIT, CANCELLED }
+enum class CameraError { PERMISSION_REVOKED, NO_CAMERA, CAMERA_BUSY, CAMERA_DISCONNECTED, BIND_FAILED, CAPTURE_FAILED, STORAGE_FULL, SAVE_FAILED, THERMAL_LIMIT, CANCELLED }
 
 data class AppliedProcessing(val profile: PhotoProfile, val recipeId: String? = null, val recipeVersion: Int? = null) {
     init {

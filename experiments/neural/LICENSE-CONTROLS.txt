@@ -1,0 +1,9 @@
+CC0 1.0 Universal applies to the authored control-model generator, analytic
+coefficients, synthetic fixture definitions and model manifest in this directory.
+To the extent possible under law, contributors waive copyright and related rights
+to those controls under https://creativecommons.org/publicdomain/zero/1.0/.
+No training corpus or third-party photographs/weights are used.
+
+This grant does not relicense LiteRT, NumPy, FlatBuffers or their dependencies.
+Their separate notices and licences continue to apply. These control models
+are not a trained denoiser and are not suitable evidence for camera enhancement.

@@ -1,0 +1,142 @@
+{
+  "schema": 1,
+  "source_commit": "e33f123d1c651594b347edcc2b7d3d23e16fb5a9",
+  "run_id": 39375770595,
+  "url": "https://github.com/chronic-int/precision-cam/actions/runs/39375770595",
+  "jobs": [
+    {
+      "id": 118473728452,
+      "name": "contracts",
+      "conclusion": "success"
+    },
+    {
+      "id": 118473998207,
+      "name": "android",
+      "conclusion": "success"
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 12243760823,
+      "name": "precision-cam-debug-e33f123d1c651594b347edcc2b7d3d23e16fb5a9-39375770595-1",
+      "digest": "sha256:d7c80e7cc3c283ac624e03c057163b5487d0ea7232c84c2e3a8e44534f20af37"
+    },
+    {
+      "id": 12243752483,
+      "name": "android-runtime-reports-e33f123d1c651594b347edcc2b7d3d23e16fb5a9-39375770595-1",
+      "digest": "sha256:1a21a2e08fd54fbebd30e1f21c79311fe4280e84c042626b3b30166e545e8579"
+    },
+    {
+      "id": 12243434730,
+      "name": "android-lint-reports-e33f123d1c651594b347edcc2b7d3d23e16fb5a9-39375770595-1",
+      "digest": "sha256:93ea5e0f8b3187f5e4268b8b640197df76196c575b55cad9f858b47acf9bdca0"
+    },
+    {
+      "id": 12242802888,
+      "name": "contract-reports-e33f123d1c651594b347edcc2b7d3d23e16fb5a9-39375770595-1",
+      "digest": "sha256:4f3caf847ba70dc992e37c5b9528075fdc761e36741da4b3c3e5189d366e551d"
+    }
+  ],
+  "native_tests": {
+    "tests": [
+      {
+        "class": "com.precisioncam.app.CameraPremiumUiTest",
+        "test": "compactControlsAndSettingsRemainAccessibleInPortraitAndLandscape",
+        "status": "PASS",
+        "seconds": "49.36"
+      },
+      {
+        "class": "com.precisioncam.app.CameraRuntimeTest",
+        "test": "liveBindingJpegPublicationSwitchAndLifecycleUseFreshEvidence",
+        "status": "PASS",
+        "seconds": "20.008"
+      },
+      {
+        "class": "com.precisioncam.app.FeedbackReportTest",
+        "test": "recoveredPreviewDoesNotReportAFailedPhotoAsReady",
+        "status": "PASS",
+        "seconds": "0.032"
+      },
+      {
+        "class": "com.precisioncam.app.FeedbackReportTest",
+        "test": "frameMatchingIsExactAndNeverCrossesGeneration",
+        "status": "PASS",
+        "seconds": "0.006"
+      },
+      {
+        "class": "com.precisioncam.app.FeedbackReportTest",
+        "test": "automaticFieldsAreAllowlistedAndMeasurementsRequireOptIn",
+        "status": "PASS",
+        "seconds": "0.008"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "legacyPrivateRetentionThenExplicitGrantPublishes",
+        "status": "NOT RUN",
+        "seconds": "0.104"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "retainedCopyRemovesKnownPrivateTagsAndPreservesExposureAndRotation",
+        "status": "PASS",
+        "seconds": "0.214"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "restartDiscardsOnlyJournalOwnedPendingRowAndKeepsOriginal",
+        "status": "PASS",
+        "seconds": "0.333"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "pendingRowIsCommittedBeforePublishedAndPrivateCopiesAreRemoved",
+        "status": "PASS",
+        "seconds": "0.564"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "malformedJpegNeverAcknowledgesPublication",
+        "status": "PASS",
+        "seconds": "0.006"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "truncatedOriginalCannotBeReclassifiedAsComplete",
+        "status": "PASS",
+        "seconds": "0.078"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "interruptedSanitizationCanBeRebuiltFromExactOriginal",
+        "status": "PASS",
+        "seconds": "0.288"
+      }
+    ],
+    "total": 12,
+    "passed": 11,
+    "failed": 0,
+    "not_run": 1
+  },
+  "permission_safety_tests": {
+    "environment": "isolated API 29 emulator",
+    "status": "PASS",
+    "checks": {
+      "initial_denial_state": "PASS",
+      "permission_denied": "PASS",
+      "permanent_denial_settings": "PASS",
+      "permission_granted_preview": "PASS",
+      "permission_revoked_relaunch": "PASS",
+      "permission_regranted_preview": "PASS",
+      "critical_latch_survives_process_restart": "PASS",
+      "observed_nominal_baseline_recovery": "PASS"
+    },
+    "cleanup_failed": false
+  },
+  "artifact_apk_sha256_verified": "e7752e9ed38a00c732fbe82a6a132a7f681960cd49044e09edf5754a6b313e1a",
+  "artifact_apk_certificate_independently_verified": "baa0c7b99e0ff28d587fbd03da947d8346ff2642980d1560212bcd81b428e556",
+  "source_dirty": false,
+  "retention_days": 14,
+  "public_publication": false,
+  "screenshots_in_ci_artifact": false,
+  "physical_device": "NOT RUN"
+}

@@ -1,0 +1,11 @@
+{
+  "source_commit": "aa1728df27762aa8076489faefafdf4c231776dd",
+  "apk_sha256": "2fd8d0b457cc7974345530bb0cc7539a38df56f860336f615bb348ed4c0676e3",
+  "apk_bytes": 16637813,
+  "model_assets_found": false,
+  "native_libraries_identical_to_p19_baseline": true,
+  "native_library_count": 12,
+  "no_litert_dependency": true,
+  "min_sdk": 23,
+  "production_neural_runtime": false
+}

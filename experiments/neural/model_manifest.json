@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "license": "CC0-1.0",
+  "origin": "Authored analytic coefficients, no training dataset or third-party weights",
+  "purpose": "Inference and safety controls only, NOT qualified photographic enhancement",
+  "models": {
+    "identity": {"strength": 0.0, "sha256": "c2ae61af8b9081ea1707608e8cd4bbffbd733cab4183f8b2e57c6dfaa6597c7a", "bytes": 1000},
+    "blur_control": {"strength": 1.0, "sha256": "c6b5543e0841fe5ee10f06fa59b1ed6b9594e335ea22ffe7e642a231fd30ce23", "bytes": 1000}
+  }
+}

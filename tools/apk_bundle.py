@@ -1,4 +1,4 @@
-"""Verify a P0 APK with Android tools, then prepare a private test artifact.
+"""Verify an explicitly selected P0/P1 APK policy, then prepare a private test artifact.
 
 This never signs, installs, publishes, generates credentials or reads passwords.
 Python 3.10+; Android Build Tools 36.0.0 and the build JDK are required.
@@ -38,7 +38,8 @@ def normalize_fingerprint(value):
     return result
 
 
-def manifest_policy(badging, xmltree, variant):
+def manifest_policy(badging, xmltree, variant, phase="p0"):
+    require(phase in {"p0", "p1"}, "Unknown implementation phase")
     package = re.search(r"^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'", badging, re.M)
     require(package is not None, "APK identity missing")
     app_id, version_code, version_name = package.groups()
@@ -49,6 +50,10 @@ def manifest_policy(badging, xmltree, variant):
             and version_name.endswith(suffix), "Missing explicit preview versionName")
     if variant == "internalTesting":
         require(int(version_code) > 1, "Internal testing versionCode must be explicitly allocated above 1")
+    if phase == "p1":
+        require("-p1" in version_name and int(version_code) >= 2, "P1 requires its own preview version and code")
+        if variant == "internalTesting":
+            require(int(version_code) > 4, "P1 internal testing code must be allocated above debug code 4")
     require(re.search(r"^minSdkVersion:'23'$", badging, re.M), "Expected minSdk 23")
     require(re.search(r"^targetSdkVersion:'37'$", badging, re.M), "Expected targetSdk 37")
     label = "Precision Cam Dev Preview" if variant == "debug" else "Precision Cam Internal Preview"
@@ -57,7 +62,19 @@ def manifest_policy(badging, xmltree, variant):
     test_only = re.search(r":testOnly\([^)]*\)=([^\s]+)", xmltree)
     require(test_only is None or test_only[1] in {"false", "0x00000000"}, "testOnly APK is unsuitable for ordinary installation")
     permissions = set(re.findall(r"^uses-permission[^:]*: name='([^']+)'", badging, re.M))
-    require(permissions <= PERMISSIONS, "Unexpected P0 permission")
+    allowed = PERMISSIONS | ({"android.permission.CAMERA", "android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.READ_EXTERNAL_STORAGE"} if phase == "p1" else set())
+    require(permissions <= allowed, "Unexpected camera foundation permission")
+    if phase == "p1":
+        require("android.permission.CAMERA" in permissions, "P1 requires explicit camera permission")
+        if "android.permission.WRITE_EXTERNAL_STORAGE" in permissions:
+            require(re.search(r"^uses-permission[^:]*: name='android.permission.WRITE_EXTERNAL_STORAGE' maxSdkVersion='28'$", badging, re.M),
+                    "Legacy write permission must end at API 28")
+        if "android.permission.READ_EXTERNAL_STORAGE" in permissions:
+            require("android.permission.WRITE_EXTERNAL_STORAGE" in permissions and
+                    re.search(r"^uses-permission: name='android.permission.READ_EXTERNAL_STORAGE' maxSdkVersion='28'$", badging, re.M) and
+                    re.search(r"^uses-implied-permission: name='android.permission.READ_EXTERNAL_STORAGE' maxSdkVersion='28' reason='requested WRITE_EXTERNAL_STORAGE'$", badging, re.M) and
+                    "android.permission.READ_EXTERNAL_STORAGE" not in xmltree,
+                    "Only Android's bounded implicit legacy read permission is allowed")
     abis = re.search(r"^native-code: (.+)$", badging, re.M)
     return {"application_id": app_id, "version_code": int(version_code), "version_name": version_name,
             "min_sdk": 23, "target_sdk": 37, "label": label, "debuggable": variant == "debug",
@@ -105,7 +122,7 @@ def prepare(args):
     aapt2 = tools / ("aapt2" + executable_suffix)
     badging, _ = run([aapt2, "dump", "badging", args.apk])
     xmltree, _ = run([aapt2, "dump", "xmltree", args.apk, "--file", "AndroidManifest.xml"])
-    metadata = manifest_policy(badging, xmltree, args.variant)
+    metadata = manifest_policy(badging, xmltree, args.variant, args.phase)
     signing, warnings = run([java, "--enable-native-access=ALL-UNNAMED", "-jar", tools / "lib" / "apksigner.jar",
                              "verify", "--verbose", "--print-certs", "--min-sdk-version", "23", args.apk])
     signature = signature_policy(signing, args.expected_certificate_sha256)
@@ -120,7 +137,9 @@ def prepare(args):
     metadata.update({"schema": 1, "variant": args.variant, "filename": name, "apk_sha256": digest,
                      "build_tools": BUILD_TOOLS, "signature": signature, "alignment_verified": True,
                      "signing_warning_count": sum(line.startswith("WARNING:") for line in (signing + warnings).splitlines()),
-                     "camera_functionality": "not implemented", "physical_installation": "not tested",
+                     "phase": args.phase,
+                     "camera_functionality": "not implemented" if args.phase == "p0" else "CameraX JPEG runtime implemented; physical validation not implied",
+                     "physical_installation": "not tested",
                      "publication_approved": False})
     (args.output_dir / "build-metadata.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     (args.output_dir / "SHA256SUMS").write_text(f"{digest}  {name}\n", encoding="utf-8")
@@ -134,6 +153,7 @@ def main():
     sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
     parser.add_argument("--sdk", type=Path, default=Path(sdk) if sdk else None)
     parser.add_argument("--variant", choices=["debug", "internalTesting"], required=True)
+    parser.add_argument("--phase", choices=["p0", "p1"], default="p0", help="Explicit manifest/runtime policy; never infer implementation from a build")
     parser.add_argument("--commit", required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--expected-certificate-sha256")

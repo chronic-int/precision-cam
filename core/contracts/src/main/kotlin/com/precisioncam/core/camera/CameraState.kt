@@ -58,7 +58,11 @@ sealed interface CameraEvent {
     data object CriticalThermal : CameraEvent
     data object ThermalRecovered : CameraEvent
     data class CameraFailed(val error: CameraError) : CameraEvent
+    /** A real surface/configuration interruption, or an idle user camera switch. */
+    data class SessionInvalidated(val reason: InvalidationReason) : CameraEvent
     data object Retry : CameraEvent
+    /** Explicit user action starts a new bounded recovery attempt, never a background loop. */
+    data object UserRetry : CameraEvent
 }
 enum class CameraEffect { INVALIDATE_CAPABILITIES, CANCEL_EXPOSURE, CANCEL_OPTIONAL_PROCESSING, FINALIZE_VIDEO, RELEASE_CAMERA }
 sealed interface CameraTransition {
@@ -91,7 +95,7 @@ object CameraReducer {
                     setOf(CameraEffect.INVALIDATE_CAPABILITIES))
             }
             is CameraEvent.ProbeCompleted -> return if (state.preview == PreviewLifecycle.DISCOVERING && state.generation == event.generation) accept(state.copy(preview = PreviewLifecycle.BINDING)) else reject()
-            is CameraEvent.PreviewStarted -> return if (state.preview == PreviewLifecycle.BINDING && state.generation == event.generation && state.foreground && state.permissionGranted)
+            is CameraEvent.PreviewStarted -> return if (state.preview == PreviewLifecycle.BINDING && state.generation == event.generation && state.foreground && state.permissionGranted && !state.thermalBlocked)
                 accept(state.copy(preview = PreviewLifecycle.ACTIVE, recovery = RecoveryState.NONE, recoveryError = null)) else reject()
             is CameraEvent.Shutter -> {
                 if (event.id.isBlank() || event.id == state.photo.id || state.preview != PreviewLifecycle.ACTIVE || !state.permissionGranted || state.photo.busy || state.video.busy) return reject()
@@ -149,6 +153,11 @@ object CameraReducer {
             CameraEvent.Retry -> return if (state.preview == PreviewLifecycle.ERROR && state.foreground && state.permissionGranted && !state.thermalBlocked && !state.video.busy && state.retriesRemaining > 0)
                 accept(state.copy(preview = PreviewLifecycle.DISCOVERING, recovery = RecoveryState.NONE, recoveryError = null, retriesRemaining = state.retriesRemaining - 1),
                     setOf(CameraEffect.INVALIDATE_CAPABILITIES)) else reject()
+            CameraEvent.UserRetry -> return if (state.preview == PreviewLifecycle.ERROR && state.foreground && state.permissionGranted && !state.thermalBlocked && !state.video.busy && !state.photo.busy)
+                accept(state.copy(preview = PreviewLifecycle.DISCOVERING, recovery = RecoveryState.NONE, recoveryError = null, retriesRemaining = 1,
+                    generation = state.generation?.invalidate(InvalidationReason.BIND_FAILED)?.current),
+                    setOf(CameraEffect.INVALIDATE_CAPABILITIES, CameraEffect.RELEASE_CAMERA)) else reject()
+            is CameraEvent.SessionInvalidated -> if (event.reason == InvalidationReason.CAMERA_SWITCH && (state.photo.busy || state.video.busy)) return reject()
             else -> Unit
         }
         // These interruptions leave background processing/media writes independent of viewfinder state.
@@ -165,6 +174,11 @@ object CameraReducer {
                 state.retriesRemaining > 0 -> RecoveryState.RETRY_AVAILABLE
                 else -> RecoveryState.USER_ACTION_REQUIRED
             }
+            is CameraEvent.SessionInvalidated -> when {
+                state.thermalBlocked -> RecoveryState.COOLING_DOWN
+                !state.permissionGranted -> RecoveryState.PERMISSION_REQUIRED
+                else -> RecoveryState.NONE
+            }
             else -> state.recovery
         }
         val interruption = when (event) {
@@ -173,7 +187,7 @@ object CameraReducer {
             is CameraEvent.CameraFailed -> when (event.error) {
                 CameraError.PERMISSION_REVOKED -> RecordingError.CAMERA_PERMISSION_REVOKED
                 CameraError.CAMERA_DISCONNECTED -> RecordingError.CAMERA_DISCONNECTED
-                CameraError.CAMERA_BUSY, CameraError.BIND_FAILED -> RecordingError.CAMERA_UNAVAILABLE
+                CameraError.NO_CAMERA, CameraError.CAMERA_BUSY, CameraError.BIND_FAILED -> RecordingError.CAMERA_UNAVAILABLE
                 CameraError.STORAGE_FULL -> RecordingError.STORAGE_FULL
                 CameraError.THERMAL_LIMIT -> RecordingError.THERMAL_CRITICAL
                 CameraError.CANCELLED -> RecordingError.CANCELLED
@@ -185,6 +199,7 @@ object CameraReducer {
         val invalidation = when (event) {
             CameraEvent.PermissionRevoked -> InvalidationReason.PERMISSION_LOST
             is CameraEvent.CameraFailed -> InvalidationReason.BIND_FAILED
+            is CameraEvent.SessionInvalidated -> event.reason
             else -> InvalidationReason.SURFACE_RECREATED
         }
         if (event == CameraEvent.CriticalThermal && state.photo.processing == ProcessingState.RUNNING) effects += CameraEffect.CANCEL_OPTIONAL_PROCESSING

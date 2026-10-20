@@ -1,45 +1,95 @@
 package com.precisioncam.app
 
+import android.Manifest
+import android.app.Application
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.MaterialTheme
+import androidx.activity.SystemBarStyle
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModelProvider
+import com.precisioncam.app.camera.CameraCoordinator
+import com.precisioncam.app.ui.CamColors
+import com.precisioncam.app.ui.CameraScreen
+import com.precisioncam.app.ui.ObsidianTheme
+
+class CameraViewModel(application: Application) : AndroidViewModel(application) {
+    val camera = CameraCoordinator(application)
+    var exportToken: String? = null
+    var legacyToken: String? = null
+    override fun onCleared() { camera.dispose() }
+}
 
 class MainActivity : ComponentActivity() {
+    private lateinit var model: CameraViewModel
+    private val legacyStoragePermissions = arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        model = ViewModelProvider(this)[CameraViewModel::class.java]
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(
-                background = Color(0xFF101412),
-                surface = Color(0xFF101412),
-                primary = Color(0xFFB4D6BE),
-            )) {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    Column(
-                        modifier = Modifier.safeDrawingPadding().padding(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(20.dp),
-                    ) {
-                        Text(stringResource(R.string.foundation_status), color = MaterialTheme.colorScheme.primary)
-                        Text(stringResource(R.string.foundation_title), style = MaterialTheme.typography.headlineLarge)
-                        Text(stringResource(R.string.foundation_description), style = MaterialTheme.typography.bodyLarge)
-                        Text(stringResource(R.string.foundation_notice), style = MaterialTheme.typography.bodyMedium)
-                    }
+            val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+                model.camera.permissionChanged(shouldShowRequestPermissionRationale(Manifest.permission.CAMERA))
+            }
+            val legacyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+                val token = model.legacyToken; model.legacyToken = null
+                if (token != null && legacyStoragePermissions.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) model.camera.retrySave(token)
+            }
+            val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/jpeg")) { uri ->
+                val token = model.exportToken; model.exportToken = null
+                if (uri != null && token != null) {
+                    runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+                    model.camera.export(token, uri)
+                }
+            }
+            ObsidianTheme {
+                Surface(color = CamColors.Base, contentColor = CamColors.Ink) {
+                CameraScreen(model.camera, this,
+                    requestPermission = {
+                        model.camera.permissionRequested()
+                        permission.launch(Manifest.permission.CAMERA)
+                    },
+                    settings = { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri())) },
+                    review = ::review,
+                    shareFeedback = { report ->
+                        try {
+                            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report), getString(R.string.feedback_share)))
+                        } catch (_: android.content.ActivityNotFoundException) {
+                            Toast.makeText(this, R.string.no_share_target, Toast.LENGTH_LONG).show()
+                        }
+                    },
+                    save = { token ->
+                        if (Build.VERSION.SDK_INT < 29 && legacyStoragePermissions.any { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }) {
+                            model.legacyToken = token; legacyPermission.launch(legacyStoragePermissions)
+                        } else model.camera.retrySave(token)
+                    },
+                    export = { photo -> model.exportToken = photo.token; export.launch(photo.displayName) },
+                )
                 }
             }
         }
+    }
+    override fun onResume() {
+        super.onResume()
+        if (::model.isInitialized) model.camera.permissionChanged(shouldShowRequestPermissionRationale(Manifest.permission.CAMERA))
+    }
+    private fun review(uri: Uri) {
+        try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "image/jpeg").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+        catch (_: Exception) { Toast.makeText(this, R.string.cannot_open_photo, Toast.LENGTH_LONG).show() }
     }
 }
