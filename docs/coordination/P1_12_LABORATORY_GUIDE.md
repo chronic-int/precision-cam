@@ -20,7 +20,7 @@ python -m unittest discover -s tools -p 'test_*.py'
 | CPU control Lab | lab/neural/build/outputs/apk/debug/neural-debug.apk | com.precisioncam.neurallab / 0.1.12-cpu-lab-dev (1) / API24 |
 
 The camera Lab uses its own package-private journal, FileProvider authority and
-PrecisionCamLab gallery album. It never imports the normal app's retained files.
+Pictures/Precision Cam Lab gallery album. It never imports the normal app's retained files.
 Its experiments are disabled on launch; settings opt-in is session-only. The CPU
 Lab has no camera/media/network permission and no model downloads. Normal builds
 exclude the optional module entirely. Both camera APK dependency graphs and ZIP

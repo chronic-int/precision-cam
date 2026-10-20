@@ -201,7 +201,7 @@ requirements and device policy for intended regions before public delivery;
 ## Isolated P1.12 laboratories
 
 Camera `lab` uses com.precisioncam.app.lab, version 0.1.12-p1-lab-dev / code5,
-minSdk23 and its own private journal/provider and PrecisionCamLab gallery album.
+minSdk23 and its own private journal/provider and Pictures/Precision Cam Lab gallery album.
 Optional :lab:neural uses com.precisioncam.neurallab, version 0.1.12-cpu-lab-dev /
 code1, minSdk24. Both are debug/internal experiments, independently installed and
 not eligible for public distribution. Their signatures are verified in private

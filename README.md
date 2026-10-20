@@ -109,6 +109,10 @@ separate performance stages, and keeps the 32 MiB payload gate. P1.11 adds plann
 contracts and an isolated host CPU control experiment; no neural enhancement is active
 in the camera APK. Read the [resolution/performance report](docs/coordination/P1_10_RESOLUTION_PERFORMANCE_REPORT.md)
 and [neural feasibility report](docs/coordination/P1_11_NEURAL_FEASIBILITY_REPORT.md).
+P1.12 adds separately installable camera/CPU laboratories and bounded file ingress,
+with high-resolution capture disabled pending qualification. Read the
+[experimental sprint report](docs/coordination/P1_12_EXPERIMENTAL_SPRINT_REPORT.md)
+and [laboratory guide](docs/coordination/P1_12_LABORATORY_GUIDE.md).
 The late UX/QA handoff is reconciled in the [technical alignment](docs/coordination/P1_10_ANTIGRAVITY_TECHNICAL_ALIGNMENT.md).
 Earlier physical results do not validate this build. Default identity is 0.1.12-p1-dev,
 versionCode 5; controlled candidates require an explicitly allocated code above 5.
