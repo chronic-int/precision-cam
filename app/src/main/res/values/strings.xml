@@ -11,10 +11,6 @@
     <string name="front_camera">Front camera</string>
     <string name="rear_camera">Rear camera</string>
     <string name="other_camera">Selected camera</string>
-    <string name="zoom_out">Zoom −</string>
-    <string name="zoom_in">Zoom +</string>
-    <string name="exposure_less">EV −</string>
-    <string name="exposure_more">EV +</string>
     <string name="focus_center">Focus / meter center</string>
     <string name="meter_center">Meter center</string>
     <string name="flash_off">Flash off</string>
@@ -43,8 +39,8 @@
     <string name="save_failed_status">Save failed · no publication confirmed</string>
     <string name="exported_status">Photo exported to the chosen destination</string>
     <string name="control_failed_status">Control request failed · try again</string>
-    <string name="focused_status">Focus confirmed</string>
-    <string name="focus_not_locked_status">Focus request completed without a lock</string>
+    <string name="focused_status">Autofocus reported success · sharpness not measured</string>
+    <string name="focus_not_locked_status">Autofocus not confirmed · try another point or distance</string>
     <string name="metered_status">Metering request completed</string>
     <plurals name="unexported_count">
         <item quantity="one">%1$d unexported capture · review / export</item>
@@ -58,4 +54,18 @@
     <string name="export_photo">Save as…</string>
     <string name="close_panel">Close</string>
     <string name="cannot_open_photo">No app could open this photo. Use Save as to export a copy.</string>
+    <string name="quick_settings">Quick settings</string>
+    <string name="technical_info">About and capture measurements</string>
+    <string name="feedback_title">Voluntary feedback</string>
+    <string name="feedback_privacy">Nothing is sent automatically. Do not type names, private paths or other personal information. Review this text before choosing a destination. No photos or raw logs are attached.</string>
+    <string name="feedback_description">Describe what happened (optional)</string>
+    <string name="feedback_metrics">Include last-capture measurements</string>
+    <string name="feedback_share">Share report…</string>
+    <string name="grid_label">3 × 3 grid</string>
+    <string name="zoom_control">Zoom</string>
+    <string name="zoom_truth">Camera zoom. Optical lens routes are unverified.</string>
+    <string name="ev_control">Exposure compensation</string>
+    <string name="ev_reset">Reset exposure compensation</string>
+    <string name="no_photos">No photograph to review yet</string>
+    <string name="no_share_target">No app is available to share this report.</string>
 </resources>

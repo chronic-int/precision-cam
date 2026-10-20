@@ -1,0 +1,235 @@
+package com.precisioncam.app.ui
+
+import android.graphics.Bitmap
+import android.net.Uri
+import android.view.HapticFeedbackConstants
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.LifecycleOwner
+import com.precisioncam.app.BuildConfig
+import com.precisioncam.app.R
+import com.precisioncam.app.camera.*
+import com.precisioncam.app.feedback.FeedbackReport
+import com.precisioncam.app.media.PhotoThumbnail
+import com.precisioncam.app.media.RetainedPhoto
+import com.precisioncam.core.camera.*
+import com.precisioncam.core.device.Feature
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+
+@Composable fun CameraScreen(controller: CameraCoordinator, owner: LifecycleOwner,
+    requestPermission: () -> Unit, settings: () -> Unit, review: (Uri) -> Unit,
+    save: (String) -> Unit, export: (RetainedPhoto) -> Unit, shareFeedback: (String) -> Unit) {
+    val model = controller.ui
+    val context = LocalContext.current
+    val locale = LocalLocale.current.platformLocale
+    val zoomLabel = stringResource(R.string.zoom_control)
+    val evLabel = stringResource(R.string.ev_control)
+    val gridLabel = stringResource(R.string.grid_label)
+    val resetEvLabel = stringResource(R.string.ev_reset)
+    val view = LocalView.current
+    var retainedOpen by remember { mutableStateOf(false) }
+    var trayOpen by remember { mutableStateOf(false) }
+    var infoOpen by remember { mutableStateOf(false) }
+    var feedbackOpen by remember { mutableStateOf(false) }
+    var zoomOpen by remember { mutableStateOf(false) }
+    var evOpen by remember { mutableStateOf(false) }
+    var grid by rememberSaveable { mutableStateOf(false) }
+    var desiredZoom by remember(model.camera.generation) { mutableStateOf<Float?>(null) }
+    var desiredEv by remember(model.camera.generation) { mutableStateOf<Int?>(null) }
+    val current = model.camera.generation
+    val ready = model.camera.preview == PreviewLifecycle.ACTIVE && model.permission == CameraPermission.GRANTED && !model.camera.thermalBlocked
+    val controlInput = ready && !model.camera.photo.busy && !model.captureInFlight && !model.ioBusy
+    val canDispatch = controlInput && !model.controlsBusy
+    val interactive = canDispatch && desiredZoom == null && desiredEv == null
+    val zoom = current?.let { model.capabilities?.controls?.zoom?.availableFor(it) }
+    val ev = current?.let { model.capabilities?.controls?.exposureCompensation?.availableFor(it) }
+    val flash = current?.let { model.capabilities?.supports(Feature.FLASH, it) } == true
+    // Coalesce gesture events while CameraX acknowledges the preceding command; no command flood or stale-generation replay.
+    LaunchedEffect(desiredZoom, desiredEv, canDispatch) {
+        if (canDispatch) {
+            val exposure = desiredEv
+            val ratio = desiredZoom
+            if (exposure != null) { desiredEv = null; controller.setExposure(exposure) }
+            else if (ratio != null) { desiredZoom = null; controller.setZoom(ratio) }
+        }
+    }
+    LaunchedEffect(model.camera.generation, ready) { zoomOpen = false; evOpen = false; desiredZoom = null; desiredEv = null }
+    val thumbnailUri = model.lastPublished ?: model.retained.firstOrNull { it.decodable }?.let { controller.privateViewUri(it.token) }
+    var thumbnail by remember { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(thumbnailUri) {
+        thumbnail = null
+        if (thumbnailUri != null) thumbnail = withContext(Dispatchers.IO) { PhotoThumbnail.load(context.applicationContext, thumbnailUri) }
+    }
+    var noticeVisible by remember { mutableStateOf(false) }
+    val urgent = model.notice in setOf(CameraNotice.RETAINED, CameraNotice.STORAGE_FULL, CameraNotice.SAVE_FAILED, CameraNotice.CONTROL_FAILED)
+    LaunchedEffect(model.notice, model.camera.photo.exposure, model.ioBusy) {
+        noticeVisible = model.notice != CameraNotice.READY
+        if (!urgent) { delay(3_500); noticeVisible = false }
+    }
+    BackHandler(trayOpen || zoomOpen || evOpen) { trayOpen = false; zoomOpen = false; evOpen = false }
+    val haptic = { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); Unit }
+    BoxWithConstraints(Modifier.fillMaxSize().background(CamColors.Base).safeDrawingPadding()) {
+        val landscape = maxWidth > maxHeight
+        val deck: @Composable () -> Unit = {
+            CaptureDeck(landscape, interactive, model.camera.photo.busy || model.captureInFlight,
+                model.camera.photo.saving == MediaSavingState.WRITING || model.ioBusy,
+                thumbnailUri != null || model.retained.isNotEmpty(), model.retained.isNotEmpty(), thumbnail, model.choices.size,
+                shutter = { haptic(); controller.takePhoto() },
+                review = { if (model.retained.isNotEmpty()) retainedOpen = true else thumbnailUri?.let(review) },
+                switch = { haptic(); controller.switchCamera() })
+        }
+        val stage: @Composable () -> Unit = {
+            Box(Modifier.fillMaxSize()) {
+                CameraViewfinder(controller, owner, model, landscape, ready, interactive, grid, zoom, ev,
+                    zoomRequest = { if (controlInput) desiredZoom = it }, evRequest = { if (controlInput) desiredEv = it },
+                    openSettings = { trayOpen = true; zoomOpen = false; evOpen = false }) {
+                    CameraRecovery(model, requestPermission, settings, controller::retry)
+                }
+                if (ready) Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AnimatedVisibility(noticeVisible || model.camera.photo.busy || model.ioBusy, enter = fadeIn(), exit = fadeOut()) {
+                        Text(cameraNotice(model), color = if (urgent) CamColors.Amber else CamColors.Ink,
+                            fontSize = 12.sp, modifier = Modifier.background(CamColors.Glass, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp)
+                                .semantics { liveRegion = LiveRegionMode.Polite })
+                    }
+                    if (zoom != null && zoom.maxRatio > zoom.minRatio) {
+                        Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).background(CamColors.Glass, CircleShape)
+                            .border(1.dp, CamColors.Hairline, CircleShape).clickable(enabled = ready, role = Role.Button) { zoomOpen = !zoomOpen; evOpen = false; trayOpen = false }
+                            .semantics { contentDescription = "Zoom ${model.zoom}" }, contentAlignment = Alignment.Center) {
+                            Text(String.format(locale, "%.1f×", model.zoom), style = CamTelemetry, color = CamColors.Gold)
+                        }
+                    }
+                    AnimatedVisibility(zoomOpen && zoom != null) {
+                        Column(Modifier.widthIn(max = 320.dp).background(CamColors.Glass, RoundedCornerShape(20.dp)).padding(12.dp)) {
+                            Text(stringResource(R.string.zoom_truth), color = CamColors.Secondary, fontSize = 11.sp)
+                            if (zoom != null) Slider(value = (desiredZoom ?: model.zoom).coerceIn(zoom.minRatio.toFloat(), zoom.maxRatio.toFloat()),
+                                onValueChange = { desiredZoom = it }, valueRange = zoom.minRatio.toFloat()..zoom.maxRatio.toFloat(),
+                                modifier = Modifier.semantics { contentDescription = zoomLabel })
+                        }
+                    }
+                    AnimatedVisibility(evOpen && ev != null) {
+                        Column(Modifier.widthIn(max = 280.dp).background(CamColors.Glass, RoundedCornerShape(20.dp)).padding(12.dp)) {
+                            Text(stringResource(R.string.ev_control), color = CamColors.Secondary, fontSize = 12.sp)
+                            if (ev != null) Slider(value = (desiredEv ?: model.ev).toFloat(), onValueChange = { desiredEv = it.roundToInt() },
+                                valueRange = ev.minIndex.toFloat()..ev.maxIndex.toFloat(), steps = (ev.maxIndex - ev.minIndex - 1).coerceAtLeast(0),
+                                modifier = Modifier.semantics { contentDescription = evLabel })
+                        }
+                    }
+                }
+                AnimatedVisibility(trayOpen, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
+                    Column(Modifier.fillMaxWidth().heightIn(max = if (landscape) 240.dp else 360.dp).background(CamColors.Glass, RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp))
+                        .verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(stringResource(R.string.quick_settings), style = MaterialTheme.typography.titleMedium)
+                            CamIconButton(stringResource(R.string.close_panel), CameraGlyph.CLOSE) { trayOpen = false }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.grid_label))
+                            Switch(grid, onCheckedChange = { grid = it }, modifier = Modifier.semantics { contentDescription = gridLabel })
+                        }
+                        if (ev != null) TextButton(onClick = { evOpen = true; zoomOpen = false; trayOpen = false }) { Text(stringResource(R.string.ev_control)) }
+                        TextButton(onClick = { trayOpen = false; infoOpen = true }) { CamIcon(CameraGlyph.INFO); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.technical_info)) }
+                        TextButton(onClick = { trayOpen = false; feedbackOpen = true }) { Text(stringResource(R.string.feedback_title)) }
+                    }
+                }
+            }
+        }
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                if (flash) CamIconButton(stringResource(if (model.flashOn) R.string.flash_on else R.string.flash_off),
+                    if (model.flashOn) CameraGlyph.FLASH else CameraGlyph.FLASH_OFF, enabled = interactive, color = if (model.flashOn) CamColors.Gold else CamColors.Ink) { haptic(); controller.toggleFlash() }
+                else Spacer(Modifier.size(48.dp))
+                CamIconButton(stringResource(R.string.quick_settings), CameraGlyph.CHEVRON) { trayOpen = !trayOpen; zoomOpen = false; evOpen = false }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (model.retained.isNotEmpty()) {
+                        val label = pluralStringResource(R.plurals.unexported_count, model.retained.size, model.retained.size)
+                        CamIconButton(label, CameraGlyph.ARCHIVE, color = CamColors.Amber) { retainedOpen = true }
+                    }
+                    if (ev != null) TextButton(onClick = { if (model.ev != 0) desiredEv = 0 else { evOpen = !evOpen; zoomOpen = false; trayOpen = false } },
+                        enabled = ready, modifier = Modifier.height(48.dp).semantics { contentDescription = if (model.ev == 0) evLabel else resetEvLabel }) {
+                        if (model.ev == 0) CamIcon(CameraGlyph.SUN)
+                        else Text(String.format(locale, "%+.1f", ev.evAt(model.ev)), style = CamTelemetry, color = CamColors.Amber)
+                    } else Spacer(Modifier.size(48.dp))
+                }
+            }
+            if (landscape) Row(Modifier.weight(1f)) { Box(Modifier.weight(1f)) { stage() }; deck() }
+            else { Box(Modifier.weight(1f)) { stage() }; deck() }
+        }
+    }
+    if (retainedOpen) RetainedMediaPanel(controller, model, review, save, export) { retainedOpen = false }
+    if (infoOpen) TechnicalPanel(model) { infoOpen = false }
+    if (feedbackOpen) FeedbackPanel(model, shareFeedback) { feedbackOpen = false }
+}
+
+@Composable private fun TechnicalPanel(model: CameraUiState, dismiss: () -> Unit) {
+    AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(R.string.technical_info)) }, text = {
+        Column(Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("${stringResource(R.string.app_title)} ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            Text(stringResource(R.string.alpha_notice), color = CamColors.Secondary)
+            Text(stringResource(R.string.natural_jpeg), color = CamColors.Sage)
+            Text("FIT_CENTER · no UI crop. Optical framing must be checked against the saved photo.")
+            Text("Preview ${model.previewDimensions?.let { "${it.width} × ${it.height}" } ?: "unknown"}; JPEG ${model.photoDimensions?.let { "${it.width} × ${it.height}" } ?: "unknown"}.")
+            Text("The front preview can be mirrored while the saved JPEG is unmirrored. Compare framing and orientation before relying on it.")
+            model.camera.generation?.let { current ->
+                Text(stringResource(when (model.capabilities?.facing) {
+                    com.precisioncam.core.device.Facing.FRONT -> R.string.front_camera
+                    com.precisioncam.core.device.Facing.BACK -> R.string.rear_camera
+                    else -> R.string.other_camera
+                }))
+                model.capabilities?.controls?.focus?.availableFor(current)?.let { Text("Focus: ${it.type}; minimum distance: ${it.minimumFocusDistanceDiopters ?: "unknown"} diopters. This is an advertised limit, not a measured subject distance.") }
+            }
+            Text("Last capture (not a quality score)", style = MaterialTheme.typography.titleSmall)
+            val value = model.measurements
+            if (value == null) Text("No measurements in this session.")
+            else Text(FeedbackReport.create(model, "", true, false).let { org.json.JSONObject(it).getJSONObject("last_capture_measurements").toString(2) }, style = CamTelemetry.copy(fontSize = 11.sp))
+        }
+    }, confirmButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.close_panel)) } })
+}
+
+@Composable private fun FeedbackPanel(model: CameraUiState, share: (String) -> Unit, dismiss: () -> Unit) {
+    var description by remember { mutableStateOf("") }
+    var include by remember { mutableStateOf(false) }
+    val tablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
+    val report = FeedbackReport.create(model, description, include, tablet)
+    AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(R.string.feedback_title)) }, text = {
+        Column(Modifier.heightIn(max = 450.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(R.string.feedback_privacy), color = CamColors.Secondary)
+            OutlinedTextField(description, { description = it.take(2_000) }, label = { Text(stringResource(R.string.feedback_description)) }, modifier = Modifier.fillMaxWidth())
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(include, { include = it }); Text(stringResource(R.string.feedback_metrics))
+            }
+            Text(report, style = CamTelemetry.copy(fontSize = 11.sp))
+        }
+    }, confirmButton = { TextButton(onClick = { share(report) }) { Text(stringResource(R.string.feedback_share)) } },
+        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.close_panel)) } })
+}

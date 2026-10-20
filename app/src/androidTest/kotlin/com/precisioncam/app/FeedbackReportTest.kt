@@ -1,0 +1,46 @@
+package com.precisioncam.app
+
+import android.net.Uri
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.precisioncam.app.camera.*
+import com.precisioncam.app.feedback.FeedbackReport
+import com.precisioncam.core.camera.PhotoDimensions
+import com.precisioncam.core.device.SessionGeneration
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class FeedbackReportTest {
+    @Test fun automaticFieldsAreAllowlistedAndMeasurementsRequireOptIn() {
+        val model = CameraUiState(selected = "private-camera-id", lastPublished = Uri.parse("content://private/path"),
+            measurements = CaptureMeasurements(PhotoDimensions(4000, 3000), PhotoDimensions(4000, 3000), 90, 95, 100.0, null,
+                FrameMeasurement(918273645, 8_000_000, 100, 4, 2, 1, 0.5f)))
+        val report = JSONObject(FeedbackReport.create(model, "A controlled test", false, false))
+        assertEquals(setOf("schema", "app_version", "version_code", "android_api", "device_category", "stage", "status_code", "description"), report.keys().asSequence().toSet())
+        assertFalse(report.toString().contains("private"))
+        assertFalse(report.has("last_capture_measurements"))
+        val optedIn = FeedbackReport.create(model, "", true, false)
+        assertTrue(JSONObject(optedIn).has("last_capture_measurements"))
+        assertFalse(optedIn.contains("918273645"))
+        assertFalse(optedIn.contains("content://"))
+        assertFalse(optedIn.contains("private-camera-id"))
+    }
+    @Test fun frameMatchingIsExactAndNeverCrossesGeneration() {
+        val frames = FrameMeasurements()
+        val first = SessionGeneration("camera-A", "test-process", 1)
+        val next = first.copy(number = 2)
+        frames.reset(first)
+        frames.add(first, FrameMeasurement(123, null, null, null, null, null, null))
+        assertNull(frames.exact(first, 124))
+        assertNotNull(frames.exact(first, 123))
+        assertNull(frames.exact(next, 123))
+        frames.reset(next)
+        frames.add(first, FrameMeasurement(123, null, null, null, null, null, null))
+        assertNull(frames.exact(next, 123))
+        repeat(100) { frames.add(next, FrameMeasurement(it.toLong(), null, null, null, null, null, null)) }
+        assertNull(frames.exact(next, 0))
+        assertNotNull(frames.exact(next, 99))
+    }
+}

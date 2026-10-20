@@ -1,0 +1,174 @@
+package com.precisioncam.app.ui
+
+import android.view.GestureDetector
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
+import androidx.camera.view.PreviewView
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.progressSemantics
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.LifecycleOwner
+import com.precisioncam.app.R
+import com.precisioncam.app.camera.CameraCoordinator
+import com.precisioncam.app.camera.CameraUiState
+import com.precisioncam.core.camera.ExposureState
+import com.precisioncam.core.camera.FocusFeedback
+import com.precisioncam.core.device.ExposureCompensation
+import com.precisioncam.core.device.ZoomCapability
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+
+@Composable fun CameraViewfinder(controller: CameraCoordinator, owner: LifecycleOwner, model: CameraUiState,
+    landscape: Boolean, ready: Boolean, interactive: Boolean, grid: Boolean, zoom: ZoomCapability?,
+    ev: ExposureCompensation?, zoomRequest: (Float) -> Unit, evRequest: (Int) -> Unit,
+    openSettings: () -> Unit,
+    recovery: @Composable () -> Unit) {
+    val latestModel = rememberUpdatedState(model)
+    val locale = LocalLocale.current.platformLocale
+    val meteringLabel = stringResource(if (model.camera.generation?.let { model.capabilities?.controls?.focus?.availableFor(it)?.supportsTapAf } == true) R.string.focus_center else R.string.meter_center)
+    val exposureLabel = stringResource(R.string.ev_control)
+    val latestZoom = rememberUpdatedState(zoomRequest)
+    val latestInteractive = rememberUpdatedState(interactive)
+    val latestZoomRange = rememberUpdatedState(zoom)
+    val latestSettings = rememberUpdatedState(openSettings)
+    var point by remember(model.camera.generation) { mutableStateOf<Offset?>(null) }
+    var reticleVisible by remember { mutableStateOf(false) }
+    var tapSequence by remember { mutableIntStateOf(0) }
+    var evDraft by remember(model.ev) { mutableIntStateOf(model.ev) }
+    var pulse by remember { mutableStateOf(false) }
+    LaunchedEffect(model.camera.photo.id, model.camera.photo.exposure) {
+        if (model.camera.photo.exposure == ExposureState.COMPLETE) { pulse = true; delay(90); pulse = false }
+    }
+    LaunchedEffect(tapSequence, model.focusFeedback) {
+        if (point != null) { reticleVisible = true; delay(3_000); reticleVisible = false }
+    }
+    val alpha by animateFloatAsState(if (reticleVisible) 1f else 0f, tween(200), label = "Reticle fade")
+    val edge by animateFloatAsState(if (model.focusFeedback == FocusFeedback.WORKING) 56f else 44f, tween(140), label = "Reticle focus")
+    val description = stringResource(if (ready) R.string.live_viewfinder else R.string.unavailable_viewfinder)
+    BoxWithConstraints(Modifier.fillMaxSize().background(CamColors.Void), contentAlignment = Alignment.Center) {
+        val dimensions = model.previewDimensions
+        val nativeRatio = dimensions?.let { maxOf(it.width, it.height).toFloat() / minOf(it.width, it.height) } ?: (4f / 3f)
+        val ratio = if (landscape) nativeRatio else 1f / nativeRatio
+        val stageWidth = minOf(maxWidth, maxHeight * ratio)
+        val stageHeight = stageWidth / ratio
+        val density = LocalDensity.current
+        Box(Modifier.width(stageWidth).height(stageHeight)) {
+            AndroidView(factory = { context ->
+                PreviewView(context).apply {
+                    importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    var pinchRatio = 1f
+                    var multiTouch = false
+                    val scale = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                        override fun onScaleBegin(detector: ScaleGestureDetector): Boolean { pinchRatio = latestModel.value.zoom; return latestZoomRange.value != null }
+                        override fun onScale(detector: ScaleGestureDetector): Boolean {
+                            val range = latestZoomRange.value ?: return false
+                            pinchRatio = (pinchRatio * detector.scaleFactor).coerceIn(range.minRatio.toFloat(), range.maxRatio.toFloat())
+                            latestZoom.value(pinchRatio)
+                            return true
+                        }
+                    })
+                    val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
+                        override fun onDown(event: MotionEvent) = true
+                        override fun onSingleTapUp(event: MotionEvent): Boolean {
+                            if (latestInteractive.value && controller.focus(event.x, event.y)) {
+                                point = Offset(event.x, event.y); tapSequence++
+                            }
+                            return true
+                        }
+                        override fun onFling(first: MotionEvent?, last: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
+                            if (first != null && first.y < height / 2 && last.y - first.y > 80 * resources.displayMetrics.density && kotlin.math.abs(last.x - first.x) < last.y - first.y) {
+                                latestSettings.value(); return true
+                            }
+                            return false
+                        }
+                    })
+                    setOnTouchListener { target, event ->
+                        if (event.actionMasked == MotionEvent.ACTION_DOWN) multiTouch = false
+                        if (event.pointerCount > 1) multiTouch = true
+                        scale.onTouchEvent(event)
+                        if (!multiTouch) gestures.onTouchEvent(event)
+                        if (event.action == MotionEvent.ACTION_UP && !multiTouch) target.performClick()
+                        true
+                    }
+                    controller.attach(owner, this)
+                }
+            }, modifier = Modifier.fillMaxSize().semantics {
+                contentDescription = description
+                onClick(label = meteringLabel) { controller.centerFocus(); true }
+            }, onRelease = { controller.detach(it) })
+            Canvas(Modifier.fillMaxSize()) {
+                drawRect(if (pulse) CamColors.Ink else CamColors.Hairline, style = Stroke(if (pulse) 1.5.dp.toPx() else 0.75.dp.toPx()))
+                if (grid) {
+                    for (i in 1..2) {
+                        drawLine(CamColors.Ink.copy(alpha = 0.2f), Offset(size.width * i / 3, 0f), Offset(size.width * i / 3, size.height), 0.75.dp.toPx())
+                        drawLine(CamColors.Ink.copy(alpha = 0.2f), Offset(0f, size.height * i / 3), Offset(size.width, size.height * i / 3), 0.75.dp.toPx())
+                    }
+                }
+                point?.takeIf { ready }?.let { target ->
+                    val width = edge.dp.toPx()
+                    val x = target.x.coerceIn(width / 2, maxOf(width / 2, size.width - width / 2))
+                    val y = target.y.coerceIn(width / 2, maxOf(width / 2, size.height - width / 2))
+                    val color = when (model.focusFeedback) {
+                        FocusFeedback.AF_REPORTED_SUCCESS -> CamColors.Sage
+                        FocusFeedback.FAILED, FocusFeedback.AF_NOT_CONFIRMED -> CamColors.Amber
+                        else -> CamColors.Gold
+                    }.copy(alpha = alpha)
+                    val position = Offset(x - width / 2, y - width / 2)
+                    for (corner in listOf(Offset(0f, 0f), Offset(width, 0f), Offset(0f, width), Offset(width, width))) {
+                        val start = position + corner
+                        val horizontal = Offset(if (corner.x == 0f) 10.dp.toPx() else -10.dp.toPx(), 0f)
+                        val vertical = Offset(0f, if (corner.y == 0f) 10.dp.toPx() else -10.dp.toPx())
+                        drawLine(Color.Black.copy(alpha = alpha * 0.6f), start, start + horizontal, 3.5.dp.toPx())
+                        drawLine(Color.Black.copy(alpha = alpha * 0.6f), start, start + vertical, 3.5.dp.toPx())
+                        drawLine(color, start, start + horizontal, 1.5.dp.toPx())
+                        drawLine(color, start, start + vertical, 1.5.dp.toPx())
+                    }
+                    drawCircle(color, 1.5.dp.toPx(), Offset(x, y))
+                }
+            }
+            if (reticleVisible && point != null && ev != null && ready) {
+                val x = with(density) { point!!.x.toDp() + 32.dp }.coerceIn(0.dp, maxOf(0.dp, stageWidth - 56.dp))
+                val y = with(density) { point!!.y.toDp() - 42.dp }.coerceIn(0.dp, maxOf(0.dp, stageHeight - 110.dp))
+                Column(Modifier.offset(x, y).width(56.dp).height(110.dp).background(CamColors.Glass, androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+                    .progressSemantics(evDraft.toFloat(), ev.minIndex.toFloat()..ev.maxIndex.toFloat())
+                    .semantics { contentDescription = exposureLabel; setProgress { value -> evDraft = value.roundToInt().coerceIn(ev.minIndex, ev.maxIndex); tapSequence++; evRequest(evDraft); true } }
+                    .pointerInput(ev) { detectVerticalDragGestures { change, _ ->
+                        change.consume()
+                        evDraft = (ev.maxIndex - (change.position.y / size.height).coerceIn(0f, 1f) * (ev.maxIndex - ev.minIndex)).roundToInt().coerceIn(ev.minIndex, ev.maxIndex)
+                        tapSequence++
+                        evRequest(evDraft)
+                    } }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
+                    CamIcon(CameraGlyph.SUN, Modifier.size(20.dp), color = CamColors.Gold)
+                    Text(String.format(locale, "%+.1f", ev.evAt(evDraft)), color = CamColors.Gold, fontSize = 12.sp, style = CamTelemetry)
+                    Canvas(Modifier.width(20.dp).height(48.dp)) {
+                        drawLine(CamColors.Hairline, Offset(center.x, 0f), Offset(center.x, size.height), 2.dp.toPx())
+                        val fraction = if (ev.maxIndex == ev.minIndex) 0.5f else (ev.maxIndex - evDraft).toFloat() / (ev.maxIndex - ev.minIndex)
+                        drawCircle(CamColors.Gold, 3.dp.toPx(), Offset(center.x, size.height * fraction))
+                    }
+                }
+            }
+        }
+        if (!ready) recovery()
+    }
+}

@@ -1,0 +1,107 @@
+package com.precisioncam.app
+
+import android.Manifest
+import android.content.pm.ActivityInfo
+import android.graphics.Rect
+import android.os.Bundle
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.precisioncam.app.camera.CameraUiState
+import com.precisioncam.core.camera.PreviewLifecycle
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Real Compose/accessibility geometry and CameraX on the selected Android target; no screenshots. */
+@RunWith(AndroidJUnit4::class)
+class CameraPremiumUiTest {
+    @Test fun compactControlsAndSettingsRemainAccessibleInPortraitAndLandscape() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        instrumentation.uiAutomation.executeShellCommand("pm grant ${context.packageName} ${Manifest.permission.CAMERA}").use {
+            java.io.FileInputStream(it.fileDescriptor).use { stream -> stream.readBytes() }
+        }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            fun snapshot(): CameraUiState {
+                var state: CameraUiState? = null
+                scenario.onActivity { state = ViewModelProvider(it)[CameraViewModel::class.java].camera.ui }
+                return state!!
+            }
+            fun ready() {
+                val end = android.os.SystemClock.elapsedRealtime() + 35_000
+                while (android.os.SystemClock.elapsedRealtime() < end) {
+                    val state = snapshot()
+                    if (state.camera.preview == PreviewLifecycle.ACTIVE && !state.controlsBusy) return
+                    Thread.sleep(100)
+                }
+                fail("Camera not ready: ${snapshot().notice}")
+            }
+            fun find(label: String, progress: Boolean = false): AccessibilityNodeInfo {
+                val end = android.os.SystemClock.elapsedRealtime() + 10_000
+                while (android.os.SystemClock.elapsedRealtime() < end) {
+                    val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
+                    instrumentation.uiAutomation.rootInActiveWindow?.let(queue::add)
+                    while (queue.isNotEmpty()) {
+                        val node = queue.removeFirst()
+                        if ((node.contentDescription?.toString() == label || node.text?.toString() == label) && node.isVisibleToUser && (!progress || node.rangeInfo != null)) return node
+                        repeat(node.childCount) { node.getChild(it)?.let(queue::add) }
+                    }
+                    Thread.sleep(100)
+                }
+                throw AssertionError("Missing visible UI node: $label")
+            }
+            fun target(label: String) {
+                val node = find(label)
+                val bounds = Rect().also(node::getBoundsInScreen)
+                val minimum = (48 * context.resources.displayMetrics.density).toInt() - 2
+                assertTrue("$label width", bounds.width() >= minimum)
+                assertTrue("$label height", bounds.height() >= minimum)
+                val root = Rect().also { instrumentation.uiAutomation.rootInActiveWindow!!.getBoundsInScreen(it) }
+                assertTrue("$label outside window", root.contains(bounds))
+            }
+            fun click(label: String) { assertTrue("$label clickable", find(label).performAction(AccessibilityNodeInfo.ACTION_CLICK)) }
+            for (orientation in listOf(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)) {
+                scenario.onActivity { it.requestedOrientation = orientation }
+                val expectedConfiguration = if (orientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) android.content.res.Configuration.ORIENTATION_PORTRAIT else android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                val orientationDeadline = android.os.SystemClock.elapsedRealtime() + 10_000
+                var actual = 0
+                while (android.os.SystemClock.elapsedRealtime() < orientationDeadline) {
+                    scenario.onActivity { actual = it.resources.configuration.orientation }
+                    if (actual == expectedConfiguration) break
+                    Thread.sleep(100)
+                }
+                assertEquals(expectedConfiguration, actual)
+                ready()
+                target(context.getString(R.string.take_photo))
+                target(context.getString(R.string.quick_settings))
+                if (snapshot().choices.size > 1) target(context.getString(R.string.switch_camera))
+                val previewBounds = Rect().also { find(context.getString(R.string.live_viewfinder)).getBoundsInScreen(it) }
+                assertEquals(orientation == ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, previewBounds.width() > previewBounds.height())
+                click(context.getString(R.string.quick_settings))
+                val grid = find(context.getString(R.string.grid_label))
+                assertTrue(grid.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                click(context.getString(R.string.close_panel))
+                ready()
+            }
+            click(context.getString(R.string.quick_settings))
+            click(context.getString(R.string.feedback_title))
+            find(context.getString(R.string.feedback_privacy))
+            // Opening the draft does not launch a chooser or transmit anything.
+            find(context.getString(R.string.feedback_share))
+            click(context.getString(R.string.close_panel))
+            val state = snapshot()
+            val token = state.camera.generation!!
+            val ev = state.capabilities?.controls?.exposureCompensation?.availableFor(token)
+            if (ev != null && android.os.Build.VERSION.SDK_INT >= 24) {
+                click(context.getString(R.string.quick_settings))
+                click(context.getString(R.string.ev_control))
+                val progress = find(context.getString(R.string.ev_control), true)
+                assertTrue(progress.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id,
+                    Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, ev.maxIndex.toFloat()) }))
+            }
+        }
+    }
+}

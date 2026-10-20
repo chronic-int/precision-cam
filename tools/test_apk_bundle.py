@@ -71,7 +71,9 @@ class ApkPolicyTest(unittest.TestCase):
         text = self.p1_badging().replace("-dev", "-internal").replace("Dev Preview", "Internal Preview").replace("application-debuggable\n", "")
         with self.assertRaises(ValueError):
             manifest_policy(text, "", "internalTesting", "p1")
-        manifest_policy(text.replace("versionCode='2'", "versionCode='3'"), "", "internalTesting", "p1")
+        manifest_policy(text.replace("versionCode='2'", "versionCode='4'"), "", "internalTesting", "p1")
+        with self.assertRaises(ValueError):
+            manifest_policy(text.replace("versionCode='2'", "versionCode='3'"), "", "internalTesting", "p1")
 
     def test_debug_manifest_reports_identity_and_internal_permission(self):
         result = manifest_policy(BADGING, "", "debug")
