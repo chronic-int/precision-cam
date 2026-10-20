@@ -132,3 +132,15 @@ Building on Codex's successful Jetpack Compose implementation of Obsidian Optics
 | [docs/ux/ADAPTIVE_QUALITY_EXPERIENCE.md](../ux/ADAPTIVE_QUALITY_EXPERIENCE.md) | **Adaptive Quality Profiles UX:** Multi-stage capture UX for Natural, Precision Adaptive, and Maximum Quality; verified profile admission gating; estimated vs measured processing disclosure; honest fallback handling for thermal/memory limits (`PhotoDecision.fallbackReasons`, `GovernorFallback`); and durable private recovery flows. |
 | [docs/qa/P1_10_VISUAL_PERFORMANCE_GATE.md](P1_10_VISUAL_PERFORMANCE_GATE.md) | **Visual & Performance Gate:** Five separated latency domains (UI, Preview, Acquisition, Processing, Publication); Compose overdraw hygiene; Android 6–9 unverified physical compatibility disclosure; 8 guided feedback triage categories; and reconciled acceptance matrix. |
 | [docs/qa/P1_10_ANTIGRAVITY_HANDOFF.md](P1_10_ANTIGRAVITY_HANDOFF.md) | **Technical Handoff & Prioritized Roadmap:** Prioritized action items for Codex, factual correction ledger, accessible interaction checklist, and canonical evidence references. |
+
+---
+
+## 10. P1.12 Premium UX & Physical Device Test Readiness Package
+
+Following the integration into `integration/p0` (`f816d8b`) and aligned with Codex's tested source (`437200c4e9f8ac8923cd3e3e3ff46e7d46030576`) and canonical HEAD (`32af956647cb620399713e288debe4ebea962498`), Antigravity has delivered the complete **P1.12 Premium UX & Device Test Readiness Package**:
+
+| Specification Document | Purpose & Key Contents |
+| :--- | :--- |
+| [docs/ux/P1_12_VISUAL_POLISH_HANDOFF.md](../ux/P1_12_VISUAL_POLISH_HANDOFF.md) | **Three-App Architecture & Visual Polish:** Details the 3-app architecture (Normal `com.precisioncam.app`, Camera Lab `com.precisioncam.app.lab`, CPU Lab `com.precisioncam.neurallab`). Separates implemented runtime work from proposed visual polish (Obsidian Top Capsule, subdued mode label, 140ms thumbnail scale-in, vernier EV scrubber, separated alert hierarchy). Documents High-Res as NOT IMPLEMENTED and CPU neural controls as analytic benchmarks (zero image enhancement). |
+| [docs/qa/P1_12_PHYSICAL_TEST_SCRIPT.md](P1_12_PHYSICAL_TEST_SCRIPT.md) | **20–30 Minute Physical Test Protocol:** Safe, non-destructive step-by-step checklist for the owner prioritizing Camera Lab and CPU Lab while strictly confirming that the normal installed app and its retained photos remain untouched. Includes certificate checks, permission, FIT_CENTER, PCLAB_ JPEG capture, 4.5s contact-pause EV, zoom, settings inspection, and CPU control runs. Prohibits app uninstallation and mismatched-certificate updates. |
+| [docs/qa/P1_12_EXPERIMENTAL_ACCEPTANCE_MATRIX.md](P1_12_EXPERIMENTAL_ACCEPTANCE_MATRIX.md) | **Experimental Acceptance & Test Readiness Matrix:** Full evidence tracking across exact audit numbers (173 JVM, 31 Python APK, 13 Normal Android API 29, 18 Camera Lab API 29, 5 CPU Lab tests on each tested API 28/29 AVD). Marks all physical device checks as NOT RUN and owner aesthetic review as UNDER REVIEW. |
