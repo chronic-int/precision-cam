@@ -100,12 +100,17 @@ alignment evidence and review triage are in the
 assignment. Current implementation and actual test evidence are in the
 [P1 implementation report](docs/coordination/P1_CODEX_IMPLEMENTATION_REPORT.md)
 and [Android runtime contract](docs/architecture/P1_ANDROID_RUNTIME.md).
-The P1.9 follow-up introduces the modular Obsidian UI and bounded photographic
-resolution/measurement improvements. Read the [current redesign report](docs/coordination/P1_PREMIUM_REDESIGN_REPORT.md),
+The earlier P1.9 follow-up introduced the modular Obsidian UI and bounded photographic
+resolution/measurement improvements. Read the [P1.9 redesign report](docs/coordination/P1_PREMIUM_REDESIGN_REPORT.md),
 [quality investigation and physical comparison protocol](docs/coordination/P1_IMAGE_QUALITY_INVESTIGATION.md),
-and [legacy status](docs/coordination/P1_LEGACY_COMPATIBILITY_STATUS.md). Earlier physical
-results do not validate this new build. Default preview identity is 0.1.9-p1-dev,
-versionCode 3; controlled candidates require an explicitly allocated code above 3.
+and [legacy status](docs/coordination/P1_LEGACY_COMPATIBILITY_STATUS.md).
+P1.10 raises ordinary JPEG exploration to 12.9 MP, records resolution sources and
+separate performance stages, and keeps the 32 MiB payload gate. P1.11 adds planning
+contracts and an isolated host CPU control experiment; no neural enhancement is active
+in the camera APK. Read the [resolution/performance report](docs/coordination/P1_10_RESOLUTION_PERFORMANCE_REPORT.md)
+and [neural feasibility report](docs/coordination/P1_11_NEURAL_FEASIBILITY_REPORT.md).
+Earlier physical results do not validate this build. Default identity is 0.1.10-p1-dev,
+versionCode 4; controlled candidates require an explicitly allocated code above 4.
 GitHub Actions validates JVM contracts and Android compile/lint in separate jobs.
 An optional manual `emulator_tests` input also runs permission UI, CameraX and
 storage instrumentation on an isolated API 29 emulator. This remains separate

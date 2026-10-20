@@ -65,6 +65,13 @@ class CameraRuntimeTest {
                 assertTrue(fileMeasurement.encodedPayloadPreserved)
                 assertTrue(fileMeasurement.width > 0)
                 assertTrue(measured.shutterToCallbackMillis >= 0)
+                assertNotNull(measured.requested)
+                assertNotNull(measured.advertised)
+                assertTrue(measured.requested!!.pixels <= 12_900_000)
+                assertNotNull(measured.jpegCopyMillis)
+                assertNotNull(measured.responsiveness)
+                assertNotNull(measured.storageTimings)
+                android.util.Log.i("P110Performance", com.precisioncam.app.feedback.FeedbackReport.create(saved, "isolated instrumentation sample; not physical quality evidence", true, false))
                 if (saved.choices.size > 1) {
                     scenario.onActivity { ViewModelProvider(it)[CameraViewModel::class.java].camera.switchCamera() }
                     val switched = await("Camera switch") { it.camera.preview == PreviewLifecycle.ACTIVE && it.camera.generation?.cameraId != generation.cameraId && !it.controlsBusy }
@@ -90,6 +97,7 @@ class CameraRuntimeTest {
                 retained += rotatedPhoto.retained.map { it.token }.filterNot { it in preexistingRetained }
                 if (Build.VERSION.SDK_INT >= 29) assertEquals(CameraNotice.SAVED, rotatedPhoto.notice)
                 assertEquals(PreviewLifecycle.ACTIVE, rotatedPhoto.camera.preview)
+                android.util.Log.i("P110Performance", com.precisioncam.app.feedback.FeedbackReport.create(rotatedPhoto, "isolated landscape instrumentation sample; not physical quality evidence", true, false))
             }
         } finally {
             published.forEach { instrumentation.targetContext.contentResolver.delete(it, null, null) }

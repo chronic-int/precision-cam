@@ -40,15 +40,16 @@ import java.util.concurrent.TimeUnit
 
 data class RetainedPhoto(val token: String, val displayName: String, val createdMillis: Long, val decodable: Boolean)
 data class PhotoFileMeasurement(val width: Int, val height: Int, val bytes: Long, val exposureSeconds: Double?, val iso: Int?, val orientation: Int, val encodedPayloadPreserved: Boolean)
-data class PhotoWriteResult(val outcome: CaptureOutcome, val failure: CameraError? = null, val measurement: PhotoFileMeasurement? = null)
+data class PhotoStorageTimings(val privateWriteMillis: Double?, val renderValidateMillis: Double?, val publicationMillis: Double?, val totalMillis: Double)
+data class PhotoWriteResult(val outcome: CaptureOutcome, val failure: CameraError? = null, val measurement: PhotoFileMeasurement? = null, val timings: PhotoStorageTimings? = null)
 
 /** All IO calls run on a serialized worker; private viewing only constructs a granted URI. */
 class PhotoRepository(private val context: Context) {
     private val resolver = context.contentResolver
     // P0 backup/transfer exclusions and allowBackup=false cover both private directories.
-    private val images = File(context.filesDir, "captures").apply { check(isDirectory || mkdirs()) }
-    private val originals = File(context.filesDir, "capture-originals").apply { check(isDirectory || mkdirs()) }
-    private val journal = File(context.filesDir, "photo-journal").apply { check(isDirectory || mkdirs()) }
+    private val images by lazy { File(context.filesDir, "captures").apply { check(isDirectory || mkdirs()) } }
+    private val originals by lazy { File(context.filesDir, "capture-originals").apply { check(isDirectory || mkdirs()) } }
+    private val journal by lazy { File(context.filesDir, "photo-journal").apply { check(isDirectory || mkdirs()) } }
     private val tokenPattern = Regex("[a-f0-9]{32}")
     private data class Entry(
         val token: String, val created: Long, val complete: Boolean = false,
@@ -116,6 +117,12 @@ class PhotoRepository(private val context: Context) {
     }
 
     @Synchronized fun save(bytes: ByteArray, rotation: Int, publish: Boolean = true): PhotoWriteResult {
+        val started = System.nanoTime()
+        var written: Double? = null
+        var rendered: Double? = null
+        var published: Double? = null
+        fun elapsed(since: Long) = (System.nanoTime() - since) / 1_000_000.0
+        fun measured(result: PhotoWriteResult) = result.copy(timings = PhotoStorageTimings(written, rendered, published, elapsed(started)))
         var entry = Entry(UUID.randomUUID().toString().replace("-", ""), System.currentTimeMillis(), rotation = rotation,
             capturedLength = bytes.size, capturedSha256 = hex(MessageDigest.getInstance("SHA-256").digest(bytes)))
         try {
@@ -126,7 +133,10 @@ class PhotoRepository(private val context: Context) {
             val output = atomic.startWrite()
             try { output.write(bytes); output.fd.sync(); atomic.finishWrite(output) }
             catch (error: Exception) { atomic.failWrite(output); throw error }
+            written = elapsed(started)
+            val renderStarted = System.nanoTime()
             entry = render(entry)
+            rendered = elapsed(renderStarted)
             val file = image(entry.token)
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(file.path, bounds)
@@ -135,11 +145,14 @@ class PhotoRepository(private val context: Context) {
                 exif.getAttributeDouble(ExifInterface.TAG_EXPOSURE_TIME, 0.0).takeIf { it > 0 && it.isFinite() },
                 exif.getAttributeInt(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, 0).takeIf { it > 0 },
                 exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 0), true)
-            return (if (publish) publishEntry(entry) else PhotoWriteResult(CaptureOutcome.Retained(entry.retained()))).copy(measurement = measurement)
+            val publishStarted = System.nanoTime()
+            val result = if (publish) publishEntry(entry) else PhotoWriteResult(CaptureOutcome.Retained(entry.retained()))
+            published = if (publish) elapsed(publishStarted) else null
+            return measured(result.copy(measurement = measurement))
         } catch (error: Exception) {
             // Never delete the only captured copy after a write, EXIF or publication error.
-            return if (image(entry.token).exists() || original(entry.token).exists()) PhotoWriteResult(CaptureOutcome.Retained(entry.retained()), classify(error))
-            else PhotoWriteResult(CaptureOutcome.Failed(classify(error)), classify(error))
+            return measured(if (image(entry.token).exists() || original(entry.token).exists()) PhotoWriteResult(CaptureOutcome.Retained(entry.retained()), classify(error))
+            else PhotoWriteResult(CaptureOutcome.Failed(classify(error)), classify(error)))
         }
     }
 

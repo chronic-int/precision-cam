@@ -53,7 +53,7 @@ def manifest_policy(badging, xmltree, variant, phase="p0"):
     if phase == "p1":
         require("-p1" in version_name and int(version_code) >= 2, "P1 requires its own preview version and code")
         if variant == "internalTesting":
-            require(int(version_code) > 3, "P1 internal testing code must be allocated above debug code 3")
+            require(int(version_code) > 4, "P1 internal testing code must be allocated above debug code 4")
     require(re.search(r"^minSdkVersion:'23'$", badging, re.M), "Expected minSdk 23")
     require(re.search(r"^targetSdkVersion:'37'$", badging, re.M), "Expected targetSdk 37")
     label = "Precision Cam Dev Preview" if variant == "debug" else "Precision Cam Internal Preview"

@@ -8,19 +8,23 @@ import android.hardware.camera2.CameraManager
 import android.os.Build
 import android.util.Size
 import com.precisioncam.core.device.*
+import com.precisioncam.core.camera.JpegResolutionInventory
+import com.precisioncam.core.camera.PhotoDimensions
 
 data class CameraDescription(
     val capabilities: CameraCapabilities, val logical: Boolean,
     val previewSizes: List<Size>, val jpegSizes: List<Size>,
     val realtimeTimestamps: Boolean,
+    val resolutions: JpegResolutionInventory,
 )
 
 /** Real Camera2 API inspection; advertised individual outputs are never invented combinations. */
 class AndroidCapabilityProbe(context: Context) : CapabilityProbe {
     private val manager = context.getSystemService(CameraManager::class.java)
-    override suspend fun inspect(generation: SessionGeneration): CameraCapabilities = describe(generation).capabilities
+    override suspend fun inspect(generation: SessionGeneration): CameraCapabilities = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { describe(generation).capabilities }
 
     fun describe(generation: SessionGeneration): CameraDescription {
+        check(android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) { "Capability discovery must run off main" }
         val characteristics = manager.getCameraCharacteristics(generation.cameraId)
         val requests = (characteristics.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: intArrayOf()).toSet()
         fun advertised(present: Boolean, source: String) = CapabilityEvidence(
@@ -57,6 +61,13 @@ class AndroidCapabilityProbe(context: Context) : CapabilityProbe {
             runCatching { ManualExposure(iso.lower, iso.upper, exposure.lower, exposure.upper) }.getOrNull() else null
         val evidence = advertised(true, "Live Camera2 characteristics read; control execution not yet verified")
         val outputs = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+        fun dimensions(values: Array<Size>?) = values?.map { PhotoDimensions(it.width, it.height) }
+        val maximum = if (Build.VERSION.SDK_INT >= 31) characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP_MAXIMUM_RESOLUTION) else null
+        val inventory = JpegResolutionInventory(generation,
+            dimensions(outputs?.getOutputSizes(ImageFormat.JPEG)).orEmpty(),
+            dimensions(outputs?.getHighResolutionOutputSizes(ImageFormat.JPEG)),
+            maximum?.let { dimensions(it.getOutputSizes(ImageFormat.JPEG)).orEmpty() + dimensions(it.getHighResolutionOutputSizes(ImageFormat.JPEG)).orEmpty() },
+            Build.VERSION.SDK_INT >= 31 && CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_ULTRA_HIGH_RESOLUTION_SENSOR in requests)
         val capabilities = CameraCapabilities(generation.cameraId, facing, level, generation,
             physicalCameraIds = if (Build.VERSION.SDK_INT >= 28) characteristics.physicalCameraIds.toSet() else emptySet(),
             features = mapOf(
@@ -72,6 +83,7 @@ class AndroidCapabilityProbe(context: Context) : CapabilityProbe {
             outputs?.getOutputSizes(SurfaceTexture::class.java)?.toList().orEmpty(),
             outputs?.getOutputSizes(ImageFormat.JPEG)?.toList().orEmpty(),
             characteristics.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE) == CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME,
+            inventory,
         )
     }
 }

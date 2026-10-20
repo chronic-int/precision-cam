@@ -6,8 +6,8 @@ plugins {
 val previewVersionCode = providers.gradleProperty("precisionVersionCode").map { value ->
     value.toIntOrNull()?.also { require(it in 1..2_100_000_000) { "Invalid precisionVersionCode" } }
         ?: error("precisionVersionCode must be a positive integer")
-}.getOrElse(3)
-val previewVersionName = providers.gradleProperty("precisionVersionName").getOrElse("0.1.9-p1")
+}.getOrElse(4)
+val previewVersionName = providers.gradleProperty("precisionVersionName").getOrElse("0.1.10-p1")
 require(Regex("[0-9]+\\.[0-9]+\\.[0-9]+(?:-[A-Za-z0-9.-]+)?").matches(previewVersionName)) {
     "precisionVersionName must be a filename-safe semantic preview version"
 }

@@ -23,7 +23,10 @@ class FeedbackReportTest {
     @Test fun automaticFieldsAreAllowlistedAndMeasurementsRequireOptIn() {
         val model = CameraUiState(selected = "private-camera-id", lastPublished = Uri.parse("content://private/path"),
             measurements = CaptureMeasurements(PhotoDimensions(4000, 3000), PhotoDimensions(4000, 3000), 90, 95, 100.0, null,
-                FrameMeasurement(918273645, 8_000_000, 100, 4, 2, 1, 0.5f)))
+                FrameMeasurement(918273645, 8_000_000, 100, 4, 2, 1, 0.5f),
+                requested = PhotoDimensions(4096, 3072),
+                advertised = com.precisioncam.core.camera.JpegResolutionInventory(SessionGeneration("private-camera-id", "private-process", 1),
+                    listOf(PhotoDimensions(4096, 3072)), emptyList(), null, false)))
         val report = JSONObject(FeedbackReport.create(model, "A controlled test", false, false))
         assertEquals(setOf("schema", "app_version", "version_code", "android_api", "device_category", "stage", "status_code", "description"), report.keys().asSequence().toSet())
         assertFalse(report.toString().contains("private"))
@@ -33,6 +36,11 @@ class FeedbackReportTest {
         assertFalse(optedIn.contains("918273645"))
         assertFalse(optedIn.contains("content://"))
         assertFalse(optedIn.contains("private-camera-id"))
+        assertFalse(optedIn.contains("private-process"))
+        val metrics = JSONObject(optedIn).getJSONObject("last_capture_measurements")
+        assertEquals("4096x3072", metrics.getString("requested_dimensions"))
+        assertEquals("4096x3072", metrics.getJSONArray("advertised_normal_jpeg").getString(0))
+        assertTrue(metrics.isNull("advertised_maximum_sensor_jpeg"))
     }
     @Test fun frameMatchingIsExactAndNeverCrossesGeneration() {
         val frames = FrameMeasurements()

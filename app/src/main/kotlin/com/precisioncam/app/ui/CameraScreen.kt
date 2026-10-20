@@ -214,11 +214,11 @@ import kotlin.math.roundToInt
         }
     }
     if (retainedOpen) RetainedMediaPanel(controller, model, review, save, export) { retainedOpen = false }
-    if (infoOpen) TechnicalPanel(model) { infoOpen = false }
+    if (infoOpen) TechnicalPanel(model, remember(current) { controller.previewResponsiveness() }) { infoOpen = false }
     if (feedbackOpen) FeedbackPanel(model, shareFeedback) { feedbackOpen = false }
 }
 
-@Composable private fun TechnicalPanel(model: CameraUiState, dismiss: () -> Unit) {
+@Composable private fun TechnicalPanel(model: CameraUiState, responsiveness: PreviewResponsiveness?, dismiss: () -> Unit) {
     AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(R.string.technical_info)) }, text = {
         Column(Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("${stringResource(R.string.app_title)} ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
@@ -226,7 +226,10 @@ import kotlin.math.roundToInt
             Text(stringResource(R.string.natural_jpeg), color = CamColors.Sage)
             Text("FIT_CENTER · no UI crop. Optical framing must be checked against the saved photo.")
             Text("Preview ${model.previewDimensions?.let { "${it.width} × ${it.height}" } ?: "unknown"}; JPEG ${model.photoDimensions?.let { "${it.width} × ${it.height}" } ?: "unknown"}.")
+            Text("Ordinary JPEG request ${model.requestedPhotoDimensions?.let { "${it.width} × ${it.height}" } ?: "unknown"}; exploration ceiling 12.9 MP. Advertised high-resolution sizes are discovery only, not an enabled mode.")
             Text("The front preview can be mirrored while the saved JPEG is unmirrored. Compare framing and orientation before relying on it.")
+            Text("Preview responsiveness snapshot (independent of shutter). UI callbacks and sensor results are separate proxies, not displayed frame rate.")
+            responsiveness?.let { Text(remember(it) { FeedbackReport.previewCadence(it).toString(2) }, style = CamTelemetry.copy(fontSize = 11.sp)) }
             model.camera.generation?.let { current ->
                 Text(stringResource(when (model.capabilities?.facing) {
                     com.precisioncam.core.device.Facing.FRONT -> R.string.front_camera
@@ -238,7 +241,7 @@ import kotlin.math.roundToInt
             Text("Last capture (not a quality score)", style = MaterialTheme.typography.titleSmall)
             val value = model.measurements
             if (value == null) Text("No measurements in this session.")
-            else Text(FeedbackReport.create(model, "", true, false).let { org.json.JSONObject(it).getJSONObject("last_capture_measurements").toString(2) }, style = CamTelemetry.copy(fontSize = 11.sp))
+            else Text(remember(value) { FeedbackReport.create(model, "", true, false).let { org.json.JSONObject(it).getJSONObject("last_capture_measurements").toString(2) } }, style = CamTelemetry.copy(fontSize = 11.sp))
         }
     }, confirmButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.close_panel)) } })
 }
@@ -247,7 +250,7 @@ import kotlin.math.roundToInt
     var description by remember { mutableStateOf("") }
     var include by remember { mutableStateOf(false) }
     val tablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
-    val report = FeedbackReport.create(model, description, include, tablet)
+    val report = remember(model.measurements, model.notice, model.camera.photo.outcome, description, include, tablet) { FeedbackReport.create(model, description, include, tablet) }
     val includeLabel = stringResource(R.string.feedback_metrics)
     AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(R.string.feedback_title)) }, text = {
         Column(Modifier.heightIn(max = 450.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {

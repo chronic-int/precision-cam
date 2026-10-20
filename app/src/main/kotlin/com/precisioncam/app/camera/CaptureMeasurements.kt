@@ -29,4 +29,11 @@ data class CaptureMeasurements(
     val saved: com.precisioncam.app.media.PhotoFileMeasurement? = null,
     val facing: com.precisioncam.core.device.Facing = com.precisioncam.core.device.Facing.UNKNOWN,
     val shutterToStorageResultMillis: Double? = null,
+    val requested: PhotoDimensions? = null,
+    val advertised: com.precisioncam.core.camera.JpegResolutionInventory? = null,
+    val jpegCopyMillis: Double? = null,
+    val responsiveness: PreviewResponsiveness? = null,
+    val storageTimings: com.precisioncam.app.media.PhotoStorageTimings? = null,
+    val managedUsedBytesAfterCopy: Long? = null,
+    val nativeAllocatedBytesAfterCopy: Long? = null,
 )

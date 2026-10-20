@@ -15,4 +15,12 @@ class JpegPayloadTest {
         assertFalse(JpegPayload.fingerprint(jpeg(1, 8).inputStream()).contentEquals(JpegPayload.fingerprint(jpeg(1, 9).inputStream())))
     }
     @Test(expected = IllegalStateException::class) fun incompleteHeaderIsRejected() { JpegPayload.fingerprint(byteArrayOf(-1, -40, -1).inputStream()) }
+    @Test fun chunkBoundariesDoNotChangeFingerprintOrAcceptTruncatedSegments() {
+        val bytes = byteArrayOf(-1, -40, -1, -31, -1, -1) + ByteArray(65533) { 3 } + byteArrayOf(-1, -38, 0, 2, 8, -1, -39)
+        val shortReads = object : java.io.ByteArrayInputStream(bytes) {
+            override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, minOf(len, 7))
+        }
+        assertArrayEquals(JpegPayload.fingerprint(bytes.inputStream()), JpegPayload.fingerprint(shortReads))
+        assertThrows(IllegalStateException::class.java) { JpegPayload.fingerprint(bytes.copyOf(65500).inputStream()) }
+    }
 }

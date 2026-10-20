@@ -80,6 +80,8 @@ data class CameraUiState(
     val previewDimensions: PhotoDimensions? = null,
     val photoDimensions: PhotoDimensions? = null,
     val measurements: CaptureMeasurements? = null,
+    val resolutionInventory: JpegResolutionInventory? = null,
+    val requestedPhotoDimensions: PhotoDimensions? = null,
 )
 
 /** Camera commands/state/effects are serialized on main; JPEG and provider IO use separate bounded workers. */
@@ -95,6 +97,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
     private val captureId = AtomicReference<String?>(null)
     private val probe = AndroidCapabilityProbe(app)
     private val frames = FrameMeasurements()
+    private val responsiveness = PreviewResponsivenessMonitor()
     private val repository = PhotoRepository(app)
     private val preferences = app.getSharedPreferences("camera-permission", Context.MODE_PRIVATE)
     private val processNonce = UUID.randomUUID().toString()
@@ -128,6 +131,8 @@ class CameraCoordinator(context: Context) : CaptureSession {
     var ui by mutableStateOf(CameraUiState())
         private set
     override val state: CameraState get() = ui.camera
+    fun previewResponsiveness(): PreviewResponsiveness? =
+        if (state.preview == PreviewLifecycle.ACTIVE && state.generation?.let(::usable) == true) responsiveness.snapshot() else null
     private val thermal = ThermalMonitor(app) { current, blocked, recovered ->
         ui = ui.copy(thermal = current)
         if (blocked && !state.thermalBlocked) { send(CameraEvent.CriticalThermal); ui = ui.copy(notice = CameraNotice.COOLING) }
@@ -196,46 +201,63 @@ class CameraCoordinator(context: Context) : CaptureSession {
         }
         future.addListener({
             if (requestVersion != openVersion) return@addListener
-            opening = false
             if (disposed || !foreground || view == null || !granted() || state.thermalBlocked || binding != null) return@addListener
-            try { provider = future.get(); bind() }
+            try {
+                provider = future.get()
+                val tokens = provider!!.availableCameraInfos.map { info ->
+                    val id = Camera2CameraInfo.from(info).cameraId
+                    if (state.preview == PreviewLifecycle.DISCOVERING && state.generation?.cameraId == id) state.generation!!
+                    else generation(id).let { next ->
+                        // Switching away from a DISCOVERING placeholder invalidates it once
+                        // before Open; the new camera must still have a strictly newer token.
+                        if (state.preview == PreviewLifecycle.DISCOVERING) { check(next.number < Long.MAX_VALUE); next.copy(number = next.number + 1) } else next
+                    }
+                }
+                ui = ui.copy(controlsBusy = true)
+                scope.launch {
+                    val descriptions = withContext(Dispatchers.IO) { tokens.mapNotNull { runCatching { probe.describe(it) }.getOrNull() } }
+                    if (requestVersion != openVersion) return@launch
+                    opening = false
+                    if (disposed || !foreground || view == null || !granted() || state.thermalBlocked || binding != null) return@launch
+                    bind(descriptions)
+                }
+            }
             catch (_: Exception) { fail(if (granted()) CameraError.BIND_FAILED else CameraError.PERMISSION_REVOKED) }
         }, main)
     }
-    private fun bind() {
+    private fun bind(descriptions: List<CameraDescription>) {
         val provider = provider ?: return
         val view = view ?: return
         val owner = owner ?: return
         if (!foreground || !granted() || state.thermalBlocked) return
-        val choices = provider.availableCameraInfos.mapNotNull { info -> runCatching {
-            val id = Camera2CameraInfo.from(info).cameraId
-            val value = probe.describe(generation(id))
-            CameraChoice(id, value.capabilities.facing, value.logical)
-        }.getOrNull() }
+        val choices = descriptions.map { CameraChoice(it.capabilities.cameraId, it.capabilities.facing, it.logical) }
         val selected = choices.firstOrNull { it.id == ui.selected } ?: choices.firstOrNull { it.facing == Facing.BACK } ?: choices.firstOrNull()
+        val selectedDescription = descriptions.firstOrNull { it.capabilities.cameraId == selected?.id }
         ui = ui.copy(choices = choices, selected = selected?.id, controlsBusy = true, zoom = 1f, ev = 0, flashOn = false, focusFeedback = FocusFeedback.IDLE)
         val id = selected?.id ?: "unselected"
         if (state.preview != PreviewLifecycle.DISCOVERING || state.generation?.cameraId != id) {
             if (state.preview !in setOf(PreviewLifecycle.CLOSED, PreviewLifecycle.SUSPENDED, PreviewLifecycle.AWAITING_PERMISSION)) send(CameraEvent.SessionInvalidated(InvalidationReason.CONFIGURATION_CHANGED))
-            if (!send(CameraEvent.Open(true, generation(id)))) return
+            if (!send(CameraEvent.Open(true, selectedDescription?.capabilities?.generation ?: generation(id)))) return
         }
         if (selected == null) { fail(CameraError.NO_CAMERA, autoRetry = false); return }
         val token = state.generation ?: return
         try {
-            description = probe.describe(token)
+            check(selectedDescription?.capabilities?.generation == token)
+            description = selectedDescription
             binding = token; observation = BindingObservation(token)
             frames.reset(token)
-            val measurementCallback = object : CameraCaptureSession.CaptureCallback() {
+            fun measurementCallback(previewSource: Boolean) = object : CameraCaptureSession.CaptureCallback() {
                 override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
                     val timestamp = result.get(CaptureResult.SENSOR_TIMESTAMP) ?: return
                     frames.add(token, FrameMeasurement(timestamp, result.get(CaptureResult.SENSOR_EXPOSURE_TIME), result.get(CaptureResult.SENSOR_SENSITIVITY),
                         result.get(CaptureResult.CONTROL_AF_STATE), result.get(CaptureResult.CONTROL_AE_STATE), result.get(CaptureResult.CONTROL_AF_MODE), result.get(CaptureResult.LENS_FOCUS_DISTANCE)))
+                    if (previewSource && request.get(CaptureRequest.CONTROL_CAPTURE_INTENT) == CaptureRequest.CONTROL_CAPTURE_INTENT_PREVIEW) responsiveness.previewResult(token, timestamp)
                 }
             }
             send(CameraEvent.ProbeCompleted(token))
             val previewBuilder = Preview.Builder().setDynamicRange(DynamicRange.SDR).setTargetRotation(rotation())
                 .setResolutionSelector(selector(Size(1280, 960)))
-            Camera2Interop.Extender(previewBuilder).setSessionCaptureCallback(measurementCallback)
+            Camera2Interop.Extender(previewBuilder).setSessionCaptureCallback(measurementCallback(true))
             Camera2Interop.Extender(previewBuilder).setSessionStateCallback(object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(session: CameraCaptureSession) { main.execute {
                     if (!usable(token)) return@execute
@@ -245,15 +267,17 @@ class CameraCoordinator(context: Context) : CaptureSession {
                 override fun onConfigureFailed(session: CameraCaptureSession) { main.execute { if (usable(token)) fail(CameraError.BIND_FAILED) } }
             })
             val preview = previewBuilder.build()
-            val preferred = JpegCapturePolicy.preferred(description!!.jpegSizes.map { PhotoDimensions(it.width, it.height) })
+            val preferred = description!!.resolutions.ordinaryRequest(token)
                 ?: throw IllegalStateException("No bounded standard JPEG size")
+            ui = ui.copy(resolutionInventory = description!!.resolutions, requestedPhotoDimensions = preferred)
             val captureBuilder = ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                 .setOutputFormat(ImageCapture.OUTPUT_FORMAT_JPEG).setJpegQuality(JpegCapturePolicy.JPEG_QUALITY)
                 .setTargetRotation(rotation()).setResolutionSelector(ResolutionSelector.Builder()
                     .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
                     .setResolutionStrategy(ResolutionStrategy(Size(preferred.width, preferred.height), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
+                    .setAllowedResolutionMode(ResolutionSelector.PREFER_CAPTURE_RATE_OVER_HIGHER_RESOLUTION)
                     .setResolutionFilter { sizes, _ -> sizes.filter { it.width.toLong() * it.height <= JpegCapturePolicy.MAX_PIXELS } }.build())
-            Camera2Interop.Extender(captureBuilder).setSessionCaptureCallback(measurementCallback)
+            Camera2Interop.Extender(captureBuilder).setSessionCaptureCallback(measurementCallback(false))
             val capture = captureBuilder.build()
             this.preview = preview; imageCapture = capture
             preview.setSurfaceProvider(main) { request ->
@@ -298,7 +322,10 @@ class CameraCoordinator(context: Context) : CaptureSession {
         val capabilities = description?.capabilities ?: return
         ui = ui.copy(capabilities = capabilities.copy(sessions = listOf(verified)), notice = CameraNotice.READY,
             previewDimensions = PhotoDimensions(previewSize.width, previewSize.height), photoDimensions = PhotoDimensions(jpeg.width, jpeg.height))
-        if (send(CameraEvent.PreviewStarted(token))) runCatching { qualifyControls(token) }.onFailure { ui = ui.copy(controlsBusy = false, notice = CameraNotice.CONTROL_FAILED) }
+        if (send(CameraEvent.PreviewStarted(token))) {
+            responsiveness.start(token)
+            runCatching { qualifyControls(token) }.onFailure { ui = ui.copy(controlsBusy = false, notice = CameraNotice.CONTROL_FAILED) }
+        }
     }
     private fun evidence(token: SessionGeneration, source: String) = CapabilityEvidence(Support.VERIFIED, source, EvidenceOrigin.DEVICE_OBSERVATION, token)
     private fun controls(update: (ControlCapabilities) -> ControlCapabilities) {
@@ -384,8 +411,8 @@ class CameraCoordinator(context: Context) : CaptureSession {
         val oldPreview = preview; val oldCapture = imageCapture
         preview = null; imageCapture = null; boundCamera = null
         if (oldPreview != null && oldCapture != null) runCatching { provider?.unbind(oldPreview, oldCapture) }
-        frames.reset(null)
-        ui = ui.copy(capabilities = null, controlsBusy = false, flashOn = false, previewDimensions = null, photoDimensions = null, focusFeedback = FocusFeedback.IDLE)
+        frames.reset(null); responsiveness.stop()
+        ui = ui.copy(capabilities = null, controlsBusy = false, flashOn = false, previewDimensions = null, photoDimensions = null, focusFeedback = FocusFeedback.IDLE, resolutionInventory = null, requestedPhotoDimensions = null)
     }
     private fun send(event: CameraEvent): Boolean {
         val transition = CameraReducer.reduce(state, event) as? CameraTransition.Accepted ?: return false
@@ -424,6 +451,8 @@ class CameraCoordinator(context: Context) : CaptureSession {
             val realtimeTimestamps = description?.realtimeTimestamps == true
             val negotiated = capture.resolutionInfo?.resolution?.let { PhotoDimensions(it.width, it.height) }
             val facing = ui.capabilities?.facing ?: Facing.UNKNOWN
+            val requested = ui.requestedPhotoDimensions
+            val inventory = ui.resolutionInventory
             continuation.invokeOnCancellation { main.execute {
                 if (captureId.get() == id && state.photo.exposure == ExposureState.EXPOSING) {
                     send(CameraEvent.PhotoFailed(id, CameraError.CANCELLED)); captureId.set(null)
@@ -439,6 +468,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
             }, 15_000)
             try { capture.takePicture(captureExecutor, object : ImageCapture.OnImageCapturedCallback() {
                 override fun onCaptureSuccess(image: ImageProxy) {
+                    val callbackNanos = SystemClock.elapsedRealtimeNanos()
                     if (captureId.get() != id) { image.close(); main.execute { if (captureId.get() == null) ui = ui.copy(captureInFlight = false) }; return }
                     var permit = false
                     try {
@@ -447,14 +477,20 @@ class CameraCoordinator(context: Context) : CaptureSession {
                         val length = buffer.remaining()
                         val runtime = Runtime.getRuntime()
                         val available = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())
-                        check(length in 4..(32 * 1024 * 1024) && length.toLong() <= available / 3)
+                        check(JpegAdmission.assess(length.toLong(), available) == null)
+                        val copyStarted = SystemClock.elapsedRealtimeNanos()
                         val bytes = ByteArray(length); buffer.get(bytes)
+                        val copyMillis = (SystemClock.elapsedRealtimeNanos() - copyStarted) / 1_000_000.0
                         val rotation = image.imageInfo.rotationDegrees
                         val sensorTimestamp = image.imageInfo.timestamp
                         val frame = frames.exact(current, sensorTimestamp)
                         val measurements = CaptureMeasurements(negotiated, PhotoDimensions(image.width, image.height), rotation,
-                            capture.jpegQuality, (SystemClock.elapsedRealtimeNanos() - shutterNanos) / 1_000_000.0,
-                            CaptureTiming.shutterToExposureMillis(shutterNanos, frame?.timestampNanos, realtimeTimestamps), frame, facing = facing)
+                            capture.jpegQuality, (callbackNanos - shutterNanos) / 1_000_000.0,
+                            CaptureTiming.shutterToExposureMillis(shutterNanos, frame?.timestampNanos, realtimeTimestamps), frame, facing = facing,
+                            requested = requested, advertised = inventory, jpegCopyMillis = copyMillis,
+                            responsiveness = responsiveness.snapshot(),
+                            managedUsedBytesAfterCopy = runtime.totalMemory() - runtime.freeMemory(),
+                            nativeAllocatedBytesAfterCopy = android.os.Debug.getNativeHeapAllocatedSize())
                         image.close()
                         main.execute {
                             if (disposed) {
@@ -475,7 +511,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
                                         ui = ui.copy(ioBusy = false, captureInFlight = false)
                                         if (accepted) {
                                             val exact = measurements.exactFrame ?: frames.exact(current, sensorTimestamp)
-                                            ui = ui.copy(measurements = measurements.copy(saved = result.measurement, exactFrame = exact,
+                                            ui = ui.copy(measurements = measurements.copy(saved = result.measurement, exactFrame = exact, storageTimings = result.timings,
                                                 shutterToExposureMillis = CaptureTiming.shutterToExposureMillis(shutterNanos, exact?.timestampNanos, realtimeTimestamps),
                                                 shutterToStorageResultMillis = (SystemClock.elapsedRealtimeNanos() - shutterNanos) / 1_000_000.0))
                                         }
