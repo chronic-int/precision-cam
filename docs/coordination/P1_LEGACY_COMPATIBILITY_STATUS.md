@@ -48,6 +48,21 @@ Os resultados novos de JVM/Python/build/Lint e a execução de instrumentação
 disponível estão no [relatório final](P1_PREMIUM_REDESIGN_REPORT.md), com o commit
 correspondente. Os resultados antigos permanecem históricos.
 
+Execução nova de armazenamento/feedback no AVD API 28, código
+`e33f123d1c651594b347edcc2b7d3d23e16fb5a9`: **PASS**, 8 casos aprovados,
+0 falhas, 2 excluídos por exigirem API >=29; 2,877s. READ/WRITE foram revogadas
+antes da execução. Foi exercitada retenção privada com permissões ausentes/parciais,
+publicação após concessão, recuperação de escrita e sanitização sem recompressão,
+miniatura/orientação e privacidade do feedback. Os JPEGs de armazenamento eram
+fixtures sintéticas. Não se executou o percurso de câmara API 28 nesta revisão:
+**NOT RUN**, com o finding histórico ainda **OPEN**.
+
+No AVD API 29 local, o conjunto final passou 11 casos e excluiu 1 caso legacy,
+incluindo captura JPEG/publicação/troca/ciclo de vida e UI retrato/paisagem. Antes
+desse passe houve ausência/inconsistência de câmaras, timestamps repetidos/inválidos
+e timeouts JPEG; intermitência/causalidade permanecem **OPEN**. Não se deduz
+compatibilidade física antiga destes resultados modernos.
+
 | Plataforma | Estado físico desta entrega |
 | --- | --- |
 | API 23–28 | NOT RUN / UNVERIFIED; aparelho indisponível |

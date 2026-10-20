@@ -56,10 +56,35 @@ ou campo ausente não produz um atraso fabricado. O callback não é o instante 
 exposição. Os tempos partem da admissão no coordenador, não do contacto físico do
 dedo nem da entrega do evento Android. A publicação pode falhar; o tempo até ao
 resultado de armazenamento, por si só, não prova publicação.
+Timestamps não positivos são rejeitados. Esta protecção surgiu durante a investigação
+do AVD Windows API 29, que mostrou valores repetidos/não positivos e timeout de JPEG.
+O finding permanece aberto; nem esses valores nem a existência de preview demonstram
+que uma fotografia tenha sido adquirida. A correspondência não foi relaxada para
+fazer o emulador passar.
 
 Os valores EXIF vêm do pipeline do fabricante; a sua disponibilidade e exactidão
 não foram calibradas. Não se inferem velocidade do sujeito ou motion blur apenas
 a partir de ISO/exposição. Uma exposição longa e movimento são hipóteses a testar.
+
+### Observação limitada no emulador, sem equivalência a sensor físico
+
+No commit `e33f123d1c651594b347edcc2b7d3d23e16fb5a9`, uma aquisição manual da
+cena virtual API 29 produziu resolução negociada/adquirida/final de **1280×960**,
+214016 bytes, JPEG pedido 95, EXIF ISO 100 e 0,01 s, orientação 6. O resultado
+Camera2 coincidiu exactamente na geração/timestamp: AF INACTIVE, AE CONVERGED,
+ISO 100 e 10000000 ns. O JPEG codificado permaneceu igual após sanitização EXIF.
+Isto confirma a ligação entre observações desta execução e o ficheiro, não a
+qualidade de um sensor/ISP. O limite de 12,5 MP não faz upsampling de câmaras menores.
+
+Comando→callback: 1468,096619 ms; comando→resultado de armazenamento: 4252,11469 ms.
+São uma amostra de emulação Windows e incluem trabalho distinto; não são latência
+fotográfica física nem tempo puro de exposição. Comando→exposição ficou `null`:
+as condições de fonte REALTIME e instantes comparáveis não estavam reunidas;
+este relatório não exporta os timestamps para deduzir qual condição falhou.
+O pedido de focagem/medição apresentou **Metering request completed**, sem
+anunciar sucesso de AF ou nitidez. Os dados foram
+obtidos por opt-in manual na pré-visualização do relatório local, sem abrir o
+Sharesheet ou efectuar envio. [Observação sanitizada](evidence/p19-emulator/capture-observation.json).
 
 ## Protocolo físico comparativo a executar pelo proprietário
 

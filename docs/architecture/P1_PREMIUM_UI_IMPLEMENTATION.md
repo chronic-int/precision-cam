@@ -49,6 +49,12 @@ limitado actual estiver ocupado. O preview pode continuar activo durante a grava
   superior e slider, com reposição a zero. A retícula desaparece após inactividade.
 - Grelha 3×3 funcional. O tray contém apenas opções implementadas. About e feedback
   ficam fora do percurso principal de captura.
+- Em paisagem, os três atalhos secundários ocupam uma linha; a deslocação continua
+  disponível para janelas pequenas ou letras maiores. A animação não é usada como
+  sinal de que um destino acessível já está visível.
+- O PreviewView tem descrição e acção de medição ao centro para acessibilidade.
+  Grelha, opt-in de diagnóstico e sliders associam explicitamente nome, valor e
+  acção. Os testes nativos seguem o nó de acção do botão Material que contém o texto.
 
 ## Limites deliberados do blueprint
 
@@ -80,6 +86,10 @@ retenção privada, retry limitado e bloqueio térmico mantêm caminhos visívei
 O aviso de retenção continua a explicar a perda por desinstalação/limpeza de dados.
 O marcador de retenção persiste na barra superior, mesmo quando uma mensagem
 transitória desaparece. Não se anuncia publicação antes da confirmação do repositório.
+Uma falha fotográfica anterior conserva um aviso próprio mesmo quando o preview
+recupera; o diagnóstico continua a indicar PHOTO_CAPTURE_FAILED. Só a próxima
+admissão de obturador inicia um resultado novo. A recuperação do preview não apaga
+a falha nem a confunde com o resultado de exportação de uma retenção.
 
 **Voluntary feedback** é aberto pelo utilizador. Mostra o texto integral antes de
 **Share report…**. Só esse botão abre o Android Sharesheet; o utilizador escolhe
@@ -100,3 +110,7 @@ Texto escrito voluntariamente pode conter dados pessoais; a pré-visualização 
 Resultados, SHA do código testado, APK e limitações de retrato/paisagem constam de
 [P1_PREMIUM_REDESIGN_REPORT.md](../coordination/P1_PREMIUM_REDESIGN_REPORT.md).
 Não se reutiliza a confirmação visual da versão anterior como aceitação deste UI.
+As imagens em `docs/coordination/evidence/p19-emulator/` são screenshots autorizados
+de uma cena virtual de teste, sem fotografias do proprietário. Não medem qualidade
+fotográfica nem orientação física. Tamanho de letra ampliado, leitor de ecrã,
+ergonomia táctil e relação preview/JPEG em hardware exigem revisão adicional.
