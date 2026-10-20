@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="lab_status" type="id" />
+    <item name="lab_enable" type="id" />
+    <item name="lab_run_identity" type="id" />
+    <item name="lab_run_gaussian" type="id" />
+    <item name="lab_cancel" type="id" />
+</resources>

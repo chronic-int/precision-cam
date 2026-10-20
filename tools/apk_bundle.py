@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import sys
+import zipfile
 
 APPLICATION_ID = "com.precisioncam.app"
 BUILD_TOOLS = "36.0.0"
@@ -40,31 +41,38 @@ def normalize_fingerprint(value):
 
 def manifest_policy(badging, xmltree, variant, phase="p0"):
     require(phase in {"p0", "p1"}, "Unknown implementation phase")
+    require(variant in {"debug", "internalTesting", "lab", "neuralLab"}, "Unknown build variant")
+    require(variant not in {"lab", "neuralLab"} or phase == "p1", "Laboratories require explicit P1 attribution")
+    neural = variant == "neuralLab"
+    expected_id = "com.precisioncam.neurallab" if neural else APPLICATION_ID + (".lab" if variant == "lab" else "")
+    debuggable = variant != "internalTesting"
     package = re.search(r"^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'", badging, re.M)
     require(package is not None, "APK identity missing")
     app_id, version_code, version_name = package.groups()
-    require(app_id == APPLICATION_ID, "Unexpected application ID")
+    require(app_id == expected_id, "Unexpected application ID")
     require(version_code.isdecimal() and 0 < int(version_code) <= 2_100_000_000, "Invalid APK versionCode")
-    suffix = "-dev" if variant == "debug" else "-internal"
+    suffix = {"debug": "-dev", "internalTesting": "-internal", "lab": "-lab-dev", "neuralLab": "-cpu-lab-dev"}[variant]
     require(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?", version_name)
             and version_name.endswith(suffix), "Missing explicit preview versionName")
     if variant == "internalTesting":
         require(int(version_code) > 1, "Internal testing versionCode must be explicitly allocated above 1")
-    if phase == "p1":
+    if phase == "p1" and not neural:
         require("-p1" in version_name and int(version_code) >= 2, "P1 requires its own preview version and code")
         if variant == "internalTesting":
-            require(int(version_code) > 4, "P1 internal testing code must be allocated above debug code 4")
-    require(re.search(r"^minSdkVersion:'23'$", badging, re.M), "Expected minSdk 23")
+            require(int(version_code) > 5, "P1 internal testing code must be allocated above debug code 5")
+    min_sdk = 24 if neural else 23
+    require(re.search(rf"^minSdkVersion:'{min_sdk}'$", badging, re.M), "Unexpected minimum API")
     require(re.search(r"^targetSdkVersion:'37'$", badging, re.M), "Expected targetSdk 37")
-    label = "Precision Cam Dev Preview" if variant == "debug" else "Precision Cam Internal Preview"
+    label = {"debug": "Precision Cam Dev Preview", "internalTesting": "Precision Cam Internal Preview",
+             "lab": "Precision Cam Lab", "neuralLab": "Precision CPU Control Lab"}[variant]
     require(f"application-label:'{label}'" in badging.splitlines(), "Missing preview application label")
-    require(("application-debuggable" in badging.splitlines()) == (variant == "debug"), "Unexpected debuggable flag")
+    require(("application-debuggable" in badging.splitlines()) == debuggable, "Unexpected debuggable flag")
     test_only = re.search(r":testOnly\([^)]*\)=([^\s]+)", xmltree)
     require(test_only is None or test_only[1] in {"false", "0x00000000"}, "testOnly APK is unsuitable for ordinary installation")
     permissions = set(re.findall(r"^uses-permission[^:]*: name='([^']+)'", badging, re.M))
-    allowed = PERMISSIONS | ({"android.permission.CAMERA", "android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.READ_EXTERNAL_STORAGE"} if phase == "p1" else set())
+    allowed = {expected_id + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"} | ({"android.permission.CAMERA", "android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.READ_EXTERNAL_STORAGE"} if phase == "p1" and not neural else set())
     require(permissions <= allowed, "Unexpected camera foundation permission")
-    if phase == "p1":
+    if phase == "p1" and not neural:
         require("android.permission.CAMERA" in permissions, "P1 requires explicit camera permission")
         if "android.permission.WRITE_EXTERNAL_STORAGE" in permissions:
             require(re.search(r"^uses-permission[^:]*: name='android.permission.WRITE_EXTERNAL_STORAGE' maxSdkVersion='28'$", badging, re.M),
@@ -77,8 +85,37 @@ def manifest_policy(badging, xmltree, variant, phase="p0"):
                     "Only Android's bounded implicit legacy read permission is allowed")
     abis = re.search(r"^native-code: (.+)$", badging, re.M)
     return {"application_id": app_id, "version_code": int(version_code), "version_name": version_name,
-            "min_sdk": 23, "target_sdk": 37, "label": label, "debuggable": variant == "debug",
+            "min_sdk": min_sdk, "target_sdk": 37, "label": label, "debuggable": debuggable,
             "permissions": sorted(permissions), "native_abis": re.findall(r"'([^']+)'", abis[1]) if abis else []}
+
+
+def payload_policy(apk, variant):
+    """Inspect actual packaged bytes: no runtime/model can leak into a camera APK."""
+    expected = {
+        "assets/controls/identity.tflite": "c2ae61af8b9081ea1707608e8cd4bbffbd733cab4183f8b2e57c6dfaa6597c7a",
+        "assets/controls/blur_control.tflite": "c6b5543e0841fe5ee10f06fa59b1ed6b9594e335ea22ffe7e642a231fd30ce23",
+    }
+    with zipfile.ZipFile(apk) as archive:
+        names = archive.namelist()
+        models = {name for name in names if name.lower().endswith((".tflite", ".onnx"))}
+        runtime = any("litert" in name.lower() for name in names if name.startswith("lib/"))
+        dex_runtime = False
+        for name in names:
+            if re.fullmatch(r"classes\d*\.dex", name):
+                data = archive.read(name)
+                if b"com/google/ai/edge/litert/" in data or b"org/tensorflow/lite/" in data:
+                    dex_runtime = True; break
+        if variant == "neuralLab":
+            require(models == set(expected) and runtime and dex_runtime, "CPU lab requires exactly the two trusted controls and its isolated runtime")
+            for name, digest in expected.items():
+                data = archive.read(name)
+                require(len(data) == 1000 and hashlib.sha256(data).hexdigest() == digest, "Untrusted or changed control model")
+            require("assets/controls/LICENSE-CONTROLS.txt" in names, "Missing authored-control licence")
+            require(not any("gpu" in name.lower() or "npu" in name.lower() for name in names if name.startswith("lib/")), "Accelerated delegate is not authorized")
+        else:
+            require(not models and not runtime and not dex_runtime, "Inference assets/runtime leaked into the camera APK")
+    return {"model_assets": sorted(models), "inference_runtime_present": runtime and dex_runtime,
+            "photographic_enhancement_qualified": False}
 
 
 def signature_policy(stdout, expected_certificate=None):
@@ -123,8 +160,9 @@ def prepare(args):
     badging, _ = run([aapt2, "dump", "badging", args.apk])
     xmltree, _ = run([aapt2, "dump", "xmltree", args.apk, "--file", "AndroidManifest.xml"])
     metadata = manifest_policy(badging, xmltree, args.variant, args.phase)
+    payload = payload_policy(args.apk, args.variant)
     signing, warnings = run([java, "--enable-native-access=ALL-UNNAMED", "-jar", tools / "lib" / "apksigner.jar",
-                             "verify", "--verbose", "--print-certs", "--min-sdk-version", "23", args.apk])
+                             "verify", "--verbose", "--print-certs", "--min-sdk-version", str(metadata["min_sdk"]), args.apk])
     signature = signature_policy(signing, args.expected_certificate_sha256)
     run([tools / ("zipalign" + executable_suffix), "-c", "-P", "16", "4", args.apk])
     name = f"precision-cam-{metadata['version_name']}-vc{metadata['version_code']}-{args.commit}-{args.variant}.apk"
@@ -134,11 +172,13 @@ def prepare(args):
     shutil.copyfile(args.apk, target)
     digest = hashlib.sha256(target.read_bytes()).hexdigest()
     metadata.update(context)
+    metadata.update(payload)
     metadata.update({"schema": 1, "variant": args.variant, "filename": name, "apk_sha256": digest,
                      "build_tools": BUILD_TOOLS, "signature": signature, "alignment_verified": True,
                      "signing_warning_count": sum(line.startswith("WARNING:") for line in (signing + warnings).splitlines()),
                      "phase": args.phase,
-                     "camera_functionality": "not implemented" if args.phase == "p0" else "CameraX JPEG runtime implemented; physical validation not implied",
+                     "camera_functionality": "none; isolated authored CPU controls only" if args.variant == "neuralLab" else ("not implemented" if args.phase == "p0" else "CameraX JPEG runtime implemented; physical validation not implied"),
+                     "experimental_only": args.variant in {"lab", "neuralLab"},
                      "physical_installation": "not tested",
                      "publication_approved": False})
     (args.output_dir / "build-metadata.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
@@ -152,7 +192,7 @@ def main():
     parser.add_argument("--apk", type=Path, required=True)
     sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
     parser.add_argument("--sdk", type=Path, default=Path(sdk) if sdk else None)
-    parser.add_argument("--variant", choices=["debug", "internalTesting"], required=True)
+    parser.add_argument("--variant", choices=["debug", "internalTesting", "lab", "neuralLab"], required=True)
     parser.add_argument("--phase", choices=["p0", "p1"], default="p0", help="Explicit manifest/runtime policy; never infer implementation from a build")
     parser.add_argument("--commit", required=True)
     parser.add_argument("--output-dir", type=Path, required=True)

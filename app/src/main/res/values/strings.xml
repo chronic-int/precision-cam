@@ -69,4 +69,15 @@
     <string name="ev_reset">Reset exposure compensation</string>
     <string name="no_photos">No photograph to review yet</string>
     <string name="no_share_target">No app is available to share this report.</string>
+    <string name="lab_build_label" translatable="false">LAB</string>
+    <string name="lab_settings">Laboratory (internal)</string>
+    <string name="lab_disclosure">Experimental build, separate private storage. Natural JPEG remains independent. Experiments reset when this screen is recreated; nothing is uploaded.</string>
+    <string name="lab_enable">Enable local experiments</string>
+    <string name="lab_telemetry">Compact bound-resolution telemetry</string>
+    <string name="lab_resolution_truth">Sizes below are advertised discovery. They do not prove a high-resolution session or a completed capture. Telemetry describes the bound JPEG, not a promised saved resolution.</string>
+    <string name="lab_high_resolution_blocked">High-resolution capture disabled</string>
+    <string name="lab_high_resolution_capture">Experimental high-resolution capture</string>
+    <string name="lab_file_port_status">File-first media ingress exists for isolated tests. The camera acquisition adapter and physical native-memory/thermal qualification are not implemented. The normal 32 MiB JPEG gate remains.</string>
+    <string name="lab_open_cpu">Open separate CPU laboratory</string>
+    <string name="lab_cpu_not_installed">Install the private CPU Control Lab APK separately. No download or installation was started.</string>
 </resources>

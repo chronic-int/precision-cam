@@ -71,7 +71,7 @@ The standalone APK command is:
 
 On Windows use `.\gradlew.bat :app:assembleDebug`. This produces the development
 preview at `app/build/outputs/apk/debug/app-debug.apk`, application ID
-`com.precisioncam.app`, version `0.1.10-p1-dev` / code `4`, minimum Android 6.0
+`com.precisioncam.app`, version `0.1.12-p1-dev` / code `5`, minimum Android 6.0
 (API 23). These are manifest/build properties, not evidence of device installation.
 See [APK build, internal artifacts and installation](docs/coordination/APK_BUILD_AND_INSTALL.md)
 and [signing and proposed release architecture](docs/architecture/APK_DISTRIBUTION.md).
@@ -90,8 +90,8 @@ the default settings without coreOnly. Test report: core/contracts/build/reports
 tests/test/index.html. Debug APK: app/build/outputs/apk/debug/app-debug.apk.
 
 Observed results and NOT RUN device checks are recorded in
-[BUILD_AND_TEST_RESULTS.md](docs/coordination/BUILD_AND_TEST_RESULTS.md). All physical
-camera/quality/latency/thermal claims remain unverified until device testing.
+[BUILD_AND_TEST_RESULTS.md](docs/coordination/BUILD_AND_TEST_RESULTS.md). Physical
+camera/quality/latency/thermal claims require evidence for the tested revision.
 P0 canonical APIs and historical supporting corrections are in the
 [technical truth ledger](docs/coordination/P0_TECHNICAL_TRUTH_LEDGER.md); fresh
 alignment evidence and review triage are in the
@@ -110,8 +110,8 @@ contracts and an isolated host CPU control experiment; no neural enhancement is 
 in the camera APK. Read the [resolution/performance report](docs/coordination/P1_10_RESOLUTION_PERFORMANCE_REPORT.md)
 and [neural feasibility report](docs/coordination/P1_11_NEURAL_FEASIBILITY_REPORT.md).
 The late UX/QA handoff is reconciled in the [technical alignment](docs/coordination/P1_10_ANTIGRAVITY_TECHNICAL_ALIGNMENT.md).
-Earlier physical results do not validate this build. Default identity is 0.1.10-p1-dev,
-versionCode 4; controlled candidates require an explicitly allocated code above 4.
+Earlier physical results do not validate this build. Default identity is 0.1.12-p1-dev,
+versionCode 5; controlled candidates require an explicitly allocated code above 5.
 GitHub Actions validates JVM contracts and Android compile/lint in separate jobs.
 An optional manual `emulator_tests` input also runs permission UI, CameraX and
 storage instrumentation on an isolated API 29 emulator. This remains separate
@@ -141,8 +141,9 @@ edit/commit the same working tree or silently change ownership. Review the
 Commit related units; include commands and observed results. No force pushes,
 protected/default branch integration without owner approval.
 
-No accounts, telemetry SDKs, INTERNET permission, model downloads, proprietary
-SDKs, signing keys or production release are part of this alpha. Package/application ID
-remains com.precisioncam.app; changing its update identity requires owner review.
+The normal camera has no accounts, telemetry SDKs, INTERNET permission, model downloads
+or neural runtime. Its application ID remains com.precisioncam.app. Optional P1.12
+laboratories use separate IDs and private storage; see the [laboratory guide](docs/coordination/P1_12_LABORATORY_GUIDE.md).
+They are internal experiments, not a release or qualified photographic enhancement.
 SDKs, build caches, local paths and verification artifacts are
 ignored. Do not commit secrets, personal device identifiers or private images.

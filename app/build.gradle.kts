@@ -6,8 +6,8 @@ plugins {
 val previewVersionCode = providers.gradleProperty("precisionVersionCode").map { value ->
     value.toIntOrNull()?.also { require(it in 1..2_100_000_000) { "Invalid precisionVersionCode" } }
         ?: error("precisionVersionCode must be a positive integer")
-}.getOrElse(4)
-val previewVersionName = providers.gradleProperty("precisionVersionName").getOrElse("0.1.10-p1")
+}.getOrElse(5)
+val previewVersionName = providers.gradleProperty("precisionVersionName").getOrElse("0.1.12-p1")
 require(Regex("[0-9]+\\.[0-9]+\\.[0-9]+(?:-[A-Za-z0-9.-]+)?").matches(previewVersionName)) {
     "precisionVersionName must be a filename-safe semantic preview version"
 }
@@ -23,9 +23,17 @@ android {
         versionCode = previewVersionCode
         versionName = previewVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("boolean", "EXPERIMENTAL_BUILD", "false")
     }
     buildTypes {
         getByName("debug") { versionNameSuffix = "-dev" }
+        create("lab") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".lab"
+            versionNameSuffix = "-lab-dev"
+            buildConfigField("boolean", "EXPERIMENTAL_BUILD", "true")
+            matchingFallbacks += listOf("debug")
+        }
         create("internalTesting") {
             initWith(getByName("release"))
             isDebuggable = false
@@ -43,17 +51,43 @@ android {
     }
     buildFeatures { compose = true; buildConfig = true }
     lint { warningsAsErrors = true }
+    testBuildType = providers.gradleProperty("cameraTestBuildType").getOrElse("debug").also {
+        require(it in setOf("debug", "lab")) { "Only debug or lab camera instrumentation is supported" }
+    }
 }
 
 val verifyInternalTestingVersion = tasks.register("verifyInternalTestingVersion") {
     doLast {
-        check(providers.gradleProperty("precisionVersionCode").isPresent && previewVersionCode > 3) {
-            "Controlled testing requires an explicitly allocated precisionVersionCode greater than 3; signing is a separate owner-controlled step"
+        check(providers.gradleProperty("precisionVersionCode").isPresent && previewVersionCode > 5) {
+            "Controlled testing requires an explicitly allocated precisionVersionCode greater than 5; signing is a separate owner-controlled step"
         }
     }
 }
 tasks.matching { it.name == "preInternalTestingBuild" }.configureEach {
     dependsOn(verifyInternalTestingVersion)
+}
+
+tasks.register("verifyNoInferenceInCamera") {
+    group = "verification"
+    doLast {
+        for (variant in listOf("debug", "lab")) {
+            val artifacts = configurations.getByName("${variant}RuntimeClasspath").resolvedConfiguration.resolvedArtifacts
+            check(artifacts.none { it.moduleVersion.id.group.startsWith("com.google.ai.edge.litert") || it.moduleVersion.id.group == "org.tensorflow" }) {
+                "Inference runtime must remain outside the camera APKs"
+            }
+        }
+        logger.lifecycle("Camera debug/lab dependency graphs contain no LiteRT/TensorFlow runtime")
+    }
+}
+
+// AGP9 exposes merged BuildConfig fields through the Variant API, not the old DSL getters.
+androidComponents.onVariants { variant ->
+    val fields = requireNotNull(variant.buildConfigFields) { "BuildConfig must remain enabled" }
+    val expected = if (variant.buildType == "lab") "true" else "false"
+    val verify = tasks.register("verify${variant.name.replaceFirstChar { it.uppercase() }}ExperimentalFlag") {
+        doLast { check(fields.get()["EXPERIMENTAL_BUILD"]?.value.toString() == expected) { "Incorrect experimental flag for ${variant.name}" } }
+    }
+    tasks.named("verifyNoInferenceInCamera") { dependsOn(verify) }
 }
 
 dependencies {

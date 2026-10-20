@@ -27,7 +27,7 @@ Output: `app/build/outputs/apk/debug/app-debug.apk`. Default identity:
 | Property | Value |
 | --- | --- |
 | Application ID | com.precisioncam.app (unchanged; no build-type ID suffix) |
-| versionName / versionCode | 0.1.10-p1-dev / 4 |
+| versionName / versionCode | 0.1.12-p1-dev / 5 |
 | Launcher label | Precision Cam Dev Preview |
 | In-app status | P1 / Internal camera alpha; Natural JPEG only |
 | Minimum / target API | 23 (Android 6.0) / 37 |
@@ -192,3 +192,10 @@ and [APK verification tool](https://developer.android.com/tools/apksigner) expla
 identity/signature checks. Installation success must be evidenced separately;
 current P1 evidence is in [P1_CODEX_IMPLEMENTATION_REPORT.md](P1_CODEX_IMPLEMENTATION_REPORT.md).
 The earlier [APK_DISTRIBUTION_REPORT.md](APK_DISTRIBUTION_REPORT.md) is P0 history.
+
+## P1.12 isolated variants
+
+Normal debug remains minSdk23 with no inference dependency. The optional camera
+Lab and API24 CPU control application have independent IDs and storage. Use the
+[P1.12 laboratory guide](P1_12_LABORATORY_GUIDE.md) for their build, private artifacts,
+model limitations and non-destructive physical-test procedure. Neither is publicly distributed.

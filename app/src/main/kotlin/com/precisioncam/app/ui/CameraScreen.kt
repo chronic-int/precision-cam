@@ -61,6 +61,9 @@ import kotlin.math.roundToInt
     var trayOpen by remember { mutableStateOf(false) }
     var infoOpen by remember { mutableStateOf(false) }
     var feedbackOpen by remember { mutableStateOf(false) }
+    var labOpen by remember { mutableStateOf(false) }
+    var labEnabled by remember { mutableStateOf(false) }
+    var labTelemetry by remember { mutableStateOf(false) }
     var zoomOpen by remember { mutableStateOf(false) }
     var evOpen by remember { mutableStateOf(false) }
     var grid by rememberSaveable { mutableStateOf(false) }
@@ -115,6 +118,10 @@ import kotlin.math.roundToInt
                     openSettings = { trayOpen = true; zoomOpen = false; evOpen = false }) {
                     CameraRecovery(model, requestPermission, settings, controller::retry)
                 }
+                if (BuildConfig.EXPERIMENTAL_BUILD && labEnabled && labTelemetry && ready && !noticeVisible && !urgent && !model.camera.photo.busy && !model.ioBusy)
+                    Box(Modifier.align(Alignment.TopCenter).padding(12.dp)) {
+                        BoundResolutionTelemetry(model.photoDimensions?.width ?: 0, model.photoDimensions?.height ?: 0)
+                    }
                 if (ready) Box(Modifier.align(Alignment.TopCenter).padding(horizontal = 16.dp, vertical = 12.dp)) {
                     AnimatedVisibility(!urgent && (noticeVisible || model.camera.photo.busy || model.ioBusy), enter = fadeIn(), exit = fadeOut()) {
                         Text(cameraNotice(model), color = CamColors.Ink, fontSize = 12.sp,
@@ -166,11 +173,14 @@ import kotlin.math.roundToInt
                 }
                 AnimatedVisibility(trayOpen, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
                     Column(Modifier.fillMaxWidth().heightIn(max = if (landscape) 240.dp else 360.dp).background(CamColors.Glass, RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp))
-                        .verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        .padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(stringResource(R.string.quick_settings), style = MaterialTheme.typography.titleMedium)
                             CamIconButton(stringResource(R.string.close_panel), CameraGlyph.CLOSE) { trayOpen = false }
                         }
+                        // Dismiss stays visible when accessibility focus scrolls the settings body.
+                        Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { grid = !grid }
                             .clearAndSetSemantics {
                                 contentDescription = gridLabel; role = Role.Switch
@@ -193,6 +203,8 @@ import kotlin.math.roundToInt
                             TextButton(onClick = { trayOpen = false; infoOpen = true }) { CamIcon(CameraGlyph.INFO); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.technical_info)) }
                             TextButton(onClick = { trayOpen = false; feedbackOpen = true }) { Text(stringResource(R.string.feedback_title)) }
                         }
+                        if (BuildConfig.EXPERIMENTAL_BUILD) TextButton(onClick = { trayOpen = false; labOpen = true }) { Text(stringResource(R.string.lab_settings)) }
+                        }
                     }
                 }
             }
@@ -203,7 +215,10 @@ import kotlin.math.roundToInt
                 if (flash) CamIconButton(stringResource(if (model.flashOn) R.string.flash_on else R.string.flash_off),
                     if (model.flashOn) CameraGlyph.FLASH else CameraGlyph.FLASH_OFF, enabled = interactive, color = if (model.flashOn) CamColors.Gold else CamColors.Ink) { haptic(); controller.toggleFlash() }
                 else Spacer(Modifier.size(48.dp))
-                CamIconButton(stringResource(R.string.quick_settings), CameraGlyph.CHEVRON) { trayOpen = !trayOpen; zoomOpen = false; evOpen = false }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (BuildConfig.EXPERIMENTAL_BUILD) Text(stringResource(R.string.lab_build_label), color = CamColors.Amber, style = CamTelemetry, fontSize = 11.sp)
+                    CamIconButton(stringResource(R.string.quick_settings), CameraGlyph.CHEVRON) { trayOpen = !trayOpen; zoomOpen = false; evOpen = false }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (model.retained.isNotEmpty()) {
                         val label = pluralStringResource(R.plurals.unexported_count, model.retained.size, model.retained.size)
@@ -223,6 +238,8 @@ import kotlin.math.roundToInt
     if (retainedOpen) RetainedMediaPanel(controller, model, review, save, export) { retainedOpen = false }
     if (infoOpen) TechnicalPanel(model, remember(current) { controller.previewResponsiveness() }) { infoOpen = false }
     if (feedbackOpen) FeedbackPanel(model, shareFeedback) { feedbackOpen = false }
+    if (BuildConfig.EXPERIMENTAL_BUILD && labOpen) LaboratoryPanel(model, labEnabled, labTelemetry,
+        enable = { labEnabled = it; if (!it) labTelemetry = false }, telemetry = { labTelemetry = it }) { labOpen = false }
 }
 
 @Composable private fun TechnicalPanel(model: CameraUiState, responsiveness: PreviewResponsiveness?, dismiss: () -> Unit) {

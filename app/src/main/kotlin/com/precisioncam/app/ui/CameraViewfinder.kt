@@ -187,7 +187,8 @@ private data class MeteringPointUi(val generation: com.precisioncam.core.device.
                 Column(Modifier.offset(x, y).width(56.dp).height(110.dp).background(CamColors.Glass, androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
                     .clearAndSetSemantics {
                         contentDescription = exposureLabel
-                        progressBarRangeInfo = ProgressBarRangeInfo(evDraft.toFloat(), ev.minIndex.toFloat()..ev.maxIndex.toFloat())
+                        progressBarRangeInfo = ProgressBarRangeInfo(evDraft.toFloat(), ev.minIndex.toFloat()..ev.maxIndex.toFloat(),
+                            (ev.maxIndex.toLong() - ev.minIndex - 1).coerceIn(0, Int.MAX_VALUE.toLong()).toInt())
                         setProgress { value -> evDraft = value.roundToInt().coerceIn(ev.minIndex, ev.maxIndex); tapSequence++; evRequest(evDraft); true }
                     }
                     .pointerInput(model.camera.generation) {
