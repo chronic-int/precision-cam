@@ -31,7 +31,9 @@ class PhotoRepositoryTest {
     private val ownedTokens = mutableSetOf<String>()
     private val ownedUris = mutableSetOf<android.net.Uri>()
     private fun fixture(): ByteArray {
-        val bitmap = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GRAY) }
+        val bitmap = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888).apply {
+            setPixels(IntArray(64 * 48) { index -> val x = index % 64; val y = index / 64; Color.rgb((x * 17) % 256, (y * 31) % 256, if ((x + y) % 2 == 0) 0 else 255) }, 0, 64, 0, 0, 64, 48)
+        }
         val output = ByteArrayOutputStream()
         bitmap.compress(Bitmap.CompressFormat.JPEG, 95, output); bitmap.recycle()
         val file = File.createTempFile("storage-fixture", ".jpg", context.cacheDir)
@@ -84,6 +86,11 @@ class PhotoRepositoryTest {
         assertEquals(100, exif.getAttributeInt(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, 0))
         assertEquals("2026:10:19 12:00:00", exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL))
         assertTrue(repository.privateViewUri(token).authority!!.endsWith(".retained"))
+        assertArrayEquals(original(token).inputStream().use(com.precisioncam.core.media.JpegPayload::fingerprint),
+            derived(token).inputStream().use(com.precisioncam.core.media.JpegPayload::fingerprint))
+        val before = android.graphics.BitmapFactory.decodeFile(original(token).path)
+        val after = android.graphics.BitmapFactory.decodeFile(derived(token).path)
+        try { assertTrue(before.sameAs(after)) } finally { before.recycle(); after.recycle() }
     }
     @Test fun interruptedSanitizationCanBeRebuiltFromExactOriginal() {
         val token = retain(); markInterrupted(token)

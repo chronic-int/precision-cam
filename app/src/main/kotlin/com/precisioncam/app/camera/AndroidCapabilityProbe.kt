@@ -12,6 +12,7 @@ import com.precisioncam.core.device.*
 data class CameraDescription(
     val capabilities: CameraCapabilities, val logical: Boolean,
     val previewSizes: List<Size>, val jpegSizes: List<Size>,
+    val realtimeTimestamps: Boolean,
 )
 
 /** Real Camera2 API inspection; advertised individual outputs are never invented combinations. */
@@ -70,6 +71,7 @@ class AndroidCapabilityProbe(context: Context) : CapabilityProbe {
             Build.VERSION.SDK_INT >= 28 && CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_LOGICAL_MULTI_CAMERA in requests,
             outputs?.getOutputSizes(SurfaceTexture::class.java)?.toList().orEmpty(),
             outputs?.getOutputSizes(ImageFormat.JPEG)?.toList().orEmpty(),
+            characteristics.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE) == CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME,
         )
     }
 }

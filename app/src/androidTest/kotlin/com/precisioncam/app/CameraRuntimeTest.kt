@@ -26,6 +26,7 @@ class CameraRuntimeTest {
         }
         val published = mutableSetOf<android.net.Uri>()
         val retained = mutableSetOf<String>()
+        val preexistingRetained = com.precisioncam.app.media.PhotoRepository(instrumentation.targetContext).retained().map { it.token }.toSet()
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 fun snapshot(): CameraUiState {
@@ -53,9 +54,17 @@ class CameraRuntimeTest {
                 val saved = await("JPEG terminal result") { !it.captureInFlight && it.notice in setOf(CameraNotice.SAVED, CameraNotice.RETAINED) }
                 assertEquals(PreviewLifecycle.ACTIVE, saved.camera.preview)
                 saved.lastPublished?.let { published += it }
-                retained += saved.retained.map { it.token }
+                retained += saved.retained.map { it.token }.filterNot { it in preexistingRetained }
                 if (Build.VERSION.SDK_INT >= 29) assertEquals(CameraNotice.SAVED, saved.notice)
                 assertTrue(saved.lastPublished != null || saved.retained.any { it.decodable })
+                assertNotNull(saved.measurements)
+                val measured = saved.measurements!!
+                assertEquals(95, measured.jpegQualityRequested)
+                assertNotNull(measured.saved)
+                val fileMeasurement = measured.saved!!
+                assertTrue(fileMeasurement.encodedPayloadPreserved)
+                assertTrue(fileMeasurement.width > 0)
+                assertTrue(measured.shutterToCallbackMillis >= 0)
                 if (saved.choices.size > 1) {
                     scenario.onActivity { ViewModelProvider(it)[CameraViewModel::class.java].camera.switchCamera() }
                     val switched = await("Camera switch") { it.camera.preview == PreviewLifecycle.ACTIVE && it.camera.generation?.cameraId != generation.cameraId && !it.controlsBusy }
@@ -78,7 +87,7 @@ class CameraRuntimeTest {
                 scenario.onActivity { ViewModelProvider(it)[CameraViewModel::class.java].camera.takePhoto() }
                 val rotatedPhoto = await("Landscape JPEG") { !it.captureInFlight && it.notice in setOf(CameraNotice.SAVED, CameraNotice.RETAINED) }
                 rotatedPhoto.lastPublished?.let { published += it }
-                retained += rotatedPhoto.retained.map { it.token }
+                retained += rotatedPhoto.retained.map { it.token }.filterNot { it in preexistingRetained }
                 if (Build.VERSION.SDK_INT >= 29) assertEquals(CameraNotice.SAVED, rotatedPhoto.notice)
                 assertEquals(PreviewLifecycle.ACTIVE, rotatedPhoto.camera.preview)
             }

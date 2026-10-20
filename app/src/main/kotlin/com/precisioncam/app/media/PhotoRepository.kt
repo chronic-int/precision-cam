@@ -39,7 +39,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 data class RetainedPhoto(val token: String, val displayName: String, val createdMillis: Long, val decodable: Boolean)
-data class PhotoWriteResult(val outcome: CaptureOutcome, val failure: CameraError? = null)
+data class PhotoFileMeasurement(val width: Int, val height: Int, val bytes: Long, val exposureSeconds: Double?, val iso: Int?, val orientation: Int, val encodedPayloadPreserved: Boolean)
+data class PhotoWriteResult(val outcome: CaptureOutcome, val failure: CameraError? = null, val measurement: PhotoFileMeasurement? = null)
 
 /** All IO calls run on a serialized worker; private viewing only constructs a granted URI. */
 class PhotoRepository(private val context: Context) {
@@ -126,7 +127,15 @@ class PhotoRepository(private val context: Context) {
             try { output.write(bytes); output.fd.sync(); atomic.finishWrite(output) }
             catch (error: Exception) { atomic.failWrite(output); throw error }
             entry = render(entry)
-            return if (publish) publishEntry(entry) else PhotoWriteResult(CaptureOutcome.Retained(entry.retained()))
+            val file = image(entry.token)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.path, bounds)
+            val exif = ExifInterface(file)
+            val measurement = PhotoFileMeasurement(bounds.outWidth, bounds.outHeight, file.length(),
+                exif.getAttributeDouble(ExifInterface.TAG_EXPOSURE_TIME, 0.0).takeIf { it > 0 && it.isFinite() },
+                exif.getAttributeInt(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, 0).takeIf { it > 0 },
+                exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 0), true)
+            return (if (publish) publishEntry(entry) else PhotoWriteResult(CaptureOutcome.Retained(entry.retained()))).copy(measurement = measurement)
         } catch (error: Exception) {
             // Never delete the only captured copy after a write, EXIF or publication error.
             return if (image(entry.token).exists() || original(entry.token).exists()) PhotoWriteResult(CaptureOutcome.Retained(entry.retained()), classify(error))
@@ -289,8 +298,9 @@ class PhotoRepository(private val context: Context) {
     private fun legacyGranted(): Boolean = permissionGranted(Manifest.permission.WRITE_EXTERNAL_STORAGE) && permissionGranted(Manifest.permission.READ_EXTERNAL_STORAGE)
 
     private fun sanitize(file: File, rotation: Int) {
+        val encodedBefore = FileInputStream(file).use(JpegPayload::fingerprint)
         val exif = ExifInterface(file)
-        val photographicTags = listOf("ExposureTime", "FNumber", "PhotographicSensitivity", "FocalLength", "DateTimeOriginal", "ColorSpace", "WhiteBalance", "MakerNote")
+        val photographicTags = listOf("ExposureTime", "FNumber", "PhotographicSensitivity", "FocalLength", "DateTimeOriginal", "ColorSpace", "WhiteBalance", "MakerNote", "ExposureBiasValue", "ExposureProgram", "MeteringMode", "ShutterSpeedValue", "ApertureValue", "Flash")
         val preserved = photographicTags.associateWith(exif::getAttribute)
         val orientation = when (rotation) { 90 -> ExifInterface.ORIENTATION_ROTATE_90; 180 -> ExifInterface.ORIENTATION_ROTATE_180; 270 -> ExifInterface.ORIENTATION_ROTATE_270; else -> ExifInterface.ORIENTATION_NORMAL }
         exif.setAttribute(ExifInterface.TAG_ORIENTATION, orientation.toString())
@@ -303,6 +313,7 @@ class PhotoRepository(private val context: Context) {
         check(checked.getAttributeInt(ExifInterface.TAG_ORIENTATION, 0) == orientation)
         check(privateTags.all { checked.getAttribute(it) == null })
         check(preserved.all { (tag, value) -> checked.getAttribute(tag) == value })
+        check(encodedBefore.contentEquals(FileInputStream(file).use(JpegPayload::fingerprint))) { "JPEG coding changed during metadata preparation" }
     }
     private fun validate(open: () -> InputStream) {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

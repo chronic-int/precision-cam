@@ -5,10 +5,14 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.ImageFormat
 import android.hardware.camera2.CameraCaptureSession
+import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.CaptureResult
+import android.hardware.camera2.TotalCaptureResult
 import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Size
 import android.view.Surface
 import androidx.camera.camera2.interop.Camera2CameraInfo
@@ -72,6 +76,10 @@ data class CameraUiState(
     val captureInFlight: Boolean = false, val retained: List<RetainedPhoto> = emptyList(),
     val lastPublished: Uri? = null, val thermal: ThermalState = ThermalState.UNKNOWN,
     val notice: CameraNotice = CameraNotice.STARTING,
+    val focusFeedback: FocusFeedback = FocusFeedback.IDLE,
+    val previewDimensions: PhotoDimensions? = null,
+    val photoDimensions: PhotoDimensions? = null,
+    val measurements: CaptureMeasurements? = null,
 )
 
 /** Camera commands/state/effects are serialized on main; JPEG and provider IO use separate bounded workers. */
@@ -86,6 +94,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
     private val memoryPermit = PhotoWorkers.memory
     private val captureId = AtomicReference<String?>(null)
     private val probe = AndroidCapabilityProbe(app)
+    private val frames = FrameMeasurements()
     private val repository = PhotoRepository(app)
     private val preferences = app.getSharedPreferences("camera-permission", Context.MODE_PRIVATE)
     private val processNonce = UUID.randomUUID().toString()
@@ -204,7 +213,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
             CameraChoice(id, value.capabilities.facing, value.logical)
         }.getOrNull() }
         val selected = choices.firstOrNull { it.id == ui.selected } ?: choices.firstOrNull { it.facing == Facing.BACK } ?: choices.firstOrNull()
-        ui = ui.copy(choices = choices, selected = selected?.id, controlsBusy = true, zoom = 1f, ev = 0, flashOn = false)
+        ui = ui.copy(choices = choices, selected = selected?.id, controlsBusy = true, zoom = 1f, ev = 0, flashOn = false, focusFeedback = FocusFeedback.IDLE)
         val id = selected?.id ?: "unselected"
         if (state.preview != PreviewLifecycle.DISCOVERING || state.generation?.cameraId != id) {
             if (state.preview !in setOf(PreviewLifecycle.CLOSED, PreviewLifecycle.SUSPENDED, PreviewLifecycle.AWAITING_PERMISSION)) send(CameraEvent.SessionInvalidated(InvalidationReason.CONFIGURATION_CHANGED))
@@ -215,9 +224,18 @@ class CameraCoordinator(context: Context) : CaptureSession {
         try {
             description = probe.describe(token)
             binding = token; observation = BindingObservation(token)
+            frames.reset(token)
+            val measurementCallback = object : CameraCaptureSession.CaptureCallback() {
+                override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
+                    val timestamp = result.get(CaptureResult.SENSOR_TIMESTAMP) ?: return
+                    frames.add(token, FrameMeasurement(timestamp, result.get(CaptureResult.SENSOR_EXPOSURE_TIME), result.get(CaptureResult.SENSOR_SENSITIVITY),
+                        result.get(CaptureResult.CONTROL_AF_STATE), result.get(CaptureResult.CONTROL_AE_STATE), result.get(CaptureResult.CONTROL_AF_MODE), result.get(CaptureResult.LENS_FOCUS_DISTANCE)))
+                }
+            }
             send(CameraEvent.ProbeCompleted(token))
             val previewBuilder = Preview.Builder().setDynamicRange(DynamicRange.SDR).setTargetRotation(rotation())
                 .setResolutionSelector(selector(Size(1280, 960)))
+            Camera2Interop.Extender(previewBuilder).setSessionCaptureCallback(measurementCallback)
             Camera2Interop.Extender(previewBuilder).setSessionStateCallback(object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(session: CameraCaptureSession) { main.execute {
                     if (!usable(token)) return@execute
@@ -227,9 +245,16 @@ class CameraCoordinator(context: Context) : CaptureSession {
                 override fun onConfigureFailed(session: CameraCaptureSession) { main.execute { if (usable(token)) fail(CameraError.BIND_FAILED) } }
             })
             val preview = previewBuilder.build()
-            val capture = ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-                .setOutputFormat(ImageCapture.OUTPUT_FORMAT_JPEG).setJpegQuality(95)
-                .setTargetRotation(rotation()).setResolutionSelector(selector(Size(1920, 1440))).build()
+            val preferred = JpegCapturePolicy.preferred(description!!.jpegSizes.map { PhotoDimensions(it.width, it.height) })
+                ?: throw IllegalStateException("No bounded standard JPEG size")
+            val captureBuilder = ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                .setOutputFormat(ImageCapture.OUTPUT_FORMAT_JPEG).setJpegQuality(JpegCapturePolicy.JPEG_QUALITY)
+                .setTargetRotation(rotation()).setResolutionSelector(ResolutionSelector.Builder()
+                    .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                    .setResolutionStrategy(ResolutionStrategy(Size(preferred.width, preferred.height), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
+                    .setResolutionFilter { sizes, _ -> sizes.filter { it.width.toLong() * it.height <= JpegCapturePolicy.MAX_PIXELS } }.build())
+            Camera2Interop.Extender(captureBuilder).setSessionCaptureCallback(measurementCallback)
+            val capture = captureBuilder.build()
             this.preview = preview; imageCapture = capture
             preview.setSurfaceProvider(main) { request ->
                 if (!usable(token)) { request.willNotProvideSurface(); return@setSurfaceProvider }
@@ -271,7 +296,8 @@ class CameraCoordinator(context: Context) : CaptureSession {
         ))
         val verified = observation?.verified(configuration, token) ?: return
         val capabilities = description?.capabilities ?: return
-        ui = ui.copy(capabilities = capabilities.copy(sessions = listOf(verified)), notice = CameraNotice.READY)
+        ui = ui.copy(capabilities = capabilities.copy(sessions = listOf(verified)), notice = CameraNotice.READY,
+            previewDimensions = PhotoDimensions(previewSize.width, previewSize.height), photoDimensions = PhotoDimensions(jpeg.width, jpeg.height))
         if (send(CameraEvent.PreviewStarted(token))) runCatching { qualifyControls(token) }.onFailure { ui = ui.copy(controlsBusy = false, notice = CameraNotice.CONTROL_FAILED) }
     }
     private fun evidence(token: SessionGeneration, source: String) = CapabilityEvidence(Support.VERIFIED, source, EvidenceOrigin.DEVICE_OBSERVATION, token)
@@ -358,7 +384,8 @@ class CameraCoordinator(context: Context) : CaptureSession {
         val oldPreview = preview; val oldCapture = imageCapture
         preview = null; imageCapture = null; boundCamera = null
         if (oldPreview != null && oldCapture != null) runCatching { provider?.unbind(oldPreview, oldCapture) }
-        ui = ui.copy(capabilities = null, controlsBusy = false, flashOn = false)
+        frames.reset(null)
+        ui = ui.copy(capabilities = null, controlsBusy = false, flashOn = false, previewDimensions = null, photoDimensions = null, focusFeedback = FocusFeedback.IDLE)
     }
     private fun send(event: CameraEvent): Boolean {
         val transition = CameraReducer.reduce(state, event) as? CameraTransition.Accepted ?: return false
@@ -393,6 +420,10 @@ class CameraCoordinator(context: Context) : CaptureSession {
             if (!send(CameraEvent.Shutter(id))) { continuation.resume(CaptureOutcome.Failed(CameraError.CANCELLED)); return@suspendCancellableCoroutine }
             eventSink = onEvent; terminal = { if (continuation.isActive) continuation.resume(it) }
             captureId.set(id); ui = ui.copy(captureInFlight = true)
+            val shutterNanos = SystemClock.elapsedRealtimeNanos()
+            val realtimeTimestamps = description?.realtimeTimestamps == true
+            val negotiated = capture.resolutionInfo?.resolution?.let { PhotoDimensions(it.width, it.height) }
+            val facing = ui.capabilities?.facing ?: Facing.UNKNOWN
             continuation.invokeOnCancellation { main.execute {
                 if (captureId.get() == id && state.photo.exposure == ExposureState.EXPOSING) {
                     send(CameraEvent.PhotoFailed(id, CameraError.CANCELLED)); captureId.set(null)
@@ -419,6 +450,11 @@ class CameraCoordinator(context: Context) : CaptureSession {
                         check(length in 4..(32 * 1024 * 1024) && length.toLong() <= available / 3)
                         val bytes = ByteArray(length); buffer.get(bytes)
                         val rotation = image.imageInfo.rotationDegrees
+                        val sensorTimestamp = image.imageInfo.timestamp
+                        val frame = frames.exact(current, sensorTimestamp)
+                        val measurements = CaptureMeasurements(negotiated, PhotoDimensions(image.width, image.height), rotation,
+                            capture.jpegQuality, (SystemClock.elapsedRealtimeNanos() - shutterNanos) / 1_000_000.0,
+                            CaptureTiming.shutterToExposureMillis(shutterNanos, frame?.timestampNanos, realtimeTimestamps), frame, facing = facing)
                         image.close()
                         main.execute {
                             if (disposed) {
@@ -428,6 +464,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
                             val accepted = captureId.get() == id && state.photo.id == id && state.photo.exposure == ExposureState.EXPOSING
                             if (accepted) { send(CameraEvent.ExposureCompleted(id, false)); send(CameraEvent.SaveStarted(id)) }
                             ui = ui.copy(ioBusy = true)
+                            if (accepted) ui = ui.copy(measurements = measurements)
                             mediaExecutor.execute {
                                 val result = try { repository.save(bytes, rotation, publish = accepted) }
                                     catch (_: Exception) { PhotoWriteResult(CaptureOutcome.Failed(CameraError.SAVE_FAILED)) }
@@ -436,6 +473,12 @@ class CameraCoordinator(context: Context) : CaptureSession {
                                 main.execute {
                                     if (!disposed) {
                                         ui = ui.copy(ioBusy = false, captureInFlight = false)
+                                        if (accepted) {
+                                            val exact = measurements.exactFrame ?: frames.exact(current, sensorTimestamp)
+                                            ui = ui.copy(measurements = measurements.copy(saved = result.measurement, exactFrame = exact,
+                                                shutterToExposureMillis = CaptureTiming.shutterToExposureMillis(shutterNanos, exact?.timestampNanos, realtimeTimestamps),
+                                                shutterToStorageResultMillis = (SystemClock.elapsedRealtimeNanos() - shutterNanos) / 1_000_000.0))
+                                        }
                                         if (accepted) applyOutcome(id, result, false)
                                     }
                                 }
@@ -513,19 +556,22 @@ class CameraCoordinator(context: Context) : CaptureSession {
         imageCapture?.flashMode = if (enabled) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
         ui = ui.copy(flashOn = enabled)
     }
-    fun focus(x: Float, y: Float) {
-        val token = state.generation ?: return
-        val descriptor = ui.capabilities?.controls?.focus?.availableFor(token) ?: return
-        val view = view ?: return
-        if (!controlsAllowed()) return
+    fun focus(x: Float, y: Float): Boolean {
+        val token = state.generation ?: return false
+        val descriptor = ui.capabilities?.controls?.focus?.availableFor(token) ?: return false
+        val view = view ?: return false
+        if (!controlsAllowed()) return false
         val flags = (if (descriptor.supportsTapAf) FocusMeteringAction.FLAG_AF else 0) or (if (descriptor.supportsTapAe) FocusMeteringAction.FLAG_AE else 0)
-        if (flags == 0) return
+        if (flags == 0) return false
         val point = view.meteringPointFactory.createPoint(x.coerceIn(0f, view.width.toFloat()), y.coerceIn(0f, view.height.toFloat()))
         val action = FocusMeteringAction.Builder(point, flags).setAutoCancelDuration(3, TimeUnit.SECONDS).build()
-        if (boundCamera?.cameraInfo?.isFocusMeteringSupported(action) != true) return
+        if (boundCamera?.cameraInfo?.isFocusMeteringSupported(action) != true) return false
+        ui = ui.copy(focusFeedback = FocusFeedback.WORKING)
         control(boundCamera?.cameraControl?.startFocusAndMetering(action), token) { result ->
-            ui = ui.copy(notice = if (!descriptor.supportsTapAf) CameraNotice.METERED else if (result.isFocusSuccessful) CameraNotice.FOCUSED else CameraNotice.FOCUS_NOT_LOCKED)
+            ui = ui.copy(focusFeedback = FocusFeedbackPolicy.completed(descriptor.type, descriptor.supportsTapAf, result.isFocusSuccessful),
+                notice = if (!descriptor.supportsTapAf) CameraNotice.METERED else if (result.isFocusSuccessful) CameraNotice.FOCUSED else CameraNotice.FOCUS_NOT_LOCKED)
         }
+        return true
     }
     fun centerFocus() { view?.let { focus(it.width / 2f, it.height / 2f) } }
     private fun controlsAllowed() = foreground && granted() && !state.thermalBlocked && state.preview == PreviewLifecycle.ACTIVE && !state.photo.busy && !ui.controlsBusy && !ui.ioBusy && !ui.captureInFlight
@@ -535,11 +581,11 @@ class CameraCoordinator(context: Context) : CaptureSession {
         ui = ui.copy(controlsBusy = true)
         future.addListener({
             if (!usable(token) || operation != controlVersion) return@addListener
-            runCatching { success(future.get()) }.onFailure { ui = ui.copy(notice = CameraNotice.CONTROL_FAILED); if (!granted()) send(CameraEvent.PermissionRevoked) }
+            runCatching { success(future.get()) }.onFailure { ui = ui.copy(notice = CameraNotice.CONTROL_FAILED, focusFeedback = if (ui.focusFeedback == FocusFeedback.WORKING) FocusFeedback.FAILED else ui.focusFeedback); if (!granted()) send(CameraEvent.PermissionRevoked) }
             ui = ui.copy(controlsBusy = false)
         }, main)
         handler.postDelayed({ if (usable(token) && operation == controlVersion && ui.controlsBusy) {
-            controlVersion++; future.cancel(true); ui = ui.copy(controlsBusy = false, notice = CameraNotice.CONTROL_FAILED)
+            controlVersion++; future.cancel(true); ui = ui.copy(controlsBusy = false, notice = CameraNotice.CONTROL_FAILED, focusFeedback = if (ui.focusFeedback == FocusFeedback.WORKING) FocusFeedback.FAILED else ui.focusFeedback)
         } }, 4_000)
     }
     private fun rotation() = view?.display?.rotation ?: Surface.ROTATION_0
