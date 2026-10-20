@@ -1,25 +1,26 @@
 # Precision Cam — Adaptive Quality Experience & Photographic Profiles UX
 
-**Document Status:** Approved P1.10 UX Architecture Specification (Agent B — Antigravity)  
-**Version:** 1.0 — 2026-10-20  
-**Aligned Contracts:** [CAPABILITY_CONTRACT.md](../architecture/CAPABILITY_CONTRACT.md), [PRECISION_ENGINE_CONTRACT.md](../architecture/PRECISION_ENGINE_CONTRACT.md), [IMAGE_QUALITY_PROTOCOL.md](../qa/IMAGE_QUALITY_PROTOCOL.md), `:core:contracts` (`PhotoProfile`, `PhotoPolicy`, `PhotoDecision`, `CaptureOutcome`, `ProcessingState`, `FallbackReason`)  
-**Owner:** Antigravity (UX, QA & Performance Design Lead)  
-**Technical Lead:** Codex  
+**Document Status:** Approved P1.10 UX Architecture Specification (Agent B — Antigravity)
+**Version:** 1.1 — 2026-10-20 (Technical Alignment with Codex Reference `5386a88`)
+**Aligned Contracts:** [CAPABILITY_CONTRACT.md](../architecture/CAPABILITY_CONTRACT.md), [PRECISION_ENGINE_CONTRACT.md](../architecture/PRECISION_ENGINE_CONTRACT.md), [IMAGE_QUALITY_PROTOCOL.md](../qa/IMAGE_QUALITY_PROTOCOL.md), `:core:contracts` (`PhotoProfile`, `PhotoPolicy`, `PhotoDecision`, `SingleFrameGovernor`, `SingleFrameSelection`, `CaptureOutcome`, `ProcessingState`, `FallbackReason`, `GovernorFallback`, `CameraError`)
+**Owner:** Antigravity (UX, QA & Performance Design Lead)
+**Technical Lead:** Codex
 
 ---
 
 ## 1. Executive Summary & Profile Philosophy
 
-Precision Cam is architected around **three strictly qualified photographic profiles**:
-1. **Natural (Baseline):** Deterministic, zero-computational-delay photography. Delivers pure sensor truth via standard CameraX JPEG output with minimal vendor processing, zero neural hallucinations, and instant shutter response.
-2. **Precision Adaptive (Enhanced Processing):** Multi-frame computational fusion, dynamic range extension, and adaptive tonemapping. **Only activated when a qualified processing recipe is installed, calibrated, and admitted** on the specific device and active `SessionGeneration`.
-3. **Maximum Quality (Deep Computation):** Separately qualified, computationally intensive multi-frame reconstruction (e.g., night de-noising, super-resolution demosaicing). Operates with strict thermal, memory, and battery admission criteria.
+Precision Cam architecturally defines **three photographic profiles**:
+1. **Natural (Baseline):** The foundational photographic profile implemented in P1. Delivers baseline photography without app-layer computational enhancements. Standard OEM ISP hardware processing, sensor demosaicing, and vendor JPEG encoding still take place. It is subject to real-world hardware constraints: sensor exposure duration, CameraX driver and queue latency, available heap reserve (`JpegAdmission.assess()`), storage I/O, and thermal gating (`ThermalState.CRITICAL` blocks capture entirely).
+2. **Precision Adaptive (Enhanced Processing):** Multi-frame computational fusion, dynamic range expansion, or adaptive tonemapping. **Only planned when a qualified processing recipe is installed, calibrated, and admitted** on the specific camera and active `SessionGeneration`.
+3. **Maximum Quality (Deep Computation):** Separately qualified multi-frame reconstruction (e.g., deep de-noising, multi-frame demosaicing) with strict memory, thermal, and qualification admission criteria.
 
 > [!IMPORTANT]
 > **Zero Placebo & Zero Fake Neural Claims (`QA-05`):**
 > - In P1, **Natural** is the sole implemented and active profile.
-> - The UI will **never** advertise neural processing, AI scene optimization, or computational fusion as active when the underlying pipeline is executing baseline JPEG capture.
-> - When an advanced profile is selected in future releases but downgraded due to thermal, memory, or hardware limits, the UI explicitly displays the exact `FallbackReason` rather than displaying a false success state.
+> - The UI will **never** advertise neural processing, AI optimization, or computational fusion as active when baseline JPEG capture is executing.
+> - `PhotoDecision.Available` alone does **not** establish that enhanced processing will execute. If `PhotoDecision.Available` has `pipeline == PhotoPipeline.BASELINE_JPEG`, it represents a Natural fallback with a non-empty set of `fallbackReasons`. A Natural fallback must **never** enable an advanced-profile badge or trigger an advanced processing state in the UI.
+> - `PhotoDecision` is a *plan*, not a claim that processing or a neural model has run.
 
 ---
 
@@ -31,51 +32,54 @@ Precision Cam is architected around **three strictly qualified photographic prof
 +--------------------------------------------------------------------------------------------------+
 | Profile               | Processing Pipeline            | Admission Criteria   | Latency Expectation|
 +-----------------------+--------------------------------+----------------------+--------------------+
-| Natural               | CameraX Baseline JPEG          | Universal (All hw)   | Instant (<100ms)   |
-| Precision Adaptive    | Multi-frame Fusion / Recipe    | Qualified Recipe +   | 400ms – 1,200ms    |
-|                       |                                | Thermal <= MODERATE  |                    |
-| Maximum Quality       | Deep Multi-frame Reconstruction| Qualified Recipe +   | 1,500ms – 3,500ms  |
-|                       | + Raw Demosaicing              | Thermal == NOMINAL   |                    |
+| Natural (P1 Baseline) | CameraX Baseline JPEG          | Baseline Session OK  | Sensor + ISP + I/O |
+|                       | (up to 12.9 MP ceiling)        | Thermal != CRITICAL  | (device dependent) |
+| Precision Adaptive    | Multi-frame Fusion / Recipe    | Qualified Recipe +   | Estimated pre-shot;|
+| (Future Architecture) | (YUV streams admitted)         | Budget OK + DeviceObs| measured post-save |
+| Maximum Quality       | Deep Multi-frame Reconstruction| Separately Qualified | Estimated pre-shot;|
+| (Future Architecture) | + Raw / YUV Demosaicing        | Thermal == NOMINAL   | measured post-save |
 +--------------------------------------------------------------------------------------------------+
 ```
 
-### 2.1 Profile Availability Contract
-A profile is rendered as selectable in the UI **only** when `PhotoPolicy.select(intent, context, capabilities)` evaluates to `PhotoDecision.Available`:
-- If `recipeInstalled == false`: The profile option in Settings/Tray is visible but marked **`UNAVAILABLE (NO RECIPE INSTALLED)`** and disabled.
-- If `hardwareUnsupported == true` (e.g. no NPU/GPU delegate or insufficient NEON instructions): The profile is marked **`INCOMPATIBLE WITH THIS DEVICE`**.
-- If current thermal state is elevated: The profile displays **`TEMPORARILY RESTRICTED (DEVICE COOLING)`**.
+### 2.1 Profile Admission & Fallback Truth
+A profile is permitted to show an active enhanced-processing badge in the UI **only** when all of the following conditions are met:
+1. `PhotoPolicy.select(...)` returns `PhotoDecision.Available` with:
+   - `decision.pipeline == PhotoPipeline.MULTI_FRAME` (or `SingleFrameSelection.Plan` in single-frame governor planning).
+   - `decision.plannedProfile == profile` (matching the user's requested profile).
+   - `decision.recipe != null` (a verified recipe specification).
+   - `decision.fallbackReasons.isEmpty()` (zero fallback reasons).
+2. If `decision.plannedProfile == PhotoProfile.NATURAL` with non-empty `fallbackReasons`, the camera **is executing Natural baseline JPEG**. The UI must display `NATURAL` along with the transparent disclosure of why enhanced processing was bypassed.
 
 ---
 
 ## 3. Estimated vs. Measured Processing Information
 
-Precision photography demands predictability. When computational processing is active, the user must understand the expected delay *before* capture and the exact measured time *after* publication.
+Precision photography demands truth in reporting. When computational processing is eventually implemented and admitted:
 
 ```
-PRE-CAPTURE HUD: Estimated Delay Disclosure
+PRE-CAPTURE HUD: Estimated Delay Disclosure (Future Milestone)
 +-------------------------------------------------------------+
 | [ NATURAL · JPEG ]   [ ADAPTIVE ~1.2s ]   [ THERMAL OK ]    |
 +-------------------------------------------------------------+
 
-POST-CAPTURE TOAST: Actual Measured Time Disclosure
+POST-CAPTURE CONFIRMATION: Actual Measured Time Disclosure
 +-------------------------------------------------------------+
-| Photo saved · Adaptive Fusion (842 ms)                      |
+| Photo saved · Precision Adaptive (842 ms)                   |
 +-------------------------------------------------------------+
 ```
 
 1. **Pre-Capture Expectation:**
-   - The UI displays an estimated processing badge: `[ ADAPTIVE ~1.2s ]`.
-   - The shutter button renders a subtle concentric ring indicating a multi-frame burst requirement.
+   - The UI displays an estimated processing badge derived from the recipe's verified `p95Millis` cost (e.g., `[ ADAPTIVE ~1.2s ]`).
 2. **Post-Capture Truth:**
-   - Upon confirmed publication (`CaptureOutcome.Published(media, appliedProcessing)`), the notification pill displays the actual measured processing duration:
+   - Upon confirmed publication (`CaptureOutcome.Published(media, appliedProcessing)`), the notification displays the actual measured clock time:
      `"Saved · Precision Adaptive (842 ms)"`.
-   - Never display rounded or idealized marketing figures. If processing took 1,420 ms, display `1,420 ms`.
+   - Never display rounded marketing numbers. If capture took 1,420 ms, display `1,420 ms`.
 
 ---
 
-## 4. Multi-Stage In-Flight Processing UX
+## 4. Multi-Stage In-Flight Processing UX (Future P2+ Pipeline)
 
-Precision Cam models in-flight capture as four orthogonal, user-visible stages:
+In future releases supporting multi-frame or neural processing, capture progression is modeled across four distinct stages:
 
 ```mermaid
 sequenceDiagram
@@ -84,75 +88,83 @@ sequenceDiagram
     participant UI as Camera Screen / Shutter
     participant VF as Viewfinder Stage
     participant Pipeline as Processing Pipeline
-    participant Repo as Photo Repository / Gallery
+    participant Repo as Photo Repository / Storage
 
     User->>UI: Taps Shutter Button
     UI->>Pipeline: Capture Request Dispatched
     Pipeline->>VF: Sensor Exposure Complete
     VF-->>User: 90ms Inset Frame Border Pulse (Zero Blackout)
-    Note over UI,Pipeline: Shutter Core Returns to Normal; Gallery Thumbnail Shows Progress Ring
+    Note over UI,Pipeline: Shutter Core Recovers; Thumbnail Shows Saving Ring
     Pipeline->>Pipeline: Processing In Flight (ProcessingState.RUNNING)
-    Note over UI: Toast: "Processing Adaptive Fusion (Step 2/3)..."
+    Note over UI: Status: "Processing: Precision Adaptive..."
     Pipeline->>Repo: Media Saving (MediaSavingState.WRITING)
     Repo-->>UI: CaptureOutcome.Published(AppliedProcessing)
-    UI-->>User: Thumbnail Scale-In & Toast: "Saved · Adaptive (842 ms)"
+    UI-->>User: Thumbnail Updates & Confirmation: "Saved · Adaptive (842 ms)"
 ```
 
 ### 4.1 Stage 1: Sensor Exposure Complete (`ExposureState.COMPLETE`)
-- Viewfinder gives instantaneous feedback: `90ms` white inset frame border pulse.
-- Shutter core releases immediately back to ready state.
-- **Critical UX Rule:** The viewfinder **never goes black** or freezes, allowing the user to continue framing the next shot.
+- Instantaneous feedback: `90ms` white inset frame border pulse.
+- Shutter core releases back to ready state.
+- Live viewfinder stream continues without blackout.
 
 ### 4.2 Stage 2: Computational Processing (`ProcessingState.RUNNING`)
-- The gallery thumbnail displays a rotating `2.dp` circular progress indicator in `CamColors.Sage`.
-- An unobtrusive status pill at the bottom of the viewfinder displays:
-  `"Processing: Precision Adaptive (60%)"`.
-- If the user presses the shutter again while processing is in flight, the request is evaluated against `WorkloadBudget.assess()`. If the budget permits, a second frame is buffered; if saturated, the shutter reflects a busy state with `CLOCK_TICK` haptic feedback.
+- Thumbnail displays a rotating `2.dp` circular progress indicator in `CamColors.Sage`.
+- Ephemeral status chip indicates processing progress.
 
 ### 4.3 Stage 3: Media Saving (`MediaSavingState.WRITING`)
-- EXIF metadata is assembled and written to private storage or MediaStore without recompressing the stream.
-- Thumbnail progress ring accelerates to solid circle.
+- Verified JPEG is written to private durable storage or MediaStore without lossy recompression.
 
 ### 4.4 Stage 4: Publication Confirmed (`CaptureOutcome.Published`)
-- The newly published image thumbnail scales into the squircle frame (`48.dp`) with a smooth `180ms` spring transition.
-- Toast confirmation displays applied profile truth.
+- Newly decoded thumbnail scales into the squircle frame (`48.dp`) with a smooth transition.
 
 ---
 
-## 5. Thermal, Memory & Hardware Fallback UX
+## 5. Verified Fallback Identifiers & Thermal Realities
 
-When an advanced profile cannot be fulfilled due to runtime constraints, the application **must gracefully downgrade to Natural** and transparently notify the user.
+When an advanced profile cannot be fulfilled, the application transparently logs and displays verified contract identifiers:
 
 ```
 +--------------------------------------------------------------------------------------------------+
-| FALLBACK REASON & DISCLOSURE MAPPING                                                             |
+| VERIFIED FALLBACK IDENTIFIERS IN :CORE:CONTRACTS                                                 |
 +--------------------------------------------------------------------------------------------------+
-| FallbackReason                | Visual Disclosure Badge        | Explanatory User Message        |
-+-------------------------------+--------------------------------+---------------------------------+
-| THERMAL_LIMIT                 | [ NATURAL · THERMAL FALLBACK ] | "Switched to Natural: device is |
-|                               |                                | cooling down."                  |
-| BUDGET_EXCEEDED (Memory)      | [ NATURAL · MEMORY FALLBACK ]  | "Switched to Natural: memory is |
-|                               |                                | constrained."                   |
-| UNQUALIFIED_RECIPE            | [ NATURAL · NO RECIPE ]        | "Adaptive processing recipe is  |
-|                               |                                | not installed."                 |
-| RAW_BYPASSES_PROCESSING       | [ RAW · DIRECT SENSOR ]        | "RAW capture bypasses           |
-|                               |                                | computational fusion."          |
-| UNSUPPORTED_PROCESSOR_BACKEND | [ NATURAL · INCOMPATIBLE NPU ] | "Device NPU/GPU delegate is     |
-|                               |                                | unavailable."                   |
+| Contract Identifier           | Domain / Type       | User Disclosure Description                |
++-------------------------------+---------------------+--------------------------------------------+
+| THERMAL_THROTTLED             | FallbackReason      | "Switched to Natural: device is cooling"   |
+| THERMAL_UNKNOWN               | FallbackReason      | "Enhanced processing lacks thermal profile"|
+| THERMAL_UNQUALIFIED           | FallbackReason      | "Current thermal level not qualified"      |
+| MEMORY_LIMIT                  | FallbackReason      | "Switched to Natural: memory constrained"  |
+| TIME_LIMIT                    | FallbackReason      | "Processing deadline exceeded"             |
+| FRAME_LIMIT                   | FallbackReason      | "Buffer capacity exceeded"                 |
+| PROFILE_NOT_QUALIFIED         | FallbackReason      | "Recipe not qualified for this camera"     |
+| PIPELINE_NOT_IMPLEMENTED      | FallbackReason      | "Pipeline implementation not installed"    |
+| ENGINE_UNAVAILABLE            | FallbackReason      | "Processing engine unavailable on device"  |
+| RUNTIME_UNAVAILABLE           | FallbackReason      | "Required runtime environment missing"     |
+| SYNTHETIC_QUALIFICATION       | FallbackReason      | "Synthetic test not admitted on hardware"  |
+| QUALIFICATION_MISMATCH        | FallbackReason      | "Qualification does not match camera/spec" |
+| PROFILE_RECIPE_IDENTICAL      | FallbackReason      | "Max Quality identical to Adaptive recipe" |
+| YUV_SESSION_NOT_VERIFIED      | FallbackReason      | "YUV stream combination unverified"        |
+| RAW_BYPASSES_PROCESSING       | FallbackReason      | "RAW capture bypasses computational fusion"|
+| CRITICAL_THERMAL              | UnavailableReason   | Capture denied: device in critical thermal |
+| THERMAL_LIMIT                 | CameraError         | Hardware camera error: thermal shutdown    |
 +--------------------------------------------------------------------------------------------------+
 ```
 
-### 5.1 Graceful Transition Protocol
-1. **No Interruption of Shutter Operation:** If a user presses shutter while in Adaptive mode but thermal limit strikes, the camera **does not refuse the shot**. It immediately captures in Natural baseline JPEG and tags the output with `FallbackReason.THERMAL_LIMIT`.
-2. **Honest Post-Capture Metadata:** The EXIF and Technical Info sheet explicitly log:
-   `Requested Profile: PRECISION_ADAPTIVE | Applied Profile: NATURAL (Reason: THERMAL_LIMIT)`.
-3. **Automatic Restoration:** When thermal state returns to `NOMINAL` or memory recovers, the UI restores the user's requested profile automatically with a subtle green toast: `"Precision Adaptive restored"`.
+### 5.1 SingleFrameGovernor Typed Fallbacks (`GovernorFallback`)
+For experimental single-frame neural planning (`SingleFrameGovernor.kt`), typed fallbacks are explicitly distinguished:
+- Recipe & qualification: `NO_RECIPE`, `UNIMPLEMENTED`, `UNQUALIFIED`, `NON_PHYSICAL_QUALIFICATION`, `RECIPE_OR_CAMERA_MISMATCH`, `SCENE_UNQUALIFIED`, `PROFILE_RECIPE_IDENTICAL`.
+- Runtime & model: `RUNTIME_INCOMPATIBLE`, `MODEL_UNAVAILABLE`, `MODEL_INTEGRITY`, `MODEL_LICENSE`, `OFFLINE_MODEL_MISSING`, `OPERATIONS_UNSUPPORTED`, `API_UNSUPPORTED`.
+- Session & budget: `SESSION_UNVERIFIED`, `MEMORY`, `DEADLINE`, `THERMAL_UNKNOWN`, `THERMAL_UNQUALIFIED`, `THERMAL_THROTTLED`, `CANCELLED`.
+
+### 5.2 Critical Thermal Reality
+- If `budget.thermalState == ThermalState.CRITICAL`, capture is **denied completely** (`PhotoDecision.Unavailable(UnavailableReason.CRITICAL_THERMAL)` or `CameraError.THERMAL_LIMIT`).
+- Thermal fallback to Natural occurs only when thermal state is `ThermalState.SEVERE` or `MODERATE` with `FallbackReason.THERMAL_THROTTLED`.
+- Re-admission requires passing current admission gates on the active generation; profile is not unconditionally or magically restored without qualification checks.
 
 ---
 
-## 6. Private Media Retention & Recovery Flow
+## 6. Durable Private Media Retention & Recovery Flow
 
-If computational processing encounters an unrecoverable worker crash or storage I/O exception, the raw or intermediate JPEG payload is safely retained in private internal cache as a `RecoverableMedia` object (`CaptureOutcome.Retained`).
+If computational processing encounters an unrecoverable worker crash or storage I/O exception, the raw or intermediate JPEG payload is safely retained in durable app-private storage (`RetainedPhoto`), **not** a disposable temporary cache.
 
 ```
 RETAINED MEDIA NOTIFICATION (Non-Disruptive Warning)
@@ -163,10 +175,10 @@ RETAINED MEDIA NOTIFICATION (Non-Disruptive Warning)
 
 1. **Persistent Visual Indicator:**
    - An amber warning pill or badge (`!`) appears on the gallery thumbnail and top instrument bar.
-   - The warning persists across app restarts until resolved by the user.
+   - The indicator persists across app restarts until exported or resolved.
 2. **Recovery Actions inside `RetainedMediaPanel`:**
    - **Review Photo:** Opens private decryptable preview URI off-thread.
-   - **Retry Gallery Publication:** Attempts re-encoding and publishing to MediaStore.
-   - **Export via SAF:** Uses Android Storage Access Framework (`ACTION_CREATE_DOCUMENT`) to export the intact image directly to a user-chosen directory or SD card.
-3. **Data Protection Notice:**
-   - The recovery dialog explicitly warns: *"Retained photos are stored in private app storage and will be permanently lost if Precision Cam is uninstalled or app storage is cleared."*
+   - **Retry Gallery Publication:** Re-attempts publication to MediaStore.
+   - **Export via SAF:** Uses Android Storage Access Framework (`ACTION_CREATE_DOCUMENT`) to export directly to a user-chosen directory or SD card.
+3. **Data Loss Warning:**
+   - The recovery dialog explicitly warns: *"Retained photos are stored in app-private storage and will be permanently lost if Precision Cam is uninstalled or app data is cleared."*

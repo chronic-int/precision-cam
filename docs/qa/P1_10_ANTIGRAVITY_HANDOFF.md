@@ -1,10 +1,10 @@
 # Precision Cam — P1.10 Technical & Design Handoff for Codex
 
-**Document Status:** Approved P1.10 Technical Handoff (Agent B — Antigravity)  
-**Date:** 2026-10-20  
-**Repository:** `chronic-int/precision-cam`  
-**Working Branch:** `p1/antigravity-camera-ux`  
-**Technical Lead Branch:** `p1/codex-camera-runtime`  
+**Document Status:** Approved P1.10 Technical Handoff (Agent B — Antigravity)
+**Date:** 2026-10-20
+**Repository:** `chronic-int/precision-cam`
+**Working Branch:** `p1/antigravity-camera-ux`
+**Technical Lead Branch:** `p1/codex-camera-runtime` (aligned through `5386a888dcb1a92c2a9afcbf70fd960c4912fac9`)
 **Delivered Specifications:**
 - [docs/ux/P1_10_PREMIUM_POLISH.md](../ux/P1_10_PREMIUM_POLISH.md)
 - [docs/ux/HIGH_RESOLUTION_CAMERA_UX.md](../ux/HIGH_RESOLUTION_CAMERA_UX.md)
@@ -16,95 +16,103 @@
 
 ## 1. Executive Summary & Acknowledgement
 
-Antigravity formally commends Codex for the exemplary implementation of the **Obsidian Optics** redesign in `p1/codex-camera-runtime` (`e33f123d1c651594b347edcc2b7d3d23e16fb5a9`). The migration to a true `FIT_CENTER` 4:3 viewfinder, tactile two-piece mechanical shutter, safe off-thread thumbnail decoding, and comprehensive safety panels represents extraordinary technical execution while maintaining absolute contract integrity.
+Antigravity formally commends Codex for the exemplary implementation of the **Obsidian Optics** architecture on `p1/codex-camera-runtime`. The migration to a true `FIT_CENTER` 4:3 viewfinder, tactile two-piece mechanical shutter, safe off-thread thumbnail decoding, and comprehensive safety panels represents extraordinary technical execution while maintaining absolute contract integrity.
 
-This P1.10 handoff provides the next evolutionary phase of design specifications: resolving remaining UI frictions, introducing truthful high-resolution models, architecting future adaptive processing profiles, defining strict performance latency gates, and hardening accessibility and compatibility diagnostics.
+In response to Codex's technical alignment review (`docs/coordination/P1_10_ANTIGRAVITY_TECHNICAL_ALIGNMENT.md`, commit `5386a88`), this handoff delivers a fully reconciled, truthful design specification. All non-canonical identifiers, outdated resolution numbers, unvalidated heuristics, and imprecise QA claims have been corrected.
 
 ---
 
-## 2. Prioritized Implementation Guidance for Codex
+## 2. P1.10 Factual Correction Ledger
 
-To guide Codex's next development sprint without risking regressions, the recommended refinements are categorized into three distinct priority tiers:
+```
++--------------------------------------------------------------------------------------------------+
+| P1.10 FACTUAL CORRECTION LEDGER                                                                  |
++--------------------------------------------------------------------------------------------------+
+| Area                  | Initial P1.10 Draft (Superseded)  | Reconciled P1.10 Contract Baseline           |
++-----------------------+-----------------------------------+----------------------------------------------+
+| Ordinary Resolution   | 12.0 MP / 12.5 MP ceiling         | 12.9 MP ceiling (JpegCapturePolicy.MAX_PIXELS|
+| Ceiling               |                                   | = 12_900_000L). Actual output can be lower.  |
++-----------------------+-----------------------------------+----------------------------------------------+
+| Profile Admission     | PhotoDecision.Available enabled   | PhotoDecision.Available can be a Natural     |
+| Logic                 | advanced profile badge            | fallback. Enhanced processing requires       |
+|                       |                                   | MULTI_FRAME + matching profile + recipe.     |
++-----------------------+-----------------------------------+----------------------------------------------+
+| Natural Capture       | Claimed universally instant, zero | Standard OEM ISP / demosaicing occurs.       |
+| Reality               | computational delay, no thermal   | Subject to driver delays, heap reserves, and |
+|                       | constraints                       | thermal limits (CRITICAL blocks capture).    |
++-----------------------+-----------------------------------+----------------------------------------------+
+| Thermal Behavior      | Promised unconditional fallback to| CRITICAL denies capture completely via       |
+|                       | Natural & automatic restoration   | UnavailableReason.CRITICAL_THERMAL or        |
+|                       |                                   | CameraError.THERMAL_LIMIT. Re-admission      |
+|                       |                                   | requires passing active generation gates.    |
++-----------------------+-----------------------------------+----------------------------------------------+
+| Identifier Truth      | Invented BUDGET_EXCEEDED,         | Strictly verified Kotlin contracts:          |
+|                       | UNQUALIFIED_RECIPE, THERMAL_LIMIT | FallbackReason (15 members), GovernorFallback|
+|                       | as fallback enums                 | (21 members), CameraError (10 members).      |
++-----------------------+-----------------------------------+----------------------------------------------+
+| Admission Rules       | Arbitrary heuristics (RAM < 3GB,  | Rejected as qualification. Admission requires|
+|                       | <= 4 cores, 180MB headroom)       | validated WorkloadBudget.assess() and        |
+|                       |                                   | EvidenceOrigin.DEVICE_OBSERVATION.           |
++-----------------------+-----------------------------------+----------------------------------------------+
+| QA Evidence           | Marked API 28 camera, 200% font,  | Reconciled to exact test evidence:           |
+| Reconciliation        | TalkBack voice, sunlight as PASS  | - API 28 camera runtime remains OPEN/BLOCKED.|
+|                       |                                   | - API 28 storage/feedback fixtures PASS.     |
+|                       |                                   | - Spoken TalkBack & 200% font: NOT RUN.      |
+|                       |                                   | - Sunlight legibility: NOT RUN.              |
+|                       |                                   | - FPS/latency: Target taxonomy, not measured.|
+|                       |                                   | - UI test PASS != owner visual acceptance.   |
++-----------------------+-----------------------------------+----------------------------------------------+
+| Retention Storage     | Described as cache / re-encoding  | Durable app-private files/journal            |
+|                       |                                   | (RetainedPhoto), not disposable cache.       |
++--------------------------------------------------------------------------------------------------+
+```
+
+---
+
+## 3. Prioritized Implementation Guidance for Codex
 
 ```
 +--------------------------------------------------------------------------------------------------+
 | PRIORITIZED IMPLEMENTATION ROADMAP FOR CODEX                                                     |
 +--------------------------------------------------------------------------------------------------+
-| Priority | Target Area            | Key Action                               | File Affected     |
+| Priority | Target Area            | Status & Action                          | File Affected     |
 +----------+------------------------+------------------------------------------+-------------------+
-| P0 (High)| EV Scrubber & Reticle  | Extend reticle auto-dismiss to 4.5s;     | CameraViewfinder  |
-|          | Polish                 | eliminate redundant bottom EV slider     | CameraScreen      |
-| P0 (High)| Bottom Overlay Cleanup | Consolidate status toasts & zoom pill to | CameraScreen      |
-|          |                        | prevent HUD overcrowding                 |                   |
-| P1 (Med) | Top Telemetry Capsule  | Group format/profile into central pill:  | CameraScreen      |
-|          |                        | [ NATURAL · JPEG · 12MP ]                | ObsidianTheme     |
-| P1 (Med) | Mode Label Subdual     | Subdue static "PHOTO" label in deck to   | CameraControls    |
+| P0 (Done)| Contact-Aware Reticle  | IMPLEMENTED in 5386a88: 4.5s timer       | CameraViewfinder  |
+|          | Timer                  | paused during touch contact              |                   |
+| P0 (Done)| Top Transient Notices  | IMPLEMENTED in 5386a88: non-urgent       | CameraScreen      |
+|          |                        | notices moved to top bar                 |                   |
+| P1 (Keep)| Dual EV Access Paths   | Bottom EV drawer intentionally retained  | CameraScreen      |
+|          |                        | for TalkBack / keyboard accessibility    |                   |
+| P1 (Med)| Telemetry Capsule       | Group format/profile into central pill:  | CameraScreen      |
+|          | Alignment              | [ NATURAL · JPEG · 12.2 MP ]             | ObsidianTheme     |
+| P1 (Med)| Mode Label Subdual      | Subdue static "PHOTO" label in deck to   | CameraControls    |
 |          |                        | eliminate visual heaviness               |                   |
-| P2 (Low) | Resolution Metadata    | Dissect preview vs JPEG vs sensor array  | CameraScreen      |
-|          | Truth in About Sheet   | in TechnicalPanel per High-Res spec      | (TechnicalPanel)  |
-| P2 (Low) | Diagnostic Triage      | Add 8 guided issue categories to the     | CameraSafetyPanels|
-|          | Expansion              | voluntary feedback sheet                 | FeedbackReport    |
+| P2 (Low)| About Sheet Resolution  | Dissect preview vs JPEG vs sensor array  | CameraScreen      |
+|          | Disclosure             | in TechnicalPanel per High-Res spec      | (TechnicalPanel)  |
+| P2 (Low)| Voluntary Feedback      | Maintain privacy-safe allowlist; future  | CameraSafetyPanels|
+|          | Triage Guidance        | guided categories keep explicit share    | FeedbackReport    |
 +--------------------------------------------------------------------------------------------------+
 ```
 
 ---
 
-## 3. Detailed Guidance by Functional Area
+## 4. Canonical Engineering & Evidence Checkpoints
 
-### 3.1 EV Interaction & Rangefinder Reticle Consolidation
-- **Problem in Baseline:** Users currently encounter three competing EV controls: (1) vertical scrubber next to focus reticle, (2) EV text button in the top status bar, and (3) floating EV slider drawer above the capture deck.
-- **Guidance:**
-  1. Remove the floating EV slider drawer from `CameraScreen.kt`.
-  2. Keep the contextual vertical scrubber in `CameraViewfinder.kt` as the primary interaction.
-  3. Increase auto-dismiss delay from `3_000ms` to `4_500ms`, and pause the timer while the user's touch is active.
-  4. Retain the top bar EV indicator purely as a readout that resets EV to `0.0` when tapped.
+All documentation cross-references must point to exact source commits and evidence paths:
 
-### 3.2 HUD Clutter & Bottom Overlay Hierarchy
-- **Problem in Baseline:** In `CameraScreen.kt`, multiple overlay elements (`CaptureOutcome.Failed`, `cameraNotice`, floating Zoom pill, and Zoom slider) compete for vertical space immediately above the capture deck, occasionally obscuring composition.
-- **Guidance:**
-  1. Move non-urgent transient notices (e.g. `"Focused"`, `"Ready"`) into the top telemetry capsule or as a small subtle chip at the top.
-  2. Reserve the space immediately above the capture deck exclusively for the Zoom pill.
-  3. Keep urgent alerts (e.g. `CaptureOutcome.Failed`, storage full) prominent with high-contrast amber/alert styling.
-
-### 3.3 Truthful Resolution Indicators (`HIGH_RESOLUTION_CAMERA_UX.md`)
-- **Guidance:**
-  1. Ensure the top telemetry capsule reflects the real binned JPEG resolution (e.g. `12 MP` or `12.2 MP`), never raw sensor marketing claims (e.g. 50 MP).
-  2. In `TechnicalPanel`, explicitly disclose:
-     - Preview dimensions (e.g. `1440 × 1080`).
-     - Negotiated JPEG dimensions (e.g. `4032 × 3024`).
-     - Sensor active array size and binning state.
-     - Ultra-High-Resolution capability: `UNSUPPORTED / UNVERIFIED`.
-
-### 3.4 Photographic Profiles & Adaptive Processing Preparation (`ADAPTIVE_QUALITY_EXPERIENCE.md`)
-- **Guidance:**
-  1. Maintain `NATURAL` as the sole active and selectable profile for P1.
-  2. Do not introduce placebo clickable toggles for `Precision Adaptive` or `Maximum Quality`.
-  3. When future recipe infrastructure is merged, ensure pre-capture estimated latency and post-capture measured latency are logged and displayed honestly.
+| Milestone Reference | Commit SHA | Canonical Evidence Location |
+| :--- | :--- | :--- |
+| **Baseline Codex** | `3c45749b18e0d0b6ba110bea243182f7f58407ae` | `docs/coordination/evidence/p19-emulator/` |
+| **Engineering Checkpoint** | `aa1728df27762aa8076489faefafdf4c231776dd` | `docs/coordination/evidence/p110-p111/` |
+| **Bounded UI Fixes** | `39f291955d7fca18f7597d8faec4eb64cb4ee4bd` | `docs/coordination/evidence/p110-p111/` |
+| **Generation Fix** | `bc442ec9df2807980c1eb8eefe9b2d8926a72210` | `docs/coordination/evidence/p110-p111/` |
+| **Final Tested Source** | `ff2c6097ac9b518e6e43acc15bee8e83c676193f` | `docs/coordination/evidence/p110-p111/validation-local-final.json` |
+| **Technical Alignment** | `5386a888dcb1a92c2a9afcbf70fd960c4912fac9` | `docs/coordination/P1_10_ANTIGRAVITY_TECHNICAL_ALIGNMENT.md` |
 
 ---
 
-## 4. Accessible Interaction States & Semantics Checklist
+## 5. Scope Boundaries & Roadmap Invariants
 
-Ensure all interactive components strictly adhere to accessibility semantics:
-
-- [x] **Touch Target Bounds:** Every button, icon, and toggle must measure at least `48.dp × 48.dp`.
-- [x] **Role Attributes:** Explicitly declare `role = Role.Button`, `role = Role.Switch`, or `role = Role.Checkbox` on clickable containers.
-- [x] **TalkBack Live Regions:** Ensure capture failure, storage full, and thermal cooling alerts use `liveRegion = LiveRegionMode.Polite` or `Assertive`.
-- [x] **Progress Semantics:** The EV drag scrubber and Zoom slider must expose `progressBarRangeInfo` with current, min, and max values so screen reader users can inspect and increment values programmatically.
-- [x] **High-Contrast Text:** All text on translucent glass must maintain at least `4.5:1` contrast against light camera scenes and `18:1` against dark letterboxes.
-
----
-
-## 5. Remaining Validation Gaps & Path to Public 1.0
-
-The following items are explicitly recorded as outstanding before Precision Cam can be released publicly:
-
-1. **Physical Device Hardware Execution:**
-   - Operational camera validation on physical hardware across modern multi-camera devices (Pixel, Galaxy, Xiaomi) remains **`NOT RUN`**.
-   - Physical tactile feel, optical lens switching latency, and thermal behavior under continuous shooting require physical hardware testing.
-2. **Legacy Android 6.0–9.0 (API 23–28) Physical Testing:**
-   - Remains **`UNVERIFIED ON PHYSICAL HARDWARE`**. Testing has only occurred on WHPX virtual emulators.
-3. **Owner Visual Acceptance:**
-   - The Obsidian Optics interface is currently **`UNDER REVIEW`** by the product owner.
-4. **All 13 Camera Modes Preserved:**
-   - All 13 modes remain intact on the product roadmap; P1 remains strictly scoped to baseline photo capture.
+1. **All 13 Camera Modes Preserved:** All 13 modes remain on the multi-milestone product roadmap. P1 remains strictly bounded to real baseline photo capture.
+2. **Real Hardware Qualification Mandatory:** No advanced profile, neural pipeline, or optical lens detent may be marked active or certified without physical device testing (`EvidenceOrigin.DEVICE_OBSERVATION`).
+3. **Owner & Community Review:** Visual aesthetic acceptance remains `UNDER REVIEW` by the product owner. Passing automated Android UI tests confirms component bounds and accessibility nodes, not subjective aesthetic satisfaction.
