@@ -11,7 +11,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.progressSemantics
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -183,11 +182,14 @@ private data class MeteringPointUi(val generation: com.precisioncam.core.device.
                 }
             }
             if (reticleVisible && point != null && ev != null && ready) {
-                val x = with(density) { point!!.x.toDp() + 32.dp }.coerceIn(0.dp, maxOf(0.dp, stageWidth - 56.dp))
-                val y = with(density) { point!!.y.toDp() - 42.dp }.coerceIn(0.dp, maxOf(0.dp, stageHeight - 110.dp))
+                val x = with(density) { point.x.toDp() + 32.dp }.coerceIn(0.dp, maxOf(0.dp, stageWidth - 56.dp))
+                val y = with(density) { point.y.toDp() - 42.dp }.coerceIn(0.dp, maxOf(0.dp, stageHeight - 110.dp))
                 Column(Modifier.offset(x, y).width(56.dp).height(110.dp).background(CamColors.Glass, androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
-                    .progressSemantics(evDraft.toFloat(), ev.minIndex.toFloat()..ev.maxIndex.toFloat())
-                    .semantics { contentDescription = exposureLabel; setProgress { value -> evDraft = value.roundToInt().coerceIn(ev.minIndex, ev.maxIndex); tapSequence++; evRequest(evDraft); true } }
+                    .clearAndSetSemantics {
+                        contentDescription = exposureLabel
+                        progressBarRangeInfo = ProgressBarRangeInfo(evDraft.toFloat(), ev.minIndex.toFloat()..ev.maxIndex.toFloat())
+                        setProgress { value -> evDraft = value.roundToInt().coerceIn(ev.minIndex, ev.maxIndex); tapSequence++; evRequest(evDraft); true }
+                    }
                     .pointerInput(model.camera.generation) {
                         awaitPointerEventScope {
                             while (true) {

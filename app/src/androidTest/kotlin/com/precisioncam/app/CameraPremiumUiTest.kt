@@ -129,12 +129,14 @@ class CameraPremiumUiTest {
             val token = state.camera.generation!!
             val ev = state.capabilities?.controls?.exposureCompensation?.availableFor(token)
             if (ev != null && android.os.Build.VERSION.SDK_INT >= 24) {
-                val focus = state.capabilities?.controls?.focus?.availableFor(token)
+                val focus = state.capabilities.controls.focus?.availableFor(token)
                 if (focus?.let { it.supportsTapAf || it.supportsTapAe } == true) {
                     // Regression for P1.10 audit: a stationary finger must keep the
                     // contextual EV/reticle alive, then inactivity dismisses it.
+                    val meteringStarted = android.os.SystemClock.elapsedRealtime()
                     click(context.getString(R.string.live_viewfinder))
                     ready()
+                    android.util.Log.i("P110Layout", "Accessible metering feedback=${snapshot().focusFeedback}; notice=${snapshot().notice}; elapsedMs=${android.os.SystemClock.elapsedRealtime() - meteringStarted}")
                     val label = context.getString(R.string.ev_control)
                     val bounds = Rect().also { find(label, true).getBoundsInScreen(it) }
                     val downTime = android.os.SystemClock.uptimeMillis()
