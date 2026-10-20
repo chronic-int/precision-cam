@@ -14,7 +14,7 @@ restored from reports, imports, preferences or journals.
 | app/.../camera/CameraCoordinator.kt | CaptureSession implementation; serialized commands/reducer effects; CameraX binding, preview, JPEG and controls |
 | app/.../camera/ThermalMonitor.kt | Actual OS thermal status, persisted critical latch and observed baseline recovery |
 | app/.../media/PhotoRepository.kt | Private journal/original, sanitized JPEG, MediaStore, legacy gallery, SAF and recovery |
-| app/.../MainActivity.kt | Production dark Compose UI, permission/settings, retention/export and lifecycle owner |
+| app/.../MainActivity.kt and ui/ | Permission/SAF/explicit sharing launchers and modular Obsidian Compose UI; see P1_PREMIUM_UI_IMPLEMENTATION.md |
 | core/.../camera/RuntimeSafety.kt | Pure permission, binding-observation and thermal-recovery rules |
 | core/.../media/PhotoPublication.kt | Storage API policy and publication ordering/fault semantics |
 
@@ -32,8 +32,10 @@ Camera2 physical membership is not verified routing or optical access.
 
 Camera2 reads establish DEVICE_OBSERVATION with ADVERTISED/UNSUPPORTED individual
 features. They do not verify combined sessions. Preview and JPEG use a preferred
-4:3 resolution strategy (1280x960 / 1920x1440, supported fallback negotiated by
-CameraX). Readiness requires all of: current Camera2 session configured callback,
+4:3 resolution strategy (preview target 1280x960; still target selected from normal
+advertised outputs up to 12.5 MP by JpegCapturePolicy, supported fallback negotiated
+by CameraX). The former 1920x1440 still target is historical. Readiness requires all
+of: current Camera2 session configured callback,
 actual Preview surface size, ImageCapture negotiated size, and STREAMING observed
 on a COMPATIBLE/FIT_CENTER PreviewView. Only that exact two-output SDR baseline
 combination becomes VERIFIED. The configured combination does not prove an
@@ -62,8 +64,10 @@ CameraX's own availability monitoring/recovery is also subject to these guards.
 
 Zoom range/readback plus an acknowledged neutral command qualifies software zoom;
 EV uses the observed range/rational step and acknowledged index; metering uses
-isFocusMeteringSupported and a completed live command. Scene-dependent focus lock
-is reported separately. Flash presence plus acknowledged torch OFF permits the
+isFocusMeteringSupported and a completed live command. Autofocus-reported success,
+failure and AE-only completion are distinct; none is measured sharpness or persistent
+AF/AE lock. Exact-frame AF/AE/ISO/exposure observations remain separate from capability
+evidence. Flash presence plus acknowledged torch OFF permits the
 explicit ON/OFF capture setting; successful flash firing/illumination per exposure
 is not claimed. Controls without qualifying observations stay hidden. There is
 no promise of optical zoom, manual ISO/shutter or fixed-focus AF.
@@ -88,7 +92,8 @@ termination can lose an exposure before its private write is durable.
 The serialized repository first journals expected byte count/SHA-256, then fsyncs
 an atomic private original. It independently builds a derived JPEG, sets EXIF
 orientation from CameraX rotation metadata, removes known GPS/owner/serial/unique
-image tags, and checks decode and photographic metadata preservation. Exposure,
+image tags, and checks decode, photographic metadata and encoded JPEG payload
+preservation. No production bitmap recompression is performed. Exposure,
 ISO, aperture, focal length, timestamp, color and MakerNote are not stripped by
 default. The unsanitized original remains private and is never granted by
 FileProvider. Both copies are excluded from backup/transfer. Private integrity

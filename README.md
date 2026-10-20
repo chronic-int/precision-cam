@@ -100,6 +100,12 @@ alignment evidence and review triage are in the
 assignment. Current implementation and actual test evidence are in the
 [P1 implementation report](docs/coordination/P1_CODEX_IMPLEMENTATION_REPORT.md)
 and [Android runtime contract](docs/architecture/P1_ANDROID_RUNTIME.md).
+The P1.9 follow-up introduces the modular Obsidian UI and bounded photographic
+resolution/measurement improvements. Read the [current redesign report](docs/coordination/P1_PREMIUM_REDESIGN_REPORT.md),
+[quality investigation and physical comparison protocol](docs/coordination/P1_IMAGE_QUALITY_INVESTIGATION.md),
+and [legacy status](docs/coordination/P1_LEGACY_COMPATIBILITY_STATUS.md). Earlier physical
+results do not validate this new build. Default preview identity is 0.1.9-p1-dev,
+versionCode 3; controlled candidates require an explicitly allocated code above 3.
 GitHub Actions validates JVM contracts and Android compile/lint in separate jobs.
 An optional manual `emulator_tests` input also runs permission UI, CameraX and
 storage instrumentation on an isolated API 29 emulator. This remains separate
