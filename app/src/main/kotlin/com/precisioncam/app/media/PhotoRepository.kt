@@ -23,12 +23,14 @@ import androidx.exifinterface.media.ExifInterface
 import com.precisioncam.core.camera.*
 import com.precisioncam.core.media.*
 import com.precisioncam.core.processing.PhotoProfile
+import com.precisioncam.app.BuildConfig
 import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -42,6 +44,8 @@ data class RetainedPhoto(val token: String, val displayName: String, val created
 data class PhotoFileMeasurement(val width: Int, val height: Int, val bytes: Long, val exposureSeconds: Double?, val iso: Int?, val orientation: Int, val encodedPayloadPreserved: Boolean)
 data class PhotoStorageTimings(val privateWriteMillis: Double?, val renderValidateMillis: Double?, val publicationMillis: Double?, val totalMillis: Double)
 data class PhotoWriteResult(val outcome: CaptureOutcome, val failure: CameraError? = null, val measurement: PhotoFileMeasurement? = null, val timings: PhotoStorageTimings? = null)
+enum class FileFirstFailure { DISABLED, WORKER_REQUIRED, LIMIT, DISK, MEMORY, LEGACY_PUBLICATION, LENGTH, INTEGRITY, CANCELLED, DEADLINE, PREPARATION }
+data class FileFirstResult(val write: PhotoWriteResult, val failure: FileFirstFailure? = null, val bufferBytes: Int = BoundedTransfer.BUFFER_BYTES)
 
 /** All IO calls run on a serialized worker; private viewing only constructs a granted URI. */
 class PhotoRepository(private val context: Context) {
@@ -56,10 +60,11 @@ class PhotoRepository(private val context: Context) {
         val pending: String? = null, val document: String? = null, val published: String? = null,
         val legacyWritten: Boolean = false, val rotation: Int = 0,
         val capturedLength: Int = 0, val capturedSha256: String? = null,
+        val schema: Int = 1,
     ) {
         val name: String get() {
             val format = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
-            return "PC_${format.format(Date(created))}_$token.jpg"
+            return "${if (BuildConfig.EXPERIMENTAL_BUILD) "PCLAB" else "PC"}_${format.format(Date(created))}_$token.jpg"
         }
         fun retained() = RecoverableMedia(token, MediaKind.PHOTO, RetentionLocation.APP_PRIVATE_DURABLE, complete)
     }
@@ -67,7 +72,7 @@ class PhotoRepository(private val context: Context) {
     private fun original(token: String): File { require(tokenPattern.matches(token)); return File(originals, "$token.jpg") }
     private fun record(token: String): AtomicFile { require(tokenPattern.matches(token)); return AtomicFile(File(journal, "$token.json")) }
     private fun write(entry: Entry) {
-        val value = JSONObject().put("schema", 1).put("token", entry.token).put("created", entry.created)
+        val value = JSONObject().put("schema", entry.schema).put("token", entry.token).put("created", entry.created)
             .put("complete", entry.complete).put("pending", entry.pending).put("document", entry.document)
             .put("published", entry.published).put("legacyWritten", entry.legacyWritten).put("rotation", entry.rotation)
             .put("capturedLength", entry.capturedLength).put("capturedSha256", entry.capturedSha256)
@@ -78,11 +83,14 @@ class PhotoRepository(private val context: Context) {
     }
     private fun read(token: String): Entry {
         val json = JSONObject(record(token).openRead().bufferedReader().use { it.readText() })
-        require(json.getInt("schema") == 1 && json.getString("token") == token)
+        val schema = json.getInt("schema")
+        require((schema == 1 || (schema == 2 && BuildConfig.EXPERIMENTAL_BUILD)) && json.getString("token") == token)
+        if (schema == 2) require(json.getLong("capturedLength") in 4..HighResolutionPolicy.MAX_LAB_FILE_BYTES &&
+            json.getString("capturedSha256").matches(Regex("[0-9a-f]{64}")))
         fun nullable(key: String) = if (json.isNull(key)) null else json.getString(key)
         return Entry(token, json.getLong("created"), json.getBoolean("complete"), nullable("pending"),
             nullable("document"), nullable("published"), json.optBoolean("legacyWritten"), json.optInt("rotation", 0),
-            json.optInt("capturedLength", 0), nullable("capturedSha256"))
+            json.optInt("capturedLength", 0), nullable("capturedSha256"), schema)
     }
     private fun entries(): List<Entry> = journal.listFiles().orEmpty().map { it.name.removeSuffix(".bak").removeSuffix(".new") }
         .filter { it.endsWith(".json") }.distinct().mapNotNull { runCatching { read(it.removeSuffix(".json")) }.getOrNull() }
@@ -156,6 +164,78 @@ class PhotoRepository(private val context: Context) {
         }
     }
 
+    /** Lab-only media ingress, NOT a CameraX high-resolution acquisition adapter.
+     * The caller retains its complete source until this durable transaction acknowledges it.
+     * New lab files use schema 2 so strict JPEG completion also survives recovery.
+     * Existing schema-1 Natural captures are not migrated. The 128MiB ceiling fits the Int length.
+     */
+    @Synchronized fun importLabJpeg(openSource: () -> InputStream, receipt: TransferReceipt, rotation: Int,
+        publish: Boolean = false, deadlineMillis: Long = 30_000, cancelled: () -> Boolean = { false }): FileFirstResult {
+        fun rejected(failure: FileFirstFailure) = FileFirstResult(PhotoWriteResult(CaptureOutcome.Failed(CameraError.SAVE_FAILED), CameraError.SAVE_FAILED), failure)
+        if (!BuildConfig.EXPERIMENTAL_BUILD || !BuildConfig.APPLICATION_ID.endsWith(".lab") || context.packageName != BuildConfig.APPLICATION_ID)
+            return rejected(FileFirstFailure.DISABLED)
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return rejected(FileFirstFailure.WORKER_REQUIRED)
+        if (receipt.length !in 4..HighResolutionPolicy.MAX_LAB_FILE_BYTES || !receipt.sha256.matches(Regex("[0-9a-f]{64}")) || rotation !in setOf(0, 90, 180, 270))
+            return rejected(FileFirstFailure.LIMIT)
+        if (publish && Build.VERSION.SDK_INT < 29) return rejected(FileFirstFailure.LEGACY_PUBLICATION)
+        // Conservative current free blocks; do not assume reclaimable caches are already reserved.
+        var available = runCatching { android.os.StatFs(context.filesDir.path).availableBytes }.getOrDefault(0)
+        for (size in listOf(HighResolutionPolicy.DISK_RESERVE_BYTES) + List(4) { receipt.length }) {
+            if (size > available) return rejected(FileFirstFailure.DISK); available -= size
+        }
+        val started = System.nanoTime()
+        var aborted: FileFirstFailure? = null
+        val checkpoint = {
+            if (cancelled()) { aborted = FileFirstFailure.CANCELLED; throw TransferAborted(TransferFailure.CANCELLED) }
+            if (deadlineMillis <= 0 || (System.nanoTime() - started) / 1_000_000 >= deadlineMillis) {
+                aborted = FileFirstFailure.DEADLINE; throw TransferAborted(TransferFailure.DEADLINE)
+            }
+        }
+        var entry = Entry(UUID.randomUUID().toString().replace("-", ""), System.currentTimeMillis(), rotation = rotation,
+            capturedLength = receipt.length.toInt(), capturedSha256 = receipt.sha256, schema = 2)
+        try {
+            checkpoint(); write(entry)
+            val atomic = AtomicFile(original(entry.token))
+            val output = atomic.startWrite()
+            try {
+                openSource().use { BoundedTransfer.copyVerified(it, output, receipt.length, receipt.sha256, HighResolutionPolicy.MAX_LAB_FILE_BYTES, checkpoint) }
+                output.fd.sync(); atomic.finishWrite(output)
+            } catch (error: Throwable) {
+                // Preserve partial owned bytes, marked incomplete. Hash/length gates prevent false recovery.
+                // Never delete the caller's complete source or reinterpret a decodable prefix as complete.
+                runCatching { output.fd.sync() }; runCatching { atomic.finishWrite(output) }; runCatching { output.close() }
+                throw error
+            }
+            val written = (System.nanoTime() - started) / 1_000_000.0
+            checkpoint()
+            val renderStarted = System.nanoTime()
+            entry = render(entry)
+            val rendered = (System.nanoTime() - renderStarted) / 1_000_000.0
+            checkpoint()
+            val file = image(entry.token)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeFile(file.path, bounds)
+            val exif = ExifInterface(file)
+            val measured = PhotoFileMeasurement(bounds.outWidth, bounds.outHeight, file.length(),
+                exif.getAttributeDouble(ExifInterface.TAG_EXPOSURE_TIME, 0.0).takeIf { it > 0 && it.isFinite() },
+                exif.getAttributeInt(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, 0).takeIf { it > 0 }, exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 0), true)
+            val publicationStarted = System.nanoTime()
+            val result = if (publish) publishEntry(entry, checkpoint) else PhotoWriteResult(CaptureOutcome.Retained(entry.retained()))
+            return FileFirstResult(result.copy(measurement = measured, timings = PhotoStorageTimings(written, rendered,
+                if (publish) (System.nanoTime() - publicationStarted) / 1_000_000.0 else null, (System.nanoTime() - started) / 1_000_000.0)),
+                if (result.outcome is CaptureOutcome.Published) null else aborted ?: result.failure?.let { FileFirstFailure.PREPARATION })
+        } catch (_: OutOfMemoryError) {
+            val retained = original(entry.token).exists() || image(entry.token).exists() || File(originals, "${entry.token}.jpg.new").exists()
+            return FileFirstResult(PhotoWriteResult(if (retained) CaptureOutcome.Retained(entry.retained()) else CaptureOutcome.Failed(CameraError.SAVE_FAILED), CameraError.SAVE_FAILED), FileFirstFailure.MEMORY)
+        } catch (error: Exception) {
+            val reason = aborted ?: when ((error as? TransferAborted)?.failure) {
+                TransferFailure.LIMIT -> FileFirstFailure.LIMIT; TransferFailure.LENGTH -> FileFirstFailure.LENGTH
+                TransferFailure.INTEGRITY -> FileFirstFailure.INTEGRITY; else -> FileFirstFailure.PREPARATION
+            }
+            val retained = original(entry.token).exists() || image(entry.token).exists() || File(originals, "${entry.token}.jpg.new").exists()
+            return FileFirstResult(PhotoWriteResult(if (retained) CaptureOutcome.Retained(entry.retained()) else CaptureOutcome.Failed(classify(error)), classify(error)), reason)
+        }
+    }
+
     @Synchronized fun retry(token: String): PhotoWriteResult { return try {
         var entry = read(token)
         if (!entry.complete && restoreOriginal(entry)) entry = render(entry)
@@ -175,25 +255,26 @@ class PhotoRepository(private val context: Context) {
     } catch (error: Exception) { PhotoWriteResult(CaptureOutcome.Failed(classify(error)), classify(error)) }
     }
 
-    private fun publishEntry(entry: Entry): PhotoWriteResult = when (StoragePolicy.destination(
+    private fun publishEntry(entry: Entry, checkpoint: () -> Unit = {}): PhotoWriteResult = when (StoragePolicy.destination(
         Build.VERSION.SDK_INT, permissionGranted(Manifest.permission.WRITE_EXTERNAL_STORAGE), permissionGranted(Manifest.permission.READ_EXTERNAL_STORAGE),
     )) {
         PhotoDestination.PRIVATE_RETENTION -> PhotoWriteResult(CaptureOutcome.Retained(entry.retained()))
-        PhotoDestination.PENDING_MEDIASTORE -> if (Build.VERSION.SDK_INT >= 29) publishModern(entry) else error("Invalid storage plan")
+        PhotoDestination.PENDING_MEDIASTORE -> if (Build.VERSION.SDK_INT >= 29) publishModern(entry, checkpoint) else error("Invalid storage plan")
         PhotoDestination.LEGACY_GALLERY -> publishLegacy(entry)
     }
 
     @androidx.annotation.RequiresApi(29)
-    private fun publishModern(original: Entry): PhotoWriteResult {
+    private fun publishModern(original: Entry, checkpoint: () -> Unit = {}): PhotoWriteResult {
         var entry = original
         var failure: CameraError? = null
         fun <T> guarded(block: () -> T): T = try { block() } catch (error: Exception) { failure = classify(error); throw error }
         val port = object : PhotoPublicationPort {
             override fun createPending(): MediaUri = guarded {
+                checkpoint()
                 val values = ContentValues().apply {
                     put(MediaStore.Images.Media.DISPLAY_NAME, entry.name)
                     put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Precision Cam/")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/${if (BuildConfig.EXPERIMENTAL_BUILD) "Precision Cam Lab" else "Precision Cam"}/")
                     put(MediaStore.Images.Media.IS_PENDING, 1)
                 }
                 val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: throw IOException("No owned row")
@@ -201,8 +282,9 @@ class PhotoRepository(private val context: Context) {
                 try { write(entry) } catch (error: Exception) { discardPending(entry, uri); throw error }
                 MediaUri(uri.toString())
             }
-            override fun writeAndValidate(uri: MediaUri) = guarded { copyAndValidate(image(entry.token), uri.value.toUri()) }
+            override fun writeAndValidate(uri: MediaUri) = guarded { copyAndValidate(image(entry.token), uri.value.toUri(), checkpoint) }
             override fun commit(uri: MediaUri) = guarded {
+                checkpoint()
                 check(resolver.update(uri.value.toUri(), ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null) == 1)
             }
             override fun isPublished(uri: MediaUri): Boolean = guarded { pendingState(uri.value.toUri()) == false }
@@ -230,7 +312,7 @@ class PhotoRepository(private val context: Context) {
     private fun publishLegacy(entry: Entry): PhotoWriteResult = try {
         check(Build.VERSION.SDK_INT < 29 && legacyGranted())
         check(Environment.getExternalStorageState() == Environment.MEDIA_MOUNTED)
-        val album = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Precision Cam")
+        val album = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), if (BuildConfig.EXPERIMENTAL_BUILD) "Precision Cam Lab" else "Precision Cam")
         check(album.isDirectory || album.mkdirs())
         val target = File(album, entry.name)
         write(entry.copy(legacyWritten = true))
@@ -265,13 +347,17 @@ class PhotoRepository(private val context: Context) {
         PhotoWriteResult(if (original != null) CaptureOutcome.Retained(original) else CaptureOutcome.Failed(classify(error)), classify(error))
     }
 
-    private fun copyAndValidate(file: File, uri: Uri) {
+    private fun copyAndValidate(file: File, uri: Uri, checkpoint: () -> Unit = {}) {
         val descriptor = resolver.openFileDescriptor(uri, "wt") ?: throw IOException("Destination unavailable")
         ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use { output ->
-            FileInputStream(file).use { it.copyTo(output) }; output.fd.sync()
+            FileInputStream(file).use { input ->
+                val buffer = ByteArray(BoundedTransfer.BUFFER_BYTES)
+                while (true) { checkpoint(); val count = input.read(buffer); if (count < 0) break; output.write(buffer, 0, count) }
+            }; output.fd.sync()
         }
         check(identical(file, uri))
         validate { resolver.openInputStream(uri) ?: throw IOException() }
+        checkpoint()
     }
     private fun identical(file: File, uri: Uri): Boolean = digest { FileInputStream(file) }.contentEquals(digest { resolver.openInputStream(uri) ?: throw IOException() })
     private fun digest(open: () -> InputStream): ByteArray {
@@ -289,7 +375,11 @@ class PhotoRepository(private val context: Context) {
     private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }
     private fun restoreOriginal(entry: Entry): Boolean {
         fun matches(file: File) = file.exists() && file.length() == entry.capturedLength.toLong() &&
-            runCatching { hex(digest { FileInputStream(file) }) == entry.capturedSha256 }.getOrDefault(false)
+            runCatching { hex(digest { FileInputStream(file) }) == entry.capturedSha256 &&
+                (entry.schema == 1 || RandomAccessFile(file, "r").use {
+                    if (it.length() < 4 || it.readUnsignedShort() != 0xffd8) false
+                    else { it.seek(it.length() - 2); it.readUnsignedShort() == 0xffd9 }
+                }) }.getOrDefault(false)
         val file = original(entry.token)
         if (matches(file)) return true
         val unfinished = File(originals, "${entry.token}.jpg.new")
@@ -339,6 +429,7 @@ class PhotoRepository(private val context: Context) {
         bitmap.recycle()
     }
     private fun classify(error: Throwable): CameraError {
+        if (error is TransferAborted && error.failure == TransferFailure.CANCELLED) return CameraError.CANCELLED
         var cause: Throwable? = error
         while (cause != null) {
             if (cause is SQLiteFullException || (cause is ErrnoException && cause.errno == OsConstants.ENOSPC)) return CameraError.STORAGE_FULL

@@ -3,7 +3,7 @@ name: Isolated CPU inference experiment
 on:
   push:
     branches: [p1/codex-camera-runtime]
-    paths: ['experiments/neural/**', '.github/workflows/neural-experiment.yml']
+    paths: ['experiments/neural/**', 'lab/neural/src/main/assets/**', '.github/workflows/neural-experiment.yml']
   workflow_dispatch:
 
 permissions:

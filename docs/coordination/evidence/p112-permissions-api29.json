@@ -1,0 +1,17 @@
+{
+  "environment": "isolated API 29 emulator",
+  "status": "PASS",
+  "checks": {
+    "initial_denial_state": "PASS",
+    "permission_denied": "PASS",
+    "permanent_denial_settings": "PASS",
+    "permission_granted_preview": "PASS",
+    "permission_revoked_relaunch": "PASS",
+    "permission_regranted_preview": "PASS",
+    "critical_latch_survives_process_restart": "PASS",
+    "observed_nominal_baseline_recovery": "PASS"
+  },
+  "cleanup_failed": false,
+  "source_commit": "437200c4e9f8ac8923cd3e3e3ff46e7d46030576",
+  "physical_qualification": false
+}

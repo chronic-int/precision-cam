@@ -114,3 +114,37 @@ multi-frame acquisition is verified. Generative super-resolution is not prioriti
 Owner decisions remain model/licence selection, optional Android delivery strategy,
 device matrix and quality acceptance criteria. None blocks this isolated foundation;
 none authorizes release, enhanced UI labels or promotion into Natural JPEG.
+
+## P1.12 executed Android follow-up (2026-10-20)
+
+The host-only statements above describe P1.11. P1.12 adds optional `:lab:neural`,
+included only with `-PincludeNeuralLab=true`. No app/core dependency points to it.
+Its independent package `com.precisioncam.neurallab` requires API24; the camera
+remains API23. The inspected official LiteRT 2.3.0 runtime/API AARs require API24
+and provide arm64-v8a, armeabi-v7a and x86_64, not x86. The exact dependency is
+`com.google.ai.edge.litert:litert:2.3.0`, with unused Play ai-delivery excluded.
+Official references: [2.3 release](https://developers.google.com/edge/litert/releases/litert_oct)
+and [CompiledModel migration](https://developers.google.com/edge/litert/migration).
+
+`lab/neural/.../CpuControlLab.kt` executes real `CompiledModel` CPU inference with
+one worker/thread, hash verification before initialization and bounded tiled RGB
+float32 input. The same two authored CC0 1000-byte controls are now bundled only
+in this separate APK. Its model hashes are pinned in Kotlin and the trusted
+manifest. It has no camera, gallery, network or model-delivery permission. Default
+launch does not infer: session opt-in and an explicit Run action are required.
+
+Independent Kotlin reference comparisons and native emulator tests cover identity,
+Gaussian output, input/hash/memory/deadline rejection, cooperative cancellation,
+cleanup, main-thread rejection and UI opt-in. Identity and Gaussian are analytic
+controls, not learned denoisers. Gaussian's checkerboard damage is a deliberate
+texture-qualification FAIL; neither control is registered with PhotoPolicy or
+SingleFrameGovernor or labelled photographic enhancement.
+
+The Android fixture is limited to 16384 pixels, 32x32 tiles plus halo, 26160 tensor
+I/O bytes and a soft 32MiB policy budget including a declared 16MiB native reserve.
+Before/after heap snapshots are not peak measurements. Native invoke/provider calls
+are not forcibly preemptible; cancellation/deadline checks surround bounded work.
+Only executed OS/ABI combinations are tested. API24 minimum and ARM packaging do
+not establish physical compatibility. Exact evidence is in the P1.12 sprint report.
+No third-party trained weights, GPU/NPU delegate, camera pipeline inference or
+photographic quality qualification is introduced.

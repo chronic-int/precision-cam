@@ -1,0 +1,229 @@
+{
+  "schema": 1,
+  "commit_sha": "437200c4e9f8ac8923cd3e3e3ff46e7d46030576",
+  "source_dirty": false,
+  "ref": null,
+  "run_id": null,
+  "run_attempt": null,
+  "environment": "isolated Android emulator; NOT physical camera/thermal qualification",
+  "android_api": 28,
+  "requested_camera_source": "emulated",
+  "storage_only": true,
+  "public_publication": false,
+  "runs": [
+    {
+      "kind": "lab",
+      "package": "com.precisioncam.app.lab",
+      "result": {
+        "tests": [
+          {
+            "class": "com.precisioncam.app.LabFileFirstTest",
+            "test": "largeOriginalIsStreamedDurablyAndPublishedAfterRestartWithoutRecompression",
+            "status": "NOT RUN"
+          },
+          {
+            "class": "com.precisioncam.app.LabFileFirstTest",
+            "test": "packageProviderAndExperimentalGateAreVariantSpecific",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.LabFileFirstTest",
+            "test": "partialCancelledOriginalCanNeverBecomeCompleteOrPublished",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.LabFileFirstTest",
+            "test": "aTruncatedJpegWithAMatchingReceiptStillCannotRecoverAsComplete",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.LabFileFirstTest",
+            "test": "fileLimitsAndExpiredWorkNeverOpenTheSource",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.PhotoRepositoryTest",
+            "test": "legacyPrivateRetentionThenExplicitGrantPublishes",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.PhotoRepositoryTest",
+            "test": "retainedCopyRemovesKnownPrivateTagsAndPreservesExposureAndRotation",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.PhotoRepositoryTest",
+            "test": "restartDiscardsOnlyJournalOwnedPendingRowAndKeepsOriginal",
+            "status": "NOT RUN"
+          },
+          {
+            "class": "com.precisioncam.app.PhotoRepositoryTest",
+            "test": "pendingRowIsCommittedBeforePublishedAndPrivateCopiesAreRemoved",
+            "status": "NOT RUN"
+          },
+          {
+            "class": "com.precisioncam.app.PhotoRepositoryTest",
+            "test": "malformedJpegNeverAcknowledgesPublication",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.PhotoRepositoryTest",
+            "test": "truncatedOriginalCannotBeReclassifiedAsComplete",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.PhotoRepositoryTest",
+            "test": "interruptedSanitizationCanBeRebuiltFromExactOriginal",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.FeedbackReportTest",
+            "test": "recoveredPreviewDoesNotReportAFailedPhotoAsReady",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.FeedbackReportTest",
+            "test": "frameMatchingIsExactAndNeverCrossesGeneration",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.FeedbackReportTest",
+            "test": "automaticFieldsAreAllowlistedAndMeasurementsRequireOptIn",
+            "status": "PASS"
+          }
+        ],
+        "total": 15,
+        "declared": 15,
+        "complete": true,
+        "passed": 12,
+        "failed": 0,
+        "not_run": 3,
+        "status": "PASS"
+      },
+      "observations": []
+    },
+    {
+      "kind": "neuralLab",
+      "package": "com.precisioncam.neurallab",
+      "result": {
+        "tests": [
+          {
+            "class": "com.precisioncam.neurallab.CpuControlLabTest",
+            "test": "mainThreadNeverRunsInference",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.neurallab.CpuControlLabTest",
+            "test": "identityExecutesOnAndroidAndPreservesRegisteredPixels",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.neurallab.CpuControlLabTest",
+            "test": "gaussianExecutesAndMatchesReferenceButFailsTextureQualification",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.neurallab.CpuControlLabTest",
+            "test": "integrityMemorySizeDeadlineAndCancellationRejectSafely",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.neurallab.CpuLabUiTest",
+            "test": "launchDoesNotInferUntilExplicitSessionOptInAndRun",
+            "status": "PASS"
+          }
+        ],
+        "total": 5,
+        "declared": 5,
+        "complete": true,
+        "passed": 5,
+        "failed": 0,
+        "not_run": 0,
+        "status": "PASS"
+      },
+      "observations": [
+        {
+          "schema": 1,
+          "app_version": "0.1.12-cpu-lab-dev",
+          "android_api": 28,
+          "control": "identity",
+          "model_sha256": "c2ae61af8b9081ea1707608e8cd4bbffbd733cab4183f8b2e57c6dfaa6597c7a",
+          "backend": "LiteRT 2.3.0 CompiledModel CPU only, one thread",
+          "photographic_enhancement": false,
+          "physical_qualification": false,
+          "managed_before_bytes": 7071936,
+          "native_before_bytes": 4059320,
+          "initialization_ms": 1169.4046,
+          "iterations": [
+            {
+              "invoke_ms": 1.9574,
+              "iteration_with_transfers_ms": 38.388
+            },
+            {
+              "invoke_ms": 1.4121,
+              "iteration_with_transfers_ms": 18.207
+            },
+            {
+              "invoke_ms": 1.0063,
+              "iteration_with_transfers_ms": 17.7328
+            }
+          ],
+          "max_reference_error": 0,
+          "max_input_change": 0,
+          "tensor_io_bytes": 26160,
+          "declared_policy_bytes": 16854092,
+          "native_reserve_is_measurement": false,
+          "fixture": "authored checkerboard and RGB ramps 37x35",
+          "texture_qualification": "identity control only",
+          "cleanup_ms": 4.935,
+          "total_ms": 1629.8202,
+          "managed_after_bytes": 7562080,
+          "native_after_bytes": 4611608,
+          "memory_scope": "process snapshots, NOT peak or Android photographic qualification",
+          "status": "PASS_CONTROL"
+        },
+        {
+          "schema": 1,
+          "app_version": "0.1.12-cpu-lab-dev",
+          "android_api": 28,
+          "control": "blur_control",
+          "model_sha256": "c6b5543e0841fe5ee10f06fa59b1ed6b9594e335ea22ffe7e642a231fd30ce23",
+          "backend": "LiteRT 2.3.0 CompiledModel CPU only, one thread",
+          "photographic_enhancement": false,
+          "physical_qualification": false,
+          "managed_before_bytes": 7594896,
+          "native_before_bytes": 4038328,
+          "initialization_ms": 816.1883,
+          "iterations": [
+            {
+              "invoke_ms": 1.2246,
+              "iteration_with_transfers_ms": 3.3077
+            },
+            {
+              "invoke_ms": 1.6481,
+              "iteration_with_transfers_ms": 3.997
+            },
+            {
+              "invoke_ms": 0.8453,
+              "iteration_with_transfers_ms": 2.456
+            }
+          ],
+          "max_reference_error": 0,
+          "max_input_change": 0.5,
+          "tensor_io_bytes": 26160,
+          "declared_policy_bytes": 16856180,
+          "native_reserve_is_measurement": false,
+          "fixture": "authored checkerboard and RGB ramps 41x33",
+          "texture_qualification": "FAIL: blur destroys checker texture",
+          "cleanup_ms": 1.8961,
+          "total_ms": 841.9397,
+          "managed_after_bytes": 7947152,
+          "native_after_bytes": 4580344,
+          "memory_scope": "process snapshots, NOT peak or Android photographic qualification",
+          "status": "PASS_CONTROL"
+        }
+      ]
+    }
+  ],
+  "status": "PASS"
+}

@@ -10,22 +10,22 @@ compatibility and release approval are separate gates.
 
 | Channel | Build / label | Certificate and intended use |
 | --- | --- | --- |
-| Development | assembleDebug; Precision Cam Dev Preview; default 0.1.10-p1-dev / code 4; debuggable | Android debug key local to developer/runner. Private alpha testing only; no cross-run update guarantee |
-| Controlled internal testing | assembleInternalTesting; Precision Cam Internal Preview; non-debuggable, unshrunk unsigned candidate; explicit code >4 | Sign separately with an owner-supplied persistent internal-testing key, then require its pinned SHA-256 fingerprint. BLOCKED until that key and pin exist |
+| Development | assembleDebug; Precision Cam Dev Preview; default 0.1.12-p1-dev / code 5; debuggable | Android debug key local to developer/runner. Private alpha testing only; no cross-run update guarantee |
+| Controlled internal testing | assembleInternalTesting; Precision Cam Internal Preview; non-debuggable, unshrunk unsigned candidate; explicit code >5 | Sign separately with an owner-supplied persistent internal-testing key, then require its pinned SHA-256 fingerprint. BLOCKED until that key and pin exist |
 | Production | No production distribution pipeline is configured | Owner separately decides identity, signing custody, release gates and any store enrollment. No production credential is generated or rotated here |
 
-All current variants retain application ID com.precisioncam.app without a suffix.
+Normal debug and controlled internalTesting retain application ID com.precisioncam.app.
 They occupy the same package slot; debug and internal certificates do not become
 interchangeable. A development APK may require an explicit data-safe reinstall
 before a differently signed internal APK. Within a controlled update train keep
 the application ID, signing identity and compatible versionCode sequence stable.
 Public releases require strictly increasing codes (positive integers up to
 2,100,000,000); do not use timestamps/commit hashes as unchecked versionCodes.
-Repeated debug builds retaining code 4 are not a promised public update.
+Repeated debug builds retaining code 5 are not a promised public update.
 
-Base version defaults to 0.1.10-p1. Gradle properties precisionVersionName and
+Base version defaults to 0.1.12-p1. Gradle properties precisionVersionName and
 precisionVersionCode allow reviewed allocations; build types append -dev or
--internal. An internal candidate requires an explicit precisionVersionCode >4;
+-internal. An internal candidate requires an explicit precisionVersionCode >5;
 that check never allocates the next code or proves it exceeds installed releases.
 Maintain an owner-approved allocation ledger before distributing actual updates.
 Use semantic preview versions; do not imply stable 1.0 or physical compatibility.
@@ -46,10 +46,10 @@ For an authorized operator after those prerequisites:
 
 1. Check out the approved clean source SHA. Allocate a new code and record base
    version. Run the full contract/configuration/Lint checks for the candidate.
-   For example, code 5 below is illustrative, not a published allocation:
+   For example, code 6 below is illustrative, not a published allocation:
 
    ```sh
-   ./gradlew :app:assembleInternalTesting :app:lintInternalTesting -PprecisionVersionCode=5 -PprecisionVersionName=0.1.10-p1
+   ./gradlew :app:assembleInternalTesting :app:lintInternalTesting -PprecisionVersionCode=6 -PprecisionVersionName=0.1.12-p1
    ```
 
 2. Candidate: app/build/outputs/apk/internalTesting/app-internalTesting-unsigned.apk.
@@ -113,7 +113,7 @@ no private source/history, keystores, credentials, private reports or embedded t
 Do not mirror the private repository or change its visibility.
 
 Proposed Release tag: `v<versionName>-vc<versionCode>`; for example,
-`v0.1.10-p1-internal-vc5`. APK:
+`v0.1.12-p1-internal-vc5`. APK:
 `precision-cam-<versionName>-vc<versionCode>-<40-character-source-sha>-internalTesting.apk`.
 Each Release also has SHA256SUMS and a curated public build record containing
 source SHA, version/code, application ID, minSdk, ABI list, APK hash, certificate
@@ -197,3 +197,13 @@ No cross-repository token, signing environment, publisher job or Pages deploy is
 implemented here. Check current Android developer-registration/distribution
 requirements and device policy for intended regions before public delivery;
 [official guidance](https://developer.android.com/developer-verification) is evolving.
+
+## Isolated P1.12 laboratories
+
+Camera `lab` uses com.precisioncam.app.lab, version 0.1.12-p1-lab-dev / code5,
+minSdk23 and its own private journal/provider and Pictures/Precision Cam Lab gallery album.
+Optional :lab:neural uses com.precisioncam.neurallab, version 0.1.12-cpu-lab-dev /
+code1, minSdk24. Both are debug/internal experiments, independently installed and
+not eligible for public distribution. Their signatures are verified in private
+bundles; ephemeral CI debug certificates still provide no cross-run update guarantee.
+No stable signing key is created. Never uninstall the normal camera to install a Lab.

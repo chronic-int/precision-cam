@@ -10,6 +10,9 @@ tasks.register("verifyFoundationConfiguration") {
     doLast {
         val coreOnly = providers.gradleProperty("coreOnly").orNull
         check(coreOnly == null || coreOnly in setOf("true", "false")) { "coreOnly must be true or false" }
+        val neuralLab = providers.gradleProperty("includeNeuralLab").orNull
+        check(neuralLab == null || neuralLab in setOf("true", "false")) { "includeNeuralLab must be true or false" }
+        check(coreOnly != "true" || neuralLab != "true") { "The Android lab cannot be verified in core-only mode" }
         val wrapper = java.util.Properties().apply {
             rootProject.file("gradle/wrapper/gradle-wrapper.properties").inputStream().use { load(it) }
         }
@@ -38,10 +41,27 @@ tasks.register("verifyFoundationConfiguration") {
             check(android.defaultConfig.applicationId == "com.precisioncam.app")
             check((android.defaultConfig.versionCode ?: 0) > 0 && !android.defaultConfig.versionName.isNullOrBlank())
             check(android.buildTypes.getByName("debug").versionNameSuffix == "-dev")
+            val lab = android.buildTypes.getByName("lab")
+            check(lab.applicationIdSuffix == ".lab" && lab.versionNameSuffix == "-lab-dev" && lab.isDebuggable)
             val internalTesting = android.buildTypes.getByName("internalTesting")
             check(!internalTesting.isDebuggable && internalTesting.signingConfig == null)
             check(internalTesting.versionNameSuffix == "-internal")
         }
+        findProject(":lab:neural")?.let { lab ->
+            check(neuralLab == "true")
+            val android = lab.extensions.getByType<com.android.build.api.dsl.ApplicationExtension>()
+            check(android.defaultConfig.minSdk == 24 && android.defaultConfig.targetSdk == 37)
+            check(android.defaultConfig.applicationId == "com.precisioncam.neurallab")
+            check(android.lint.warningsAsErrors)
+        }
         logger.lifecycle("Foundation configuration verified (coreOnly=${coreOnly ?: "false"})")
     }
+}
+
+tasks.register("verifyExperimentalIsolation") {
+    group = "verification"
+    description = "Resolve camera APK dependencies and reject inference runtime leakage. Requires Android configuration."
+    if (providers.gradleProperty("coreOnly").orNull != "true") dependsOn(":app:verifyNoInferenceInCamera")
+    if (providers.gradleProperty("includeNeuralLab").orNull == "true") dependsOn(":lab:neural:verifyCpuOnly")
+    doLast { check(findProject(":app") != null) { "Android isolation cannot be verified in core-only mode" } }
 }

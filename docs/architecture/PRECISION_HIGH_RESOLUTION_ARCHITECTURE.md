@@ -102,3 +102,38 @@ This port is **designed, not implemented or benchmarked**. Deadline values and d
 quotas require device-specific measurements. There is no new maximum-mode UI,
 physical high-resolution result or 200 MP capture claim. All 13 planned modes and
 release assignments remain unchanged. Physical high-resolution testing: **NOT RUN**.
+
+## P1.12 implemented discovery/admission and file ingress
+
+The preceding unimplemented-port status is historical P1.10/11. P1.12 implements
+`HighResolutionPolicy` and `BoundedTransfer` in core, plus laboratory-only
+`PhotoRepository.importLabJpeg`. No CameraX file acquisition adapter is implemented.
+There is no active high-resolution capture switch. Internal UI reports catalog
+sources and typed blockers; it cannot turn advertised dimensions into live evidence.
+
+Candidate selection uses current-generation normal/slow Camera2 JPEG sizes strictly
+above 12.9MP, prefers 4:3 and the smallest eligible probe. Maximum-sensor maps stay
+separate. Admission requires exact current Preview+JPEG session evidence, default
+sensor settings, a matching physically measured route/resource qualification,
+known covered thermal conditions, bounded memory/disk and deadline, permission,
+no recording and no cancellation. No live caller supplies those missing proofs.
+Unknown thermal/performance and absent adapter deny admission; Natural stays independent.
+
+The file ingress is gated to an actual .lab application context and a worker. It
+streams at most128MiB with one64KiB buffer, exact expected length/hash, disk reserve,
+AtomicFile original/fsync and cooperative checkpoints. Caller source must remain
+until durable acknowledgement. New streamed records use schema2 only in the lab;
+existing Natural schema1 is not migrated. Schema2 recovery requires complete
+length/hash and JPEG boundaries. Truncated/cancelled data never becomes complete.
+Derived EXIF processing, coded-JPEG comparison, journal-owned pending rows and
+verified publication reuse existing safety contracts. API23-28 Lab ingress retains
+privately; its experimental publication is blocked there. Never request media from
+the normal app or migrate retained photos between package identities.
+
+A native test streams an explicitly synthetic 8x8 JPEG with >32MiB APP metadata,
+restarts, checks orientation/coded-payload integrity and publishes its own fixture.
+This proves bounded ingress/recovery for that fixture, not native encoder memory,
+a real high-resolution sensor capture or photographic quality. EXIF/provider native
+operations still need device peak-memory and cancellation qualification. The ordinary
+32MiB ByteArray gate is unchanged. High-resolution capture remains NOT IMPLEMENTED
+and physically NOT RUN. The 128MiB file cap is not a sensor-resolution promise.

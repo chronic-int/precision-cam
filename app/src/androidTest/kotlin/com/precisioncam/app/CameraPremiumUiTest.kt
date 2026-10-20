@@ -74,7 +74,11 @@ class CameraPremiumUiTest {
                 assertTrue("$label outside window", root.contains(bounds))
                 android.util.Log.i("P19Layout", "$label target=${bounds.width()}x${bounds.height()}px; minimum=${minimum}px")
             }
-            fun click(label: String) { assertTrue("$label clickable", find(label, clickable = true).performAction(AccessibilityNodeInfo.ACTION_CLICK)) }
+            fun click(label: String) {
+                assertTrue("$label clickable", find(label, clickable = true).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                // Accessibility actions are queued to main. Observe completed dispatch before the next action.
+                instrumentation.waitForIdleSync()
+            }
             fun scrollSettingsTo(label: String) {
                 val deadline = android.os.SystemClock.elapsedRealtime() + 8_000
                 while (android.os.SystemClock.elapsedRealtime() < deadline) {
@@ -120,6 +124,7 @@ class CameraPremiumUiTest {
             }
             click(context.getString(R.string.quick_settings))
             scrollSettingsTo(context.getString(R.string.feedback_title))
+            target(context.getString(R.string.close_panel)) // dismiss remains outside the scrolled settings body
             click(context.getString(R.string.feedback_title))
             find(context.getString(R.string.feedback_privacy))
             // Opening the draft does not launch a chooser or transmit anything.
