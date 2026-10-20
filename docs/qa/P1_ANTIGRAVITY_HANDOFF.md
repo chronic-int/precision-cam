@@ -118,3 +118,17 @@ In response to the product owner's review rejecting the initial functional shell
 | [docs/ux/P1_INTERACTION_AND_MOTION_SPEC.md](../ux/P1_INTERACTION_AND_MOTION_SPEC.md) | **Microinteraction & Tactile Choreography:** Two-piece mechanical shutter physics (`scale 0.88f`), `90ms` inset frame pulse (zero blackout), Rangefinder Reticle springs (`56.dp -> 44.dp`), contextual EV micro-scrubber, pinch/radial dial zoom, thumbnail ingestion, haptic vocabulary (`HapticFeedbackConstants`), and reduced-motion enforcement. |
 | [docs/qa/P1_VISUAL_ACCEPTANCE_CHECKLIST.md](P1_VISUAL_ACCEPTANCE_CHECKLIST.md) | **Visual & Ergonomic Acceptance Checklist:** 10 objective comparative criteria (`VC-01`..`VC-10`), touch target audit, sunlight/contrast verification (`18.2:1` AAA), performance gates (`<= 16ms` touch response, `30fps` sustained preview, zero blur shaders), implementation risk register, and Codex execution roadmap. |
 | [docs/ux/P1_8_VISUAL_PREVIEW.svg](../ux/P1_8_VISUAL_PREVIEW.svg) | **High-Fidelity Visual Reference:** Side-by-side graphical comparison of the rejected functional shell versus the approved P1.8 Obsidian Optics interface. |
+
+---
+
+## 9. P1.10 Premium Experience Evolution Package for Codex
+
+Building on Codex's successful Jetpack Compose implementation of Obsidian Optics on `p1/codex-camera-runtime`, Antigravity has delivered the complete **P1.10 Premium Experience Evolution Package**:
+
+| Specification Document | Purpose & Key Contents |
+| :--- | :--- |
+| [docs/ux/P1_10_PREMIUM_POLISH.md](../ux/P1_10_PREMIUM_POLISH.md) | **Implementation Audit & Polish:** File-by-file audit of Codex's Compose implementation (`CameraScreen.kt`, `CameraViewfinder.kt`, `CameraControls.kt`, `CameraSafetyPanels.kt`, `ObsidianTheme.kt`, `PhotoThumbnail.kt`), EV scrubber consolidation, bottom overlay cleanup, unified top telemetry capsule, and responsive layout guidelines. |
+| [docs/ux/HIGH_RESOLUTION_CAMERA_UX.md](../ux/HIGH_RESOLUTION_CAMERA_UX.md) | **Photographic Resolution Truth:** Five-state resolution architecture separating actual saved JPEG resolution, selected resolution mode, normal vs high-res capabilities, unverified high-res state, and compatibility downsampling. Demystifies Quad Bayer binning vs 50MP marketing claims. |
+| [docs/ux/ADAPTIVE_QUALITY_EXPERIENCE.md](../ux/ADAPTIVE_QUALITY_EXPERIENCE.md) | **Adaptive Quality Profiles UX:** Multi-stage capture UX for Natural, Precision Adaptive, and Maximum Quality; estimated vs measured processing disclosure; honest fallback handling for thermal/memory limits (`PhotoDecision.fallbackReasons`); and private recovery flows. |
+| [docs/qa/P1_10_VISUAL_PERFORMANCE_GATE.md](P1_10_VISUAL_PERFORMANCE_GATE.md) | **Visual & Performance Gate:** Five separated latency domains (UI, Preview, Acquisition, Processing, Publication); Compose overdraw hygiene; Android 6–9 unverified physical compatibility disclosure; 8 guided feedback triage categories; and updated acceptance matrix. |
+| [docs/qa/P1_10_ANTIGRAVITY_HANDOFF.md](P1_10_ANTIGRAVITY_HANDOFF.md) | **Technical Handoff & Prioritized Roadmap:** Prioritized action items for Codex, accessible interaction checklist, and outstanding validation gaps. |
