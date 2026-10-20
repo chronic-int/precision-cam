@@ -39,14 +39,14 @@ class CameraPremiumUiTest {
                 }
                 fail("Camera not ready: ${snapshot().notice}")
             }
-            fun find(label: String, progress: Boolean = false): AccessibilityNodeInfo {
+            fun find(label: String, progress: Boolean = false, clickable: Boolean = false): AccessibilityNodeInfo {
                 val end = android.os.SystemClock.elapsedRealtime() + 10_000
                 while (android.os.SystemClock.elapsedRealtime() < end) {
                     val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
                     instrumentation.uiAutomation.rootInActiveWindow?.let(queue::add)
                     while (queue.isNotEmpty()) {
                         val node = queue.removeFirst()
-                        if ((node.contentDescription?.toString() == label || node.text?.toString() == label) && node.isVisibleToUser && (!progress || node.rangeInfo != null)) return node
+                        if ((node.contentDescription?.toString() == label || node.text?.toString() == label) && node.isVisibleToUser && (!progress || node.rangeInfo != null) && (!clickable || node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK })) return node
                         repeat(node.childCount) { node.getChild(it)?.let(queue::add) }
                     }
                     Thread.sleep(100)
@@ -63,7 +63,17 @@ class CameraPremiumUiTest {
                 assertTrue("$label outside window", root.contains(bounds))
                 android.util.Log.i("P19Layout", "$label target=${bounds.width()}x${bounds.height()}px; minimum=${minimum}px")
             }
-            fun click(label: String) { assertTrue("$label clickable", find(label).performAction(AccessibilityNodeInfo.ACTION_CLICK)) }
+            fun click(label: String) { assertTrue("$label clickable", find(label, clickable = true).performAction(AccessibilityNodeInfo.ACTION_CLICK)) }
+            fun scrollSettings() {
+                val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
+                instrumentation.uiAutomation.rootInActiveWindow?.let(queue::add)
+                while (queue.isNotEmpty()) {
+                    val node = queue.removeFirst()
+                    if (node.isScrollable && node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) return
+                    repeat(node.childCount) { node.getChild(it)?.let(queue::add) }
+                }
+                fail("Settings tray must expose its lower options by accessible scrolling")
+            }
             for (orientation in listOf(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)) {
                 scenario.onActivity { it.requestedOrientation = orientation }
                 val expectedConfiguration = if (orientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) android.content.res.Configuration.ORIENTATION_PORTRAIT else android.content.res.Configuration.ORIENTATION_LANDSCAPE
@@ -83,12 +93,13 @@ class CameraPremiumUiTest {
                 assertEquals(orientation == ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, previewBounds.width() > previewBounds.height())
                 android.util.Log.i("P19Layout", "orientation=$expectedConfiguration; preview=${previewBounds.width()}x${previewBounds.height()}px")
                 click(context.getString(R.string.quick_settings))
-                val grid = find(context.getString(R.string.grid_label))
+                val grid = find(context.getString(R.string.grid_label), clickable = true)
                 assertTrue(grid.performAction(AccessibilityNodeInfo.ACTION_CLICK))
                 click(context.getString(R.string.close_panel))
                 ready()
             }
             click(context.getString(R.string.quick_settings))
+            scrollSettings()
             click(context.getString(R.string.feedback_title))
             find(context.getString(R.string.feedback_privacy))
             // Opening the draft does not launch a chooser or transmit anything.

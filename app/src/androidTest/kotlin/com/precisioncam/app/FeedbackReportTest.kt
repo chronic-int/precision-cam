@@ -13,6 +13,13 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class FeedbackReportTest {
+    @Test fun recoveredPreviewDoesNotReportAFailedPhotoAsReady() {
+        val model = CameraUiState(camera = com.precisioncam.core.camera.CameraState(photo = com.precisioncam.core.camera.PhotoState(
+            outcome = com.precisioncam.core.camera.CaptureOutcome.Failed(com.precisioncam.core.camera.CameraError.CAPTURE_FAILED))), notice = CameraNotice.READY)
+        val report = JSONObject(FeedbackReport.create(model, "", false, false))
+        assertEquals("capture", report.getString("stage"))
+        assertEquals("PHOTO_CAPTURE_FAILED", report.getString("status_code"))
+    }
     @Test fun automaticFieldsAreAllowlistedAndMeasurementsRequireOptIn() {
         val model = CameraUiState(selected = "private-camera-id", lastPublished = Uri.parse("content://private/path"),
             measurements = CaptureMeasurements(PhotoDimensions(4000, 3000), PhotoDimensions(4000, 3000), 90, 95, 100.0, null,

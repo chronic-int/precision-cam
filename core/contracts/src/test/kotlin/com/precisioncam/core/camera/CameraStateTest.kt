@@ -8,6 +8,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CameraStateTest {
+    @Test fun `restored preview does not erase a failed photograph before the next shutter`() {
+        val failed = step(exposing(), CameraEvent.PhotoFailed("photo-1", CameraError.CAPTURE_FAILED))
+        var recovered = step(step(failed, CameraEvent.CameraFailed(CameraError.CAPTURE_FAILED)), CameraEvent.Retry)
+        val current = recovered.generation!!
+        recovered = step(step(recovered, CameraEvent.ProbeCompleted(current)), CameraEvent.PreviewStarted(current))
+        assertEquals(PreviewLifecycle.ACTIVE, recovered.preview)
+        assertTrue(recovered.photo.outcome is CaptureOutcome.Failed)
+        assertFalse(recovered.photo.busy)
+        val next = step(recovered, CameraEvent.Shutter("photo-2"))
+        assertEquals(ExposureState.EXPOSING, next.photo.exposure)
+        assertNull(next.photo.outcome)
+    }
     @Test fun `surface replacement invalidates callbacks but preserves acquired saving`() {
         val state = saving()
         val transition = CameraReducer.reduce(state, CameraEvent.SessionInvalidated(com.precisioncam.core.device.InvalidationReason.SURFACE_RECREATED)) as CameraTransition.Accepted

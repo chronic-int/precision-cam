@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.LifecycleOwner
@@ -116,7 +117,10 @@ import kotlin.math.roundToInt
                 }
                 if (ready) Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AnimatedVisibility(noticeVisible || model.camera.photo.busy || model.ioBusy, enter = fadeIn(), exit = fadeOut()) {
+                    if (model.camera.photo.outcome is CaptureOutcome.Failed) Text(stringResource(R.string.capture_failed_status), color = CamColors.Alert,
+                        fontSize = 12.sp, modifier = Modifier.background(CamColors.Glass, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite })
+                    AnimatedVisibility(noticeVisible || urgent || model.camera.photo.busy || model.ioBusy, enter = fadeIn(), exit = fadeOut()) {
                         Text(cameraNotice(model), color = if (urgent) CamColors.Amber else CamColors.Ink,
                             fontSize = 12.sp, modifier = Modifier.background(CamColors.Glass, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp)
                                 .semantics { liveRegion = LiveRegionMode.Polite })
@@ -133,7 +137,11 @@ import kotlin.math.roundToInt
                             Text(stringResource(R.string.zoom_truth), color = CamColors.Secondary, fontSize = 11.sp)
                             if (zoom != null) Slider(value = (desiredZoom ?: model.zoom).coerceIn(zoom.minRatio.toFloat(), zoom.maxRatio.toFloat()),
                                 onValueChange = { desiredZoom = it }, valueRange = zoom.minRatio.toFloat()..zoom.maxRatio.toFloat(),
-                                modifier = Modifier.semantics { contentDescription = zoomLabel })
+                                modifier = Modifier.clearAndSetSemantics {
+                                    contentDescription = zoomLabel
+                                    progressBarRangeInfo = ProgressBarRangeInfo(model.zoom, zoom.minRatio.toFloat()..zoom.maxRatio.toFloat())
+                                    setProgress { desiredZoom = it.coerceIn(zoom.minRatio.toFloat(), zoom.maxRatio.toFloat()); true }
+                                })
                         }
                     }
                     AnimatedVisibility(evOpen && ev != null) {
@@ -141,7 +149,11 @@ import kotlin.math.roundToInt
                             Text(stringResource(R.string.ev_control), color = CamColors.Secondary, fontSize = 12.sp)
                             if (ev != null) Slider(value = (desiredEv ?: model.ev).toFloat(), onValueChange = { desiredEv = it.roundToInt() },
                                 valueRange = ev.minIndex.toFloat()..ev.maxIndex.toFloat(), steps = (ev.maxIndex - ev.minIndex - 1).coerceAtLeast(0),
-                                modifier = Modifier.semantics { contentDescription = evLabel })
+                                modifier = Modifier.clearAndSetSemantics {
+                                    contentDescription = evLabel
+                                    progressBarRangeInfo = ProgressBarRangeInfo(model.ev.toFloat(), ev.minIndex.toFloat()..ev.maxIndex.toFloat(), (ev.maxIndex - ev.minIndex - 1).coerceAtLeast(0))
+                                    setProgress { desiredEv = it.roundToInt().coerceIn(ev.minIndex, ev.maxIndex); true }
+                                })
                         }
                     }
                 }
@@ -152,9 +164,14 @@ import kotlin.math.roundToInt
                             Text(stringResource(R.string.quick_settings), style = MaterialTheme.typography.titleMedium)
                             CamIconButton(stringResource(R.string.close_panel), CameraGlyph.CLOSE) { trayOpen = false }
                         }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { grid = !grid }
+                            .clearAndSetSemantics {
+                                contentDescription = gridLabel; role = Role.Switch
+                                toggleableState = if (grid) ToggleableState.On else ToggleableState.Off
+                                onClick { grid = !grid; true }
+                            }, horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(R.string.grid_label))
-                            Switch(grid, onCheckedChange = { grid = it }, modifier = Modifier.semantics { contentDescription = gridLabel })
+                            Switch(grid, onCheckedChange = null)
                         }
                         if (ev != null) TextButton(onClick = { evOpen = true; zoomOpen = false; trayOpen = false }) { Text(stringResource(R.string.ev_control)) }
                         TextButton(onClick = { trayOpen = false; infoOpen = true }) { CamIcon(CameraGlyph.INFO); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.technical_info)) }
@@ -221,12 +238,18 @@ import kotlin.math.roundToInt
     var include by remember { mutableStateOf(false) }
     val tablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
     val report = FeedbackReport.create(model, description, include, tablet)
+    val includeLabel = stringResource(R.string.feedback_metrics)
     AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(R.string.feedback_title)) }, text = {
         Column(Modifier.heightIn(max = 450.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.feedback_privacy), color = CamColors.Secondary)
             OutlinedTextField(description, { description = it.take(2_000) }, label = { Text(stringResource(R.string.feedback_description)) }, modifier = Modifier.fillMaxWidth())
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(include, { include = it }); Text(stringResource(R.string.feedback_metrics))
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { include = !include }
+                .clearAndSetSemantics {
+                    contentDescription = includeLabel; role = Role.Checkbox
+                    toggleableState = if (include) ToggleableState.On else ToggleableState.Off
+                    onClick { include = !include; true }
+                }, verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(include, null); Text(includeLabel)
             }
             Text(report, style = CamTelemetry.copy(fontSize = 11.sp))
         }

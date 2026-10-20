@@ -31,6 +31,7 @@
     <string name="cooling_title">Camera paused for cooling</string>
     <string name="cooling_detail">Android reported critical thermal status. Access stays blocked until continuously observed nominal status allows recovery.</string>
     <string name="capturing_status">Capturing · hold steady</string>
+    <string name="capture_failed_status">Previous capture failed · check retained photos</string>
     <string name="saving_status">Acquired · saving photograph</string>
     <string name="ready_status">Ready · Natural JPEG</string>
     <string name="saved_status">Photo saved to gallery</string>

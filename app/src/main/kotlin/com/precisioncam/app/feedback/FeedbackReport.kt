@@ -8,15 +8,16 @@ import org.json.JSONObject
 /** Explicit allowlist. No raw logs, URIs, camera/device IDs, absolute times, image hashes or photographs. */
 object FeedbackReport {
     fun create(model: CameraUiState, description: String, includeMeasurements: Boolean, tablet: Boolean): String {
+        val photoFailure = model.camera.photo.outcome as? com.precisioncam.core.camera.CaptureOutcome.Failed
         val report = JSONObject().put("schema", 1).put("app_version", BuildConfig.VERSION_NAME)
             .put("version_code", BuildConfig.VERSION_CODE).put("android_api", Build.VERSION.SDK_INT)
             .put("device_category", if (tablet) "large_screen" else "handheld")
-            .put("stage", when (model.notice.name) {
+            .put("stage", if (photoFailure != null) "capture" else when (model.notice.name) {
                 "PERMISSION" -> "permission"
                 "SAVE_FAILED", "STORAGE_FULL", "RETAINED" -> "storage"
                 "CONTROL_FAILED", "FOCUSED", "FOCUS_NOT_LOCKED", "METERED" -> "controls"
                 else -> "camera"
-            }).put("status_code", model.notice.name).put("description", description.take(2_000))
+            }).put("status_code", photoFailure?.let { "PHOTO_${it.error.name}" } ?: model.notice.name).put("description", description.take(2_000))
         if (includeMeasurements) model.measurements?.let { value ->
             val metrics = JSONObject().put("requested_jpeg_quality", value.jpegQualityRequested)
                 .put("facing", value.facing.name).put("capture_mode", "MINIMIZE_LATENCY")
