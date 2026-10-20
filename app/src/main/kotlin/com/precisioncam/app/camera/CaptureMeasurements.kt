@@ -14,7 +14,7 @@ class FrameMeasurements {
     private val frames = LinkedHashMap<Long, FrameMeasurement>()
     @Synchronized fun reset(current: SessionGeneration?) { generation = current; frames.clear() }
     @Synchronized fun add(current: SessionGeneration, frame: FrameMeasurement) {
-        if (generation != current) return
+        if (generation != current || frame.timestampNanos <= 0) return
         frames[frame.timestampNanos] = frame
         while (frames.size > 64) frames.remove(frames.keys.first())
     }

@@ -91,6 +91,11 @@ class PhotoRepositoryTest {
         val before = android.graphics.BitmapFactory.decodeFile(original(token).path)
         val after = android.graphics.BitmapFactory.decodeFile(derived(token).path)
         try { assertTrue(before.sameAs(after)) } finally { before.recycle(); after.recycle() }
+        val thumbnail = com.precisioncam.app.media.PhotoThumbnail.load(context, repository.privateViewUri(token))
+        assertNotNull(thumbnail)
+        assertEquals(48, thumbnail!!.width)
+        assertEquals(64, thumbnail.height)
+        thumbnail.recycle()
     }
     @Test fun interruptedSanitizationCanBeRebuiltFromExactOriginal() {
         val token = retain(); markInterrupted(token)

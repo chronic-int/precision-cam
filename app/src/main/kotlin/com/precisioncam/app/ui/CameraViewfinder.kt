@@ -47,6 +47,7 @@ import kotlin.math.roundToInt
     val latestModel = rememberUpdatedState(model)
     val locale = LocalLocale.current.platformLocale
     val meteringLabel = stringResource(if (model.camera.generation?.let { model.capabilities?.controls?.focus?.availableFor(it)?.supportsTapAf } == true) R.string.focus_center else R.string.meter_center)
+    val latestMeteringLabel = rememberUpdatedState(meteringLabel)
     val exposureLabel = stringResource(R.string.ev_control)
     val latestZoom = rememberUpdatedState(zoomRequest)
     val latestInteractive = rememberUpdatedState(interactive)
@@ -76,7 +77,28 @@ import kotlin.math.roundToInt
         Box(Modifier.width(stageWidth).height(stageHeight)) {
             AndroidView(factory = { context ->
                 PreviewView(context).apply {
-                    importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                    isFocusable = true
+                    accessibilityDelegate = object : android.view.View.AccessibilityDelegate() {
+                        override fun onInitializeAccessibilityNodeInfo(host: android.view.View, info: android.view.accessibility.AccessibilityNodeInfo) {
+                            super.onInitializeAccessibilityNodeInfo(host, info)
+                            val current = latestModel.value
+                            val focus = current.camera.generation?.let { current.capabilities?.controls?.focus?.availableFor(it) }
+                            if (focus?.let { it.supportsTapAf || it.supportsTapAe } == true) {
+                                info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, latestMeteringLabel.value))
+                                info.isClickable = true
+                            }
+                        }
+                        override fun performAccessibilityAction(host: android.view.View, action: Int, arguments: android.os.Bundle?): Boolean {
+                            if (action == android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) {
+                                if (latestInteractive.value && controller.focus(width / 2f, height / 2f)) {
+                                    point = Offset(width / 2f, height / 2f); tapSequence++; return true
+                                }
+                                return false
+                            }
+                            return super.performAccessibilityAction(host, action, arguments)
+                        }
+                    }
                     var pinchRatio = 1f
                     var multiTouch = false
                     val scale = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
@@ -113,10 +135,7 @@ import kotlin.math.roundToInt
                     }
                     controller.attach(owner, this)
                 }
-            }, modifier = Modifier.fillMaxSize().semantics {
-                contentDescription = description
-                onClick(label = meteringLabel) { controller.centerFocus(); true }
-            }, onRelease = { controller.detach(it) })
+            }, modifier = Modifier.fillMaxSize(), update = { it.contentDescription = description }, onRelease = { controller.detach(it) })
             Canvas(Modifier.fillMaxSize()) {
                 drawRect(if (pulse) CamColors.Ink else CamColors.Hairline, style = Stroke(if (pulse) 1.5.dp.toPx() else 0.75.dp.toPx()))
                 if (grid) {

@@ -42,7 +42,7 @@ class CameraRuntimeTest {
                         if (predicate(latest)) return latest
                         Thread.sleep(100)
                     }
-                    fail("$description: preview=${latest.camera.preview}, notice=${latest.notice}")
+                    fail("$description: preview=${latest.camera.preview}, notice=${latest.notice}, exposure=${latest.camera.photo.exposure}, saving=${latest.camera.photo.saving}, recovery=${latest.camera.recoveryError}, controlsBusy=${latest.controlsBusy}, captureInFlight=${latest.captureInFlight}, ioBusy=${latest.ioBusy}")
                     return latest
                 }
                 val ready = await("Live preview") { it.camera.preview == PreviewLifecycle.ACTIVE && !it.controlsBusy }

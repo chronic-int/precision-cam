@@ -37,6 +37,8 @@ class FeedbackReportTest {
         assertNotNull(frames.exact(first, 123))
         assertNull(frames.exact(next, 123))
         frames.reset(next)
+        frames.add(next, FrameMeasurement(-123, null, null, null, null, null, null))
+        assertNull(frames.exact(next, -123))
         frames.add(first, FrameMeasurement(123, null, null, null, null, null, null))
         assertNull(frames.exact(next, 123))
         repeat(100) { frames.add(next, FrameMeasurement(it.toLong(), null, null, null, null, null, null)) }
