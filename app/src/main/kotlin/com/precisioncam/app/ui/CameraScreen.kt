@@ -173,9 +173,19 @@ import kotlin.math.roundToInt
                             Text(stringResource(R.string.grid_label))
                             Switch(grid, onCheckedChange = null)
                         }
-                        if (ev != null) TextButton(onClick = { evOpen = true; zoomOpen = false; trayOpen = false }) { Text(stringResource(R.string.ev_control)) }
-                        TextButton(onClick = { trayOpen = false; infoOpen = true }) { CamIcon(CameraGlyph.INFO); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.technical_info)) }
-                        TextButton(onClick = { trayOpen = false; feedbackOpen = true }) { Text(stringResource(R.string.feedback_title)) }
+                        if (landscape) {
+                            // Keep the secondary actions in view on short, wide windows.
+                            // The enclosing scroll remains available for larger accessibility fonts.
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                if (ev != null) TextButton(modifier = Modifier.weight(1f), onClick = { evOpen = true; zoomOpen = false; trayOpen = false }) { Text(stringResource(R.string.ev_control)) }
+                                TextButton(modifier = Modifier.weight(1f), onClick = { trayOpen = false; infoOpen = true }) { Text(stringResource(R.string.technical_info)) }
+                                TextButton(modifier = Modifier.weight(1f), onClick = { trayOpen = false; feedbackOpen = true }) { Text(stringResource(R.string.feedback_title)) }
+                            }
+                        } else {
+                            if (ev != null) TextButton(onClick = { evOpen = true; zoomOpen = false; trayOpen = false }) { Text(stringResource(R.string.ev_control)) }
+                            TextButton(onClick = { trayOpen = false; infoOpen = true }) { CamIcon(CameraGlyph.INFO); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.technical_info)) }
+                            TextButton(onClick = { trayOpen = false; feedbackOpen = true }) { Text(stringResource(R.string.feedback_title)) }
+                        }
                     }
                 }
             }
