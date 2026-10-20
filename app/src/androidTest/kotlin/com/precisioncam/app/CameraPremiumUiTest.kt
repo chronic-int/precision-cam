@@ -65,12 +65,16 @@ class CameraPremiumUiTest {
             }
             fun click(label: String) { assertTrue("$label clickable", find(label, clickable = true).performAction(AccessibilityNodeInfo.ACTION_CLICK)) }
             fun scrollSettings() {
-                val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
-                instrumentation.uiAutomation.rootInActiveWindow?.let(queue::add)
-                while (queue.isNotEmpty()) {
-                    val node = queue.removeFirst()
-                    if (node.isScrollable && node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) return
-                    repeat(node.childCount) { node.getChild(it)?.let(queue::add) }
+                val deadline = android.os.SystemClock.elapsedRealtime() + 5_000
+                while (android.os.SystemClock.elapsedRealtime() < deadline) {
+                    val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
+                    instrumentation.uiAutomation.rootInActiveWindow?.let(queue::add)
+                    while (queue.isNotEmpty()) {
+                        val node = queue.removeFirst()
+                        if (node.isScrollable && node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) return
+                        repeat(node.childCount) { node.getChild(it)?.let(queue::add) }
+                    }
+                    Thread.sleep(100)
                 }
                 fail("Settings tray must expose its lower options by accessible scrolling")
             }
