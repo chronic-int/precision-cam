@@ -1,48 +1,49 @@
 # Precision Cam — P1.12 Experimental Acceptance & Test Readiness Matrix
 
-**Document Status:** Approved P1.12 Acceptance Matrix (Agent B — Antigravity)  
-**Date:** 2026-10-20  
-**Target Test Session:** ~17:00 Africa/Maputo  
-**Integrated Baseline:** `integration/p0` at `f816d8bd8882da40a003a1a387883fffa99fbf71`  
-**Current Branch Head:** `p1/antigravity-camera-ux` (tracking `integration/p0`)  
-**Technical Authority:** Codex (`p1/codex-camera-runtime` at `5386a888dcb1a92c2a9afcbf70fd960c4912fac9`)  
-**Target APK Identity:** `com.precisioncam.app` (`0.1.10-p1-dev`, versionCode 4)  
+**Document Status:** Approved P1.12 Acceptance Matrix (Agent B — Antigravity)
+**Date:** 2026-10-20
+**Repository:** `chronic-int/precision-cam`
+**Branch:** `p1/antigravity-camera-ux`
+**Canonical Codex HEAD:** `32af956647cb620399713e288debe4ebea962498`
+**Tested Source:** `437200c4e9f8ac8923cd3e3e3ff46e7d46030576`
+**Integrated Baseline:** `integration/p0` at `f816d8bd8882da40a003a1a387883fffa99fbf71`
 
 ---
 
 ## 1. Verified Evidence Ledger by Environment
 
-This matrix provides absolute transparency into which components have been executed, which are laboratory benchmarks, and which remain unverified on physical hardware:
-
 ```
 +--------------------------------------------------------------------------------------------------+
-| VERIFIED EVIDENCE & ACCEPTANCE LEDGER                                                            |
+| VERIFIED EVIDENCE & ACCEPTANCE LEDGER (EXACT AUDIT NUMBERS)                                      |
 +--------------------------------------------------------------------------------------------------+
 | Component / Suite          | Executed Platform / Environment   | Status        | Exact Evidence Ref |
 +----------------------------+-----------------------------------+---------------+--------------------+
-| 1. JVM Contract Suite      | Local JVM (JDK 21) & CI Linux     | PASS (134/134)| validation-ci.json |
-|                            | Pure state machine & policy tests |               | validation-local   |
+| 1. JVM Contract Suite      | Local JVM (JDK 21) & CI Linux     | PASS (173/173)| P1_12_EXPERIMENTAL |
+|                            | Pure state machine & policy tests | (0 failures)  | _SPRINT_REPORT.md  |
 +----------------------------+-----------------------------------+---------------+--------------------+
-| 2. APK Packaging & Rules   | Python 3 unittest suite (tools/)  | PASS (23/23)  | apk-packaging-check|
-|                            | minSdk23, versionCode 4, no net   |               | -final.json        |
+| 2. APK Packaging & Rules   | Python 3 unittest suite (tools/)  | PASS (31/31)  | p112-ci-apk-       |
+|                            | minSdk, versionCodes, payload     | (0 failures)  | independent-verif  |
 +----------------------------+-----------------------------------+---------------+--------------------+
-| 3. CPU Neural Laboratory   | Isolated Linux CI & Local Python  | PASS (10/10)  | cpu-reference-     |
-|    (Control Spikes Only)   | identity: 8.64ms, blur: 8.73ms    | (Bench only)  | linux-final.json   |
+| 3. Normal Android Native   | Android API 29 WHPX Emulator      | PASS (13/13)  | p112-normal-api29  |
+|    UI Suite (app:debug)    | com.precisioncam.app              |               | .json              |
 +----------------------------+-----------------------------------+---------------+--------------------+
-| 4. Native UI & Camera      | Android API 29 WHPX Emulator      | PASS (11/11)  | android-api29-     |
-|    Runtime (API 29)        | Viewfinder, EV hold, touch targets|               | observations-final |
+| 4. Camera Lab Native Suite | Android API 29 WHPX Emulator      | PASS (18/18)  | p112-android-      |
+|    (app:lab)               | com.precisioncam.app.lab          |               | api29.json         |
 +----------------------------+-----------------------------------+---------------+--------------------+
-| 5. Storage & Diagnostics   | Android API 28 WHPX Emulator      | PASS (8/8)    | P1_PREMIUM_REDESIGN|
-|    Fixtures (API 28)       | PhotoRepository, FeedbackReport   | (Fixtures)    | _REPORT.md         |
+| 5. Android CPU Control Lab | Android API 28 & API 29 Emulators | PASS (5/5     | p112-android-      |
+|    Suite (lab:neural)      | com.precisioncam.neurallab        | on each AVD)  | api28-storage-cpu  |
 +----------------------------+-----------------------------------+---------------+--------------------+
-| 6. Camera Runtime (API 28) | Android API 28 WHPX Emulator      | OPEN / BLOCKED| P1_LEGACY_         |
-|                            | CameraX binding unverified        |               | COMPATIBILITY_STAT |
+| 6. Host CPU Reference      | Linux CI & Local Python Host      | PASS (10/10)  | p112-ci-host-cpu-  |
+|    (Python control spike)  | identity: 8.64ms, blur: 8.73ms    | (Bench only)  | reference.json     |
 +----------------------------+-----------------------------------+---------------+--------------------+
-| 7. Physical Hardware Test  | Target Device (~17:00 Maputo)     | NOT RUN       | Scheduled for      |
-|    (P-01 through P-10)     | Real sensor, optics, thermals     | (Pending)     | upcoming session   |
+| 7. Camera Runtime (API 28) | Android API 28 WHPX Emulator      | OPEN / BLOCKED| CameraX binding    |
+|                            | Storage/feedback fixtures PASS    |               | unverified         |
 +----------------------------+-----------------------------------+---------------+--------------------+
-| 8. Owner Visual Acceptance | Physical device inspection        | UNDER REVIEW  | Owner decision     |
-|    (Obsidian Aesthetics)   | Human ergonomic & aesthetic review|               | pending            |
+| 8. Physical Hardware Tests | Physical Target Device            | NOT RUN       | Pending owner      |
+|    (P-00 through P-10)     | Real sensors, optics, thermals    |               | execution          |
++----------------------------+-----------------------------------+---------------+--------------------+
+| 9. Owner Visual Acceptance | Physical device inspection        | UNDER REVIEW  | Owner aesthetic    |
+|    (Obsidian Aesthetics)   | Human ergonomic & aesthetic review|               | review pending     |
 +--------------------------------------------------------------------------------------------------+
 ```
 
@@ -54,62 +55,62 @@ This matrix provides absolute transparency into which components have been execu
 +--------------------------------------------------------------------------------------------------+
 | EXPERIMENTAL FEATURES GATING & HONEST STATUS MATRIX                                              |
 +--------------------------------------------------------------------------------------------------+
-| Feature Domain             | Implementation Status             | Public UI Presentation Gating   |
+| Feature Domain             | Implementation Status in Source   | Public UI Presentation Gating   |
 +----------------------------+-----------------------------------+---------------------------------+
 | Standard Ordinary JPEG     | IMPLEMENTED & VERIFIED            | Active Public Mode:             |
-| (Baseline Capture)         | Bounded by 12.9 MP ceiling        | [ NATURAL · JPEG · 12.2 MP ]    |
+| (Baseline Production)      | Bounded by 12.9 MP ceiling        | [ NATURAL · JPEG · <Actual MP> ]|
 +----------------------------+-----------------------------------+---------------------------------+
-| High-Resolution Capture    | NOT IMPLEMENTED (ADR HR-01)       | STRICTLY PROHIBITED in HUD      |
-| (Full-Sensor Remosaic)     | CameraX slow / Camera2 max-res    | Disclosed only in Technical     |
-|                            | require hardware investigation    | Sheet as "UNVERIFIED"           |
+| High-Resolution Capture    | NOT IMPLEMENTED (ADR HR-01)       | STRICTLY DISABLED in Settings.  |
+| (Full-Sensor Remosaic)     | 34MB fixture is I/O stress test   | Disclosed as "NOT IMPLEMENTED / |
+|                            | without photographic evidence     | UNVERIFIED". No 50MP/200MP HUD. |
 +----------------------------+-----------------------------------+---------------------------------+
-| Single-Frame Neural Plan   | CONTRACTS TESTED (SingleFrameGov) | STRICTLY PROHIBITED in HUD      |
-| (CPU / NPU Planning)       | Camera not registered to engine;  | Returns typed GovernorFallback; |
-|                            | control models (identity / blur)  | never claims image enhancement  |
+| Android CPU Neural Lab     | EXPERIMENTAL (LiteRT 2.3 CPU)     | ISOLATED LAB APP ONLY.          |
+| (lab:neural)               | Authored CC0 analytic controls;   | Never shown in camera HUD.      |
+|                            | NO trained enhancement; NO GPU/NPU| Gaussian blur FAILS texture gate|
 +----------------------------+-----------------------------------+---------------------------------+
 | Multi-Camera Optical Steps | PROHIBITED on unverified devices; | Single digital zoom pill only   |
-| (.5 / 1x / 2x detents)     | requires multi-camera qualification| (e.g. [ 1.0x ]); detents locked |
+| (.5 / 1x / 2x detents)     | requires multi-camera qual proof  | (e.g. [ 1.0x ]); detents locked |
 +----------------------------+-----------------------------------+---------------------------------+
 | AUTO Flash Mode            | PROHIBITED without driver proof;  | Binary toggle only:             |
 |                            | CameraX auto-flash unverified     | FLASH_ON or FLASH_OFF           |
 +--------------------------------------------------------------------------------------------------+
 ```
 
-### 2.1 Critical Distinctions: Laboratory Spikes vs. Image Enhancement
+### 2.1 Critical Distinctions: Laboratory Controls vs. Image Enhancement
 > [!CAUTION]
 > **No Image Enhancement Claim:**
-> The executed CPU spike (`experiments/neural/`) proved runtime viability of identity and Gaussian blur operators (~8.6 ms execution on CI Linux).
-> - **Identity Conv2D:** Replicates input tensors to verify execution pipeline. Zero enhancement.
-> - **Gaussian Blur Conv2D:** Mathematically attenuates high-frequency spatial detail. In fact, it **reduces image sharpness and texture**.
-> - **Mandatory Contract Rule:** Neither Antigravity nor Codex documentation or UI will ever claim that these control models improve photographic quality. They are strictly latency benchmarks.
+> The executed CPU laboratory (`com.precisioncam.neurallab`) proves genuine LiteRT 2.3 CPU execution of Conv2D operators on Android (API 28/29 x86_64).
+> - **Identity Conv2D:** Replicates input tensors to verify runtime machinery. Zero enhancement.
+> - **Gaussian Blur Conv2D:** Mathematically attenuates high-frequency spatial detail. In fact, it **reduces image sharpness and texture**, deliberately failing the texture gate.
+> - **Mandatory Contract Rule:** Neither Antigravity nor Codex documentation or UI will ever claim that these control models improve photographic quality. They are strictly analytic benchmarks.
 
 ---
 
-## 3. Physical Hardware Readiness Protocol (Scheduled ~17:00 Africa/Maputo)
+## 3. Physical Hardware Acceptance Checklist (All Tests NOT RUN)
 
-The upcoming physical test session must validate real hardware behavior against the 10-step protocol in [docs/qa/P1_12_PHYSICAL_TEST_SCRIPT.md](P1_12_PHYSICAL_TEST_SCRIPT.md):
+All physical device checks are marked **`NOT RUN`** until real physical device test evidence is collected and reviewed:
 
 ```
 +--------------------------------------------------------------------------------------------------+
-| PHYSICAL TEST SESSION ACCEPTANCE CHECKLIST (~17:00 Africa/Maputo)                                |
+| PHYSICAL TEST SESSION ACCEPTANCE CHECKLIST (FACTUAL STATUS)                                      |
 +--------------------------------------------------------------------------------------------------+
-| Step | Target Focus                  | Pass Criterion                       | Pre-Session Status |
+| Step | Target Focus                  | Pass Criterion                       | Physical Status    |
 +------+-------------------------------+--------------------------------------+--------------------+
-| P-01 | Install / Upgrade             | Installs over prior build, no crash  | READY (Clean APK)  |
-| P-02 | Permission Flow               | Clean prompt, immediate live preview | READY (Verified)   |
-| P-03 | 4:3 FIT_CENTER Framing        | Zero crop/stretch, symmetrical letter| READY (Verified)   |
-| P-04 | Capture & Publication         | 90ms frame pulse, squircle save      | READY (Verified)   |
-| P-05 | Tap-to-Focus & Vernier EV     | 4.5s reticle, vernier drag           | READY (Verified)   |
-| P-06 | Pinch Zoom & Camera Flip      | Smooth zoom, 180° rotation           | READY (Verified)   |
-| P-07 | Resolution <= 12.9 MP         | EXIF verified in Google Photos       | READY (Verified)   |
-| P-08 | Ergonomics & Sunlight         | Single-handed thumb arc comfort      | READY (Verified)   |
-| P-09 | Rapid Capture Queue           | 3 consecutive shots without drop     | READY (Verified)   |
-| P-10 | Diagnostics & Privacy         | Offline JSON, opt-in metrics only    | READY (Verified)   |
+| P-00 | Certificate Check             | Correct debug certificate verified   | NOT RUN            |
+| P-01 | Camera Lab Installation       | Side-by-side install without wiping  | NOT RUN            |
+| P-02 | Camera Lab Permission Grant   | Clean prompt, immediate live preview | NOT RUN            |
+| P-03 | 4:3 FIT_CENTER Framing        | Zero crop/stretch, true letterboxing | NOT RUN            |
+| P-04 | Natural Capture & Album Save  | 90ms frame pulse, PCLAB_ JPEG save   | NOT RUN            |
+| P-05 | Tap-to-Focus & Vernier EV     | Reticle lock, 4.5s contact-pause EV  | NOT RUN            |
+| P-06 | Pinch Zoom & Camera Flip      | Smooth zoom, 180° rotation           | NOT RUN            |
+| P-07 | Settings & High-Res Gating    | High-Res toggle disabled; <= 12.9 MP | NOT RUN            |
+| P-08 | CPU Control Lab Execution     | Identity PASS, Gaussian texture FAIL | NOT RUN            |
+| P-09 | Normal App Coexistence        | Normal app & retained photos intact  | NOT RUN            |
+| P-10 | Diagnostics & Privacy         | Offline JSON, opt-in metrics only    | NOT RUN            |
 +--------------------------------------------------------------------------------------------------+
 ```
 
-### 3.1 Strict Post-Test Reporting Obligation
-Upon conclusion of the 17:00 session:
+### 3.1 Strict Evidence Rules
 1. Every step must be scored strictly as **`PASS`**, **`FAIL`**, or **`BLOCKED`** based on actual hardware observations.
-2. Under no circumstances will a step be marked `PASS` if the test was skipped or inferred.
+2. Under no circumstances will a step be marked `PASS` if the test was skipped, inferred, or run on an emulator.
 3. If device heating or driver crashes occur, they must be recorded in the test report with exact device model and Android OS version.
