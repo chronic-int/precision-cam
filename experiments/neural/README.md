@@ -53,6 +53,8 @@ is not implemented; do not raise this test bound to advertise full-resolution su
 The 32 MiB runtime reserve is a policy allowance, **not measured native peak**.
 Reported lifetime peak RSS includes Python, imports and fixtures, not Android
 per-recipe memory. Deadlines and cancellation are checked before/after each tile.
+This budget is not a hard OS process-memory cap; native memory still requires
+independent device measurement and process/backend isolation before qualification.
 They discard every partial derived result and return the exact original object.
 A native invoke cannot be preempted here; hard cancellation requires later backend
 abort/process isolation. GPU/NPU, Android runtime/API compatibility, thermal/energy,

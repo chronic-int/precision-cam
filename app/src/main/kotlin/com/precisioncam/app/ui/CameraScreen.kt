@@ -115,12 +115,19 @@ import kotlin.math.roundToInt
                     openSettings = { trayOpen = true; zoomOpen = false; evOpen = false }) {
                     CameraRecovery(model, requestPermission, settings, controller::retry)
                 }
+                if (ready) Box(Modifier.align(Alignment.TopCenter).padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    AnimatedVisibility(!urgent && (noticeVisible || model.camera.photo.busy || model.ioBusy), enter = fadeIn(), exit = fadeOut()) {
+                        Text(cameraNotice(model), color = CamColors.Ink, fontSize = 12.sp,
+                            modifier = Modifier.background(CamColors.Glass, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp)
+                                .semantics { liveRegion = LiveRegionMode.Polite })
+                    }
+                }
                 if (ready) Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (model.camera.photo.outcome is CaptureOutcome.Failed) Text(stringResource(R.string.capture_failed_status), color = CamColors.Alert,
                         fontSize = 12.sp, modifier = Modifier.background(CamColors.Glass, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp)
                             .semantics { liveRegion = LiveRegionMode.Polite })
-                    AnimatedVisibility(noticeVisible || urgent || model.camera.photo.busy || model.ioBusy, enter = fadeIn(), exit = fadeOut()) {
+                    AnimatedVisibility(urgent, enter = fadeIn(), exit = fadeOut()) {
                         Text(cameraNotice(model), color = if (urgent) CamColors.Amber else CamColors.Ink,
                             fontSize = 12.sp, modifier = Modifier.background(CamColors.Glass, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp)
                                 .semantics { liveRegion = LiveRegionMode.Polite })

@@ -129,6 +129,40 @@ class CameraPremiumUiTest {
             val token = state.camera.generation!!
             val ev = state.capabilities?.controls?.exposureCompensation?.availableFor(token)
             if (ev != null && android.os.Build.VERSION.SDK_INT >= 24) {
+                val focus = state.capabilities?.controls?.focus?.availableFor(token)
+                if (focus?.let { it.supportsTapAf || it.supportsTapAe } == true) {
+                    // Regression for P1.10 audit: a stationary finger must keep the
+                    // contextual EV/reticle alive, then inactivity dismisses it.
+                    click(context.getString(R.string.live_viewfinder))
+                    ready()
+                    val label = context.getString(R.string.ev_control)
+                    val bounds = Rect().also { find(label, true).getBoundsInScreen(it) }
+                    val downTime = android.os.SystemClock.uptimeMillis()
+                    fun touch(action: Int) {
+                        val event = android.view.MotionEvent.obtain(downTime, android.os.SystemClock.uptimeMillis(), action,
+                            bounds.exactCenterX(), bounds.exactCenterY(), 0).apply { source = android.view.InputDevice.SOURCE_TOUCHSCREEN }
+                        try { assertTrue(instrumentation.uiAutomation.injectInputEvent(event, true)) } finally { event.recycle() }
+                    }
+                    touch(android.view.MotionEvent.ACTION_DOWN)
+                    try {
+                        Thread.sleep(5_000)
+                        find(label, true)
+                    } finally { touch(android.view.MotionEvent.ACTION_UP) }
+                    fun contextualEvVisible(): Boolean {
+                        val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
+                        instrumentation.uiAutomation.rootInActiveWindow?.let(queue::add)
+                        while (queue.isNotEmpty()) {
+                            val node = queue.removeFirst()
+                            if (node.contentDescription?.toString() == label && node.rangeInfo != null && node.isVisibleToUser) return true
+                            repeat(node.childCount) { node.getChild(it)?.let(queue::add) }
+                        }
+                        return false
+                    }
+                    val dismissedBy = android.os.SystemClock.elapsedRealtime() + 6_500
+                    while (contextualEvVisible() && android.os.SystemClock.elapsedRealtime() < dismissedBy) Thread.sleep(100)
+                    assertFalse("EV must dismiss after release and inactivity", contextualEvVisible())
+                    android.util.Log.i("P110Layout", "Reticle retained during 5s touch, dismissed after release/inactivity")
+                }
                 click(context.getString(R.string.quick_settings))
                 click(context.getString(R.string.ev_control))
                 val progress = find(context.getString(R.string.ev_control), true)

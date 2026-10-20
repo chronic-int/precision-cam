@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
@@ -54,15 +55,19 @@ import kotlin.math.roundToInt
     val latestZoomRange = rememberUpdatedState(zoom)
     val latestSettings = rememberUpdatedState(openSettings)
     var point by remember(model.camera.generation) { mutableStateOf<Offset?>(null) }
-    var reticleVisible by remember { mutableStateOf(false) }
+    var reticleVisible by remember(model.camera.generation) { mutableStateOf(false) }
+    var pointerActive by remember(model.camera.generation) { mutableStateOf(false) }
     var tapSequence by remember { mutableIntStateOf(0) }
     var evDraft by remember(model.ev) { mutableIntStateOf(model.ev) }
     var pulse by remember { mutableStateOf(false) }
     LaunchedEffect(model.camera.photo.id, model.camera.photo.exposure) {
         if (model.camera.photo.exposure == ExposureState.COMPLETE) { pulse = true; delay(90); pulse = false }
     }
-    LaunchedEffect(tapSequence, model.focusFeedback) {
-        if (point != null) { reticleVisible = true; delay(3_000); reticleVisible = false }
+    LaunchedEffect(model.camera.generation, tapSequence, model.focusFeedback, pointerActive) {
+        if (point != null) {
+            reticleVisible = true
+            if (!pointerActive) { delay(4_500); reticleVisible = false }
+        }
     }
     val alpha by animateFloatAsState(if (reticleVisible) 1f else 0f, tween(200), label = "Reticle fade")
     val edge by animateFloatAsState(if (model.focusFeedback == FocusFeedback.WORKING) 56f else 44f, tween(140), label = "Reticle focus")
@@ -126,11 +131,15 @@ import kotlin.math.roundToInt
                         }
                     })
                     setOnTouchListener { target, event ->
+                        if (event.actionMasked == MotionEvent.ACTION_DOWN) pointerActive = true
                         if (event.actionMasked == MotionEvent.ACTION_DOWN) multiTouch = false
                         if (event.pointerCount > 1) multiTouch = true
                         scale.onTouchEvent(event)
                         if (!multiTouch) gestures.onTouchEvent(event)
                         if (event.action == MotionEvent.ACTION_UP && !multiTouch) target.performClick()
+                        if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                            pointerActive = false; tapSequence++
+                        }
                         true
                     }
                     controller.attach(owner, this)
@@ -172,10 +181,20 @@ import kotlin.math.roundToInt
                 Column(Modifier.offset(x, y).width(56.dp).height(110.dp).background(CamColors.Glass, androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
                     .progressSemantics(evDraft.toFloat(), ev.minIndex.toFloat()..ev.maxIndex.toFloat())
                     .semantics { contentDescription = exposureLabel; setProgress { value -> evDraft = value.roundToInt().coerceIn(ev.minIndex, ev.maxIndex); tapSequence++; evRequest(evDraft); true } }
+                    .pointerInput(model.camera.generation) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val pressed = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }
+                                if (pointerActive != pressed) {
+                                    pointerActive = pressed
+                                    if (!pressed) tapSequence++
+                                }
+                            }
+                        }
+                    }
                     .pointerInput(ev) { detectVerticalDragGestures { change, _ ->
                         change.consume()
                         evDraft = (ev.maxIndex - (change.position.y / size.height).coerceIn(0f, 1f) * (ev.maxIndex - ev.minIndex)).roundToInt().coerceIn(ev.minIndex, ev.maxIndex)
-                        tapSequence++
                         evRequest(evDraft)
                     } }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
                     CamIcon(CameraGlyph.SUN, Modifier.size(20.dp), color = CamColors.Gold)
