@@ -161,8 +161,11 @@ def prepare(args):
     xmltree, _ = run([aapt2, "dump", "xmltree", args.apk, "--file", "AndroidManifest.xml"])
     metadata = manifest_policy(badging, xmltree, args.variant, args.phase)
     payload = payload_policy(args.apk, args.variant)
+    # Verify both signature schemes explicitly at the API23 cryptographic floor.
+    # With a minSdk24 manifest, apksigner otherwise skips v1 when v2 already covers it.
+    # The independently checked manifest still forbids installation below the variant minimum.
     signing, warnings = run([java, "--enable-native-access=ALL-UNNAMED", "-jar", tools / "lib" / "apksigner.jar",
-                             "verify", "--verbose", "--print-certs", "--min-sdk-version", str(metadata["min_sdk"]), args.apk])
+                             "verify", "--verbose", "--print-certs", "--min-sdk-version", "23", args.apk])
     signature = signature_policy(signing, args.expected_certificate_sha256)
     run([tools / ("zipalign" + executable_suffix), "-c", "-P", "16", "4", args.apk])
     name = f"precision-cam-{metadata['version_name']}-vc{metadata['version_code']}-{args.commit}-{args.variant}.apk"
