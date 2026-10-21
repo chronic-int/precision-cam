@@ -1,4 +1,4 @@
-name: P2 isolated camera and CPU laboratories
+name: P2 camera and isolated CPU laboratories
 
 on:
   push:
@@ -50,12 +50,13 @@ jobs:
         shell: bash
         run: |
           python3 -m unittest discover -s tools -p 'test_*.py' 2>&1 | tee .verification/p112-evidence/policy-tests.txt
-          ./gradlew -PincludeNeuralLab=true -PcameraTestBuildType=lab verifyFoundationConfiguration verifyExperimentalIsolation :core:contracts:test :app:assembleDebug :app:lintDebug :app:assembleLab :app:lintLab :app:assembleLabAndroidTest :lab:neural:assembleDebug :lab:neural:lintDebug :lab:neural:assembleDebugAndroidTest --no-daemon --console=plain --max-workers=2
+          ./gradlew -PincludeNeuralLab=true -PincludeDenoiseLab=true -PcameraTestBuildType=lab verifyFoundationConfiguration verifyExperimentalIsolation :core:contracts:test :app:assembleDebug :app:lintDebug :app:assembleLab :app:lintLab :app:assembleLabAndroidTest :lab:neural:assembleDebug :lab:neural:lintDebug :lab:neural:assembleDebugAndroidTest :lab:denoise:assembleDebug :lab:denoise:lintDebug :lab:denoise:assembleDebugAndroidTest --no-daemon --console=plain --max-workers=2
       - name: Verify independent APK identities and signatures
         shell: bash
         run: |
           python3 tools/apk_bundle.py --apk app/build/outputs/apk/lab/app-lab.apk --variant lab --phase p2 --commit "$GITHUB_SHA" --output-dir .verification/p112-apks/camera
           python3 tools/apk_bundle.py --apk lab/neural/build/outputs/apk/debug/neural-debug.apk --variant neuralLab --phase p2 --commit "$GITHUB_SHA" --output-dir .verification/p112-apks/cpu
+          python3 tools/apk_bundle.py --apk lab/denoise/build/outputs/apk/debug/denoise-debug.apk --variant denoiseLab --phase p2 --commit "$GITHUB_SHA" --output-dir .verification/p112-apks/denoiser
       - name: Execute camera Lab, file-first recovery and genuine Android CPU controls
         shell: bash
         run: |
@@ -91,10 +92,11 @@ jobs:
           # Co-install a baseline package on this disposable emulator only. Never an owner's device.
           "$adb" -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk
           python3 tools/run_android_laboratories.py --phase p2 --serial emulator-5554 --expected-avd precision_p112 --camera-source emulated --output .verification/p112-evidence/android-laboratories.json
+          python3 tools/run_denoise_laboratory.py --serial emulator-5554 --expected-avd precision_p112 --output .verification/p112-evidence/denoiser-laboratory.json
       - name: Retain private experimental APKs only after all relevant gates pass
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: p21-lab-apks-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: p23-lab-apks-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: .verification/p112-apks/
           if-no-files-found: error
           retention-days: 14
@@ -102,10 +104,11 @@ jobs:
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: p21-lab-evidence-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: p23-lab-evidence-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             .verification/p112-evidence/
             app/build/reports/lint-results-lab.txt
             lab/neural/build/reports/lint-results-debug.txt
+            lab/denoise/build/reports/lint-results-debug.txt
           if-no-files-found: error
           retention-days: 14

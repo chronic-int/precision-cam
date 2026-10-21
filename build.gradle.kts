@@ -13,6 +13,9 @@ tasks.register("verifyFoundationConfiguration") {
         val neuralLab = providers.gradleProperty("includeNeuralLab").orNull
         check(neuralLab == null || neuralLab in setOf("true", "false")) { "includeNeuralLab must be true or false" }
         check(coreOnly != "true" || neuralLab != "true") { "The Android lab cannot be verified in core-only mode" }
+        val denoiseLab = providers.gradleProperty("includeDenoiseLab").orNull
+        check(denoiseLab == null || denoiseLab in setOf("true", "false")) { "includeDenoiseLab must be true or false" }
+        check(coreOnly != "true" || denoiseLab != "true") { "The denoiser lab is Android-only" }
         val wrapper = java.util.Properties().apply {
             rootProject.file("gradle/wrapper/gradle-wrapper.properties").inputStream().use { load(it) }
         }
@@ -54,6 +57,12 @@ tasks.register("verifyFoundationConfiguration") {
             check(android.defaultConfig.applicationId == "com.precisioncam.neurallab")
             check(android.lint.warningsAsErrors)
         }
+        findProject(":lab:denoise")?.let { lab ->
+            check(denoiseLab == "true")
+            val android = lab.extensions.getByType<com.android.build.api.dsl.ApplicationExtension>()
+            check(android.defaultConfig.minSdk == 24 && android.defaultConfig.targetSdk == 37)
+            check(android.defaultConfig.applicationId == "com.precisioncam.denoiselab" && android.lint.warningsAsErrors)
+        }
         logger.lifecycle("Foundation configuration verified (coreOnly=${coreOnly ?: "false"})")
     }
 }
@@ -63,5 +72,6 @@ tasks.register("verifyExperimentalIsolation") {
     description = "Resolve camera APK dependencies and reject inference runtime leakage. Requires Android configuration."
     if (providers.gradleProperty("coreOnly").orNull != "true") dependsOn(":app:verifyNoInferenceInCamera")
     if (providers.gradleProperty("includeNeuralLab").orNull == "true") dependsOn(":lab:neural:verifyCpuOnly")
+    if (providers.gradleProperty("includeDenoiseLab").orNull == "true") dependsOn(":lab:denoise:verifyCpuOnly")
     doLast { check(findProject(":app") != null) { "Android isolation cannot be verified in core-only mode" } }
 }

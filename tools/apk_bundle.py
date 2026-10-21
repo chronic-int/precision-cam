@@ -41,17 +41,18 @@ def normalize_fingerprint(value):
 
 def manifest_policy(badging, xmltree, variant, phase="p0"):
     require(phase in {"p0", "p1", "p2"}, "Unknown implementation phase")
-    require(variant in {"debug", "internalTesting", "lab", "neuralLab"}, "Unknown build variant")
-    require(variant not in {"lab", "neuralLab"} or phase in {"p1", "p2"}, "Laboratories require explicit runtime attribution")
-    neural = variant == "neuralLab"
-    expected_id = "com.precisioncam.neurallab" if neural else APPLICATION_ID + (".lab" if variant == "lab" else "")
+    require(variant in {"debug", "internalTesting", "lab", "neuralLab", "denoiseLab"}, "Unknown build variant")
+    require(variant not in {"lab", "neuralLab", "denoiseLab"} or phase in {"p1", "p2"}, "Laboratories require explicit runtime attribution")
+    require(variant != "denoiseLab" or phase == "p2", "Trained denoiser requires explicit P2 attribution")
+    neural = variant in {"neuralLab", "denoiseLab"}
+    expected_id = {"neuralLab": "com.precisioncam.neurallab", "denoiseLab": "com.precisioncam.denoiselab"}.get(variant, APPLICATION_ID + (".lab" if variant == "lab" else ""))
     debuggable = variant != "internalTesting"
     package = re.search(r"^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'", badging, re.M)
     require(package is not None, "APK identity missing")
     app_id, version_code, version_name = package.groups()
     require(app_id == expected_id, "Unexpected application ID")
     require(version_code.isdecimal() and 0 < int(version_code) <= 2_100_000_000, "Invalid APK versionCode")
-    suffix = {"debug": "-dev", "internalTesting": "-internal", "lab": "-lab-dev", "neuralLab": "-cpu-lab-dev"}[variant]
+    suffix = {"debug": "-dev", "internalTesting": "-internal", "lab": "-lab-dev", "neuralLab": "-cpu-lab-dev", "denoiseLab": "-denoise-lab-dev"}[variant]
     require(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?", version_name)
             and version_name.endswith(suffix), "Missing explicit preview versionName")
     if variant == "internalTesting":
@@ -64,7 +65,7 @@ def manifest_policy(badging, xmltree, variant, phase="p0"):
     require(re.search(rf"^minSdkVersion:'{min_sdk}'$", badging, re.M), "Unexpected minimum API")
     require(re.search(r"^targetSdkVersion:'37'$", badging, re.M), "Expected targetSdk 37")
     label = {"debug": "Precision Cam Dev Preview", "internalTesting": "Precision Cam Internal Preview",
-             "lab": "Precision Cam Lab", "neuralLab": "Precision CPU Control Lab"}[variant]
+             "lab": "Precision Cam Lab", "neuralLab": "Precision CPU Control Lab", "denoiseLab": "Precision Denoiser Lab"}[variant]
     require(f"application-label:'{label}'" in badging.splitlines(), "Missing preview application label")
     require(("application-debuggable" in badging.splitlines()) == debuggable, "Unexpected debuggable flag")
     test_only = re.search(r":testOnly\([^)]*\)=([^\s]+)", xmltree)
@@ -77,7 +78,7 @@ def manifest_policy(badging, xmltree, variant, phase="p0"):
     if phase == "p2" and not neural:
         require("-p2" in version_name and int(version_code) >= 6, "P2 requires its own preview version/code")
         if variant == "internalTesting":
-            require(int(version_code) > 6, "P2 internal testing needs an explicitly allocated code above 6")
+            require(int(version_code) > 8, "P2 internal testing needs an explicitly allocated code above 8")
     if phase in {"p1", "p2"} and not neural:
         require("android.permission.CAMERA" in permissions, "P1 requires explicit camera permission")
         if "android.permission.WRITE_EXTERNAL_STORAGE" in permissions:
@@ -101,6 +102,8 @@ def payload_policy(apk, variant):
         "assets/controls/identity.tflite": "c2ae61af8b9081ea1707608e8cd4bbffbd733cab4183f8b2e57c6dfaa6597c7a",
         "assets/controls/blur_control.tflite": "c6b5543e0841fe5ee10f06fa59b1ed6b9594e335ea22ffe7e642a231fd30ce23",
     }
+    if variant == "denoiseLab":
+        expected = {"assets/denoise/dncnn.tflite": "59bc280342afd08357282232784d135c29a4ec64cd61b5172921e4d3d881d9fd"}
     with zipfile.ZipFile(apk) as archive:
         names = archive.namelist()
         models = {name for name in names if name.lower().endswith((".tflite", ".onnx"))}
@@ -111,12 +114,23 @@ def payload_policy(apk, variant):
                 data = archive.read(name)
                 if b"com/google/ai/edge/litert/" in data or b"org/tensorflow/lite/" in data:
                     dex_runtime = True; break
-        if variant == "neuralLab":
-            require(models == set(expected) and runtime and dex_runtime, "CPU lab requires exactly the two trusted controls and its isolated runtime")
+        if variant in {"neuralLab", "denoiseLab"}:
+            require(models == set(expected) and runtime and dex_runtime, "CPU lab requires exactly its trusted models and isolated runtime")
             for name, digest in expected.items():
                 data = archive.read(name)
-                require(len(data) == 1000 and hashlib.sha256(data).hexdigest() == digest, "Untrusted or changed control model")
-            require("assets/controls/LICENSE-CONTROLS.txt" in names, "Missing authored-control licence")
+                require(len(data) == (2_227_980 if variant == "denoiseLab" else 1000) and hashlib.sha256(data).hexdigest() == digest, "Untrusted or changed model")
+            if variant == "neuralLab":
+                require("assets/controls/LICENSE-CONTROLS.txt" in names, "Missing authored-control licence")
+            else:
+                verified = {
+                    "LICENSE-DNCNN.txt": "448e69b705d64f21bf8cb86562301e0edd99ac79026064ddd75af8242b067be5",
+                    "input.bin": "3a4d442ecc9b2ce5ff8563e541756c9fd112557455b607ca4bf25222c20b60de",
+                    "reference.bin": "710804c0a2c6beb965bf74ba5e7a990f3b5085744cd434967cef71eb063ad9da",
+                    "clean.bin": "a5f973f69a3139abfa0d5d4cf4f4d63efae6ea75ea6215e3817e01ba6fca0e21",
+                }
+                for name, digest in verified.items():
+                    key = "assets/denoise/" + name
+                    require(key in names and hashlib.sha256(archive.read(key)).hexdigest() == digest, "Denoiser licence/reference integrity failure")
             require(not any("gpu" in name.lower() or "npu" in name.lower() for name in names if name.startswith("lib/")), "Accelerated delegate is not authorized")
         else:
             require(not models and not runtime and not dex_runtime, "Inference assets/runtime leaked into the camera APK")
@@ -186,8 +200,8 @@ def prepare(args):
                      "build_tools": BUILD_TOOLS, "signature": signature, "alignment_verified": True,
                      "signing_warning_count": sum(line.startswith("WARNING:") for line in (signing + warnings).splitlines()),
                      "phase": args.phase,
-                     "camera_functionality": "none; isolated authored CPU controls only" if args.variant == "neuralLab" else ("not implemented" if args.phase == "p0" else ("CameraX JPEG + Recorder implemented; physical validation not implied" if args.phase == "p2" else "CameraX JPEG runtime implemented; physical validation not implied")),
-                     "experimental_only": args.variant in {"lab", "neuralLab"},
+                     "camera_functionality": ("none; isolated trained grayscale reference test" if args.variant == "denoiseLab" else "none; isolated authored CPU controls only") if args.variant in {"neuralLab", "denoiseLab"} else ("not implemented" if args.phase == "p0" else ("CameraX JPEG + Recorder implemented; physical validation not implied" if args.phase == "p2" else "CameraX JPEG runtime implemented; physical validation not implied")),
+                     "experimental_only": args.variant in {"lab", "neuralLab", "denoiseLab"},
                      "physical_installation": "not tested",
                      "publication_approved": False})
     (args.output_dir / "build-metadata.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
@@ -201,7 +215,7 @@ def main():
     parser.add_argument("--apk", type=Path, required=True)
     sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
     parser.add_argument("--sdk", type=Path, default=Path(sdk) if sdk else None)
-    parser.add_argument("--variant", choices=["debug", "internalTesting", "lab", "neuralLab"], required=True)
+    parser.add_argument("--variant", choices=["debug", "internalTesting", "lab", "neuralLab", "denoiseLab"], required=True)
     parser.add_argument("--phase", choices=["p0", "p1", "p2"], default="p0", help="Explicit manifest/runtime policy; never infer implementation from a build")
     parser.add_argument("--commit", required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
