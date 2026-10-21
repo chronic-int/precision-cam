@@ -33,6 +33,7 @@ CPU_KEYS = {'schema','app_version','android_api','control','model_sha256','backe
     'managed_before_bytes','native_before_bytes','initialization_ms','iterations','max_reference_error','max_input_change','tensor_io_bytes',
     'declared_policy_bytes','native_reserve_is_measurement','fixture','texture_qualification','cleanup_ms','total_ms',
     'managed_after_bytes','native_after_bytes','memory_scope','status'}
+VIDEO_KEYS = {'test','duration_ms','width','height','rotation','bytes','has_audio','max_heap_bytes','used_heap_bytes'}
 FILE_KEYS = {'fixture','source_bytes','maximum_read_bytes','elapsed_ms','coded_jpeg_preserved','restart_and_publication'}
 
 
@@ -41,7 +42,7 @@ def observations(raw):
     for line in raw.splitlines():
         if not line.startswith('{'): continue
         item = json.loads(line)
-        allowed = CPU_KEYS if 'control' in item else FILE_KEYS
+        allowed = CPU_KEYS if 'control' in item else VIDEO_KEYS if 'test' in item else FILE_KEYS
         if not set(item) <= allowed: raise ValueError('Unexpected diagnostic fields; refuse raw-log retention')
         if 'control' in item and item['control'] not in {'identity', 'blur_control'}: raise ValueError('Unexpected control')
         result.append(item)
@@ -51,7 +52,8 @@ def observations(raw):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--serial', required=True)
-    parser.add_argument('--expected-avd', required=True, choices=['PrecisionCam_P1_API29','PrecisionCam_P1_API28','precision_p112'])
+    parser.add_argument('--phase', choices=['p1', 'p2'], default='p1')
+    parser.add_argument('--expected-avd', required=True, choices=['PrecisionCam_P1_API29','PrecisionCam_P1_API28','PrecisionCam_P2_API29','precision_p112'])
     parser.add_argument('--sdk', type=Path, default=os.environ.get('ANDROID_HOME'))
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--allow-dirty', action='store_true', help='Development evidence only; source_dirty remains explicit')
@@ -79,7 +81,7 @@ def main():
         ('neuralLab',Path('lab/neural/build/outputs/apk/debug/neural-debug.apk'),Path('lab/neural/build/outputs/apk/androidTest/debug/neural-debug-androidTest.apk'),'com.precisioncam.neurallab')]:
         print('Testing '+kind, flush=True)
         badging,_=run([aapt,'dump','badging',apk]);xml,_=run([aapt,'dump','xmltree',apk,'--file','AndroidManifest.xml'])
-        manifest_policy(badging,xml,kind,'p1');payload_policy(apk,kind)
+        manifest_policy(badging,xml,kind,args.phase);payload_policy(apk,kind)
         for path in [apk,test_apk]:
             if 'Success' not in command('install','-r',path,timeout=120): raise RuntimeError('Lab installation was not acknowledged')
         command('logcat','-c')
@@ -92,13 +94,15 @@ def main():
         except subprocess.TimeoutExpired:
             command('shell','am','force-stop',package)
             summary={'status':'BLOCKED','reason':'instrumentation deadline','tests':[]}
-        raw=command('logcat','-d','-v','raw','-s','P112Cpu:I','P112File:I','*:S')
+        raw=command('logcat','-d','-v','raw','-s','P112Cpu:I','P112File:I','P21Video:I','*:S')
         samples=observations(raw)
         required = {'identityExecutesOnAndroidAndPreservesRegisteredPixels','gaussianExecutesAndMatchesReferenceButFailsTextureQualification','launchDoesNotInferUntilExplicitSessionOptInAndRun'} if kind == 'neuralLab' else (
             {'packageProviderAndExperimentalGateAreVariantSpecific','partialCancelledOriginalCanNeverBecomeCompleteOrPublished'} if args.storage_only else
             {'packageProviderAndExperimentalGateAreVariantSpecific','largeOriginalIsStreamedDurablyAndPublishedAfterRestartWithoutRecompression',
              'sessionOptInTelemetryAndBlockedCaptureRemainTruthfulInBothOrientations','liveBindingJpegPublicationSwitchAndLifecycleUseFreshEvidence',
              'compactControlsAndSettingsRemainAccessibleInPortraitAndLandscape'})
+        if kind == 'lab' and args.phase == 'p2' and not args.storage_only:
+            required |= {'silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions', 'lifecycleInterruptsRecordingAndPreservesRecoverableOutputWithoutFalseSuccess', 'deniedMicrophoneDoesNotActivateAudioOrStartRecording', 'explicitAudioOptInRecordsAnActualAudioTrack', 'interruptedUnfinalizedBytesRemainPrivateAndNeverBecomePublished'}
         passed={c['test'] for c in summary['tests'] if c['status']=='PASS'}
         missing=sorted(required-passed)
         if missing:

@@ -60,7 +60,7 @@ class CameraStateTest {
     private fun exposing() = step(active(), CameraEvent.Shutter("photo-1"))
     private fun acquired(processing: Boolean = false) = step(exposing(), CameraEvent.ExposureCompleted("photo-1", processing))
     private fun saving() = step(acquired(), CameraEvent.SaveStarted("photo-1"))
-    private fun recording() = step(step(active(), CameraEvent.VideoStartRequested("video-1")), CameraEvent.VideoStarted("video-1"))
+    private fun recording() = step(step(active().copy(mode = CameraMode.VIDEO), CameraEvent.VideoStartRequested("video-1")), CameraEvent.VideoStarted("video-1"))
     private fun rejected(state: CameraState, event: CameraEvent) = assertTrue(CameraReducer.reduce(state, event) is CameraTransition.Rejected)
 
     @Test fun `denial blocks preview and shutter until a granted open`() {
@@ -126,10 +126,10 @@ class CameraStateTest {
         assertEquals(MediaSavingState.WRITING, step(processed, CameraEvent.SaveStarted("photo-1")).photo.saving)
     }
     @Test fun `video cannot begin during an in-flight photo operation`() {
-        for (state in listOf(exposing(), acquired(true), saving())) rejected(state, CameraEvent.VideoStartRequested("video-1"))
+        for (state in listOf(exposing(), acquired(true), saving())) rejected(state.copy(mode = CameraMode.VIDEO), CameraEvent.VideoStartRequested("video-1"))
     }
     @Test fun `photo is blocked throughout video start recording and finalization`() {
-        val starting = step(active(), CameraEvent.VideoStartRequested("video-1"))
+        val starting = step(active().copy(mode = CameraMode.VIDEO), CameraEvent.VideoStartRequested("video-1"))
         for (state in listOf(starting, recording(), step(recording(), CameraEvent.VideoStopRequested))) rejected(state, CameraEvent.Shutter("photo-1"))
     }
     @Test fun `video stop enters finalization before publication`() {

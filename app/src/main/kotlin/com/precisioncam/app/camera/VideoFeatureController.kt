@@ -1,0 +1,194 @@
+package com.precisioncam.app.camera
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.camera.core.CameraInfo
+import androidx.camera.core.DynamicRange
+import androidx.camera.video.*
+import androidx.core.content.ContextCompat
+import com.precisioncam.app.media.*
+import com.precisioncam.core.camera.CameraEvent
+import com.precisioncam.core.device.SessionGeneration
+import com.precisioncam.core.video.*
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+
+private object VideoWorkers {
+    val encoder = Executors.newSingleThreadExecutor()
+    val storage = Executors.newSingleThreadExecutor()
+}
+enum class VideoMediaNotice { NONE, PUBLISHED, EXPORTED }
+data class VideoUiState(
+    val qualities: List<String> = emptyList(), val selectedQuality: String? = null,
+    val audioRequested: Boolean = false, val elapsedNanos: Long = 0, val recordedBytes: Long = 0,
+    val controlPending: Boolean = false, val storageBusy: Boolean = false,
+    val blockers: Set<VideoAdmissionBlock> = emptySet(), val error: RecordingError? = null,
+    val retained: List<RetainedVideo> = emptyList(), val lastPublished: Uri? = null,
+    val measurement: VideoMeasurement? = null,
+    val mediaNotice: VideoMediaNotice = VideoMediaNotice.NONE,
+)
+
+/** Recorder/encoder ownership is separate from JPEG acquisition and publication workers. */
+class VideoFeatureController(context: Context, private val main: Executor,
+    private val changed: (VideoUiState) -> Unit,
+    private val event: (CameraEvent) -> Unit,
+    private val canStart: (String, SessionGeneration) -> Boolean,
+    private val interruption: (String) -> RecordingError?,
+) {
+    private val app = context.applicationContext
+    private val repository by lazy { VideoRepository(app) }
+    private var recorder: Recorder? = null
+    var useCase: VideoCapture<Recorder>? = null
+        private set
+    private var active: Recording? = null
+    private var activeId: String? = null
+    private var prepared: PreparedVideo? = null
+    private var stopping = false
+    private var finishing = false
+    var ui = VideoUiState()
+        private set
+    private fun update(next: VideoUiState) { ui = next; changed(next) }
+    private fun label(quality: Quality) = when (quality) {
+        Quality.UHD -> "UHD"; Quality.FHD -> "FHD"; Quality.HD -> "HD"; Quality.SD -> "SD"
+        else -> "Device quality"
+    }
+    fun build(info: CameraInfo, rotation: Int): VideoCapture<Recorder> {
+        check(activeId == null)
+        val preferred = ui.selectedQuality
+        update(ui.copy(qualities = emptyList(), selectedQuality = null, error = null, mediaNotice = VideoMediaNotice.NONE))
+        val qualities = Recorder.getVideoCapabilities(info).getSupportedQualities(DynamicRange.SDR)
+        if (qualities.isEmpty()) update(ui.copy(error = RecordingError.CAMERA_UNAVAILABLE))
+        check(qualities.isNotEmpty()) { "No advertised SDR recorder quality" }
+        val choice = qualities.firstOrNull { label(it) == preferred } ?: qualities.last()
+        update(ui.copy(qualities = qualities.map(::label), selectedQuality = label(choice), elapsedNanos = 0,
+            recordedBytes = 0, error = null, blockers = emptySet(), controlPending = false))
+        val recorder = Recorder.Builder().setQualitySelector(QualitySelector.from(choice)).setExecutor(VideoWorkers.encoder).build()
+        this.recorder = recorder
+        return VideoCapture.Builder(recorder).setDynamicRange(DynamicRange.SDR).setTargetRotation(rotation).build().also { useCase = it }
+    }
+    fun selectQuality(label: String): Boolean {
+        if (activeId != null || ui.storageBusy || label !in ui.qualities || label == ui.selectedQuality) return false
+        update(ui.copy(selectedQuality = label)); return true
+    }
+    fun setAudio(requested: Boolean) {
+        if (activeId != null || ui.storageBusy) return
+        val allowed = !requested || ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        update(ui.copy(audioRequested = requested && allowed, error = if (allowed) null else RecordingError.AUDIO_PERMISSION_DENIED))
+    }
+    fun blocked(reasons: Set<VideoAdmissionBlock>) { update(ui.copy(blockers = reasons, storageBusy = false)) }
+    fun start(id: String, generation: SessionGeneration, limits: VideoLimits) {
+        check(activeId == null); activeId = id; stopping = false; finishing = false
+        update(ui.copy(storageBusy = true, elapsedNanos = 0, recordedBytes = 0, error = null, blockers = emptySet(), measurement = null, mediaNotice = VideoMediaNotice.NONE))
+        val audio = ui.audioRequested
+        VideoWorkers.storage.execute {
+            val output = runCatching { repository.prepare(audio) }
+            main.execute {
+                val source = output.getOrNull()
+                if (source == null) { terminal(id, RecordingError.STORAGE_FULL); return@execute }
+                prepared = source
+                if (stopping || !canStart(id, generation)) { terminal(id, RecordingError.CANCELLED); return@execute }
+                try {
+                    if (ContextCompat.checkSelfPermission(app, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) throw SecurityException()
+                    var pending = requireNotNull(recorder).prepareRecording(app, FileOutputOptions.Builder(source.file)
+                        .setFileSizeLimit(limits.maximumBytes).setDurationLimitMillis(limits.maximumDurationMillis).build())
+                    if (audio) {
+                        if (ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                            terminal(id, RecordingError.AUDIO_PERMISSION_DENIED); return@execute
+                        }
+                        pending = pending.withAudioEnabled()
+                    }
+                    update(ui.copy(storageBusy = false))
+                    active = pending.start(main) { native -> handle(id, native) }
+                } catch (_: SecurityException) { terminal(id, if (audio) RecordingError.AUDIO_PERMISSION_DENIED else RecordingError.CAMERA_PERMISSION_REVOKED) }
+                catch (_: Exception) { terminal(id, RecordingError.ENCODER_FAILED) }
+            }
+        }
+    }
+    private fun handle(id: String, native: VideoRecordEvent) {
+        if (id != activeId) return
+        when (native) {
+            is VideoRecordEvent.Start -> event(CameraEvent.VideoStarted(id))
+            is VideoRecordEvent.Pause -> { update(ui.copy(controlPending = false)); event(CameraEvent.VideoPaused(id)) }
+            is VideoRecordEvent.Resume -> { update(ui.copy(controlPending = false)); event(CameraEvent.VideoResumed(id)) }
+            is VideoRecordEvent.Status -> if (ui.elapsedNanos / 1_000_000_000 != native.recordingStats.recordedDurationNanos / 1_000_000_000)
+                update(ui.copy(elapsedNanos = native.recordingStats.recordedDurationNanos, recordedBytes = native.recordingStats.numBytesRecorded))
+            is VideoRecordEvent.Finalize -> {
+                update(ui.copy(elapsedNanos = native.recordingStats.recordedDurationNanos, recordedBytes = native.recordingStats.numBytesRecorded))
+                active = null
+                val error = when (native.error) {
+                    VideoRecordEvent.Finalize.ERROR_NONE, VideoRecordEvent.Finalize.ERROR_FILE_SIZE_LIMIT_REACHED, VideoRecordEvent.Finalize.ERROR_DURATION_LIMIT_REACHED -> null
+                    VideoRecordEvent.Finalize.ERROR_INSUFFICIENT_STORAGE -> RecordingError.STORAGE_FULL
+                    VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE -> RecordingError.SOURCE_INACTIVE
+                    VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA -> RecordingError.NO_VALID_DATA
+                    VideoRecordEvent.Finalize.ERROR_ENCODING_FAILED, VideoRecordEvent.Finalize.ERROR_RECORDER_ERROR -> RecordingError.ENCODER_FAILED
+                    else -> RecordingError.FINALIZATION_FAILED
+                }
+                terminal(id, interruption(id) ?: error)
+            }
+        }
+    }
+    private fun terminal(id: String, failure: RecordingError?) {
+        if (id != activeId || finishing) return
+        finishing = true
+        event(CameraEvent.VideoStopRequested)
+        update(ui.copy(storageBusy = true, controlPending = false))
+        val output = prepared
+        VideoWorkers.storage.execute {
+            val result = if (output == null) VideoWriteResult(RecordingResult.Failed(failure ?: RecordingError.FINALIZATION_FAILED))
+                else repository.finish(output.token, failure)
+            val items = runCatching { repository.retained() }.getOrDefault(emptyList())
+            main.execute {
+                if (activeId != id) return@execute
+                activeId = null; active = null; prepared = null; stopping = false; finishing = false
+                update(ui.copy(storageBusy = false, error = (result.result as? RecordingResult.Failed)?.error, retained = items,
+                    lastPublished = (result.result as? RecordingResult.Published)?.media?.uri?.value?.let(Uri::parse) ?: ui.lastPublished,
+                    measurement = result.measurement, mediaNotice = if (result.result is RecordingResult.Published) VideoMediaNotice.PUBLISHED else VideoMediaNotice.NONE))
+                event(CameraEvent.VideoFinalized(id, result.result))
+            }
+        }
+    }
+    fun stop() {
+        if (activeId == null || stopping) return
+        stopping = true
+        // If storage is still preparing, its completion will decline start and retain safely.
+        runCatching { active?.stop() }.onFailure { /* Await Recorder's terminal callback; do not publish an open file. */ }
+    }
+    fun pause() {
+        if (ui.controlPending || stopping || active == null) return
+        update(ui.copy(controlPending = true))
+        runCatching { active?.pause() }.onFailure { update(ui.copy(controlPending = false, error = RecordingError.CAMERA_UNAVAILABLE)) }
+    }
+    fun resume() {
+        if (ui.controlPending || stopping || active == null) return
+        update(ui.copy(controlPending = true))
+        runCatching { active?.resume() }.onFailure { update(ui.copy(controlPending = false, error = RecordingError.CAMERA_UNAVAILABLE)) }
+    }
+    fun unbound() { check(activeId == null); useCase = null; recorder = null }
+    fun refresh() { VideoWorkers.storage.execute {
+        runCatching { repository.reconcile() }
+        val items = runCatching { repository.retained() }.getOrDefault(emptyList())
+        val last = runCatching { repository.lastPublished() }.getOrNull()
+        main.execute { update(ui.copy(retained = items, lastPublished = last ?: ui.lastPublished)) }
+    } }
+    fun retry(token: String, destination: Uri? = null) {
+        if (activeId != null || ui.storageBusy) return
+        update(ui.copy(storageBusy = true))
+        VideoWorkers.storage.execute {
+            val result = runCatching { if (destination == null) repository.publish(token) else repository.export(token, destination) }
+                .getOrElse { VideoWriteResult(RecordingResult.Failed(RecordingError.PUBLICATION_FAILED)) }
+            val items = runCatching { repository.retained() }.getOrDefault(emptyList())
+            main.execute { update(ui.copy(storageBusy = false, error = (result.result as? RecordingResult.Failed)?.error,
+                retained = items, lastPublished = (result.result as? RecordingResult.Published)?.media?.uri?.value?.let(Uri::parse) ?: ui.lastPublished,
+                mediaNotice = if (result.result is RecordingResult.Published) { if (destination == null) VideoMediaNotice.PUBLISHED else VideoMediaNotice.EXPORTED } else VideoMediaNotice.NONE)) }
+        }
+    }
+    fun privateUri(token: String): Uri = repository.privateViewUri(token)
+    fun diskAndStart(action: (Long) -> Unit) {
+        update(ui.copy(storageBusy = true))
+        VideoWorkers.storage.execute {
+        val free = runCatching { repository.availableBytes() }.getOrDefault(0); main.execute { action(free) }
+        }
+    }
+}

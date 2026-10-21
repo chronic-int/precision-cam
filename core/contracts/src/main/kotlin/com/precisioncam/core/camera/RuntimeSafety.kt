@@ -28,6 +28,11 @@ class BindingObservation(val generation: SessionGeneration) {
                 EvidenceOrigin.DEVICE_OBSERVATION, generation,
             )))
         } else null
+    fun verifiedVideo(configuration: SessionConfiguration, current: SessionGeneration): SessionCombination? =
+        if (current == generation && configured && streaming && !invalidated && configuration.isBaselineVideo())
+            SessionCombination(configuration, SessionVerification(configuration, CapabilityEvidence(Support.VERIFIED,
+                "Live CameraX Preview + Recorder binding, negotiated outputs and streaming preview; clip not yet qualified",
+                EvidenceOrigin.DEVICE_OBSERVATION, generation))) else null
 }
 
 /** Conservative recovery for baseline camera access only, never enhanced-workload qualification. */

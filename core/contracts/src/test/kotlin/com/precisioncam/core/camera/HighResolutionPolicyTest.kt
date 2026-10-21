@@ -22,6 +22,13 @@ class HighResolutionPolicyTest {
         camera: CameraCapabilities = this.camera, session: SessionConfiguration? = config, implemented: Boolean = true,
         permission: Boolean = true, cancelled: Boolean = false) = HighResolutionPolicy.assess(candidate, F.generation, camera,
             session, budget, qualification, implemented, permission, cancelled)
+    @Test fun absentCandidateIsNotFalselyReportedAsStaleWhenTheCameraIsCurrent() {
+        val denied = HighResolutionPolicy.assess(null, F.generation, camera, null, budget, null, false, true)
+        assertTrue(HighResolutionBlock.NO_CANDIDATE in denied.blockers)
+        assertFalse(HighResolutionBlock.STALE_GENERATION in denied.blockers)
+        val stale = HighResolutionPolicy.assess(null, F.generation.copy(number = 2), camera, null, budget, null, false, true)
+        assertTrue(HighResolutionBlock.STALE_GENERATION in stale.blockers)
+    }
     @Test fun onlyRealAdvertisedCameraXDimensionsAboveBoundaryAreCandidates() {
         assertEquals(size, candidate.dimensions)
         assertEquals(HighResolutionSource.SLOW_CAMERA2, candidate.source)

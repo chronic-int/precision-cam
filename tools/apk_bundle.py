@@ -1,4 +1,4 @@
-"""Verify an explicitly selected P0/P1 APK policy, then prepare a private test artifact.
+"""Verify an explicitly selected P0/P1/P2 APK policy, then prepare a private test artifact.
 
 This never signs, installs, publishes, generates credentials or reads passwords.
 Python 3.10+; Android Build Tools 36.0.0 and the build JDK are required.
@@ -40,9 +40,9 @@ def normalize_fingerprint(value):
 
 
 def manifest_policy(badging, xmltree, variant, phase="p0"):
-    require(phase in {"p0", "p1"}, "Unknown implementation phase")
+    require(phase in {"p0", "p1", "p2"}, "Unknown implementation phase")
     require(variant in {"debug", "internalTesting", "lab", "neuralLab"}, "Unknown build variant")
-    require(variant not in {"lab", "neuralLab"} or phase == "p1", "Laboratories require explicit P1 attribution")
+    require(variant not in {"lab", "neuralLab"} or phase in {"p1", "p2"}, "Laboratories require explicit runtime attribution")
     neural = variant == "neuralLab"
     expected_id = "com.precisioncam.neurallab" if neural else APPLICATION_ID + (".lab" if variant == "lab" else "")
     debuggable = variant != "internalTesting"
@@ -70,9 +70,15 @@ def manifest_policy(badging, xmltree, variant, phase="p0"):
     test_only = re.search(r":testOnly\([^)]*\)=([^\s]+)", xmltree)
     require(test_only is None or test_only[1] in {"false", "0x00000000"}, "testOnly APK is unsuitable for ordinary installation")
     permissions = set(re.findall(r"^uses-permission[^:]*: name='([^']+)'", badging, re.M))
-    allowed = {expected_id + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"} | ({"android.permission.CAMERA", "android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.READ_EXTERNAL_STORAGE"} if phase == "p1" and not neural else set())
+    allowed = {expected_id + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"} | ({"android.permission.CAMERA", "android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.READ_EXTERNAL_STORAGE"} if phase in {"p1", "p2"} and not neural else set())
+    if phase == "p2" and not neural:
+        allowed.add("android.permission.RECORD_AUDIO")
     require(permissions <= allowed, "Unexpected camera foundation permission")
-    if phase == "p1" and not neural:
+    if phase == "p2" and not neural:
+        require("-p2" in version_name and int(version_code) >= 6, "P2 requires its own preview version/code")
+        if variant == "internalTesting":
+            require(int(version_code) > 6, "P2 internal testing needs an explicitly allocated code above 6")
+    if phase in {"p1", "p2"} and not neural:
         require("android.permission.CAMERA" in permissions, "P1 requires explicit camera permission")
         if "android.permission.WRITE_EXTERNAL_STORAGE" in permissions:
             require(re.search(r"^uses-permission[^:]*: name='android.permission.WRITE_EXTERNAL_STORAGE' maxSdkVersion='28'$", badging, re.M),
@@ -180,7 +186,7 @@ def prepare(args):
                      "build_tools": BUILD_TOOLS, "signature": signature, "alignment_verified": True,
                      "signing_warning_count": sum(line.startswith("WARNING:") for line in (signing + warnings).splitlines()),
                      "phase": args.phase,
-                     "camera_functionality": "none; isolated authored CPU controls only" if args.variant == "neuralLab" else ("not implemented" if args.phase == "p0" else "CameraX JPEG runtime implemented; physical validation not implied"),
+                     "camera_functionality": "none; isolated authored CPU controls only" if args.variant == "neuralLab" else ("not implemented" if args.phase == "p0" else ("CameraX JPEG + Recorder implemented; physical validation not implied" if args.phase == "p2" else "CameraX JPEG runtime implemented; physical validation not implied")),
                      "experimental_only": args.variant in {"lab", "neuralLab"},
                      "physical_installation": "not tested",
                      "publication_approved": False})
@@ -196,7 +202,7 @@ def main():
     sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
     parser.add_argument("--sdk", type=Path, default=Path(sdk) if sdk else None)
     parser.add_argument("--variant", choices=["debug", "internalTesting", "lab", "neuralLab"], required=True)
-    parser.add_argument("--phase", choices=["p0", "p1"], default="p0", help="Explicit manifest/runtime policy; never infer implementation from a build")
+    parser.add_argument("--phase", choices=["p0", "p1", "p2"], default="p0", help="Explicit manifest/runtime policy; never infer implementation from a build")
     parser.add_argument("--commit", required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--expected-certificate-sha256")

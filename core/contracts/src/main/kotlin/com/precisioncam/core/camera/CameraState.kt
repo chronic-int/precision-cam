@@ -26,9 +26,10 @@ data class VideoState(
     val id: String? = null, val phase: RecordingState = RecordingState.IDLE,
     val interruption: RecordingError? = null, val result: RecordingResult? = null,
 ) {
-    val busy: Boolean get() = phase in setOf(RecordingState.STARTING, RecordingState.RECORDING, RecordingState.FINALIZING)
+    val busy: Boolean get() = phase in setOf(RecordingState.STARTING, RecordingState.RECORDING, RecordingState.PAUSED, RecordingState.FINALIZING)
 }
 data class CameraState(
+    val mode: CameraMode = CameraMode.PHOTO,
     val preview: PreviewLifecycle = PreviewLifecycle.CLOSED, val foreground: Boolean = false,
     val permissionGranted: Boolean = false, val photo: PhotoState = PhotoState(), val video: VideoState = VideoState(),
     val recovery: RecoveryState = RecoveryState.NONE, val retriesRemaining: Int = 1,
@@ -38,6 +39,7 @@ data class CameraState(
 )
 
 sealed interface CameraEvent {
+    data class ModeRequested(val mode: CameraMode) : CameraEvent
     data class Open(val permissionGranted: Boolean, val generation: SessionGeneration) : CameraEvent
     data class ProbeCompleted(val generation: SessionGeneration) : CameraEvent
     data class PreviewStarted(val generation: SessionGeneration) : CameraEvent
@@ -51,6 +53,8 @@ sealed interface CameraEvent {
     data class PhotoFailed(val id: String, val error: CameraError) : CameraEvent
     data class VideoStartRequested(val id: String) : CameraEvent
     data class VideoStarted(val id: String) : CameraEvent
+    data class VideoPaused(val id: String) : CameraEvent
+    data class VideoResumed(val id: String) : CameraEvent
     data object VideoStopRequested : CameraEvent
     data class VideoFinalized(val id: String, val result: RecordingResult) : CameraEvent
     data object Backgrounded : CameraEvent
@@ -82,6 +86,15 @@ object CameraReducer {
         fun reject() = CameraTransition.Rejected("Event is stale or invalid for the current operation")
         fun photoMatches(id: String) = state.photo.id == id
         when (event) {
+            is CameraEvent.ModeRequested -> {
+                if (event.mode == state.mode || ModeCatalog.modes.single { it.identity == event.mode }.implementation != ModeImplementation.IMPLEMENTED ||
+                    state.photo.busy || state.video.busy || !state.foreground || !state.permissionGranted || state.thermalBlocked) return reject()
+                return accept(state.copy(mode = event.mode, preview = PreviewLifecycle.SUSPENDED,
+                    video = if (event.mode == CameraMode.VIDEO) VideoState() else state.video,
+                    generation = state.generation?.invalidate(InvalidationReason.CONFIGURATION_CHANGED)?.current,
+                    recovery = RecoveryState.NONE, recoveryError = null, retriesRemaining = 1),
+                    setOf(CameraEffect.INVALIDATE_CAPABILITIES, CameraEffect.RELEASE_CAMERA))
+            }
             is CameraEvent.Open -> {
                 if (state.video.busy || state.thermalBlocked || state.preview !in setOf(PreviewLifecycle.CLOSED, PreviewLifecycle.SUSPENDED, PreviewLifecycle.AWAITING_PERMISSION)) return reject()
                 val previous = state.generation
@@ -98,7 +111,7 @@ object CameraReducer {
             is CameraEvent.PreviewStarted -> return if (state.preview == PreviewLifecycle.BINDING && state.generation == event.generation && state.foreground && state.permissionGranted && !state.thermalBlocked)
                 accept(state.copy(preview = PreviewLifecycle.ACTIVE, recovery = RecoveryState.NONE, recoveryError = null)) else reject()
             is CameraEvent.Shutter -> {
-                if (event.id.isBlank() || event.id == state.photo.id || state.preview != PreviewLifecycle.ACTIVE || !state.permissionGranted || state.photo.busy || state.video.busy) return reject()
+                if (state.mode != CameraMode.PHOTO || event.id.isBlank() || event.id == state.photo.id || state.preview != PreviewLifecycle.ACTIVE || !state.permissionGranted || state.photo.busy || state.video.busy) return reject()
                 return accept(state.copy(photo = PhotoState(id = event.id, exposure = ExposureState.EXPOSING)))
             }
             is CameraEvent.ExposureCompleted -> {
@@ -130,12 +143,16 @@ object CameraReducer {
                     saving = MediaSavingState.FAILED, outcome = CaptureOutcome.Failed(event.error))))
             }
             is CameraEvent.VideoStartRequested -> {
-                if (event.id.isBlank() || event.id == state.video.id || state.preview != PreviewLifecycle.ACTIVE || !state.permissionGranted || state.photo.busy || state.video.busy) return reject()
+                if (state.mode != CameraMode.VIDEO || event.id.isBlank() || event.id == state.video.id || state.preview != PreviewLifecycle.ACTIVE || !state.permissionGranted || state.photo.busy || state.video.busy) return reject()
                 return accept(state.copy(video = VideoState(event.id, RecordingState.STARTING)))
             }
             is CameraEvent.VideoStarted -> return if (state.video.id == event.id && state.video.phase == RecordingState.STARTING)
                 accept(state.copy(video = state.video.copy(phase = RecordingState.RECORDING))) else reject()
-            CameraEvent.VideoStopRequested -> return if (state.video.phase in setOf(RecordingState.STARTING, RecordingState.RECORDING))
+            is CameraEvent.VideoPaused -> return if (state.video.id == event.id && state.video.phase == RecordingState.RECORDING)
+                accept(state.copy(video = state.video.copy(phase = RecordingState.PAUSED))) else reject()
+            is CameraEvent.VideoResumed -> return if (state.video.id == event.id && state.video.phase == RecordingState.PAUSED)
+                accept(state.copy(video = state.video.copy(phase = RecordingState.RECORDING))) else reject()
+            CameraEvent.VideoStopRequested -> return if (state.video.phase in setOf(RecordingState.STARTING, RecordingState.RECORDING, RecordingState.PAUSED))
                 accept(state.copy(video = state.video.copy(phase = RecordingState.FINALIZING)), setOf(CameraEffect.FINALIZE_VIDEO)) else reject()
             is CameraEvent.VideoFinalized -> {
                 if (state.video.id != event.id || state.video.phase != RecordingState.FINALIZING) return reject()

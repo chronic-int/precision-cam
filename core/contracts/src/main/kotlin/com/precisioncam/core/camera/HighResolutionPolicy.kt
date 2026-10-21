@@ -44,7 +44,7 @@ object HighResolutionPolicy {
         fileCaptureAdapterImplemented: Boolean, permission: Boolean, cancelled: Boolean = false): HighResolutionDecision {
         val reasons = mutableSetOf<HighResolutionBlock>()
         if (candidate == null || candidate.dimensions.pixels <= JpegCapturePolicy.MAX_PIXELS) reasons += HighResolutionBlock.NO_CANDIDATE
-        if (candidate?.generation != current || camera?.generation != current) reasons += HighResolutionBlock.STALE_GENERATION
+        if (candidate != null && candidate.generation != current || camera?.generation != current) reasons += HighResolutionBlock.STALE_GENERATION
         if (!permission) reasons += HighResolutionBlock.PERMISSION
         if (!fileCaptureAdapterImplemented) reasons += HighResolutionBlock.NO_FILE_CAPTURE_ADAPTER
         if (cancelled) reasons += HighResolutionBlock.CANCELLED

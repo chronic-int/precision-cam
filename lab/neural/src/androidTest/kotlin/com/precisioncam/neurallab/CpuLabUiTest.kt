@@ -27,6 +27,21 @@ class CpuLabUiTest {
                 Thread.sleep(100)
             }
             assertTrue(result, result.contains("PASS_CONTROL"))
+            scenario.onActivity { activity ->
+                val status = activity.findViewById<TextView>(R.id.lab_status)
+                status.text = "Long diagnostic output\n".repeat(200)
+            }
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity { activity ->
+                val cancel = activity.findViewById<Button>(R.id.lab_cancel)
+                val bounds = android.graphics.Rect()
+                assertTrue(cancel.getGlobalVisibleRect(bounds))
+                assertEquals(cancel.height, bounds.height())
+                val position = IntArray(2); activity.findViewById<TextView>(R.id.lab_status).getLocationOnScreen(position)
+                @Suppress("DEPRECATION")
+                val topInset = activity.window.decorView.rootWindowInsets?.systemWindowInsetTop ?: 0
+                assertTrue(position[1] >= topInset)
+            }
             scenario.recreate()
             scenario.onActivity { assertFalse(it.findViewById<Button>(R.id.lab_run_identity).isEnabled) }
         }

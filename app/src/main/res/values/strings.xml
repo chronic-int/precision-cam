@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Precision Cam Dev Preview</string>
     <string name="app_title">Precision Cam</string>
-    <string name="alpha_notice">P1 · INTERNAL CAMERA ALPHA</string>
+    <string name="alpha_notice">P2 · INTERNAL CAMERA ALPHA</string>
     <string name="natural_jpeg">NATURAL · JPEG</string>
     <string name="photo_mode">PHOTO</string>
     <string name="take_photo">Take photo</string>
@@ -20,7 +20,7 @@
     <string name="starting_title">Opening camera</string>
     <string name="starting_detail">Waiting for a configured session and a visible preview stream.</string>
     <string name="permission_title">Camera access required</string>
-    <string name="permission_detail">Allow camera access to use the viewfinder and take photographs. Microphone and location access are not requested.</string>
+    <string name="permission_detail">Allow camera access for the viewfinder, Photo and Video. Video is silent unless you explicitly enable the microphone in Video settings. Location is not requested.</string>
     <string name="grant_camera">Allow camera</string>
     <string name="open_settings">Open Android settings</string>
     <string name="no_camera_title">No accessible camera</string>
@@ -54,7 +54,7 @@
     <string name="retry_recovery">Retry capture recovery</string>
     <string name="export_photo">Save as…</string>
     <string name="close_panel">Close</string>
-    <string name="cannot_open_photo">No app could open this photo. Use Save as to export a copy.</string>
+    <string name="cannot_open_photo">No app could open this media. Export a copy to another destination.</string>
     <string name="quick_settings">Quick settings</string>
     <string name="technical_info">About and capture measurements</string>
     <string name="feedback_title">Voluntary feedback</string>

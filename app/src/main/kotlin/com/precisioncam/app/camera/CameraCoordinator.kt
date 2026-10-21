@@ -51,6 +51,7 @@ import com.precisioncam.core.device.*
 import com.precisioncam.core.performance.ThermalState
 import com.precisioncam.core.performance.WorkloadBudget
 import com.precisioncam.core.processing.PhotoProfile
+import com.precisioncam.core.video.*
 import kotlinx.coroutines.*
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -82,6 +83,7 @@ data class CameraUiState(
     val measurements: CaptureMeasurements? = null,
     val resolutionInventory: JpegResolutionInventory? = null,
     val requestedPhotoDimensions: PhotoDimensions? = null,
+    val recording: VideoUiState = VideoUiState(),
 )
 
 /** Camera commands/state/effects are serialized on main; JPEG and provider IO use separate bounded workers. */
@@ -130,6 +132,11 @@ class CameraCoordinator(context: Context) : CaptureSession {
     }
     var ui by mutableStateOf(CameraUiState())
         private set
+    private val video by lazy { VideoFeatureController(app, main,
+        changed = { if (!disposed) ui = ui.copy(recording = it) },
+        event = ::videoEvent,
+        canStart = { id, token -> state.video.id == id && state.video.phase == RecordingState.STARTING && state.mode == CameraMode.VIDEO && usable(token) },
+        interruption = { id -> state.video.takeIf { it.id == id }?.interruption }) }
     override val state: CameraState get() = ui.camera
     fun previewResponsiveness(): PreviewResponsiveness? =
         if (state.preview == PreviewLifecycle.ACTIVE && state.generation?.let(::usable) == true) responsiveness.snapshot() else null
@@ -154,6 +161,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         thermal.start()
         display.registerDisplayListener(displayListener, handler)
         mediaExecutor.execute { runCatching { repository.reconcile() }; refreshInventory() }
+        video.refresh()
     }
     fun attach(owner: LifecycleOwner, previewView: PreviewView) {
         if (disposed || (view === previewView && this.owner === owner)) return
@@ -251,7 +259,8 @@ class CameraCoordinator(context: Context) : CaptureSession {
                     val timestamp = result.get(CaptureResult.SENSOR_TIMESTAMP) ?: return
                     frames.add(token, FrameMeasurement(timestamp, result.get(CaptureResult.SENSOR_EXPOSURE_TIME), result.get(CaptureResult.SENSOR_SENSITIVITY),
                         result.get(CaptureResult.CONTROL_AF_STATE), result.get(CaptureResult.CONTROL_AE_STATE), result.get(CaptureResult.CONTROL_AF_MODE), result.get(CaptureResult.LENS_FOCUS_DISTANCE)))
-                    if (previewSource && request.get(CaptureRequest.CONTROL_CAPTURE_INTENT) == CaptureRequest.CONTROL_CAPTURE_INTENT_PREVIEW) responsiveness.previewResult(token, timestamp)
+                    val intent = request.get(CaptureRequest.CONTROL_CAPTURE_INTENT)
+                    if (previewSource && (intent == CaptureRequest.CONTROL_CAPTURE_INTENT_PREVIEW || intent == CaptureRequest.CONTROL_CAPTURE_INTENT_VIDEO_RECORD)) responsiveness.previewResult(token, timestamp)
                 }
             }
             send(CameraEvent.ProbeCompleted(token))
@@ -261,12 +270,16 @@ class CameraCoordinator(context: Context) : CaptureSession {
             Camera2Interop.Extender(previewBuilder).setSessionStateCallback(object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(session: CameraCaptureSession) { main.execute {
                     if (!usable(token)) return@execute
-                    if (configuredSession != null && configuredSession !== session) { fail(CameraError.BIND_FAILED); return@execute }
+                    // Recorder can reactivate its encoder surface within the same CameraX binding.
+                    // A mode/quality/surface rebind still creates a fresh generation.
+                    if (configuredSession != null && configuredSession !== session && state.mode == CameraMode.PHOTO) { fail(CameraError.BIND_FAILED); return@execute }
                     configuredSession = session; observation?.configured(token); ready(token)
                 } }
                 override fun onConfigureFailed(session: CameraCaptureSession) { main.execute { if (usable(token)) fail(CameraError.BIND_FAILED) } }
             })
             val preview = previewBuilder.build()
+            val useCases = mutableListOf<androidx.camera.core.UseCase>(preview)
+            if (state.mode == CameraMode.PHOTO) {
             val preferred = description!!.resolutions.ordinaryRequest(token)
                 ?: throw IllegalStateException("No bounded standard JPEG size")
             ui = ui.copy(resolutionInventory = description!!.resolutions, requestedPhotoDimensions = preferred)
@@ -279,7 +292,13 @@ class CameraCoordinator(context: Context) : CaptureSession {
                     .setResolutionFilter { sizes, _ -> sizes.filter { it.width.toLong() * it.height <= JpegCapturePolicy.MAX_PIXELS } }.build())
             Camera2Interop.Extender(captureBuilder).setSessionCaptureCallback(measurementCallback(false))
             val capture = captureBuilder.build()
-            this.preview = preview; imageCapture = capture
+            imageCapture = capture; useCases += capture
+            } else {
+                val info = provider.availableCameraInfos.first { Camera2CameraInfo.from(it).cameraId == selected.id }
+                useCases += video.build(info, rotation())
+                ui = ui.copy(resolutionInventory = description!!.resolutions, requestedPhotoDimensions = null)
+            }
+            this.preview = preview
             preview.setSurfaceProvider(main) { request ->
                 if (!usable(token)) { request.willNotProvideSurface(); return@setSurfaceProvider }
                 if (surfaceSize != null && surfaceSize != request.resolution) { request.willNotProvideSurface(); fail(CameraError.BIND_FAILED); return@setSurfaceProvider }
@@ -297,7 +316,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
                 } else if (stream == PreviewView.StreamState.STREAMING && sawIdle) { observation?.streaming(token); ready(token) }
             }
             streamObserver = observer; view.previewStreamState.observe(owner, observer)
-            val camera = provider.bindToLifecycle(owner, CameraSelector.Builder().addCameraFilter { infos -> infos.filter { Camera2CameraInfo.from(it).cameraId == selected.id } }.build(), preview, capture)
+            val camera = provider.bindToLifecycle(owner, CameraSelector.Builder().addCameraFilter { infos -> infos.filter { Camera2CameraInfo.from(it).cameraId == selected.id } }.build(), *useCases.toTypedArray())
             boundCamera = camera
             val cameraStateObserver = Observer<androidx.camera.core.CameraState> { cameraState ->
                 if (!usable(token)) return@Observer
@@ -313,15 +332,18 @@ class CameraCoordinator(context: Context) : CaptureSession {
     private fun ready(token: SessionGeneration) {
         if (!usable(token) || state.preview != PreviewLifecycle.BINDING) return
         val previewSize = surfaceSize ?: return
-        val jpeg = imageCapture?.resolutionInfo?.resolution ?: return
+        val output = if (state.mode == CameraMode.PHOTO) imageCapture?.resolutionInfo?.resolution else video.useCase?.resolutionInfo?.resolution
+        output ?: return
         val configuration = SessionConfiguration(setOf(
             StreamSpec(OutputFormat.PRIVATE_PREVIEW, previewSize.width, previewSize.height, StreamRole.PREVIEW),
-            StreamSpec(OutputFormat.JPEG, jpeg.width, jpeg.height, StreamRole.STILL),
+            if (state.mode == CameraMode.PHOTO) StreamSpec(OutputFormat.JPEG, output.width, output.height, StreamRole.STILL)
+            else StreamSpec(OutputFormat.PRIVATE_ENCODER, output.width, output.height, StreamRole.VIDEO),
         ))
-        val verified = observation?.verified(configuration, token) ?: return
+        val verified = (if (state.mode == CameraMode.PHOTO) observation?.verified(configuration, token) else observation?.verifiedVideo(configuration, token)) ?: return
         val capabilities = description?.capabilities ?: return
         ui = ui.copy(capabilities = capabilities.copy(sessions = listOf(verified)), notice = CameraNotice.READY,
-            previewDimensions = PhotoDimensions(previewSize.width, previewSize.height), photoDimensions = PhotoDimensions(jpeg.width, jpeg.height))
+            previewDimensions = PhotoDimensions(previewSize.width, previewSize.height),
+            photoDimensions = if (state.mode == CameraMode.PHOTO) PhotoDimensions(output.width, output.height) else null)
         if (send(CameraEvent.PreviewStarted(token))) {
             responsiveness.start(token)
             runCatching { qualifyControls(token) }.onFailure { ui = ui.copy(controlsBusy = false, notice = CameraNotice.CONTROL_FAILED) }
@@ -408,9 +430,10 @@ class CameraCoordinator(context: Context) : CaptureSession {
         binding = null; observation?.invalidate(); observation = null; configuredSession = null; surfaceSize = null
         streamObserver?.let { view?.previewStreamState?.removeObserver(it) }; streamObserver = null
         cameraObserver?.let { boundCamera?.cameraInfo?.cameraState?.removeObserver(it) }; cameraObserver = null
-        val oldPreview = preview; val oldCapture = imageCapture
+        val oldPreview = preview; val oldCapture = imageCapture; val oldVideo = video.useCase
         preview = null; imageCapture = null; boundCamera = null
-        if (oldPreview != null && oldCapture != null) runCatching { provider?.unbind(oldPreview, oldCapture) }
+        runCatching { provider?.unbind(*listOfNotNull(oldPreview, oldCapture, oldVideo).toTypedArray()) }
+        video.unbound()
         frames.reset(null); responsiveness.stop()
         ui = ui.copy(capabilities = null, controlsBusy = false, flashOn = false, previewDimensions = null, photoDimensions = null, focusFeedback = FocusFeedback.IDLE, resolutionInventory = null, requestedPhotoDimensions = null)
     }
@@ -423,10 +446,12 @@ class CameraCoordinator(context: Context) : CaptureSession {
             captureId.set(null); complete(CaptureOutcome.Failed(CameraError.CANCELLED))
             handler.postDelayed({ if (!ui.ioBusy) ui = ui.copy(captureInFlight = false) }, 15_000)
         }
+        if (CameraEffect.FINALIZE_VIDEO in transition.effects) video.stop()
         if (CameraEffect.RELEASE_CAMERA in transition.effects) release()
         return true
     }
     fun takePhoto() {
+        if (state.mode != CameraMode.PHOTO || state.video.busy || ui.recording.storageBusy) return
         val camera = ui.capabilities ?: return
         val current = state.generation ?: return
         if (ui.controlsBusy || ui.ioBusy || ui.captureInFlight || memoryPermit.availablePermits() == 0) return
@@ -562,7 +587,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
     fun retrySave(token: String) = io(false) { repository.retry(token) }
     fun export(token: String, uri: Uri) = io(true) { repository.export(token, uri) }
     private fun io(exported: Boolean, action: () -> PhotoWriteResult) {
-        if (ui.ioBusy || ui.captureInFlight) return
+        if (ui.ioBusy || ui.captureInFlight || state.video.busy || ui.recording.storageBusy) return
         ui = ui.copy(ioBusy = true)
         mediaExecutor.execute {
             val result = runCatching(action).getOrElse { PhotoWriteResult(CaptureOutcome.Failed(CameraError.SAVE_FAILED)) }
@@ -571,6 +596,46 @@ class CameraCoordinator(context: Context) : CaptureSession {
         }
     }
     fun privateViewUri(token: String): Uri = repository.privateViewUri(token)
+    fun selectMode(mode: CameraMode) {
+        if (ui.ioBusy || ui.captureInFlight || ui.recording.storageBusy) return
+        if (send(CameraEvent.ModeRequested(mode))) maybeOpen()
+    }
+    fun selectVideoQuality(quality: String) {
+        if (state.mode != CameraMode.VIDEO || state.photo.busy || state.video.busy || ui.ioBusy || ui.captureInFlight) return
+        if (video.selectQuality(quality) && send(CameraEvent.SessionInvalidated(InvalidationReason.CONFIGURATION_CHANGED))) maybeOpen()
+    }
+    fun setVideoAudio(enabled: Boolean) { if (!state.video.busy) video.setAudio(enabled) }
+    fun startVideo() {
+        val generation = state.generation ?: return
+        if (state.mode != CameraMode.VIDEO || ui.controlsBusy || ui.ioBusy || ui.captureInFlight || ui.recording.storageBusy) return
+        video.diskAndStart { free ->
+            if (state.generation != generation || disposed) { video.blocked(emptySet()); return@diskAndStart }
+            val runtime = Runtime.getRuntime()
+            val admission = VideoAdmissionPolicy.assess(ModePolicy.blockers(CameraMode.VIDEO, state, ui.capabilities, ui.thermal).isEmpty(), granted(),
+                video.ui.audioRequested, ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
+                state.photo.busy || state.video.busy || ui.ioBusy || ui.captureInFlight, free,
+                runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory()), ui.thermal)
+            video.blocked(admission.blockers)
+            val limits = admission.limits ?: return@diskAndStart
+            val id = UUID.randomUUID().toString()
+            if (send(CameraEvent.VideoStartRequested(id))) video.start(id, generation, limits)
+        }
+    }
+    fun stopVideo() { send(CameraEvent.VideoStopRequested) }
+    fun pauseVideo() { if (state.video.phase == RecordingState.RECORDING) video.pause() }
+    fun resumeVideo() { if (state.video.phase == RecordingState.PAUSED) video.resume() }
+    private fun videoEvent(event: CameraEvent) {
+        if (send(event) && event is CameraEvent.VideoFinalized) {
+            if (!disposed) ui = ui.copy(notice = when (val result = event.result) {
+                is RecordingResult.Published -> CameraNotice.SAVED
+                is RecordingResult.Failed -> if (result.output is com.precisioncam.core.media.MediaOutput.Recoverable) CameraNotice.RETAINED else CameraNotice.SAVE_FAILED
+            })
+            maybeOpen()
+        }
+    }
+    fun retryVideo(token: String) { if (!state.video.busy && !state.photo.busy && !ui.ioBusy) video.retry(token) }
+    fun exportVideo(token: String, destination: Uri) { if (!state.video.busy && !state.photo.busy && !ui.ioBusy) video.retry(token, destination) }
+    fun privateVideoUri(token: String): Uri = video.privateUri(token)
     fun setZoom(ratio: Float) {
         val token = state.generation ?: return
         val descriptor = ui.capabilities?.controls?.zoom?.availableFor(token) ?: return
@@ -586,6 +651,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         control(boundCamera?.cameraControl?.setExposureCompensationIndex(index.coerceIn(descriptor.minIndex, descriptor.maxIndex)), token) { actual -> ui = ui.copy(ev = actual) }
     }
     fun toggleFlash() {
+        if (state.mode != CameraMode.PHOTO) return
         val token = state.generation ?: return
         if (!controlsAllowed() || ui.capabilities?.supports(Feature.FLASH, token) != true) return
         val enabled = !ui.flashOn
@@ -610,7 +676,8 @@ class CameraCoordinator(context: Context) : CaptureSession {
         return true
     }
     fun centerFocus() { view?.let { focus(it.width / 2f, it.height / 2f) } }
-    private fun controlsAllowed() = foreground && granted() && !state.thermalBlocked && state.preview == PreviewLifecycle.ACTIVE && !state.photo.busy && !ui.controlsBusy && !ui.ioBusy && !ui.captureInFlight
+    private fun controlsAllowed() = foreground && granted() && !state.thermalBlocked && state.preview == PreviewLifecycle.ACTIVE && !state.photo.busy && !ui.controlsBusy && !ui.ioBusy && !ui.captureInFlight &&
+        !ui.recording.storageBusy && state.video.phase !in setOf(RecordingState.STARTING, RecordingState.FINALIZING)
     private fun <T> control(future: ListenableFuture<T>?, token: SessionGeneration, success: (T) -> Unit) {
         if (future == null) return
         val operation = ++controlVersion
@@ -625,7 +692,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         } }, 4_000)
     }
     private fun rotation() = view?.display?.rotation ?: Surface.ROTATION_0
-    fun updateRotation() { imageCapture?.targetRotation = rotation(); preview?.targetRotation = rotation() }
+    fun updateRotation() { imageCapture?.targetRotation = rotation(); preview?.targetRotation = rotation(); if (!state.video.busy) video.useCase?.targetRotation = rotation() }
     override suspend fun close() { withContext(Dispatchers.Main.immediate) { dispose() } }
     fun dispose() {
         if (disposed) return

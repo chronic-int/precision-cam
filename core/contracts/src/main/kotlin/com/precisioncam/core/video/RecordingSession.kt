@@ -4,10 +4,11 @@ import com.precisioncam.core.media.MediaKind
 import com.precisioncam.core.media.MediaOutput
 import com.precisioncam.core.media.PublishedMedia
 
-enum class RecordingState { IDLE, STARTING, RECORDING, FINALIZING, FINALIZED, FAILED }
+enum class RecordingState { IDLE, STARTING, RECORDING, PAUSED, FINALIZING, FINALIZED, FAILED }
 enum class RecordingError {
     AUDIO_PERMISSION_DENIED, CAMERA_PERMISSION_REVOKED, STORAGE_FULL, THERMAL_CRITICAL,
     LIFECYCLE_INTERRUPTED, CAMERA_DISCONNECTED, CAMERA_UNAVAILABLE, ENCODER_FAILED, FINALIZATION_FAILED, CANCELLED, UNKNOWN,
+    NO_VALID_DATA, SOURCE_INACTIVE, RESOURCE_LIMIT, PUBLICATION_FAILED, AUDIO_CAPTURE_FAILED,
 }
 
 /** Video has its own encoder/surface ownership, executor and finalize path. */

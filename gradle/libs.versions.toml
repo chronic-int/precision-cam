@@ -22,7 +22,7 @@ lifecycle-viewmodel-ktx = { module = "androidx.lifecycle:lifecycle-viewmodel-ktx
 exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "exif" }
 coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
-# Camera core/camera2/lifecycle/view are used by P1. Video/extensions remain unused aliases.
+# Video uses the same pinned CameraX version; OEM extensions remain a separate route.
 camera-core = { module = "androidx.camera:camera-core", version.ref = "camerax" }
 camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
 camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }

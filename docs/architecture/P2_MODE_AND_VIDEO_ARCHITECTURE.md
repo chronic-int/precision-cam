@@ -1,0 +1,118 @@
+# P2.1 mode and Video architecture
+
+Implementation reference: `p1/codex-camera-runtime`. This is experimental engineering,
+not production or physical-device qualification. The checkpoint report records exact
+executed source and APK identities separately from later documentation commits.
+
+## Scope and contracts
+
+`CameraMode.kt` preserves the canonical13 identities. `ModeCatalog` describes route,
+build implementation and capability/session requirements. Only Photo and Video are
+implemented in this checkpoint; the library labels the other11 planned in this
+build. This does not change their master roadmap or owner-approved release scope.
+
+`ModePolicy` uses the current camera generation and exact live session. Photo requires
+Preview+JPEG; Video requires Preview+PRIVATE_ENCODER, SDR/default settings. Entering
+Video discovers a new session; it never reuses Photo verification. Video never goes
+through `PhotoPolicy.select`. Neither a hardware tier nor a device brand enables it.
+`VideoProfile.framesPerSecond` is not populated with an invented FPS. Recorder's
+advertised qualities, bound output and actual MP4 track metadata are distinct facts.
+
+`CameraReducer` owns mode transitions, independent photo exposure/processing/saving,
+preview lifecycle and recording phases. `PAUSED` remains busy. Mode/camera switching
+and still capture are rejected during start, recording, pause and finalization.
+Mode/quality changes rebind in a fresh generation. Permission loss, backgrounding,
+thermal interruption and camera failure invalidate evidence and request finalization;
+release waits for terminal recording work. Old start/pause/resume events cannot
+reactivate a finalized or interrupted operation. Preview restoration does not erase
+a pending/failed photograph or convert retained media into published media.
+
+## Focused Android ownership
+
+- `CameraCoordinator`: binding, lifecycle, permission/thermal and reducer effects;
+  existing JPEG acquisition/publication remains independent.
+- `VideoFeatureController`: actual CameraX1.6.2 Recorder, discovered SDR QualitySelector,
+  encoder executor, native Start/Status/Pause/Resume/Finalize events, coalesced UI
+  updates and separate storage executor. It uses the shared RecordingState/Error/Result
+  contracts; it does not pretend to implement the older suspend RecordingSession facade.
+- `VideoRepository`: worker-only private originals, separate atomic video journal,
+  container/track validation, bounded copy/hash, publication, retained inventory and
+  explicit export. Photo journals and original photographs are not migrated.
+- `VideoControls`: real Record/Stop/Pause/Resume, elapsed native recording duration,
+  mode-specific review and settings. Pending, recording and published are distinct.
+
+No automatic recording on launch, mode selection, foregrounding or permission grant.
+Audio is off initially. Only explicit selection requests microphone permission;
+only a later Record action starts capture. Denial leaves a clearly labelled silent
+choice; a requested audio track cannot silently disappear into a successful result.
+UI reports audio requested, not proof of audible speech. No stereo VU/optical-lens/
+FPS/stabilization claim is made from unmeasured data. Zoom/focus use the current
+bound camera's acknowledged capabilities; these controls do not add a still stream.
+
+## Resource and lifecycle limits
+
+`VideoAdmissionPolicy` independently checks camera/audio permission, exact session,
+busy state, disk, managed headroom and thermal category. The current conservative
+experimental floor is16MiB managed headroom. Disk reserves32MiB plus capacity for
+three clip-sized portions; arithmetic subtracts/divides without overflowing free-
+space inputs. Normal limits are256MiB/10minutes; UNKNOWN or MODERATE reduce to
+64MiB/60seconds, and SEVERE/CRITICAL deny start. These bounds do not qualify native
+encoder peaks or thermal safety. Lowest advertised quality is the default; other
+advertised quality choices still require a successful fresh binding/admission.
+
+Recording uses a private file with native duration/file-size limits. Bytes do not
+enter the32MiB JPEG ByteArray path. Video and optional CPU processing are separate;
+no inference runtime or trained model is introduced into the camera APK. Native
+stop/finalize and provider operations are not hard-preemptible; an indefinitely
+stalled vendor callback cannot truthfully be announced as completed. This remains
+a device-validation risk, not a reason to publish an open/incomplete MP4.
+
+## Durable media semantics
+
+A preparation journal precedes Recorder output. Finalize closes the producer;
+validation checks a video track, sample timestamp, dimensions, duration, rotation,
+size and audio presence, then syncs the private original. Track/container validation
+is not image quality or a guarantee that every frame decodes; native tests separately
+decode a frame from a real recorded MP4.
+
+Normal completion publishes only after validation. Interrupted/failed recordings
+remain private, playable only if validation passes. Invalid originals are preserved
+and labelled unplayable. An old process's unfinished journal may be reconciled only
+after validating a closed original; never acknowledge a live writer. User review
+and retry/export are explicit. A crash before MP4 moov finalization may leave no
+playable video; preserving bytes cannot reconstruct missing encoder metadata.
+
+On API29+, MediaStore receives a journal-owned pending row in Movies/Precision Cam
+Lab (or the normal package's own album). A64KiB stream copies the original, syncs
+output, compares source/readback SHA256 and metadata, then commits IS_PENDING=0 and
+observes the commit. Only after durable publication acknowledgement may the original
+be deleted. Rollback deletes only an observed pending row with an atomic pending
+selection; published/unknown rows and the original are preserved. A committed row
+whose response was lost can be acknowledged on an explicit retry after validation.
+
+API23–28 lacks pending-row isolation: Video remains private and exposes user-chosen
+SAF export rather than claiming a gallery publication. Export verifies copied bytes
+and metadata; a failed/unsupported provider retains the original. Private files are
+at risk on uninstall. No retained-media deletion or normal-app migration is automatic.
+
+## Build identity and verification
+
+Camera baseline minSdk23 and applicationId com.precisioncam.app remain unchanged.
+Testing uses co-installable com.precisioncam.app.lab, version0.2.1-p2-lab-dev/code6.
+The optional CPU module remains min24/com.precisioncam.neurallab, version
+0.2.1-cpu-lab-dev/code2. CI debug certificates remain ephemeral; future phone updates
+require checking the installed certificate and explicit test-session authorization.
+
+The P2 APK policy admits RECORD_AUDIO only for the camera P2 phase; P0/P1 and CPU
+permission policies remain restrictive. No network, location, background recording
+service, release signing or public artifact distribution was introduced. Private
+Lab artifact upload follows native suites and build/Lint/policy gates. Required
+native Video cases cannot be skipped and still yield a successful laboratory gate.
+
+The checkpoint report records actual checks, failures, environment repairs and
+remaining risks. No older emulator or physical PASS is relabelled as a P2 execution.
+
+API references: [CameraX Video capture](https://developer.android.com/media/camera/camerax/video-capture),
+[Recorder](https://developer.android.com/reference/androidx/camera/video/Recorder),
+[VideoCapture resolution information](https://developer.android.com/reference/androidx/camera/video/VideoCapture),
+[VideoCapabilities](https://developer.android.com/reference/androidx/camera/video/VideoCapabilities).

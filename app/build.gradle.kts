@@ -6,8 +6,8 @@ plugins {
 val previewVersionCode = providers.gradleProperty("precisionVersionCode").map { value ->
     value.toIntOrNull()?.also { require(it in 1..2_100_000_000) { "Invalid precisionVersionCode" } }
         ?: error("precisionVersionCode must be a positive integer")
-}.getOrElse(5)
-val previewVersionName = providers.gradleProperty("precisionVersionName").getOrElse("0.1.12-p1")
+}.getOrElse(6)
+val previewVersionName = providers.gradleProperty("precisionVersionName").getOrElse("0.2.1-p2")
 require(Regex("[0-9]+\\.[0-9]+\\.[0-9]+(?:-[A-Za-z0-9.-]+)?").matches(previewVersionName)) {
     "precisionVersionName must be a filename-safe semantic preview version"
 }
@@ -58,8 +58,8 @@ android {
 
 val verifyInternalTestingVersion = tasks.register("verifyInternalTestingVersion") {
     doLast {
-        check(providers.gradleProperty("precisionVersionCode").isPresent && previewVersionCode > 5) {
-            "Controlled testing requires an explicitly allocated precisionVersionCode greater than 5; signing is a separate owner-controlled step"
+        check(providers.gradleProperty("precisionVersionCode").isPresent && previewVersionCode > 6) {
+            "Controlled testing requires an explicitly allocated precisionVersionCode greater than 6; signing is a separate owner-controlled step"
         }
     }
 }
@@ -104,6 +104,7 @@ dependencies {
     implementation(libs.camera.camera2)
     implementation(libs.camera.lifecycle)
     implementation(libs.camera.view)
+    implementation(libs.camera.video)
     androidTestImplementation(libs.android.test.runner)
     androidTestImplementation(libs.android.test.junit)
 }

@@ -29,6 +29,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     val camera = CameraCoordinator(application)
     var exportToken: String? = null
     var legacyToken: String? = null
+    var videoExportToken: String? = null
     override fun onCleared() { camera.dispose() }
 }
 
@@ -45,6 +46,14 @@ class MainActivity : ComponentActivity() {
         setContent {
             val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
                 model.camera.permissionChanged(shouldShowRequestPermissionRationale(Manifest.permission.CAMERA))
+            }
+            val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> model.camera.setVideoAudio(granted) }
+            val videoExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")) { uri ->
+                val token = model.videoExportToken; model.videoExportToken = null
+                if (uri != null && token != null) {
+                    runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+                    model.camera.exportVideo(token, uri)
+                }
             }
             val legacyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
                 val token = model.legacyToken; model.legacyToken = null
@@ -79,6 +88,8 @@ class MainActivity : ComponentActivity() {
                         } else model.camera.retrySave(token)
                     },
                     export = { photo -> model.exportToken = photo.token; export.launch(photo.displayName) },
+                    requestAudioPermission = { microphone.launch(Manifest.permission.RECORD_AUDIO) },
+                    exportVideo = { video -> model.videoExportToken = video.token; videoExport.launch(video.displayName) },
                 )
                 }
             }
@@ -89,7 +100,7 @@ class MainActivity : ComponentActivity() {
         if (::model.isInitialized) model.camera.permissionChanged(shouldShowRequestPermissionRationale(Manifest.permission.CAMERA))
     }
     private fun review(uri: Uri) {
-        try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "image/jpeg").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+        try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, contentResolver.getType(uri) ?: "image/jpeg").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
         catch (_: Exception) { Toast.makeText(this, R.string.cannot_open_photo, Toast.LENGTH_LONG).show() }
     }
 }

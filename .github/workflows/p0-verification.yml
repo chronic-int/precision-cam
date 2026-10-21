@@ -97,8 +97,8 @@ jobs:
         run: ./gradlew verifyFoundationConfiguration :app:assembleDebug :app:lintDebug --no-daemon --console=plain --max-workers=2
       - name: Verify APK identity, permissions, signature and alignment
         run: |
-          python3 tools/apk_bundle.py --apk app/build/outputs/apk/debug/app-debug.apk --variant debug --phase p1 --commit "$GITHUB_SHA" --output-dir app/build/distributions/debug
-          printf 'P1 internal camera alpha; physical-camera validation is separate from this build.\n\nVerified source commit: `%s`\n\nThe debug certificate is runner-local; in-place updates across runs are not guaranteed. APK, SHA256SUMS and build-metadata.json are retained as a private artifact.\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          python3 tools/apk_bundle.py --apk app/build/outputs/apk/debug/app-debug.apk --variant debug --phase p2 --commit "$GITHUB_SHA" --output-dir app/build/distributions/debug
+          printf 'P2 internal multi-mode camera; physical-camera validation is separate from this build.\n\nVerified source commit: `%s`\n\nThe debug certificate is runner-local; in-place updates across runs are not guaranteed. APK, SHA256SUMS and build-metadata.json are retained as a private artifact.\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
       - name: Retain build-verified APK for private testing
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: github.event_name != 'pull_request' && github.repository == 'chronic-int/precision-cam' && github.event.repository.private == true

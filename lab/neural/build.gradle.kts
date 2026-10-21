@@ -7,8 +7,8 @@ android {
         applicationId = "com.precisioncam.neurallab"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.12-cpu-lab-dev"
+        versionCode = 2
+        versionName = "0.2.1-cpu-lab-dev"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         buildConfigField("boolean", "EXPERIMENTAL_BUILD", "true")

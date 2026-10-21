@@ -60,10 +60,10 @@ import com.precisioncam.core.camera.*
                     Text(item.displayName, fontSize = 12.sp)
                     if (!item.decodable) Text(stringResource(R.string.interrupted_item), color = CamColors.Amber)
                     TextButton(onClick = { review(controller.privateViewUri(item.token)) }, enabled = item.decodable) { Text(stringResource(R.string.review_photo)) }
-                    TextButton(onClick = { if (item.decodable) save(item.token) else controller.retrySave(item.token) }, enabled = !model.ioBusy && !model.captureInFlight) {
+                    TextButton(onClick = { if (item.decodable) save(item.token) else controller.retrySave(item.token) }, enabled = !model.ioBusy && !model.captureInFlight && !model.camera.video.busy && !model.recording.storageBusy) {
                         Text(stringResource(if (item.decodable) R.string.retry_gallery else R.string.retry_recovery))
                     }
-                    TextButton(onClick = { export(item); dismiss() }, enabled = item.decodable && !model.ioBusy && !model.captureInFlight) { Text(stringResource(R.string.export_photo)) }
+                    TextButton(onClick = { export(item); dismiss() }, enabled = item.decodable && !model.ioBusy && !model.captureInFlight && !model.camera.video.busy && !model.recording.storageBusy) { Text(stringResource(R.string.export_photo)) }
                 }
             }
         }

@@ -39,6 +39,7 @@ import com.precisioncam.app.camera.*
 import com.precisioncam.app.feedback.FeedbackReport
 import com.precisioncam.app.media.PhotoThumbnail
 import com.precisioncam.app.media.RetainedPhoto
+import com.precisioncam.app.media.RetainedVideo
 import com.precisioncam.core.camera.*
 import com.precisioncam.core.device.Feature
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +49,8 @@ import kotlin.math.roundToInt
 
 @Composable fun CameraScreen(controller: CameraCoordinator, owner: LifecycleOwner,
     requestPermission: () -> Unit, settings: () -> Unit, review: (Uri) -> Unit,
-    save: (String) -> Unit, export: (RetainedPhoto) -> Unit, shareFeedback: (String) -> Unit) {
+    save: (String) -> Unit, export: (RetainedPhoto) -> Unit, shareFeedback: (String) -> Unit,
+    requestAudioPermission: () -> Unit, exportVideo: (RetainedVideo) -> Unit) {
     val model = controller.ui
     val context = LocalContext.current
     val locale = LocalLocale.current.platformLocale
@@ -62,6 +64,9 @@ import kotlin.math.roundToInt
     var infoOpen by remember { mutableStateOf(false) }
     var feedbackOpen by remember { mutableStateOf(false) }
     var labOpen by remember { mutableStateOf(false) }
+    var modesOpen by remember { mutableStateOf(false) }
+    var videoSettingsOpen by remember { mutableStateOf(false) }
+    var videosOpen by remember { mutableStateOf(false) }
     var labEnabled by remember { mutableStateOf(false) }
     var labTelemetry by remember { mutableStateOf(false) }
     var zoomOpen by remember { mutableStateOf(false) }
@@ -71,12 +76,13 @@ import kotlin.math.roundToInt
     var desiredEv by remember(model.camera.generation) { mutableStateOf<Int?>(null) }
     val current = model.camera.generation
     val ready = model.camera.preview == PreviewLifecycle.ACTIVE && model.permission == CameraPermission.GRANTED && !model.camera.thermalBlocked
-    val controlInput = ready && !model.camera.photo.busy && !model.captureInFlight && !model.ioBusy
+    val controlInput = ready && !model.camera.photo.busy && !model.captureInFlight && !model.ioBusy && !model.recording.storageBusy &&
+        model.camera.video.phase !in setOf(com.precisioncam.core.video.RecordingState.STARTING, com.precisioncam.core.video.RecordingState.FINALIZING)
     val canDispatch = controlInput && !model.controlsBusy
     val interactive = canDispatch && desiredZoom == null && desiredEv == null
     val zoom = current?.let { model.capabilities?.controls?.zoom?.availableFor(it) }
     val ev = current?.let { model.capabilities?.controls?.exposureCompensation?.availableFor(it) }
-    val flash = current?.let { model.capabilities?.supports(Feature.FLASH, it) } == true
+    val flash = model.camera.mode == CameraMode.PHOTO && current?.let { model.capabilities?.supports(Feature.FLASH, it) } == true
     // Coalesce gesture events while CameraX acknowledges the preceding command; no command flood or stale-generation replay.
     LaunchedEffect(desiredZoom, desiredEv, canDispatch) {
         if (canDispatch) {
@@ -100,10 +106,14 @@ import kotlin.math.roundToInt
         if (!urgent) { delay(3_500); noticeVisible = false }
     }
     BackHandler(trayOpen || zoomOpen || evOpen) { trayOpen = false; zoomOpen = false; evOpen = false }
+    BackHandler(model.camera.video.busy && !trayOpen && !zoomOpen && !evOpen) { controller.stopVideo() }
     val haptic = { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); Unit }
     BoxWithConstraints(Modifier.fillMaxSize().background(CamColors.Base).safeDrawingPadding()) {
         val landscape = maxWidth > maxHeight
         val deck: @Composable () -> Unit = {
+            if (model.camera.mode == CameraMode.VIDEO) VideoCaptureDeck(model, controller, landscape, ready) {
+                if (model.recording.retained.isNotEmpty()) videosOpen = true else model.recording.lastPublished?.let(review)
+            } else
             CaptureDeck(landscape, interactive, model.camera.photo.busy || model.captureInFlight,
                 model.camera.photo.saving == MediaSavingState.WRITING || model.ioBusy,
                 thumbnailUri != null || model.retained.isNotEmpty(), model.retained.isNotEmpty(), thumbnail, model.choices.size,
@@ -118,11 +128,12 @@ import kotlin.math.roundToInt
                     openSettings = { trayOpen = true; zoomOpen = false; evOpen = false }) {
                     CameraRecovery(model, requestPermission, settings, controller::retry)
                 }
-                if (BuildConfig.EXPERIMENTAL_BUILD && labEnabled && labTelemetry && ready && !noticeVisible && !urgent && !model.camera.photo.busy && !model.ioBusy)
+                if (model.camera.mode == CameraMode.VIDEO) Box(Modifier.align(Alignment.TopCenter).padding(12.dp)) { VideoStatus(model) }
+                if (model.camera.mode == CameraMode.PHOTO && BuildConfig.EXPERIMENTAL_BUILD && labEnabled && labTelemetry && ready && !noticeVisible && !urgent && !model.camera.photo.busy && !model.ioBusy)
                     Box(Modifier.align(Alignment.TopCenter).padding(12.dp)) {
                         BoundResolutionTelemetry(model.photoDimensions?.width ?: 0, model.photoDimensions?.height ?: 0)
                     }
-                if (ready) Box(Modifier.align(Alignment.TopCenter).padding(horizontal = 16.dp, vertical = 12.dp)) {
+                if (ready && model.camera.mode == CameraMode.PHOTO) Box(Modifier.align(Alignment.TopCenter).padding(horizontal = 16.dp, vertical = 12.dp)) {
                     AnimatedVisibility(!urgent && (noticeVisible || model.camera.photo.busy || model.ioBusy), enter = fadeIn(), exit = fadeOut()) {
                         Text(cameraNotice(model), color = CamColors.Ink, fontSize = 12.sp,
                             modifier = Modifier.background(CamColors.Glass, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp)
@@ -131,10 +142,10 @@ import kotlin.math.roundToInt
                 }
                 if (ready) Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (model.camera.photo.outcome is CaptureOutcome.Failed) Text(stringResource(R.string.capture_failed_status), color = CamColors.Alert,
+                    if (model.camera.mode == CameraMode.PHOTO && model.camera.photo.outcome is CaptureOutcome.Failed) Text(stringResource(R.string.capture_failed_status), color = CamColors.Alert,
                         fontSize = 12.sp, modifier = Modifier.background(CamColors.Glass, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp)
                             .semantics { liveRegion = LiveRegionMode.Polite })
-                    AnimatedVisibility(urgent, enter = fadeIn(), exit = fadeOut()) {
+                    AnimatedVisibility(urgent && model.camera.mode == CameraMode.PHOTO, enter = fadeIn(), exit = fadeOut()) {
                         Text(cameraNotice(model), color = if (urgent) CamColors.Amber else CamColors.Ink,
                             fontSize = 12.sp, modifier = Modifier.background(CamColors.Glass, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp)
                                 .semantics { liveRegion = LiveRegionMode.Polite })
@@ -204,6 +215,7 @@ import kotlin.math.roundToInt
                             TextButton(onClick = { trayOpen = false; feedbackOpen = true }) { Text(stringResource(R.string.feedback_title)) }
                         }
                         if (BuildConfig.EXPERIMENTAL_BUILD) TextButton(onClick = { trayOpen = false; labOpen = true }) { Text(stringResource(R.string.lab_settings)) }
+                        if (model.camera.mode == CameraMode.VIDEO) TextButton(onClick = { trayOpen = false; videoSettingsOpen = true }) { Text("Video settings") }
                         }
                     }
                 }
@@ -231,11 +243,15 @@ import kotlin.math.roundToInt
                     } else Spacer(Modifier.size(48.dp))
                 }
             }
+            ModeNavigation(model, controller::selectMode) { modesOpen = true }
             if (landscape) Row(Modifier.weight(1f)) { Box(Modifier.weight(1f)) { stage() }; deck() }
             else { Box(Modifier.weight(1f)) { stage() }; deck() }
         }
     }
     if (retainedOpen) RetainedMediaPanel(controller, model, review, save, export) { retainedOpen = false }
+    if (modesOpen) ModeLibrary { modesOpen = false }
+    if (videoSettingsOpen) VideoSettings(model, controller, requestAudioPermission) { videoSettingsOpen = false }
+    if (videosOpen) RetainedVideoPanel(model, controller, review, exportVideo) { videosOpen = false }
     if (infoOpen) TechnicalPanel(model, remember(current) { controller.previewResponsiveness() }) { infoOpen = false }
     if (feedbackOpen) FeedbackPanel(model, shareFeedback) { feedbackOpen = false }
     if (BuildConfig.EXPERIMENTAL_BUILD && labOpen) LaboratoryPanel(model, labEnabled, labTelemetry,
@@ -247,7 +263,11 @@ import kotlin.math.roundToInt
         Column(Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("${stringResource(R.string.app_title)} ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             Text(stringResource(R.string.alpha_notice), color = CamColors.Secondary)
-            Text(stringResource(R.string.natural_jpeg), color = CamColors.Sage)
+            Text(if (model.camera.mode == CameraMode.PHOTO) stringResource(R.string.natural_jpeg) else "VIDEO · CameraX Recorder · SDR", color = CamColors.Sage)
+            if (model.camera.mode == CameraMode.VIDEO) {
+                Text("Advertised qualities: ${model.recording.qualities.joinToString()}. Selected: ${model.recording.selectedQuality ?: "unknown"}. No frame rate or stabilization qualification.")
+                model.recording.measurement?.let { video -> Text("Last validated MP4: ${video.width} × ${video.height}; rotation ${video.rotation}°; ${video.durationMillis} ms; ${video.bytes} bytes; audio track ${video.hasAudio}; codec ${video.videoMime}.") }
+            }
             Text("FIT_CENTER · no UI crop. Optical framing must be checked against the saved photo.")
             Text("Preview ${model.previewDimensions?.let { "${it.width} × ${it.height}" } ?: "unknown"}; JPEG ${model.photoDimensions?.let { "${it.width} × ${it.height}" } ?: "unknown"}.")
             Text("Ordinary JPEG request ${model.requestedPhotoDimensions?.let { "${it.width} × ${it.height}" } ?: "unknown"}; exploration ceiling 12.9 MP. Advertised high-resolution sizes are discovery only, not an enabled mode.")
@@ -262,7 +282,7 @@ import kotlin.math.roundToInt
                 }))
                 model.capabilities?.controls?.focus?.availableFor(current)?.let { Text("Focus: ${it.type}; minimum distance: ${it.minimumFocusDistanceDiopters ?: "unknown"} diopters. This is an advertised limit, not a measured subject distance.") }
             }
-            Text("Last capture (not a quality score)", style = MaterialTheme.typography.titleSmall)
+            Text("Last Photo capture (not a quality score)", style = MaterialTheme.typography.titleSmall)
             val value = model.measurements
             if (value == null) Text("No measurements in this session.")
             else Text(remember(value) { FeedbackReport.create(model, "", true, false).let { org.json.JSONObject(it).getJSONObject("last_capture_measurements").toString(2) } }, style = CamTelemetry.copy(fontSize = 11.sp))
