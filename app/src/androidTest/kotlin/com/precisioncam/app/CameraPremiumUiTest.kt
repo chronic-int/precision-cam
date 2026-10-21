@@ -105,6 +105,32 @@ class CameraPremiumUiTest {
                 }
                 fail("Settings tray must expose its lower options by accessible scrolling")
             }
+            fun partiallyScrollSettings() {
+                val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
+                instrumentation.uiAutomation.rootInActiveWindow?.let(queue::add)
+                var body: AccessibilityNodeInfo? = null
+                while (queue.isNotEmpty()) {
+                    val node = queue.removeFirst()
+                    if (!node.refresh()) continue
+                    if (node.isScrollable && node.isVisibleToUser) { body = node; break }
+                    repeat(node.childCount) { node.getChild(it)?.let(queue::add) }
+                }
+                assertNotNull("Settings must expose its scroll body", body)
+                val bounds = Rect().also(body!!::getBoundsInScreen)
+                val density = context.resources.displayMetrics.density
+                val start = minOf(bounds.bottom - 24 * density, bounds.top + 180 * density)
+                val end = maxOf(bounds.top + 16 * density, start - 120 * density)
+                val down = android.os.SystemClock.uptimeMillis()
+                fun inject(action: Int, y: Float) {
+                    val motion = android.view.MotionEvent.obtain(down, android.os.SystemClock.uptimeMillis(), action, bounds.exactCenterX(), y, 0)
+                        .apply { source = android.view.InputDevice.SOURCE_TOUCHSCREEN }
+                    try { assertTrue(instrumentation.uiAutomation.injectInputEvent(motion, true)) } finally { motion.recycle() }
+                }
+                inject(android.view.MotionEvent.ACTION_DOWN, start)
+                for (step in 1..8) { Thread.sleep(25); inject(android.view.MotionEvent.ACTION_MOVE, start + (end - start) * step / 8) }
+                inject(android.view.MotionEvent.ACTION_UP, end)
+                instrumentation.waitForIdleSync()
+            }
             for (orientation in listOf(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)) {
                 scenario.onActivity { it.requestedOrientation = orientation }
                 val expectedConfiguration = if (orientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) android.content.res.Configuration.ORIENTATION_PORTRAIT else android.content.res.Configuration.ORIENTATION_LANDSCAPE
@@ -126,6 +152,11 @@ class CameraPremiumUiTest {
                 click(context.getString(R.string.quick_settings))
                 val grid = find(context.getString(R.string.grid_label), clickable = true)
                 assertTrue(grid.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                if (orientation == ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE) {
+                    target(context.getString(R.string.close_panel))
+                    partiallyScrollSettings()
+                    target(context.getString(R.string.close_panel))
+                }
                 click(context.getString(R.string.close_panel))
                 ready()
             }
