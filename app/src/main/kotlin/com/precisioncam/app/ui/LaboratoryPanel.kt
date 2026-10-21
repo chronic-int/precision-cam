@@ -45,9 +45,9 @@ import kotlinx.coroutines.withContext
     LaunchedEffect(Unit) { freeDisk = withContext(Dispatchers.IO) { runCatching { android.os.StatFs(context.filesDir.path).availableBytes }.getOrDefault(0) } }
     val current = model.camera.generation
     val inventory = model.resolutionInventory?.takeIf { it.generation == current }
-    val decision = remember(inventory, model.capabilities, current, model.thermal, model.permission, freeDisk) {
+    val decision = remember(inventory, model.capabilities, current, model.thermal, model.permission, model.camera.video.busy, freeDisk) {
         current?.let { HighResolutionPolicy.assess(HighResolutionPolicy.candidate(inventory, it), it, model.capabilities, null,
-            HighResolutionBudget(0, freeDisk, 0, model.thermal), null, fileCaptureAdapterImplemented = false,
+            HighResolutionBudget(0, freeDisk, 0, model.thermal, recording = model.camera.video.busy), null, fileCaptureAdapterImplemented = false,
             permission = model.permission == CameraPermission.GRANTED) }
     }
     AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(R.string.lab_settings)) }, text = {

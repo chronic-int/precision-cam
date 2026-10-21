@@ -8,6 +8,13 @@ data class VideoAdmission(val limits: VideoLimits?, val blockers: Set<VideoAdmis
 object VideoAdmissionPolicy {
     const val DISK_RESERVE = 32L * 1024 * 1024
     const val MAXIMUM_BYTES = 256L * 1024 * 1024
+    fun continuationFailure(thermal: ThermalState, elapsedNanos: Long, configuredDurationMillis: Long = 600_000): RecordingError? = when {
+        thermal == ThermalState.CRITICAL -> RecordingError.THERMAL_CRITICAL
+        thermal == ThermalState.SEVERE -> RecordingError.THERMAL_THROTTLED
+        elapsedNanos < 0 -> RecordingError.RESOURCE_LIMIT
+        thermal in setOf(ThermalState.UNKNOWN, ThermalState.MODERATE) && configuredDurationMillis > 60_000 && elapsedNanos >= 60_000_000_000 -> RecordingError.RESOURCE_LIMIT
+        else -> null
+    }
     /** Baseline encoder experiment, not a claim of measured encoder or thermal qualification. */
     fun assess(sessionVerified: Boolean, cameraPermission: Boolean, audioRequested: Boolean, audioPermission: Boolean,
         busy: Boolean, freeDiskBytes: Long, managedHeadroomBytes: Long, thermal: ThermalState): VideoAdmission {

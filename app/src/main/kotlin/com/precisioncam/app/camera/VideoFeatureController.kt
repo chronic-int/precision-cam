@@ -36,6 +36,7 @@ class VideoFeatureController(context: Context, private val main: Executor,
     private val event: (CameraEvent) -> Unit,
     private val canStart: (String, SessionGeneration) -> Boolean,
     private val interruption: (String) -> RecordingError?,
+    private val thermal: () -> com.precisioncam.core.performance.ThermalState,
 ) {
     private val app = context.applicationContext
     private val repository by lazy { VideoRepository(app) }
@@ -47,6 +48,7 @@ class VideoFeatureController(context: Context, private val main: Executor,
     private var prepared: PreparedVideo? = null
     private var stopping = false
     private var finishing = false
+    private var durationLimitMillis = 0L
     var ui = VideoUiState()
         private set
     private fun update(next: VideoUiState) { ui = next; changed(next) }
@@ -80,6 +82,7 @@ class VideoFeatureController(context: Context, private val main: Executor,
     fun blocked(reasons: Set<VideoAdmissionBlock>) { update(ui.copy(blockers = reasons, storageBusy = false)) }
     fun start(id: String, generation: SessionGeneration, limits: VideoLimits) {
         check(activeId == null); activeId = id; stopping = false; finishing = false
+        durationLimitMillis = limits.maximumDurationMillis
         update(ui.copy(storageBusy = true, elapsedNanos = 0, recordedBytes = 0, error = null, blockers = emptySet(), measurement = null, mediaNotice = VideoMediaNotice.NONE))
         val audio = ui.audioRequested
         VideoWorkers.storage.execute {
@@ -101,7 +104,11 @@ class VideoFeatureController(context: Context, private val main: Executor,
                     }
                     update(ui.copy(storageBusy = false))
                     active = pending.start(main) { native -> handle(id, native) }
-                } catch (_: SecurityException) { terminal(id, if (audio) RecordingError.AUDIO_PERMISSION_DENIED else RecordingError.CAMERA_PERMISSION_REVOKED) }
+                } catch (_: SecurityException) { terminal(id, when {
+                    ContextCompat.checkSelfPermission(app, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED -> RecordingError.CAMERA_PERMISSION_REVOKED
+                    audio && ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED -> RecordingError.AUDIO_PERMISSION_DENIED
+                    else -> RecordingError.CAMERA_UNAVAILABLE
+                }) }
                 catch (_: Exception) { terminal(id, RecordingError.ENCODER_FAILED) }
             }
         }
@@ -112,8 +119,11 @@ class VideoFeatureController(context: Context, private val main: Executor,
             is VideoRecordEvent.Start -> event(CameraEvent.VideoStarted(id))
             is VideoRecordEvent.Pause -> { update(ui.copy(controlPending = false)); event(CameraEvent.VideoPaused(id)) }
             is VideoRecordEvent.Resume -> { update(ui.copy(controlPending = false)); event(CameraEvent.VideoResumed(id)) }
-            is VideoRecordEvent.Status -> if (ui.elapsedNanos / 1_000_000_000 != native.recordingStats.recordedDurationNanos / 1_000_000_000)
-                update(ui.copy(elapsedNanos = native.recordingStats.recordedDurationNanos, recordedBytes = native.recordingStats.numBytesRecorded))
+            is VideoRecordEvent.Status -> {
+                enforceThermal(thermal(), native.recordingStats.recordedDurationNanos)
+                if (ui.elapsedNanos / 1_000_000_000 != native.recordingStats.recordedDurationNanos / 1_000_000_000)
+                    update(ui.copy(elapsedNanos = native.recordingStats.recordedDurationNanos, recordedBytes = native.recordingStats.numBytesRecorded))
+            }
             is VideoRecordEvent.Finalize -> {
                 update(ui.copy(elapsedNanos = native.recordingStats.recordedDurationNanos, recordedBytes = native.recordingStats.numBytesRecorded))
                 active = null
@@ -133,11 +143,12 @@ class VideoFeatureController(context: Context, private val main: Executor,
         if (id != activeId || finishing) return
         finishing = true
         event(CameraEvent.VideoStopRequested)
+        val cause = interruption(id) ?: failure
         update(ui.copy(storageBusy = true, controlPending = false))
         val output = prepared
         VideoWorkers.storage.execute {
-            val result = if (output == null) VideoWriteResult(RecordingResult.Failed(failure ?: RecordingError.FINALIZATION_FAILED))
-                else repository.finish(output.token, failure)
+            val result = if (output == null) VideoWriteResult(RecordingResult.Failed(cause ?: RecordingError.FINALIZATION_FAILED))
+                else repository.finish(output.token, cause)
             val items = runCatching { repository.retained() }.getOrDefault(emptyList())
             main.execute {
                 if (activeId != id) return@execute
@@ -154,6 +165,11 @@ class VideoFeatureController(context: Context, private val main: Executor,
         stopping = true
         // If storage is still preparing, its completion will decline start and retain safely.
         runCatching { active?.stop() }.onFailure { /* Await Recorder's terminal callback; do not publish an open file. */ }
+    }
+    fun enforceThermal(state: com.precisioncam.core.performance.ThermalState, elapsed: Long = ui.elapsedNanos) {
+        val id = activeId ?: return
+        if (finishing) return
+        VideoAdmissionPolicy.continuationFailure(state, elapsed, durationLimitMillis)?.let { event(CameraEvent.VideoInterrupted(id, it)) }
     }
     fun pause() {
         if (ui.controlPending || stopping || active == null) return

@@ -65,6 +65,18 @@ class VideoRuntimeTest {
                 scenario.onActivity { controller(it).startVideo() }
                 await(scenario, "Actual Recorder start") { it.camera.video.phase == RecordingState.RECORDING && it.recording.elapsedNanos > 500_000_000 }
                 val generation = snapshot(scenario).camera.generation
+                val current = snapshot(scenario)
+                current.capabilities?.controls?.zoom?.availableFor(generation!!)?.let { range ->
+                    val ratio = minOf(range.maxRatio, range.minRatio + 0.25).toFloat()
+                    scenario.onActivity { controller(it).setZoom(ratio) }
+                    val adjusted = await(scenario, "Zoom during recording") { !it.controlsBusy && kotlin.math.abs(it.zoom - ratio) < 0.02f }
+                    assertEquals(RecordingState.RECORDING, adjusted.camera.video.phase)
+                }
+                if (current.capabilities?.controls?.focus?.availableFor(generation!!)?.let { it.supportsTapAf || it.supportsTapAe } == true) {
+                    scenario.onActivity { controller(it).centerFocus() }
+                    val metered = await(scenario, "Metering during recording") { !it.controlsBusy && it.focusFeedback != FocusFeedback.WORKING }
+                    assertEquals(RecordingState.RECORDING, metered.camera.video.phase)
+                }
                 scenario.onActivity { val c = controller(it); c.selectMode(CameraMode.PHOTO); c.switchCamera(); c.takePhoto(); c.pauseVideo() }
                 val paused = await(scenario, "Native Pause") { it.camera.video.phase == RecordingState.PAUSED }
                 assertEquals(CameraMode.VIDEO, paused.camera.mode); assertEquals(generation, paused.camera.generation)

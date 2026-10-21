@@ -136,13 +136,14 @@ class CameraCoordinator(context: Context) : CaptureSession {
         changed = { if (!disposed) ui = ui.copy(recording = it) },
         event = ::videoEvent,
         canStart = { id, token -> state.video.id == id && state.video.phase == RecordingState.STARTING && state.mode == CameraMode.VIDEO && usable(token) },
-        interruption = { id -> state.video.takeIf { it.id == id }?.interruption }) }
+        interruption = { id -> state.video.takeIf { it.id == id }?.interruption }, thermal = { ui.thermal }) }
     override val state: CameraState get() = ui.camera
     fun previewResponsiveness(): PreviewResponsiveness? =
         if (state.preview == PreviewLifecycle.ACTIVE && state.generation?.let(::usable) == true) responsiveness.snapshot() else null
     private val thermal = ThermalMonitor(app) { current, blocked, recovered ->
         ui = ui.copy(thermal = current)
         if (blocked && !state.thermalBlocked) { send(CameraEvent.CriticalThermal); ui = ui.copy(notice = CameraNotice.COOLING) }
+        else video.enforceThermal(current)
         if (recovered && state.thermalBlocked) {
             send(CameraEvent.ThermalRecovered)
             ui = ui.copy(notice = CameraNotice.STARTING)

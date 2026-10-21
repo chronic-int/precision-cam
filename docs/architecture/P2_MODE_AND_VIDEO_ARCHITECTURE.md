@@ -59,6 +59,11 @@ space inputs. Normal limits are256MiB/10minutes; UNKNOWN or MODERATE reduce to
 64MiB/60seconds, and SEVERE/CRITICAL deny start. These bounds do not qualify native
 encoder peaks or thermal safety. Lowest advertised quality is the default; other
 advertised quality choices still require a successful fresh binding/admission.
+Severe thermal escalation also finalizes an existing clip with THERMAL_THROTTLED;
+critical uses the global cooldown path. A formerly longer clip is stopped at60s
+if information becomes unknown/moderate. A clip already configured for60s keeps
+Recorder's native duration-limit finalization. No policy interruption claims a
+published clip before validation; a valid interrupted original remains private.
 
 Recording uses a private file with native duration/file-size limits. Bytes do not
 enter the32MiB JPEG ByteArray path. Video and optional CPU processing are separate;

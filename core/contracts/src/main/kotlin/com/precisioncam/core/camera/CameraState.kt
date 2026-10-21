@@ -55,6 +55,7 @@ sealed interface CameraEvent {
     data class VideoStarted(val id: String) : CameraEvent
     data class VideoPaused(val id: String) : CameraEvent
     data class VideoResumed(val id: String) : CameraEvent
+    data class VideoInterrupted(val id: String, val error: RecordingError) : CameraEvent
     data object VideoStopRequested : CameraEvent
     data class VideoFinalized(val id: String, val result: RecordingResult) : CameraEvent
     data object Backgrounded : CameraEvent
@@ -152,6 +153,8 @@ object CameraReducer {
                 accept(state.copy(video = state.video.copy(phase = RecordingState.PAUSED))) else reject()
             is CameraEvent.VideoResumed -> return if (state.video.id == event.id && state.video.phase == RecordingState.PAUSED)
                 accept(state.copy(video = state.video.copy(phase = RecordingState.RECORDING))) else reject()
+            is CameraEvent.VideoInterrupted -> return if (state.video.id == event.id && state.video.phase in setOf(RecordingState.STARTING, RecordingState.RECORDING, RecordingState.PAUSED))
+                accept(state.copy(video = state.video.copy(phase = RecordingState.FINALIZING, interruption = event.error)), setOf(CameraEffect.FINALIZE_VIDEO)) else reject()
             CameraEvent.VideoStopRequested -> return if (state.video.phase in setOf(RecordingState.STARTING, RecordingState.RECORDING, RecordingState.PAUSED))
                 accept(state.copy(video = state.video.copy(phase = RecordingState.FINALIZING)), setOf(CameraEffect.FINALIZE_VIDEO)) else reject()
             is CameraEvent.VideoFinalized -> {
@@ -224,7 +227,7 @@ object CameraReducer {
         if (exposing) effects += CameraEffect.CANCEL_EXPOSURE
         val photo = if (exposing) state.photo.copy(exposure = ExposureState.FAILED, saving = MediaSavingState.FAILED,
             outcome = CaptureOutcome.Failed(CameraError.CANCELLED)) else state.photo
-        val video = if (state.video.busy) state.video.copy(phase = RecordingState.FINALIZING, interruption = interruption) else state.video
+        val video = if (state.video.busy) state.video.copy(phase = RecordingState.FINALIZING, interruption = state.video.interruption ?: interruption) else state.video
         if (state.video.busy) {
             if (state.video.phase != RecordingState.FINALIZING) effects += CameraEffect.FINALIZE_VIDEO
         } else effects += CameraEffect.RELEASE_CAMERA

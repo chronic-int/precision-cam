@@ -8,6 +8,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CameraModeTest {
+    @Test fun `typed video interruption finalizes without mislabelling preview or releasing early`() {
+        val recording = step(step(active(CameraMode.VIDEO), CameraEvent.VideoStartRequested("v")), CameraEvent.VideoStarted("v"))
+        val result = CameraReducer.reduce(recording, CameraEvent.VideoInterrupted("v", RecordingError.THERMAL_THROTTLED)) as CameraTransition.Accepted
+        assertEquals(PreviewLifecycle.ACTIVE, result.state.preview)
+        assertEquals(RecordingState.FINALIZING, result.state.video.phase)
+        assertEquals(RecordingError.THERMAL_THROTTLED, result.state.video.interruption)
+        assertTrue(CameraEffect.FINALIZE_VIDEO in result.effects)
+        assertFalse(CameraEffect.RELEASE_CAMERA in result.effects)
+        assertTrue(CameraReducer.reduce(result.state, CameraEvent.VideoStarted("v")) is CameraTransition.Rejected)
+        assertEquals(RecordingError.THERMAL_THROTTLED, step(result.state, CameraEvent.Backgrounded).video.interruption)
+    }
     private fun step(s: CameraState, e: CameraEvent) = (CameraReducer.reduce(s, e) as CameraTransition.Accepted).state
     private fun active(mode: CameraMode = CameraMode.PHOTO) = CameraState(mode = mode, foreground = true, permissionGranted = true, preview = PreviewLifecycle.ACTIVE, generation = F.generation)
     private fun rejects(s: CameraState, mode: CameraMode) = assertTrue(CameraReducer.reduce(s, CameraEvent.ModeRequested(mode)) is CameraTransition.Rejected)

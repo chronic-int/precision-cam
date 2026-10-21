@@ -5,6 +5,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class VideoAdmissionTest {
+    @Test fun `thermal escalation stops existing clips without claiming critical for severe`() {
+        assertEquals(RecordingError.THERMAL_THROTTLED, VideoAdmissionPolicy.continuationFailure(ThermalState.SEVERE, 0))
+        assertEquals(RecordingError.THERMAL_CRITICAL, VideoAdmissionPolicy.continuationFailure(ThermalState.CRITICAL, 0))
+        for (thermal in listOf(ThermalState.UNKNOWN, ThermalState.MODERATE)) {
+            assertNull(VideoAdmissionPolicy.continuationFailure(thermal, 59_999_999_999))
+            assertEquals(RecordingError.RESOURCE_LIMIT, VideoAdmissionPolicy.continuationFailure(thermal, 60_000_000_000))
+            assertEquals(RecordingError.RESOURCE_LIMIT, VideoAdmissionPolicy.continuationFailure(thermal, Long.MAX_VALUE))
+            assertNull(VideoAdmissionPolicy.continuationFailure(thermal, 60_000_000_000, configuredDurationMillis = 60_000)) // Recorder already owns this declared limit.
+        }
+        assertNull(VideoAdmissionPolicy.continuationFailure(ThermalState.NOMINAL, 100_000_000_000))
+    }
     private fun assess(disk: Long = Long.MAX_VALUE, memory: Long = Long.MAX_VALUE, thermal: ThermalState = ThermalState.NOMINAL,
         audio: Boolean = false, permission: Boolean = false, session: Boolean = true, busy: Boolean = false) =
         VideoAdmissionPolicy.assess(session, true, audio, permission, busy, disk, memory, thermal)
