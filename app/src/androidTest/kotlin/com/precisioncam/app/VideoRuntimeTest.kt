@@ -140,7 +140,7 @@ class VideoRuntimeTest {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 await(scenario, "Initial preview", ::ready)
                 scenario.onActivity { controller(it).selectMode(CameraMode.VIDEO) }
-                await(scenario, "Video preview") { ready(it) && it.camera.mode == CameraMode.VIDEO }
+                val beforeRecording = await(scenario, "Video preview") { ready(it) && it.camera.mode == CameraMode.VIDEO }
                 scenario.onActivity { controller(it).startVideo() }
                 await(scenario, "Recording") { it.camera.video.phase == RecordingState.RECORDING && it.recording.elapsedNanos > 1_000_000_000 }
                 scenario.moveToState(Lifecycle.State.CREATED)
@@ -149,7 +149,7 @@ class VideoRuntimeTest {
                 assertEquals(RecordingError.LIFECYCLE_INTERRUPTED, result.error)
                 assertTrue(result.output is MediaOutput.Recoverable)
                 assertTrue(final.recording.retained.isNotEmpty())
-                assertNull(final.recording.lastPublished)
+                assertEquals("Interruption must preserve previous gallery history without publishing this clip", beforeRecording.recording.lastPublished, final.recording.lastPublished)
                 scenario.moveToState(Lifecycle.State.RESUMED)
                 await(scenario, "Resume preview", ::ready)
             }
