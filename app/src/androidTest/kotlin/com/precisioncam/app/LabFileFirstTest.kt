@@ -62,7 +62,17 @@ class LabFileFirstTest {
             for (extra in listOf("", ".bak", ".new")) File(context.filesDir, "$directory/$token$suffix$extra").delete()
     }
     @Test fun packageProviderAndExperimentalGateAreVariantSpecific() {
-        assertEquals(if (BuildConfig.EXPERIMENTAL_BUILD) "com.precisioncam.app.lab" else "com.precisioncam.app", context.packageName)
+        val expectedPackage = when (BuildConfig.BUILD_TYPE) {
+            "lab" -> "com.precisioncam.app.lab"
+            "labP23" -> "com.precisioncam.app.lab.p23"
+            else -> "com.precisioncam.app"
+        }
+        assertEquals(expectedPackage, context.packageName)
+        assertEquals(when (BuildConfig.BUILD_TYPE) {
+            "lab" -> "Precision Cam Lab"
+            "labP23" -> "Precision Cam P2.3 Lab"
+            else -> "Precision Cam"
+        }, BuildConfig.MEDIA_ALBUM)
         assertTrue(context.applicationInfo.dataDir.endsWith(context.packageName))
         val repo = PhotoRepository(context)
         assertEquals("${context.packageName}.retained", repo.privateViewUri("ab".repeat(16)).authority)

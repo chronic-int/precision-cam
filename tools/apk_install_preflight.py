@@ -15,11 +15,12 @@ import tempfile
 from apk_bundle import signature_policy
 
 PACKAGE = 'com.precisioncam.app.lab'
+ALLOWED_PACKAGES = (PACKAGE, 'com.precisioncam.app.lab.p23')
 MEDIA_DIRS = ('captures', 'capture-originals', 'photo-journal', 'videos', 'video-journal', 'lab-originals')
 
-def evaluate(candidate, installed, retention, device_api=None):
+def evaluate(candidate, installed, retention, device_api=None, expected_package=PACKAGE):
     reasons = []
-    if candidate['application_id'] != PACKAGE: reasons.append('WRONG_CANDIDATE_PACKAGE')
+    if expected_package not in ALLOWED_PACKAGES or candidate['application_id'] != expected_package: reasons.append('WRONG_CANDIDATE_PACKAGE')
     if device_api is not None and candidate['min_sdk'] > device_api: reasons.append('UNSUPPORTED_ANDROID_API')
     if installed is not None:
         if installed['application_id'] != candidate['application_id']: reasons.append('PACKAGE_MISMATCH')
@@ -51,6 +52,8 @@ def inspect(apk, sdk, java):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--candidate', type=Path, required=True)
+    p.add_argument('--expected-package', choices=ALLOWED_PACKAGES, default=PACKAGE,
+                   help='Explicit owner-approved Lab identity; never the normal app')
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument('--installed-apk', type=Path)
     mode.add_argument('--package-absent', action='store_true')
@@ -62,16 +65,17 @@ def main():
     args = p.parse_args()
     java = Path(os.environ['JAVA_HOME']) / 'bin' / ('java.exe' if os.name == 'nt' else 'java')
     candidate = inspect(args.candidate, args.sdk, java)
-    if candidate['application_id'] != PACKAGE: raise ValueError('Only the separate Lab package is allowed')
+    package = args.expected_package
+    if candidate['application_id'] != package: raise ValueError('Candidate must match the explicitly selected separate Lab package')
     installed = None; counts = None; api = None; retention = args.retained_media_status
     if args.installed_apk: installed = inspect(args.installed_apk, args.sdk, java)
     if args.serial:
         if not args.authorized_device_read: raise ValueError('An owner-authorized device session is required; no device read performed')
         adb = [args.sdk / 'platform-tools' / ('adb.exe' if os.name == 'nt' else 'adb'), '-s', args.serial]
         api = int(call(adb + ['shell', 'getprop', 'ro.build.version.sdk']).strip())
-        packages = call(adb + ['shell', 'pm', 'list', 'packages', PACKAGE]).splitlines()
-        if 'package:' + PACKAGE in [x.strip() for x in packages]:
-            paths = [x.removeprefix('package:').strip() for x in call(adb + ['shell', 'pm', 'path', PACKAGE]).splitlines() if x.startswith('package:')]
+        packages = call(adb + ['shell', 'pm', 'list', 'packages', package]).splitlines()
+        if 'package:' + package in [x.strip() for x in packages]:
+            paths = [x.removeprefix('package:').strip() for x in call(adb + ['shell', 'pm', 'path', package]).splitlines() if x.startswith('package:')]
             base = next((x for x in paths if x.startswith('/data/app/') and x.endswith('/base.apk')), None)
             if base is None: raise ValueError('Cannot safely locate installed base APK')
             with tempfile.TemporaryDirectory(prefix='precision-preflight-') as temp:
@@ -82,11 +86,11 @@ def main():
                 for directory in MEDIA_DIRS:
                     # Fixed app-owned directories only. Output is counts, not file names or content.
                     command = f'if [ -d files/{directory} ]; then find files/{directory} -type f | wc -l; else echo 0; fi'
-                    counts[directory] = int(call(adb + ['shell', 'run-as', PACKAGE, 'sh', '-c', "'" + command + "'"]).strip())
+                    counts[directory] = int(call(adb + ['shell', 'run-as', package, 'sh', '-c', "'" + command + "'"]).strip())
                 retention = 'PRESENT' if any(counts.values()) else 'NONE'
             except (ValueError, subprocess.TimeoutExpired): retention = 'UNKNOWN'
         else: retention = 'NONE'
-    result = evaluate(candidate, installed, retention, api)
+    result = evaluate(candidate, installed, retention, api, expected_package=package)
     result.update({'schema': 1, 'candidate': candidate, 'installed': installed, 'retained_file_counts': counts,
                    'retention_evidence': 'read-only private-directory counts' if counts is not None else 'operator attestation; UNKNOWN unless explicitly supplied',
                    'device_api': api})

@@ -18,3 +18,11 @@ class InstallPreflightTest(unittest.TestCase):
     def test_absent_lab_does_not_target_normal_app_and_api_still_applies(self):
         self.assertEqual(evaluate(self.apk, None, 'NONE', 29)['status'], 'READY_FOR_OWNER_INSTALL')
         self.assertIn('UNSUPPORTED_ANDROID_API', evaluate(self.apk, None, 'NONE', 22)['blockers'])
+    def test_p23_coexistence_requires_explicit_identity_and_preserves_signature_gate(self):
+        package = 'com.precisioncam.app.lab.p23'
+        apk = self.apk | dict(application_id=package)
+        self.assertEqual(evaluate(apk, None, 'NONE', 36)['status'], 'BLOCKED')
+        self.assertEqual(evaluate(apk, None, 'NONE', 36, package)['status'], 'READY_FOR_OWNER_INSTALL')
+        old = apk | dict(certificate_sha256='b' * 64)
+        self.assertIn('SIGNING_MISMATCH_OWNER_DECISION_REQUIRED', evaluate(apk, old, 'PRESENT', 36, package)['blockers'])
+        self.assertEqual(evaluate(self.apk, None, 'NONE', 36, 'com.precisioncam.app')['status'], 'BLOCKED')

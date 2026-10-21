@@ -24,6 +24,7 @@ android {
         versionName = previewVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean", "EXPERIMENTAL_BUILD", "false")
+        buildConfigField("String", "MEDIA_ALBUM", "\"Precision Cam\"")
     }
     buildTypes {
         getByName("debug") { versionNameSuffix = "-dev" }
@@ -32,7 +33,16 @@ android {
             applicationIdSuffix = ".lab"
             versionNameSuffix = "-lab-dev"
             buildConfigField("boolean", "EXPERIMENTAL_BUILD", "true")
+            buildConfigField("String", "MEDIA_ALBUM", "\"Precision Cam Lab\"")
             matchingFallbacks += listOf("debug")
+        }
+        // Owner-approved coexistence identity. Never replaces the retained P1.12 Lab.
+        create("labP23") {
+            initWith(getByName("lab"))
+            applicationIdSuffix = ".lab.p23"
+            versionNameSuffix = "-lab-p23-dev"
+            buildConfigField("String", "MEDIA_ALBUM", "\"Precision Cam P2.3 Lab\"")
+            matchingFallbacks += listOf("lab", "debug")
         }
         create("internalTesting") {
             initWith(getByName("release"))
@@ -52,7 +62,7 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     lint { warningsAsErrors = true }
     testBuildType = providers.gradleProperty("cameraTestBuildType").getOrElse("debug").also {
-        require(it in setOf("debug", "lab")) { "Only debug or lab camera instrumentation is supported" }
+        require(it in setOf("debug", "lab", "labP23")) { "Only camera debug/laboratory instrumentation is supported" }
     }
 }
 
@@ -70,7 +80,7 @@ tasks.matching { it.name == "preInternalTestingBuild" }.configureEach {
 tasks.register("verifyNoInferenceInCamera") {
     group = "verification"
     doLast {
-        for (variant in listOf("debug", "lab")) {
+        for (variant in listOf("debug", "lab", "labP23")) {
             val artifacts = configurations.getByName("${variant}RuntimeClasspath").resolvedConfiguration.resolvedArtifacts
             check(artifacts.none { it.moduleVersion.id.group.startsWith("com.google.ai.edge.litert") || it.moduleVersion.id.group == "org.tensorflow" }) {
                 "Inference runtime must remain outside the camera APKs"
@@ -83,7 +93,7 @@ tasks.register("verifyNoInferenceInCamera") {
 // AGP9 exposes merged BuildConfig fields through the Variant API, not the old DSL getters.
 androidComponents.onVariants { variant ->
     val fields = requireNotNull(variant.buildConfigFields) { "BuildConfig must remain enabled" }
-    val expected = if (variant.buildType == "lab") "true" else "false"
+    val expected = if (variant.buildType in setOf("lab", "labP23")) "true" else "false"
     val verify = tasks.register("verify${variant.name.replaceFirstChar { it.uppercase() }}ExperimentalFlag") {
         doLast { check(fields.get()["EXPERIMENTAL_BUILD"]?.value.toString() == expected) { "Incorrect experimental flag for ${variant.name}" } }
     }

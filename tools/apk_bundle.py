@@ -41,18 +41,19 @@ def normalize_fingerprint(value):
 
 def manifest_policy(badging, xmltree, variant, phase="p0"):
     require(phase in {"p0", "p1", "p2"}, "Unknown implementation phase")
-    require(variant in {"debug", "internalTesting", "lab", "neuralLab", "denoiseLab"}, "Unknown build variant")
-    require(variant not in {"lab", "neuralLab", "denoiseLab"} or phase in {"p1", "p2"}, "Laboratories require explicit runtime attribution")
+    require(variant in {"debug", "internalTesting", "lab", "labP23", "neuralLab", "denoiseLab"}, "Unknown build variant")
+    require(variant not in {"lab", "labP23", "neuralLab", "denoiseLab"} or phase in {"p1", "p2"}, "Laboratories require explicit runtime attribution")
+    require(variant != "labP23" or phase == "p2", "P2.3 coexistence requires explicit P2 attribution")
     require(variant != "denoiseLab" or phase == "p2", "Trained denoiser requires explicit P2 attribution")
     neural = variant in {"neuralLab", "denoiseLab"}
-    expected_id = {"neuralLab": "com.precisioncam.neurallab", "denoiseLab": "com.precisioncam.denoiselab"}.get(variant, APPLICATION_ID + (".lab" if variant == "lab" else ""))
+    expected_id = {"labP23": "com.precisioncam.app.lab.p23", "neuralLab": "com.precisioncam.neurallab", "denoiseLab": "com.precisioncam.denoiselab"}.get(variant, APPLICATION_ID + (".lab" if variant == "lab" else ""))
     debuggable = variant != "internalTesting"
     package = re.search(r"^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'", badging, re.M)
     require(package is not None, "APK identity missing")
     app_id, version_code, version_name = package.groups()
     require(app_id == expected_id, "Unexpected application ID")
     require(version_code.isdecimal() and 0 < int(version_code) <= 2_100_000_000, "Invalid APK versionCode")
-    suffix = {"debug": "-dev", "internalTesting": "-internal", "lab": "-lab-dev", "neuralLab": "-cpu-lab-dev", "denoiseLab": "-denoise-lab-dev"}[variant]
+    suffix = {"debug": "-dev", "internalTesting": "-internal", "lab": "-lab-dev", "labP23": "-lab-p23-dev", "neuralLab": "-cpu-lab-dev", "denoiseLab": "-denoise-lab-dev"}[variant]
     require(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?", version_name)
             and version_name.endswith(suffix), "Missing explicit preview versionName")
     if variant == "internalTesting":
@@ -65,7 +66,7 @@ def manifest_policy(badging, xmltree, variant, phase="p0"):
     require(re.search(rf"^minSdkVersion:'{min_sdk}'$", badging, re.M), "Unexpected minimum API")
     require(re.search(r"^targetSdkVersion:'37'$", badging, re.M), "Expected targetSdk 37")
     label = {"debug": "Precision Cam Dev Preview", "internalTesting": "Precision Cam Internal Preview",
-             "lab": "Precision Cam Lab", "neuralLab": "Precision CPU Control Lab", "denoiseLab": "Precision Denoiser Lab"}[variant]
+             "lab": "Precision Cam Lab", "labP23": "Precision Cam P2.3 Lab", "neuralLab": "Precision CPU Control Lab", "denoiseLab": "Precision Denoiser Lab"}[variant]
     require(f"application-label:'{label}'" in badging.splitlines(), "Missing preview application label")
     require(("application-debuggable" in badging.splitlines()) == debuggable, "Unexpected debuggable flag")
     test_only = re.search(r":testOnly\([^)]*\)=([^\s]+)", xmltree)
@@ -201,7 +202,7 @@ def prepare(args):
                      "signing_warning_count": sum(line.startswith("WARNING:") for line in (signing + warnings).splitlines()),
                      "phase": args.phase,
                      "camera_functionality": ("none; isolated trained grayscale reference test" if args.variant == "denoiseLab" else "none; isolated authored CPU controls only") if args.variant in {"neuralLab", "denoiseLab"} else ("not implemented" if args.phase == "p0" else ("CameraX JPEG + Recorder implemented; physical validation not implied" if args.phase == "p2" else "CameraX JPEG runtime implemented; physical validation not implied")),
-                     "experimental_only": args.variant in {"lab", "neuralLab", "denoiseLab"},
+                     "experimental_only": args.variant in {"lab", "labP23", "neuralLab", "denoiseLab"},
                      "physical_installation": "not tested",
                      "publication_approved": False})
     (args.output_dir / "build-metadata.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
@@ -215,7 +216,7 @@ def main():
     parser.add_argument("--apk", type=Path, required=True)
     sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
     parser.add_argument("--sdk", type=Path, default=Path(sdk) if sdk else None)
-    parser.add_argument("--variant", choices=["debug", "internalTesting", "lab", "neuralLab", "denoiseLab"], required=True)
+    parser.add_argument("--variant", choices=["debug", "internalTesting", "lab", "labP23", "neuralLab", "denoiseLab"], required=True)
     parser.add_argument("--phase", choices=["p0", "p1", "p2"], default="p0", help="Explicit manifest/runtime policy; never infer implementation from a build")
     parser.add_argument("--commit", required=True)
     parser.add_argument("--output-dir", type=Path, required=True)

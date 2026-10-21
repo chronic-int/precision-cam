@@ -20,6 +20,13 @@ Signer #1 certificate SHA-256 digest: """ + "ab" * 32 + "\n"
 
 
 class ApkPolicyTest(unittest.TestCase):
+    def test_coexistence_manifest_identity_and_labelling_are_explicit(self):
+        text = BADGING.replace('com.precisioncam.app', 'com.precisioncam.app.lab.p23').replace("versionCode='1'", "versionCode='8'").replace('0.0.1-p0-dev', '0.2.3-p2-lab-p23-dev').replace('Precision Cam Dev Preview', 'Precision Cam P2.3 Lab') + "uses-permission: name='android.permission.CAMERA'\n"
+        self.assertEqual(manifest_policy(text, '', 'labP23', 'p2')['application_id'], 'com.precisioncam.app.lab.p23')
+        for changed in [text.replace('.lab.p23', '.lab'), text.replace('P2.3 Lab', 'Lab')]:
+            with self.assertRaises(ValueError): manifest_policy(changed, '', 'labP23', 'p2')
+        with self.assertRaises(ValueError): manifest_policy(text, '', 'labP23', 'p1')
+
     def p1_badging(self):
         return BADGING.replace("versionCode='1'", "versionCode='2'").replace("0.0.1-p0", "0.1.0-p1") + "uses-permission: name='android.permission.CAMERA'\n"
 

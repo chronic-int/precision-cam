@@ -10,6 +10,24 @@ Lab identity, certificate, versionCode, minimum API and retained-file status. It
 never installs, uninstalls, clears data, exports a photograph or modifies a journal.
 The normal `com.precisioncam.app` package is refused as a candidate.
 
+P2.3 supervised-session addendum: the owner approved **preparing** a separate
+`labP23` variant (`com.precisioncam.app.lab.p23`), after fresh observation found
+the installed P1.12 Lab certificate incompatible with the P2.3 CI certificate.
+Build using `./gradlew :app:assembleLabP23`; its separate album is
+`Precision Cam P2.3 Lab`, its private files and FileProvider belong to its own
+package, and normal/lab package identities remain unchanged. This is a new APK
+with new provenance, not the CI artifact from source `1a2f4bf`.
+No persistent signing credential was created. It uses the existing local debug
+key; ephemeral CI builds may use a different certificate and cannot be assumed
+update-compatible. Preparing or building it does **not** authorize installation.
+
+For this variant only, supply `--expected-package com.precisioncam.app.lab.p23`
+alongside the candidate, explicit serial, `--authorized-device-read` and output.
+The default still accepts only `com.precisioncam.app.lab`; arbitrary identities,
+the normal app and cross-package installed comparisons fail closed. Repeat the
+read-only preflight immediately before an approved installation. Never use
+`--package-absent` to bypass an actual installed package.
+
 Set JAVA_HOME and ANDROID_HOME to the documented build tools. Offline comparison:
 
 ```powershell

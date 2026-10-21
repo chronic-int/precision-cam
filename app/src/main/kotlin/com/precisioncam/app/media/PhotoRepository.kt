@@ -172,7 +172,7 @@ class PhotoRepository(private val context: Context) {
     @Synchronized fun importLabJpeg(openSource: () -> InputStream, receipt: TransferReceipt, rotation: Int,
         publish: Boolean = false, deadlineMillis: Long = 30_000, cancelled: () -> Boolean = { false }): FileFirstResult {
         fun rejected(failure: FileFirstFailure) = FileFirstResult(PhotoWriteResult(CaptureOutcome.Failed(CameraError.SAVE_FAILED), CameraError.SAVE_FAILED), failure)
-        if (!BuildConfig.EXPERIMENTAL_BUILD || !BuildConfig.APPLICATION_ID.endsWith(".lab") || context.packageName != BuildConfig.APPLICATION_ID)
+        if (!BuildConfig.EXPERIMENTAL_BUILD || BuildConfig.APPLICATION_ID !in setOf("com.precisioncam.app.lab", "com.precisioncam.app.lab.p23") || context.packageName != BuildConfig.APPLICATION_ID)
             return rejected(FileFirstFailure.DISABLED)
         if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return rejected(FileFirstFailure.WORKER_REQUIRED)
         if (receipt.length !in 4..HighResolutionPolicy.MAX_LAB_FILE_BYTES || !receipt.sha256.matches(Regex("[0-9a-f]{64}")) || rotation !in setOf(0, 90, 180, 270))
@@ -274,7 +274,7 @@ class PhotoRepository(private val context: Context) {
                 val values = ContentValues().apply {
                     put(MediaStore.Images.Media.DISPLAY_NAME, entry.name)
                     put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/${if (BuildConfig.EXPERIMENTAL_BUILD) "Precision Cam Lab" else "Precision Cam"}/")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/${BuildConfig.MEDIA_ALBUM}/")
                     put(MediaStore.Images.Media.IS_PENDING, 1)
                 }
                 val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: throw IOException("No owned row")
@@ -312,7 +312,7 @@ class PhotoRepository(private val context: Context) {
     private fun publishLegacy(entry: Entry): PhotoWriteResult = try {
         check(Build.VERSION.SDK_INT < 29 && legacyGranted())
         check(Environment.getExternalStorageState() == Environment.MEDIA_MOUNTED)
-        val album = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), if (BuildConfig.EXPERIMENTAL_BUILD) "Precision Cam Lab" else "Precision Cam")
+        val album = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), BuildConfig.MEDIA_ALBUM)
         check(album.isDirectory || album.mkdirs())
         val target = File(album, entry.name)
         write(entry.copy(legacyWritten = true))

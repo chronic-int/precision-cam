@@ -12,6 +12,7 @@ import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.util.AtomicFile
 import androidx.core.content.FileProvider
+import com.precisioncam.app.BuildConfig
 import androidx.core.net.toUri
 import com.precisioncam.core.media.*
 import com.precisioncam.core.video.*
@@ -54,7 +55,7 @@ class VideoRepository(context: Context) {
     }
     private fun tokens(): List<String> = journal.listFiles().orEmpty().map { it.name.removeSuffix(".bak").removeSuffix(".new").removeSuffix(".json") }
         .filter { tokenPattern.matches(it) }.distinct()
-    private fun name(token: String) = (if (app.packageName.endsWith(".lab")) "PCVID_LAB_" else "PCVID_") + token + ".mp4"
+    private fun name(token: String) = (if (BuildConfig.EXPERIMENTAL_BUILD) "PCVID_LAB_" else "PCVID_") + token + ".mp4"
     private fun retained(token: String, valid: Boolean) = RecoverableMedia(token, MediaKind.VIDEO, RetentionLocation.APP_PRIVATE_DURABLE, valid)
     fun prepare(audio: Boolean): PreparedVideo {
         worker(); val token = UUID.randomUUID().toString()
@@ -144,7 +145,7 @@ class VideoRepository(context: Context) {
             }
             val values = ContentValues().apply {
                 put(MediaStore.Video.Media.DISPLAY_NAME, name(token)); put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                put(MediaStore.Video.Media.RELATIVE_PATH, if (app.packageName.endsWith(".lab")) "Movies/Precision Cam Lab" else "Movies/Precision Cam")
+                put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/${BuildConfig.MEDIA_ALBUM}")
                 put(MediaStore.Video.Media.IS_PENDING, 1)
             }
             pending = requireNotNull(resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values))
