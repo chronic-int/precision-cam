@@ -105,7 +105,7 @@ class CameraPremiumUiTest {
                 }
                 fail("Settings tray must expose its lower options by accessible scrolling")
             }
-            fun partiallyScrollSettings() {
+            fun partiallyScrollSheet() {
                 val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
                 instrumentation.uiAutomation.rootInActiveWindow?.let(queue::add)
                 var body: AccessibilityNodeInfo? = null
@@ -115,7 +115,7 @@ class CameraPremiumUiTest {
                     if (node.isScrollable && node.isVisibleToUser) { body = node; break }
                     repeat(node.childCount) { node.getChild(it)?.let(queue::add) }
                 }
-                assertNotNull("Settings must expose its scroll body", body)
+                assertNotNull("Mode library must expose its overflowing scroll body", body)
                 val bounds = Rect().also(body!!::getBoundsInScreen)
                 val density = context.resources.displayMetrics.density
                 val start = minOf(bounds.bottom - 24 * density, bounds.top + 180 * density)
@@ -154,11 +154,22 @@ class CameraPremiumUiTest {
                 assertTrue(grid.performAction(AccessibilityNodeInfo.ACTION_CLICK))
                 if (orientation == ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE) {
                     target(context.getString(R.string.close_panel))
-                    partiallyScrollSettings()
-                    target(context.getString(R.string.close_panel))
                 }
                 click(context.getString(R.string.close_panel))
                 ready()
+                if (orientation == ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE) {
+                    // Normal settings can fit without scrolling; Lab settings contain more
+                    // options. Exercise the shared TacticalSheet header against the always-
+                    // overflowing 13-mode library in both build variants, without skipping
+                    // the partial-scroll or 48dp regression when settings happen to fit.
+                    click("Modes")
+                    find("Camera modes")
+                    target(context.getString(R.string.close_panel))
+                    partiallyScrollSheet()
+                    target(context.getString(R.string.close_panel))
+                    click(context.getString(R.string.close_panel))
+                    ready()
+                }
             }
             click(context.getString(R.string.quick_settings))
             scrollSettingsTo(context.getString(R.string.feedback_title))
