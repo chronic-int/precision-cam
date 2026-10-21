@@ -1,0 +1,5 @@
+{
+  "commit_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+  "status": "NOT RUN",
+  "reason": "Local Android fixture unhealthy; do not relabel historical CPU results. Fresh Android execution is in ci-denoiser.json"
+}

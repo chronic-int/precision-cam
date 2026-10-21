@@ -1,0 +1,6 @@
+{
+  "commit_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+  "status": "NOT RUN",
+  "reason": "Windows AVD stopped after separately recorded System UI ANR, UI failures and two bounded full-suite timeouts. Fresh final-source native/visual/CPU evidence comes from independent CI.",
+  "physical": "NOT RUN"
+}

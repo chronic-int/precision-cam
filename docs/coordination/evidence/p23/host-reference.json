@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "model": "DnCNN grayscale sigma25",
+  "source_revision": "c6e2756ee2c6efe050a3184497163a77c589768f",
+  "release": "0.64.0",
+  "source": "https://huggingface.co/qualcomm/DnCNN",
+  "model_hashes": {
+    "dncnn.tflite": "59bc280342afd08357282232784d135c29a4ec64cd61b5172921e4d3d881d9fd",
+    "dncnn.onnx": "8737c82a848de49a3bff3456e61d1acef6f10238be1dddbdaf65279abfb060ee",
+    "dncnn.data": "025034640eec75077202afb8bc12d96a2ed406ae09fd8833503700031e096406"
+  },
+  "license_url": "https://raw.githubusercontent.com/cszn/KAIR/8c753aee63972ddde041200ca93f4be40213db04/LICENSE",
+  "license_sha256": "448e69b705d64f21bf8cb86562301e0edd99ac79026064ddd75af8242b067be5",
+  "reference_runtime": "ONNX Runtime 1.27.0 CPU, one thread",
+  "numpy": "2.5.4",
+  "initialization_ms": 230.55470001418144,
+  "inference_ms": 6257.24760000594,
+  "input_layout_android": "NHWC float32 [1,256,256,1], grayscale [0,1]",
+  "output": "denoised image, not residual",
+  "fixture": "authored ramp, flat patch, 2px checker texture and strokes + seeded Gaussian noise; NOT camera evidence",
+  "assets": {
+    "clean.bin": {
+      "sha256": "a5f973f69a3139abfa0d5d4cf4f4d63efae6ea75ea6215e3817e01ba6fca0e21",
+      "bytes": 262144
+    },
+    "input.bin": {
+      "sha256": "3a4d442ecc9b2ce5ff8563e541756c9fd112557455b607ca4bf25222c20b60de",
+      "bytes": 262144
+    },
+    "reference.bin": {
+      "sha256": "710804c0a2c6beb965bf74ba5e7a990f3b5085744cd434967cef71eb063ad9da",
+      "bytes": 262144
+    }
+  },
+  "metrics": {
+    "input_psnr_db": 20.233606820572838,
+    "output_psnr_db": 30.10794462199632,
+    "texture_contrast_ratio": 0.8884278535842896,
+    "flat_patch_mean_shift": 0.0004391670227050781,
+    "scope": "registered synthetic chart with known ground truth; not a universal quality score"
+  },
+  "registered_android_tolerance": 0.0002,
+  "registered_chart_gates": {
+    "psnr_gain_db_minimum": 0.5,
+    "texture_contrast_ratio_minimum": 0.85,
+    "flat_patch_mean_shift_maximum": 0.02
+  },
+  "tiling": "256px laboratory only; proposed17px halo/222px interior needs boundary and stitching validation before larger imagery",
+  "peak_memory": "NOT MEASURED; two64-channel float32 activations alone32MiB; runtime may require substantially more",
+  "photographic_qualification": false,
+  "camera_pipeline_enabled": false
+}

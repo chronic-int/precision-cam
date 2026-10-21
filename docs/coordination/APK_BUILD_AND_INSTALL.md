@@ -1,201 +1,156 @@
-# APK build, installation and P1 camera testing
+# APK build, private artifacts and installation
 
-2026-10-20. The authorized P1 alpha implements CameraX preview and Natural JPEG.
-An APK build, signature check or installation does not verify photography, video,
-ISP, thermal behavior, image quality or device compatibility. No simulated camera
-controls or camera output are included in production. Synthetic Android-test
-JPEG fixtures exercise storage only and are not camera evidence.
+Updated 21 October 2026 for the P2.2/P2.3 private engineering candidate. Exact
+source, bytes, certificates and executed gates are recorded in
+[P2_PHYSICAL_TEST_CANDIDATE.md](P2_PHYSICAL_TEST_CANDIDATE.md). Older P0/P1 reports
+remain historical. Photo and Video execute; the other 11 camera modes and
+photographic neural enhancement are unavailable in this build.
 
-## Build the development preview
+## Build identities
 
-Use the repository wrapper, Temurin 25.0.1/JAVA_HOME, SDK base platform 37.0,
-Build Tools 36.0.0 and platform-tools. README documents setup. Python 3.10+ is
-needed only for the additional artifact checks, not for assembling the APK.
+| Build | Package | Version / code | Minimum Android | Purpose |
+| --- | --- | --- | --- | --- |
+| Normal Debug | `com.precisioncam.app` | `0.2.3-p2-dev` / 8 | API23 | Development baseline; do not overwrite an owner's app automatically |
+| Camera Lab | `com.precisioncam.app.lab` | `0.2.3-p2-lab-dev` / 8 | API23 | Separate storage; experimental Photo/Video candidate |
+| Optional CPU controls | `com.precisioncam.neurallab` | `0.2.1-cpu-lab-dev` / 2 | API24 | Identity and Gaussian numeric controls |
+| Optional trained Lab | `com.precisioncam.denoiselab` | `0.2.3-denoise-lab-dev` / 1 | API24 | Trained grayscale DnCNN on a registered synthetic chart |
 
-```sh
-./gradlew :app:assembleDebug
-```
+The Labs do not migrate the normal app's photographs. No inference runtime or
+model enters either camera APK. The trained Lab is not an AI Photo profile and
+accepts no gallery/camera input. ABI and runtime support need execution evidence;
+minSdk is not a universal physical-compatibility claim. API23-28 camera/Video
+physical testing is NOT RUN; the prior API28 camera/HAL issue remains OPEN.
 
-Windows equivalent:
+Use the pinned wrapper, compatible JDK (verified local Temurin25.0.1), base
+platform37.0, Build Tools36.0.0 and platform-tools. Set JAVA_HOME and ANDROID_HOME;
+the bare java on the development host points to Java8. See [README](../../README.md).
 
 ```powershell
 .\gradlew.bat :app:assembleDebug
-```
-
-Output: `app/build/outputs/apk/debug/app-debug.apk`. Default identity:
-
-| Property | Value |
-| --- | --- |
-| Application ID | com.precisioncam.app (unchanged; no build-type ID suffix) |
-| versionName / versionCode | 0.1.12-p1-dev / 5 |
-| Launcher label | Precision Cam Dev Preview |
-| In-app status | P1 / Internal camera alpha; Natural JPEG only |
-| Minimum / target API | 23 (Android 6.0) / 37 |
-| Debuggable / signing | Yes / ordinary local Android debug certificate |
-
-CAMERA is requested only through the visible user action. WRITE_EXTERNAL_STORAGE
-has maxSdkVersion 28 and is requested, together with its bounded implied READ,
-only for an explicit legacy gallery save;
-capture can retain privately without it. No microphone, location, read-media or
-INTERNET permission is requested.
-Android implies READ_EXTERNAL_STORAGE from WRITE through API 28; the source does
-not separately declare READ. The legacy launcher explicitly requests both runtime
-grants; partial grants retain privately, since URI readback also needs READ.
-APK policy checks distinguish that bounded manifest implication
-from an unexpected explicit read or network-state permission.
-The merged AndroidX manifest includes the app's own signature-protected
-`com.precisioncam.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`; this is internal
-receiver protection, not a runtime user permission. Do not remove it to claim an
-empty manifest. Current APK native ABIs are recorded in artifact metadata; actual
-OS/ABI installation and runtime behavior must be tested on devices.
-
-The procedure is repeatable with pinned wrapper/build inputs. It does not promise
-byte-identical APKs across independent hosts: debug keys differ, and transitive
-dependencies/hosted SDK images are not fully locked. Retain the actual APK hash,
-signing certificate fingerprint, version and commit for every test installation.
-Android documents [command-line APK builds](https://developer.android.com/build/building-cmdline).
-
-Full local verification:
-
-```powershell
-.\gradlew.bat verifyFoundationConfiguration :core:contracts:test :app:assembleDebug :app:lintDebug --console=plain --max-workers=2
+.\gradlew.bat :app:assembleLab
+.\gradlew.bat verifyFoundationConfiguration :core:contracts:test :app:lintDebug :app:lintLab --no-daemon --console=plain --max-workers=2
 python -m unittest discover -s tools -p 'test_*.py'
-$sourceCommit = git rev-parse HEAD
-python tools/apk_bundle.py --apk app/build/outputs/apk/debug/app-debug.apk --sdk "$env:ANDROID_HOME" --variant debug --phase p1 --commit $sourceCommit --output-dir app/build/distributions/debug
 ```
 
-Set ANDROID_HOME to the SDK first; the helper also accepts ANDROID_SDK_ROOT.
-Use a new empty output directory for each bundle; it never silently replaces an
-existing bundle. It verifies source HEAD and cleanliness, manifest policy,
-`apksigner verify` (API 23+, v1/v2) and 16 KiB native-library alignment using
-Build Tools. It produces an APK, SHA256SUMS and build-metadata.json. A local
-`--allow-dirty` experiment explicitly records dirty source and must not be treated
-as a committed or publishable build. CI never uses that override.
+Normal output: `app/build/outputs/apk/debug/app-debug.apk`. Recommended isolated
+camera output: `app/build/outputs/apk/lab/app-lab.apk`. Optional CPU modules are
+included only with `-PincludeNeuralLab=true` or `-PincludeDenoiseLab=true`; build
+`:lab:neural:assembleDebug` or `:lab:denoise:assembleDebug` respectively.
 
-For an authorized, isolated emulator or consenting test device, wait for Android
-to finish booting before running the native suite. Select the intended serial;
-do not silently target every connected device:
+Build reproducibility means pinned, reviewable inputs and a documented procedure,
+not guaranteed identical bytes across hosts. Debug certificates differ and some
+transitive/hosted inputs remain unlocked. Always retain actual APK hash, source,
+certificate and version. A controlled non-debuggable `internalTesting` candidate
+requires owner-provided approved signing secrets and an allocated versionCode
+above8. Do not invent a persistent key, commit a keystore/password or print secrets.
+
+CAMERA is requested through explicit visible action. RECORD_AUDIO is optional,
+off initially, and requires opt-in; a later Record action starts recording.
+WRITE_EXTERNAL_STORAGE (and Android's implied READ) is bounded through API28 for
+explicit legacy Photo gallery saving; denied/partial grants preserve a private
+original. Legacy Video remains private with explicit SAF export. No INTERNET,
+location, read-media, telemetry or background recording service is introduced.
+AndroidX's own signature-protected dynamic receiver permission is internal, not
+an additional runtime request. The two CPU Labs request no permissions.
+
+## Verify and retain source-bound bytes
+
+Run at a clean committed source HEAD; use a new empty output directory:
 
 ```powershell
-$env:ANDROID_SERIAL = '<intended-test-serial>'
-.\gradlew.bat :app:connectedDebugAndroidTest --no-daemon --console=plain --max-workers=2
+$sourceCommit = git rev-parse HEAD
+python tools/apk_bundle.py --apk app/build/outputs/apk/lab/app-lab.apk --sdk "$env:ANDROID_HOME" --variant lab --phase p2 --commit $sourceCommit --output-dir '<new-private-bundle-directory>'
 ```
 
-The tests capture real CameraX JPEGs and clean up their own media. Storage tests
-also use explicitly synthetic JPEG fixtures, including private retention and the
-API 23-28 gallery path; those fixtures never establish camera capability evidence.
-API-specific assumptions produce skips, which must be counted separately from
-passes. The legacy storage fixture grants both bounded permissions directly;
-this establishes storage behavior, not native storage-dialog acceptance.
-The optional permission helper is limited to a fresh isolated API 29
-emulator: it changes that fixture's camera permission and OS thermal test override,
-then clears the override. Do not run it against a user/physical device. Native
-and permission results from an emulated sensor do not establish physical quality,
-thermal safety or OEM compatibility.
+The helper checks source identity/cleanliness, manifest and payload policy,
+`apksigner` v1/v2 and 16KiB native alignment. It writes a versioned APK,
+`SHA256SUMS` and `build-metadata.json`. The default camera Lab filename is
+`precision-cam-0.2.3-p2-lab-dev-vc8-<40-character-source>-lab.apk`.
+A dirty experiment is never equivalent to a committed candidate.
 
 ## Obtain the private CI artifact
 
-1. Sign into GitHub with read access to chronic-int/precision-cam. Open Actions,
-   Android foundation verification, then the successful run for the intended exact commit.
-2. Confirm both contracts and android jobs passed. Source branches covered by
-   this workflow are p0/codex-foundation, p1/codex-camera-runtime, integration/p0 and main;
-   other branches do not receive this workflow revision until separately integrated.
-3. In Artifacts download
-   `precision-cam-debug-<40-character-commit>-<run-id>-<attempt>` and extract its ZIP.
-   Do not attempt to install the ZIP. Artifacts expire after 14 days and require
-   repository access; they are not public release downloads.
-4. Retain the APK, SHA256SUMS and build-metadata.json together. Check that metadata's
-   commit_sha, source_dirty=false, version, variant, run and certificate match
-   your intended installation. A green workflow is not owner publication approval.
+1. Sign into GitHub with access to private `chronic-int/precision-cam`.
+2. Open the exact successful run linked from the candidate report. Confirm its
+   complete `head_sha`, source_dirty=false, jobs and native result files.
+3. Download `p23-lab-apks-<source>-<run>-<attempt>` from the laboratory workflow.
+   Camera, CPU-control and trained-Lab folders each contain APK, checksum and
+   metadata. The Lab upload follows build, Lint, policy and complete native gates.
+4. Extract the ZIP. Keep metadata/checksums beside the APK. Compare the actual
+   package/version/certificate and SHA-256 with the intended candidate before use.
 
-The APK filename is
-`precision-cam-0.1.10-p1-dev-vc4-<40-character-commit>-debug.apk` by default.
-Reports are separate `contract-reports-<sha>-<run>-<attempt>` (JUnit XML, HTML,
-Python policy-test log and provenance) and `android-lint-reports-<sha>-<run>-<attempt>`.
-Reports upload on failure where available; an APK uploads only after successful
-tests, configuration, Android build, Lint and APK policy/signature checks.
-APK upload is disabled for PRs. All upload steps require the intended private
-source repository. No public repository upload, Release or Pages deployment exists.
-The optional manual emulator suite runs after the build-verified APK is retained.
-Its failure leaves the workflow red and preserves that private APK for troubleshooting;
-artifact presence proves neither runtime-test success nor physical compatibility.
-Inspect the actual run/results before describing its validation status.
-GitHub documents [artifact download access](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts).
-
-Check the extracted APK on a desktop:
+Artifacts expire after14days and require private-repository access. They are not
+public downloads. The preserved normal foundation workflow covers configured
+source/integration/main branches and retains `precision-cam-debug-<source>-<run>-<attempt>`
+after build/Lint/policy checks. Its optional native suite runs afterwards; artifact
+presence does not establish that suite passed. Reports upload separately, including
+available failure evidence. PRs do not upload an installable APK. No Release,
+public repository or Pages deployment is created. Docs-only pushes do not rebuild;
+use the report's tested executable SHA rather than relabelling an older artifact.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '<downloaded-apk-path>'
+Get-FileHash -Algorithm SHA256 -LiteralPath '<extracted-apk>'
 ```
 
-Compare the complete digest with SHA256SUMS and metadata, not a shortened prefix.
-On Linux/macOS a SHA-256 utility can verify SHA256SUMS. The checksum detects changed
-bytes; authenticity still depends on the trusted GitHub run and signing identity.
-An Actions ZIP digest is different from the APK's SHA-256.
+Compare the complete digest with SHA256SUMS and metadata. An artifact ZIP's digest
+is distinct from the APK digest. A hash verifies bytes; authenticity also depends
+on the trusted run and signing certificate.
 
-## Install and record the result
+## Installation requires a new authorized device session
 
-For a consenting tester's device, use Android 6.0+ and a supported APK ABI with
-sufficient storage. Transfer the extracted APK over USB or download the private
-artifact while authenticated, then open the APK in Files. No public Chrome
-download URL exists yet. The later approved Release flow is described in
-[APK_DISTRIBUTION.md](../architecture/APK_DISTRIBUTION.md).
+**The owner's existing Lab update is BLOCKED until its installed certificate and
+retained-media status are checked.** Historical P1.12/CI and local certificates
+differ; none is assumed to be the currently installed certificate. Increasing
+versionCode does not solve a signing mismatch. Do not uninstall, clear data,
+migrate originals, downgrade or overwrite a package to bypass it.
 
-On Android 8+ the system may request permission for the source app (Files or Chrome)
-to install unknown apps. On older Android versions the setting is device-wide.
-Authorize only the intended source for this test, then turn that installation
-permission back off. Follow the OS prompts; keep Play Protect and device policy
-protections enabled. Labels/settings vary by Android/OEM version. Registration,
-enterprise or regional installation rules can also apply; see the official
-[developer verification guidance](https://developer.android.com/developer-verification).
-This assignment does not register a developer identity or promise universal sideload access.
+Follow [LAB_INSTALL_PREFLIGHT.md](LAB_INSTALL_PREFLIGHT.md). The read-only helper
+compares package/API/version/certificates and fixed-directory media counts; it
+never installs, uninstalls, copies photographs or clears data. UNKNOWN retention
+blocks an existing update. A CLI authorization flag cannot replace owner consent.
+The helper only accepts Camera Lab. Existing CPU-control/trained-Lab installations
+need their own certificate/version verification; do not assume package absence or
+overwrite another Lab. Compatible signing is not camera qualification. Controlled signing remains blocked
+until the owner approves key custody and supplies appropriate secrets.
 
-Alternative with platform-tools and the tester's USB debugging authorization:
+After approval and a compatible preflight, transfer the extracted APK to Files
+or use explicitly selected ADB. Do not target every connected device or run the
+disposable-emulator test harness on a physical phone. No installation is executed
+by this document or the build tool.
 
-```sh
-adb devices
-adb install path/to/precision-cam.apk
+```powershell
+adb -s '<authorized-test-target>' install -r '<approved-compatible-lab-apk>'
 ```
 
-For an existing installation, use `adb install -r` only after confirming the same
-application ID and certificate and an appropriate versionCode. Independently
-generated debug certificates commonly prevent updating another runner's APK.
-Do not automatically uninstall: uninstalling removes app data. A tester may
-explicitly choose a fresh installation after preserving any data they need.
+For a first installation use only an owner-approved package after checking it is
+absent. Android8+ may request per-source unknown-app permission; older releases
+use a device-wide control. Follow system/device policy, preserve Play Protect,
+and disable the installation-source permission afterwards. No public Chrome URL
+exists yet. Record source/APK/certificate/version, API/ABI, date and controlled OS
+result without serials, accounts or unredacted dumps.
 
-Record source SHA, APK SHA-256, certificate SHA-256, versionCode/versionName,
-Android/API, ABI, device class alias, exact install command/system message, launch
-result and date. Avoid device serials, accounts and unredacted diagnostic dumps.
-An installation PASS means package installation and launch were actually observed.
-It does not establish camera success. Test real preview, capture, orientation,
-saved JPEG readability and permission/lifecycle behavior separately using the P1
-report's device checklist. Video and advanced processing remain unimplemented.
-The build and artifact helper do not execute installation.
+Installation PASS means installation and launch were observed. Test actual preview,
+JPEG readability/orientation/integrity, Photo/Video switching, native recording,
+pause/resume/finalization/publication and interrupted private recovery separately.
+Use the candidate report's physical priorities; emulator tests and historical
+phone results do not qualify this revision.
 
-## Diagnose an installation failure
+## Diagnose failures
 
-| Observation | Check / action |
+| Observation | Action |
 | --- | --- |
-| INSTALL_FAILED_UPDATE_INCOMPATIBLE / conflicting package | Compare certificate fingerprints with the installed app; stable ID alone is insufficient. Obtain the correctly signed update or explicitly plan a data-safe reinstall |
-| INSTALL_FAILED_VERSION_DOWNGRADE | Compare versionCodes; build an approved update with a greater code. Do not use downgrade flags as the release rollback strategy |
-| INSTALL_FAILED_OLDER_SDK | Check device API against minSdk 23; do not lower the requirement without compatibility work |
-| INSTALL_FAILED_NO_MATCHING_ABIS | Compare the device ABI with metadata/native_abis; minSdk alone does not prove compatibility |
-| INSTALL_FAILED_TEST_ONLY | Use the command-line assembleDebug artifact; do not distribute an Android Studio Run/testOnly APK |
-| Invalid package / signature / parse error | Confirm it is the extracted APK, recheck SHA-256 and apksigner; discard truncated or modified downloads |
-| Insufficient storage | Free space with the tester's consent and retry; do not delete unrelated files automatically |
-| Unknown-app source, managed device or developer verification block | Record the OS message and follow official admin/Android guidance. Do not bypass security policy or disable Play Protect |
-| Download requires sign-in / expired artifact / 404 | Use an authorized GitHub account and a current successful run; CI artifacts are temporary private test assets |
-| Installs but no camera appears | Inspect permission, thermal pause, camera privacy switch, other apps and the displayed recovery state. Record failure without claiming device compatibility |
+| UPDATE_INCOMPATIBLE / package conflict | Compare installed/candidate certificates; obtain a compatible signed update or an owner-approved non-destructive alternative. Never uninstall automatically. |
+| VERSION_DOWNGRADE | Check allocated codes; do not bypass with downgrade flags. |
+| OLDER_SDK / NO_MATCHING_ABIS | Compare API and ABI against this exact APK's metadata; do not assume minSdk proves runtime compatibility. |
+| TEST_ONLY / parse or signature error | Use an assemble artifact, extract the ZIP, check full SHA-256 and signature; reject truncated/modified bytes. |
+| Insufficient storage | Record the failure and ask the owner to free space; preserve retained originals. |
+| Unknown-app / managed-device block | Follow Android/admin policy; do not disable security protections. |
+| 404 / expired artifact | Use the intended private account and current successful exact-source run. |
+| Installed but preview/recording fails | Record permission/privacy/lifecycle/thermal/storage state; preserve originals and do not claim device support. |
 
-The [signing contract](https://developer.android.com/studio/publish/app-signing)
-and [APK verification tool](https://developer.android.com/tools/apksigner) explain
-identity/signature checks. Installation success must be evidenced separately;
-current P1 evidence is in [P1_CODEX_IMPLEMENTATION_REPORT.md](P1_CODEX_IMPLEMENTATION_REPORT.md).
-The earlier [APK_DISTRIBUTION_REPORT.md](APK_DISTRIBUTION_REPORT.md) is P0 history.
-
-## P1.12 isolated variants
-
-Normal debug remains minSdk23 with no inference dependency. The optional camera
-Lab and API24 CPU control application have independent IDs and storage. Use the
-[P1.12 laboratory guide](P1_12_LABORATORY_GUIDE.md) for their build, private artifacts,
-model limitations and non-destructive physical-test procedure. Neither is publicly distributed.
+Future approved website and versioned Release architecture remains in
+[APK_DISTRIBUTION.md](../architecture/APK_DISTRIBUTION.md). Official references:
+[build tools](https://developer.android.com/build/building-cmdline),
+[signing](https://developer.android.com/studio/publish/app-signing),
+[apksigner](https://developer.android.com/tools/apksigner) and
+[private artifact access](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts).

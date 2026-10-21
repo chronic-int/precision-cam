@@ -5,6 +5,18 @@ Status: experimental host CPU controls and additive planning contracts implement
 production inference backend/model **NOT IMPLEMENTED**. Exact final commits/tests:
 [P1.11 feasibility report](../coordination/P1_11_NEURAL_FEASIBILITY_REPORT.md).
 
+## Subsequent implementation — 21 October 2026
+
+The decision below records P1.11. P1.12 added the optional Android identity/Gaussian
+CPU control application; P2.3 adds an optional trained DnCNN grayscale chart lab.
+Both have separate minSdk24 packages, explicit build opt-in and no dependency from
+`:app`. The camera APK still contains no inference runtime/model or enhanced Photo
+profile. Android emulator CPU execution now exists; physical, color/full-image,
+thermal and production quality qualification do not. Read the
+[P2.3 report](../coordination/P2_3_ADVANCED_MODES_REPORT.md) and
+[model review](../../experiments/denoise/MODEL_REVIEW.md) for exact hashes,
+licensing, API/ABI bounds and independent reference results.
+
 ## Decision and compatibility
 
 Keep minSdk **23** and Natural CameraX JPEG unchanged. No LiteRT Maven dependency,

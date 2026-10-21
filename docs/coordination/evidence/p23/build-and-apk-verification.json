@@ -1,0 +1,561 @@
+{
+  "schema": 1,
+  "source_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+  "source_dirty_at_execution": false,
+  "jvm": {
+    "tests": 197,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "python_policy": {
+    "passed": 44,
+    "failed": 0
+  },
+  "gradle": {
+    "status": "PASS",
+    "tasks_total": 299,
+    "tasks_executed": 24,
+    "tasks_up_to_date": 275,
+    "fresh_jvm_execution": ":core:contracts:cleanTest :core:contracts:test",
+    "heap_mib": 768,
+    "max_workers": 1,
+    "kotlin_execution": "in-process"
+  },
+  "lint": {
+    "camera_debug": {
+      "status": "PASS",
+      "issues": 0
+    },
+    "camera_lab": {
+      "status": "PASS",
+      "issues": 0
+    },
+    "cpu_lab": {
+      "status": "PASS",
+      "issues": 0
+    },
+    "denoise_lab": {
+      "status": "PASS",
+      "issues": 0
+    }
+  },
+  "artifacts": [
+    {
+      "origin": "local_camera",
+      "metadata": {
+        "application_id": "com.precisioncam.app.lab",
+        "version_code": 8,
+        "version_name": "0.2.3-p2-lab-dev",
+        "min_sdk": 23,
+        "target_sdk": 37,
+        "label": "Precision Cam Lab",
+        "debuggable": true,
+        "permissions": [
+          "android.permission.CAMERA",
+          "android.permission.READ_EXTERNAL_STORAGE",
+          "android.permission.RECORD_AUDIO",
+          "android.permission.WRITE_EXTERNAL_STORAGE",
+          "com.precisioncam.app.lab.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+        ],
+        "native_abis": [
+          "arm64-v8a",
+          "armeabi-v7a",
+          "x86",
+          "x86_64"
+        ],
+        "commit_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+        "source_dirty": false,
+        "ref": null,
+        "run_id": null,
+        "run_attempt": null,
+        "model_assets": [],
+        "inference_runtime_present": false,
+        "photographic_enhancement_qualified": false,
+        "schema": 1,
+        "variant": "lab",
+        "filename": "precision-cam-0.2.3-p2-lab-dev-vc8-1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb-lab.apk",
+        "apk_sha256": "25c8224bacd006f362e96269499db4c60dd660c018f8c2b7c3fe1b3cce410dcf",
+        "build_tools": "36.0.0",
+        "signature": {
+          "certificate_sha256": "80cbe446281e9e20c9b84c7881125994eefd49346888a08e8094940e65132d04",
+          "schemes": {
+            "v1": true,
+            "v2": true,
+            "v3": false,
+            "v3.1": false,
+            "v4": false
+          }
+        },
+        "alignment_verified": true,
+        "signing_warning_count": 84,
+        "phase": "p2",
+        "camera_functionality": "CameraX JPEG + Recorder implemented; physical validation not implied",
+        "experimental_only": true,
+        "physical_installation": "not tested",
+        "publication_approved": false
+      },
+      "apk_size_bytes": 17565579,
+      "downloaded_bytes_reverified": false
+    },
+    {
+      "origin": "ci_camera",
+      "metadata": {
+        "application_id": "com.precisioncam.app.lab",
+        "version_code": 8,
+        "version_name": "0.2.3-p2-lab-dev",
+        "min_sdk": 23,
+        "target_sdk": 37,
+        "label": "Precision Cam Lab",
+        "debuggable": true,
+        "permissions": [
+          "android.permission.CAMERA",
+          "android.permission.READ_EXTERNAL_STORAGE",
+          "android.permission.RECORD_AUDIO",
+          "android.permission.WRITE_EXTERNAL_STORAGE",
+          "com.precisioncam.app.lab.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+        ],
+        "native_abis": [
+          "arm64-v8a",
+          "armeabi-v7a",
+          "x86",
+          "x86_64"
+        ],
+        "commit_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+        "source_dirty": false,
+        "ref": "refs/heads/p1/codex-camera-runtime",
+        "run_id": "39638340073",
+        "run_attempt": "1",
+        "model_assets": [],
+        "inference_runtime_present": false,
+        "photographic_enhancement_qualified": false,
+        "schema": 1,
+        "variant": "lab",
+        "filename": "precision-cam-0.2.3-p2-lab-dev-vc8-1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb-lab.apk",
+        "apk_sha256": "79c76c1952de0b6c18fb935cee3973e52888e143e5eecd5b88c0e871cf00dc6c",
+        "build_tools": "36.0.0",
+        "signature": {
+          "certificate_sha256": "35e527ba0d5b10e97665692d38b3dc39890b9dc14b8a403e41a3dd2e85606ffd",
+          "schemes": {
+            "v1": true,
+            "v2": true,
+            "v3": false,
+            "v3.1": false,
+            "v4": false
+          }
+        },
+        "alignment_verified": true,
+        "signing_warning_count": 84,
+        "phase": "p2",
+        "camera_functionality": "CameraX JPEG + Recorder implemented; physical validation not implied",
+        "experimental_only": true,
+        "physical_installation": "not tested",
+        "publication_approved": false
+      },
+      "apk_size_bytes": 16856877,
+      "downloaded_bytes_reverified": true
+    },
+    {
+      "origin": "local_cpu",
+      "metadata": {
+        "application_id": "com.precisioncam.neurallab",
+        "version_code": 2,
+        "version_name": "0.2.1-cpu-lab-dev",
+        "min_sdk": 24,
+        "target_sdk": 37,
+        "label": "Precision CPU Control Lab",
+        "debuggable": true,
+        "permissions": [],
+        "native_abis": [
+          "arm64-v8a",
+          "armeabi-v7a",
+          "x86_64"
+        ],
+        "commit_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+        "source_dirty": false,
+        "ref": null,
+        "run_id": null,
+        "run_attempt": null,
+        "model_assets": [
+          "assets/controls/blur_control.tflite",
+          "assets/controls/identity.tflite"
+        ],
+        "inference_runtime_present": true,
+        "photographic_enhancement_qualified": false,
+        "schema": 1,
+        "variant": "neuralLab",
+        "filename": "precision-cam-0.2.1-cpu-lab-dev-vc2-1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb-neuralLab.apk",
+        "apk_sha256": "3c2d485cc34b23a93e2a2c5098285334a6382513320256cb276b5fbbad142510",
+        "build_tools": "36.0.0",
+        "signature": {
+          "certificate_sha256": "80cbe446281e9e20c9b84c7881125994eefd49346888a08e8094940e65132d04",
+          "schemes": {
+            "v1": true,
+            "v2": true,
+            "v3": false,
+            "v3.1": false,
+            "v4": false
+          }
+        },
+        "alignment_verified": true,
+        "signing_warning_count": 14,
+        "phase": "p2",
+        "camera_functionality": "none; isolated authored CPU controls only",
+        "experimental_only": true,
+        "physical_installation": "not tested",
+        "publication_approved": false
+      },
+      "apk_size_bytes": 21230877,
+      "downloaded_bytes_reverified": false
+    },
+    {
+      "origin": "ci_cpu",
+      "metadata": {
+        "application_id": "com.precisioncam.neurallab",
+        "version_code": 2,
+        "version_name": "0.2.1-cpu-lab-dev",
+        "min_sdk": 24,
+        "target_sdk": 37,
+        "label": "Precision CPU Control Lab",
+        "debuggable": true,
+        "permissions": [],
+        "native_abis": [
+          "arm64-v8a",
+          "armeabi-v7a",
+          "x86_64"
+        ],
+        "commit_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+        "source_dirty": false,
+        "ref": "refs/heads/p1/codex-camera-runtime",
+        "run_id": "39638340073",
+        "run_attempt": "1",
+        "model_assets": [
+          "assets/controls/blur_control.tflite",
+          "assets/controls/identity.tflite"
+        ],
+        "inference_runtime_present": true,
+        "photographic_enhancement_qualified": false,
+        "schema": 1,
+        "variant": "neuralLab",
+        "filename": "precision-cam-0.2.1-cpu-lab-dev-vc2-1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb-neuralLab.apk",
+        "apk_sha256": "915a0b0bf03e42fcb5269113ef6277a989179cb22c00cbe1797d107fbbd0e4d9",
+        "build_tools": "36.0.0",
+        "signature": {
+          "certificate_sha256": "35e527ba0d5b10e97665692d38b3dc39890b9dc14b8a403e41a3dd2e85606ffd",
+          "schemes": {
+            "v1": true,
+            "v2": true,
+            "v3": false,
+            "v3.1": false,
+            "v4": false
+          }
+        },
+        "alignment_verified": true,
+        "signing_warning_count": 14,
+        "phase": "p2",
+        "camera_functionality": "none; isolated authored CPU controls only",
+        "experimental_only": true,
+        "physical_installation": "not tested",
+        "publication_approved": false
+      },
+      "apk_size_bytes": 21230877,
+      "downloaded_bytes_reverified": true
+    },
+    {
+      "origin": "local_denoiser",
+      "metadata": {
+        "application_id": "com.precisioncam.denoiselab",
+        "version_code": 1,
+        "version_name": "0.2.3-denoise-lab-dev",
+        "min_sdk": 24,
+        "target_sdk": 37,
+        "label": "Precision Denoiser Lab",
+        "debuggable": true,
+        "permissions": [],
+        "native_abis": [
+          "arm64-v8a",
+          "armeabi-v7a",
+          "x86_64"
+        ],
+        "commit_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+        "source_dirty": false,
+        "ref": null,
+        "run_id": null,
+        "run_attempt": null,
+        "model_assets": [
+          "assets/denoise/dncnn.tflite"
+        ],
+        "inference_runtime_present": true,
+        "photographic_enhancement_qualified": false,
+        "schema": 1,
+        "variant": "denoiseLab",
+        "filename": "precision-cam-0.2.3-denoise-lab-dev-vc1-1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb-denoiseLab.apk",
+        "apk_sha256": "2ae842777f02c5e8d41d16db755579f432790fda672fdc0c8c817f5656563a3b",
+        "build_tools": "36.0.0",
+        "signature": {
+          "certificate_sha256": "80cbe446281e9e20c9b84c7881125994eefd49346888a08e8094940e65132d04",
+          "schemes": {
+            "v1": true,
+            "v2": true,
+            "v3": false,
+            "v3.1": false,
+            "v4": false
+          }
+        },
+        "alignment_verified": true,
+        "signing_warning_count": 14,
+        "phase": "p2",
+        "camera_functionality": "none; isolated trained grayscale reference test",
+        "experimental_only": true,
+        "physical_installation": "not tested",
+        "publication_approved": false
+      },
+      "apk_size_bytes": 23940911,
+      "downloaded_bytes_reverified": false
+    },
+    {
+      "origin": "ci_denoiser",
+      "metadata": {
+        "application_id": "com.precisioncam.denoiselab",
+        "version_code": 1,
+        "version_name": "0.2.3-denoise-lab-dev",
+        "min_sdk": 24,
+        "target_sdk": 37,
+        "label": "Precision Denoiser Lab",
+        "debuggable": true,
+        "permissions": [],
+        "native_abis": [
+          "arm64-v8a",
+          "armeabi-v7a",
+          "x86_64"
+        ],
+        "commit_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+        "source_dirty": false,
+        "ref": "refs/heads/p1/codex-camera-runtime",
+        "run_id": "39638340073",
+        "run_attempt": "1",
+        "model_assets": [
+          "assets/denoise/dncnn.tflite"
+        ],
+        "inference_runtime_present": true,
+        "photographic_enhancement_qualified": false,
+        "schema": 1,
+        "variant": "denoiseLab",
+        "filename": "precision-cam-0.2.3-denoise-lab-dev-vc1-1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb-denoiseLab.apk",
+        "apk_sha256": "f6158f6c79f0677b1db6f441552e5e6aa84a5d534e94a9d21e15b87097a75a53",
+        "build_tools": "36.0.0",
+        "signature": {
+          "certificate_sha256": "35e527ba0d5b10e97665692d38b3dc39890b9dc14b8a403e41a3dd2e85606ffd",
+          "schemes": {
+            "v1": true,
+            "v2": true,
+            "v3": false,
+            "v3.1": false,
+            "v4": false
+          }
+        },
+        "alignment_verified": true,
+        "signing_warning_count": 14,
+        "phase": "p2",
+        "camera_functionality": "none; isolated trained grayscale reference test",
+        "experimental_only": true,
+        "physical_installation": "not tested",
+        "publication_approved": false
+      },
+      "apk_size_bytes": 23924897,
+      "downloaded_bytes_reverified": true
+    }
+  ],
+  "ui_evidence": {
+    "photo-portrait.png": {
+      "filename": "photo-portrait.png",
+      "sha256": "671118628ac12e5e378733494a77506cc3b01ecef2cbb611d2d0feb52563bf02",
+      "width": 1080,
+      "height": 1920,
+      "source_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+      "origin_run_id": 39638340073,
+      "app_apk_sha256": "79c76c1952de0b6c18fb935cee3973e52888e143e5eecd5b88c0e871cf00dc6c",
+      "test_apk_sha256": "8b72a70a7c239dc602cfc6252c62452d76e4c9d06fc19a66d13daecb9a5ab895",
+      "scope": "Unedited UiAutomation capture of fixed CI virtual scene; no physical/private photograph"
+    },
+    "photo-landscape.png": {
+      "filename": "photo-landscape.png",
+      "sha256": "769bee4c88eb69ac5307b685f2ca9e75ee1454c9cbb883390393312e8d33d82f",
+      "width": 1920,
+      "height": 1080,
+      "source_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+      "origin_run_id": 39638340073,
+      "app_apk_sha256": "79c76c1952de0b6c18fb935cee3973e52888e143e5eecd5b88c0e871cf00dc6c",
+      "test_apk_sha256": "8b72a70a7c239dc602cfc6252c62452d76e4c9d06fc19a66d13daecb9a5ab895",
+      "scope": "Unedited UiAutomation capture of fixed CI virtual scene; no physical/private photograph"
+    },
+    "video-recording-portrait.png": {
+      "filename": "video-recording-portrait.png",
+      "sha256": "4e785f4e857c236f3aa7b6de0f757819b89879466a75b664567d5e2c78ae5f3a",
+      "width": 1080,
+      "height": 1920,
+      "source_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+      "origin_run_id": 39638340073,
+      "app_apk_sha256": "79c76c1952de0b6c18fb935cee3973e52888e143e5eecd5b88c0e871cf00dc6c",
+      "test_apk_sha256": "8b72a70a7c239dc602cfc6252c62452d76e4c9d06fc19a66d13daecb9a5ab895",
+      "scope": "Unedited UiAutomation capture of fixed CI virtual scene; no physical/private photograph"
+    },
+    "video-recording-landscape.png": {
+      "filename": "video-recording-landscape.png",
+      "sha256": "7c0681f75aa2eea351c8e3494532bab4a335c3f78a5487f25714d548aba2c8c7",
+      "width": 1920,
+      "height": 1080,
+      "source_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+      "origin_run_id": 39638340073,
+      "app_apk_sha256": "79c76c1952de0b6c18fb935cee3973e52888e143e5eecd5b88c0e871cf00dc6c",
+      "test_apk_sha256": "8b72a70a7c239dc602cfc6252c62452d76e4c9d06fc19a66d13daecb9a5ab895",
+      "scope": "Unedited UiAutomation capture of fixed CI virtual scene; no physical/private photograph"
+    },
+    "video-paused-portrait.png": {
+      "filename": "video-paused-portrait.png",
+      "sha256": "659fd996c37b1fd1f14a595956a72a4d572a3a894eda0561478aa271f0631580",
+      "width": 1080,
+      "height": 1920,
+      "source_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+      "origin_run_id": 39638340073,
+      "app_apk_sha256": "79c76c1952de0b6c18fb935cee3973e52888e143e5eecd5b88c0e871cf00dc6c",
+      "test_apk_sha256": "8b72a70a7c239dc602cfc6252c62452d76e4c9d06fc19a66d13daecb9a5ab895",
+      "scope": "Unedited UiAutomation capture of fixed CI virtual scene; no physical/private photograph"
+    },
+    "video-paused-landscape.png": {
+      "filename": "video-paused-landscape.png",
+      "sha256": "4f90d0163db5bd0a5a383793041a0c642ec2acf066c41ac3b5caf8157806c51d",
+      "width": 1920,
+      "height": 1080,
+      "source_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+      "origin_run_id": 39638340073,
+      "app_apk_sha256": "79c76c1952de0b6c18fb935cee3973e52888e143e5eecd5b88c0e871cf00dc6c",
+      "test_apk_sha256": "8b72a70a7c239dc602cfc6252c62452d76e4c9d06fc19a66d13daecb9a5ab895",
+      "scope": "Unedited UiAutomation capture of fixed CI virtual scene; no physical/private photograph"
+    },
+    "video-finalized-portrait.png": {
+      "filename": "video-finalized-portrait.png",
+      "sha256": "af0a05bc74fcda677a4fdb4330bfc1a1313ccf6d028fb3a69f7d032883084013",
+      "width": 1080,
+      "height": 1920,
+      "source_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+      "origin_run_id": 39638340073,
+      "app_apk_sha256": "79c76c1952de0b6c18fb935cee3973e52888e143e5eecd5b88c0e871cf00dc6c",
+      "test_apk_sha256": "8b72a70a7c239dc602cfc6252c62452d76e4c9d06fc19a66d13daecb9a5ab895",
+      "scope": "Unedited UiAutomation capture of fixed CI virtual scene; no physical/private photograph"
+    },
+    "video-finalized-landscape.png": {
+      "filename": "video-finalized-landscape.png",
+      "sha256": "5068b9d67b6fa6a7859ac041fddeb1c891233ab48bc4d5244712d10500a4f098",
+      "width": 1920,
+      "height": 1080,
+      "source_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+      "origin_run_id": 39638340073,
+      "app_apk_sha256": "79c76c1952de0b6c18fb935cee3973e52888e143e5eecd5b88c0e871cf00dc6c",
+      "test_apk_sha256": "8b72a70a7c239dc602cfc6252c62452d76e4c9d06fc19a66d13daecb9a5ab895",
+      "scope": "Unedited UiAutomation capture of fixed CI virtual scene; no physical/private photograph"
+    },
+    "mode-library-portrait.png": {
+      "filename": "mode-library-portrait.png",
+      "sha256": "092deae40c969809e24e3ef77e759c8b75b5976444476b07f6a46ae64fa0eb3a",
+      "width": 1080,
+      "height": 1920,
+      "source_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+      "origin_run_id": 39638340073,
+      "app_apk_sha256": "79c76c1952de0b6c18fb935cee3973e52888e143e5eecd5b88c0e871cf00dc6c",
+      "test_apk_sha256": "8b72a70a7c239dc602cfc6252c62452d76e4c9d06fc19a66d13daecb9a5ab895",
+      "scope": "Unedited UiAutomation capture of fixed CI virtual scene; no physical/private photograph"
+    },
+    "mode-library-landscape.png": {
+      "filename": "mode-library-landscape.png",
+      "sha256": "85687b250c44d522ca7cd7914208738f140660e12bbce462dc4cd612c64efad9",
+      "width": 1920,
+      "height": 1080,
+      "source_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+      "origin_run_id": 39638340073,
+      "app_apk_sha256": "79c76c1952de0b6c18fb935cee3973e52888e143e5eecd5b88c0e871cf00dc6c",
+      "test_apk_sha256": "8b72a70a7c239dc602cfc6252c62452d76e4c9d06fc19a66d13daecb9a5ab895",
+      "scope": "Unedited UiAutomation capture of fixed CI virtual scene; no physical/private photograph"
+    },
+    "settings-landscape-scrolled.png": {
+      "filename": "settings-landscape-scrolled.png",
+      "sha256": "d775edd1c7a53c75cb3c35277dc01e880ef3eeeef2d96652060ba784dda89b96",
+      "width": 1920,
+      "height": 1080,
+      "source_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+      "origin_run_id": 39638340073,
+      "app_apk_sha256": "79c76c1952de0b6c18fb935cee3973e52888e143e5eecd5b88c0e871cf00dc6c",
+      "test_apk_sha256": "8b72a70a7c239dc602cfc6252c62452d76e4c9d06fc19a66d13daecb9a5ab895",
+      "scope": "Unedited UiAutomation capture of fixed CI virtual scene; no physical/private photograph"
+    },
+    "mode-library-landscape-scrolled.png": {
+      "filename": "mode-library-landscape-scrolled.png",
+      "sha256": "2dd7a25cea0482405384c5dd8991859926b3a6dfcf4e5c21419fd0026154d3fe",
+      "width": 1920,
+      "height": 1080,
+      "source_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+      "origin_run_id": 39638340073,
+      "app_apk_sha256": "79c76c1952de0b6c18fb935cee3973e52888e143e5eecd5b88c0e871cf00dc6c",
+      "test_apk_sha256": "8b72a70a7c239dc602cfc6252c62452d76e4c9d06fc19a66d13daecb9a5ab895",
+      "scope": "Unedited UiAutomation capture of fixed CI virtual scene; no physical/private photograph"
+    },
+    "video-lifecycle-recovery.png": {
+      "filename": "video-lifecycle-recovery.png",
+      "sha256": "848c6148c2537baf8a781a971e8041161ef333712639b425f9f2f60f4b71d70c",
+      "width": 1080,
+      "height": 1920,
+      "source_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+      "origin_run_id": 39638340073,
+      "app_apk_sha256": "79c76c1952de0b6c18fb935cee3973e52888e143e5eecd5b88c0e871cf00dc6c",
+      "test_apk_sha256": "8b72a70a7c239dc602cfc6252c62452d76e4c9d06fc19a66d13daecb9a5ab895",
+      "scope": "Unedited UiAutomation capture of fixed CI virtual scene; no physical/private photograph"
+    },
+    "local_manual": "NOT RUN at final SHA; earlier obstructed Windows fixture recorded separately"
+  },
+  "physical_p2": "NOT RUN",
+  "legacy_physical_api23_28": "NOT RUN / UNVERIFIED",
+  "historical_local_obstruction_screenshot": {
+    "source_sha": "13380611dcc13c8f33b580398e6a3c9b168d9474",
+    "filename": "historical-local-system-ui-anr-1338061.png",
+    "sha256": "570b119a25ca4eb68b92922e510b51bc835b308336cbecc942aa989f009ab20a",
+    "scope": "Actual Windows test-AVD System UI ANR; not current-source UI acceptance or physical evidence"
+  },
+  "artifact_zip_downloads": [
+    {
+      "id": 12365467983,
+      "name": "p23-lab-apks-1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb-39638340073-1",
+      "source_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+      "run_id": 39638340073,
+      "api_digest": "sha256:4c71c14880b95d86503136713c8424cf3724337e412a8811298e546a4d891826",
+      "downloaded_zip_sha256": "4c71c14880b95d86503136713c8424cf3724337e412a8811298e546a4d891826",
+      "digest_verified": true
+    },
+    {
+      "id": 12364342902,
+      "name": "p23-lab-evidence-1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb-39638340073-1",
+      "source_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+      "run_id": 39638340073,
+      "api_digest": "sha256:2258afac0094098d0d3f49e217cb95b40f16da5fb307168667eecbb9a6bb838d",
+      "downloaded_zip_sha256": "2258afac0094098d0d3f49e217cb95b40f16da5fb307168667eecbb9a6bb838d",
+      "digest_verified": true
+    },
+    {
+      "id": 12363739986,
+      "name": "android-runtime-reports-1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb-39638347185-1",
+      "source_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+      "run_id": 39638347185,
+      "api_digest": "sha256:d5edb17e66853a752007621fa62bf7c55567d53686d2142031792a41f70b9827",
+      "downloaded_zip_sha256": "d5edb17e66853a752007621fa62bf7c55567d53686d2142031792a41f70b9827",
+      "digest_verified": true
+    },
+    {
+      "id": 12364240566,
+      "name": "contract-reports-1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb-39638347185-1",
+      "source_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+      "run_id": 39638347185,
+      "api_digest": "sha256:baacf302bf69a2da55c4ff4931997e43dd30291be7f28ab9ca6661d994b54afc",
+      "downloaded_zip_sha256": "baacf302bf69a2da55c4ff4931997e43dd30291be7f28ab9ca6661d994b54afc",
+      "digest_verified": true
+    }
+  ]
+}

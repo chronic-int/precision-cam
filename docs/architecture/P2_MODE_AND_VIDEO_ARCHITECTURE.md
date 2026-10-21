@@ -1,4 +1,4 @@
-# P2.1 mode and Video architecture
+# P2 mode and Video architecture
 
 Implementation reference: `p1/codex-camera-runtime`. This is experimental engineering,
 not production or physical-device qualification. The checkpoint report records exact
@@ -57,8 +57,14 @@ experimental floor is16MiB managed headroom. Disk reserves32MiB plus capacity fo
 three clip-sized portions; arithmetic subtracts/divides without overflowing free-
 space inputs. Normal limits are256MiB/10minutes; UNKNOWN or MODERATE reduce to
 64MiB/60seconds, and SEVERE/CRITICAL deny start. These bounds do not qualify native
-encoder peaks or thermal safety. Lowest advertised quality is the default; other
-advertised quality choices still require a successful fresh binding/admission.
+encoder peaks or thermal safety. `VideoQualityPolicy.select` prefers FHD, then HD/SD
+among actual advertised SDR candidates when thermal information is nominal/light
+and managed headroom is at least48MiB. UNKNOWN/MODERATE or lower headroom restricts
+selection to HD/SD; SEVERE/CRITICAL or less than16MiB selects none. QHD/UHD need
+explicit selection and at least96MiB; high-only advertising never auto-enables one.
+These are conservative experimental admission rules, not sustained encoder
+qualification. Binding rejection is camera-scoped, with bounded candidate fallback;
+actual session configuration and Record admission remain necessary.
 Severe thermal escalation also finalizes an existing clip with THERMAL_THROTTLED;
 critical uses the global cooldown path. A formerly longer clip is stopped at60s
 if information becomes unknown/moderate. A clip already configured for60s keeps
@@ -71,6 +77,13 @@ no inference runtime or trained model is introduced into the camera APK. Native
 stop/finalize and provider operations are not hard-preemptible; an indefinitely
 stalled vendor callback cannot truthfully be announced as completed. This remains
 a device-validation risk, not a reason to publish an open/incomplete MP4.
+
+STARTING and the recording ID are reserved synchronously before output-preparation
+I/O. Stop during preparation prevents a late native start; stale IDs/generations
+and inappropriate Pause/Resume callbacks cannot reactivate a recording.
+`RecordingTimings` records monotonic request→native Start, Stop→Finalize and
+Finalize→validated-storage intervals separately; missing timestamps stay unknown.
+Native elapsed recording time remains distinct from wall-clock publication latency.
 
 ## Durable media semantics
 
@@ -103,10 +116,16 @@ at risk on uninstall. No retained-media deletion or normal-app migration is auto
 ## Build identity and verification
 
 Camera baseline minSdk23 and applicationId com.precisioncam.app remain unchanged.
-Testing uses co-installable com.precisioncam.app.lab, version0.2.1-p2-lab-dev/code6.
+Testing uses co-installable com.precisioncam.app.lab, version0.2.3-p2-lab-dev/code8.
+Normal Debug is0.2.3-p2-dev/code8. Controlled signing requires an approved key and
+an explicitly allocated versionCode above8.
 The optional CPU module remains min24/com.precisioncam.neurallab, version
 0.2.1-cpu-lab-dev/code2. CI debug certificates remain ephemeral; future phone updates
 require checking the installed certificate and explicit test-session authorization.
+The read-only `tools/apk_install_preflight.py` never installs, clears data or
+exports media. UNKNOWN retention or a certificate mismatch blocks an existing update.
+The optional trained DnCNN lab is separately packaged as com.precisioncam.denoiselab,
+version0.2.3-denoise-lab-dev/code1, minSdk24, with no camera/runtime-model linkage.
 
 The P2 APK policy admits RECORD_AUDIO only for the camera P2 phase; P0/P1 and CPU
 permission policies remain restrictive. No network, location, background recording
@@ -121,3 +140,11 @@ API references: [CameraX Video capture](https://developer.android.com/media/came
 [Recorder](https://developer.android.com/reference/androidx/camera/video/Recorder),
 [VideoCapture resolution information](https://developer.android.com/reference/androidx/camera/video/VideoCapture),
 [VideoCapabilities](https://developer.android.com/reference/androidx/camera/video/VideoCapabilities).
+
+## P2.2 / P2.3 reference
+
+See the [Compose/hardening report](../coordination/P2_2_COMPOSE_IMPLEMENTATION_REPORT.md)
+and [advanced foundations](../coordination/P2_3_ADVANCED_MODES_REPORT.md) for exact
+source and evidence. The premium UI changes presentation without creating session
+evidence. OEM advertising, bounded Pro proposals and an isolated trained CPU chart
+experiment do not implement additional executable camera modes.

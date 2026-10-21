@@ -3,15 +3,23 @@
 A native Android camera foundation focused on reliable capture, truthful image
 processing, runtime feature detection and offline privacy.
 
-**Current stage: P2.1 experimental Photo and Video checkpoint.** Natural JPEG
-remains independent. Real CameraX Recorder MP4 capture, explicit optional audio,
-pause/resume, generation-safe mode changes and private media recovery are implemented
-and tested on API 29 emulators. This P2 revision has not been physically validated.
-The other 11 canonical modes remain explicitly planned in the build library and
-preserved in the complete product roadmap. RAW and photographic neural processing
-are unavailable. The working branch is `p1/codex-camera-runtime`; the full P2.2
-redesign and later P2 milestones remain separate deliveries. No release or protected
-branch promotion is implied. See the [P2.1 checkpoint report](docs/coordination/P2_1_MODE_AND_VIDEO_REPORT.md).
+**Current stage: P2.2 Photo/Video hardening and Obsidian Optics 2; P2.3 isolated foundations.**
+Natural JPEG remains independent. Real CameraX Recorder MP4 capture, optional audio,
+pause/resume, generation-safe mode changes and durable private recovery are tested
+on disposable API 29 emulators. The new interface is checked in both orientations
+and at 200% text. This revision has **no physical-device validation**.
+
+Photo and Video are the only executable camera modes. The other 11 remain Planned
+in the 13-mode library and preserved in the full roadmap. OEM/Pro capability
+inventory does not enable Portrait, Night, manual controls or RAW. A separately
+buildable trained DnCNN CPU laboratory uses a registered synthetic chart; no neural
+model/runtime enters the camera APK and no enhanced Photo profile is enabled.
+
+Work remains on `p1/codex-camera-runtime`, without release or protected-branch
+promotion. Read the [Compose/hardening report](docs/coordination/P2_2_COMPOSE_IMPLEMENTATION_REPORT.md),
+[advanced-mode report](docs/coordination/P2_3_ADVANCED_MODES_REPORT.md) and exact
+[private physical-test candidate](docs/coordination/P2_PHYSICAL_TEST_CANDIDATE.md).
+The [P2.1 report](docs/coordination/P2_1_MODE_AND_VIDEO_REPORT.md) is historical.
 
 ## Repository
 
@@ -73,7 +81,7 @@ The standalone APK command is:
 
 On Windows use `.\gradlew.bat :app:assembleDebug`. This produces the development
 preview at `app/build/outputs/apk/debug/app-debug.apk`, application ID
-`com.precisioncam.app`, version `0.2.1-p2-dev` / code `6`, minimum Android 6.0
+`com.precisioncam.app`, version `0.2.3-p2-dev` / code `8`, minimum Android 6.0
 (API 23). These are manifest/build properties, not evidence of device installation.
 See [APK build, internal artifacts and installation](docs/coordination/APK_BUILD_AND_INSTALL.md)
 and [signing and proposed release architecture](docs/architecture/APK_DISTRIBUTION.md).
@@ -82,7 +90,7 @@ candidate; persistent signing is blocked until the owner supplies an approved ke
 
 For an independently installable experiment, use `./gradlew :app:assembleLab`:
 `app/build/outputs/apk/lab/app-lab.apk`, `com.precisioncam.app.lab`, version
-`0.2.1-p2-lab-dev` / code `6`. It has separate private storage and does not migrate
+`0.2.3-p2-lab-dev` / code `8`. It has separate private storage and does not migrate
 the normal app's photographs. Do not install the normal debug APK over the owner's
 app or uninstall an existing Lab to bypass a certificate mismatch. Compare the
 installed and candidate certificates first. Audio is off initially; microphone
@@ -93,13 +101,21 @@ P2 verification adds:
 
 ```powershell
 python -m unittest discover -s tools -p 'test_*.py'
-.\gradlew.bat -PincludeNeuralLab=true -PcameraTestBuildType=lab verifyFoundationConfiguration verifyExperimentalIsolation :core:contracts:test :app:assembleLab :app:lintLab :app:assembleLabAndroidTest :lab:neural:assembleDebug :lab:neural:lintDebug :lab:neural:assembleDebugAndroidTest --no-daemon --console=plain --max-workers=2
+.\gradlew.bat -PincludeNeuralLab=true -PincludeDenoiseLab=true -PcameraTestBuildType=lab verifyFoundationConfiguration verifyExperimentalIsolation :core:contracts:test :app:assembleLab :app:lintLab :app:assembleLabAndroidTest :lab:neural:assembleDebug :lab:neural:lintDebug :lab:neural:assembleDebugAndroidTest :lab:denoise:assembleDebug :lab:denoise:lintDebug :lab:denoise:assembleDebugAndroidTest --no-daemon --console=plain --max-workers=2
 ```
 
 The guarded native harness `tools/run_android_laboratories.py --phase p2` requires
 an explicitly selected, allowlisted disposable emulator. It must never target an
 owner's phone. The private laboratory workflow retains source-bound APKs only after
 the native suites pass; artifact IDs, SHA-256 and signing identities are in the report.
+
+Optional CPU applications are separate from the camera APK: `com.precisioncam.neurallab`
+(identity/Gaussian controls, minSdk24) and `com.precisioncam.denoiselab` (trained,
+fixed-size grayscale DnCNN chart experiment, minSdk24). Neither is AI-enhanced
+photography. See the [model review](experiments/denoise/MODEL_REVIEW.md).
+Before any authorized Lab update, run the read-only
+[installation preflight](docs/coordination/LAB_INSTALL_PREFLIGHT.md). Do not uninstall
+an existing Lab or clear its media to resolve a certificate mismatch.
 
 Core contracts can be tested without an Android SDK:
 
@@ -120,7 +136,7 @@ P0 canonical APIs and historical supporting corrections are in the
 alignment evidence and review triage are in the
 [final technical handoff](docs/coordination/P0_CODEX_FINAL_HANDOFF.md).
 [P0_HARDENING_REPORT.md](docs/coordination/P0_HARDENING_REPORT.md) records the earlier
-assignment. Current implementation and actual test evidence are in the
+assignment. Historical P1 implementation and test evidence are in the
 [P1 implementation report](docs/coordination/P1_CODEX_IMPLEMENTATION_REPORT.md)
 and [Android runtime contract](docs/architecture/P1_ANDROID_RUNTIME.md).
 The earlier P1.9 follow-up introduced the modular Obsidian UI and bounded photographic
@@ -137,8 +153,8 @@ with high-resolution capture disabled pending qualification. Read the
 [experimental sprint report](docs/coordination/P1_12_EXPERIMENTAL_SPRINT_REPORT.md)
 and [laboratory guide](docs/coordination/P1_12_LABORATORY_GUIDE.md).
 The late UX/QA handoff is reconciled in the [technical alignment](docs/coordination/P1_10_ANTIGRAVITY_TECHNICAL_ALIGNMENT.md).
-Earlier physical results do not validate this build. Default identity is 0.2.1-p2-dev,
-versionCode 6; controlled candidates require an explicitly allocated code above 6.
+Earlier physical results do not validate this build. Default identity is 0.2.3-p2-dev,
+versionCode 8; controlled candidates require an explicitly allocated code above 8.
 GitHub Actions validates JVM contracts and Android compile/lint in separate jobs.
 An optional manual `emulator_tests` input also runs permission UI, CameraX and
 storage instrumentation on an isolated API 29 emulator. This remains separate
