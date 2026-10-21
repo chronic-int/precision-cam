@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 from apk_bundle import BUILD_TOOLS, manifest_policy, payload_policy, run, source_context
 
 
@@ -27,6 +28,27 @@ def summarize(output):
     return {'tests': cases, 'total': len(cases), 'declared': expected, 'complete': complete,
             'passed': sum(c['status'] == 'PASS' for c in cases), 'failed': failed,
             'not_run': sum(c['status'] == 'NOT RUN' for c in cases), 'status': 'PASS' if complete and not failed else 'FAIL'}
+
+
+def deadline_summary(output, seconds):
+    """Keep completed JUnit results and a controlled in-flight name, never a raw stack/log."""
+    if isinstance(output, bytes): output = output.decode('utf-8', errors='replace')
+    output = output or ''
+    result = summarize(output)
+    current, active = {}, None
+    for line in output.splitlines():
+        if line.startswith('INSTRUMENTATION_STATUS: '):
+            key, _, value = line.removeprefix('INSTRUMENTATION_STATUS: ').partition('=')
+            if key in {'class', 'test'}: current[key] = value
+        elif line.startswith('INSTRUMENTATION_STATUS_CODE: '):
+            code = line.removeprefix('INSTRUMENTATION_STATUS_CODE: ')
+            allowed = re.fullmatch(r'com\.precisioncam\.(?:app|neurallab)\.[A-Za-z0-9_$]+Test', current.get('class', '')) and re.fullmatch(r'[A-Za-z][A-Za-z0-9_]{0,159}', current.get('test', ''))
+            active = dict(current) if code == '1' and allowed else None
+            current = {}
+    # Even an OK trailer cannot turn a timed-out ADB/instrumentation invocation into PASS.
+    result.update(status='BLOCKED', complete=False, reason='instrumentation deadline',
+                  deadline_seconds=seconds, last_inflight=active)
+    return result
 
 
 CPU_KEYS = {'schema','app_version','android_api','control','model_sha256','backend','photographic_enhancement','physical_qualification',
@@ -96,12 +118,18 @@ def main():
         runner=['shell','am','instrument','-w','-r']
         if kind == 'lab' and args.storage_only:
             runner += ['-e','class','com.precisioncam.app.LabFileFirstTest,com.precisioncam.app.PhotoRepositoryTest,com.precisioncam.app.FeedbackReportTest']
+        # P2 now runs 28 cases, including both orientations, 200% text and real
+        # Recorder round trips. Bound the whole suite separately from unchanged
+        # per-case readiness deadlines and camera/processing safety policies.
+        deadline = 600 if kind == 'lab' and args.phase == 'p2' and not args.storage_only else 300
+        started = time.monotonic()
         try:
-            output=command(*runner,package+'.test/androidx.test.runner.AndroidJUnitRunner',timeout=300)
+            output=command(*runner,package+'.test/androidx.test.runner.AndroidJUnitRunner',timeout=deadline)
             summary=summarize(output)
-        except subprocess.TimeoutExpired:
+        except subprocess.TimeoutExpired as failure:
             command('shell','am','force-stop',package)
-            summary={'status':'BLOCKED','reason':'instrumentation deadline','tests':[]}
+            summary=deadline_summary(failure.stdout, deadline)
+        elapsed = (time.monotonic() - started) * 1000
         raw=command('logcat','-d','-v','raw','-s','P112Cpu:I','P112File:I','P21Video:I','P23Capabilities:I','*:S')
         samples=observations(raw)
         required = {'identityExecutesOnAndroidAndPreservesRegisteredPixels','gaussianExecutesAndMatchesReferenceButFailsTextureQualification','launchDoesNotInferUntilExplicitSessionOptInAndRun'} if kind == 'neuralLab' else (
@@ -117,7 +145,8 @@ def main():
         if missing:
             if summary['status'] != 'BLOCKED': summary['status']='FAIL'
             summary['required_cases_not_passed']=missing
-        report['runs'].append({'kind':kind,'package':package,'result':summary,'observations':samples})
+        report['runs'].append({'kind':kind,'package':package,'result':summary,'observations':samples,
+                              'instrumentation_deadline_seconds':deadline, 'instrumentation_elapsed_ms':elapsed})
         success &= summary['status']=='PASS'
     report['status']='PASS' if success else 'FAIL'
     args.output.parent.mkdir(parents=True,exist_ok=True)

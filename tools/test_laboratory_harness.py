@@ -1,5 +1,5 @@
 import unittest
-from run_android_laboratories import summarize, observations
+from run_android_laboratories import summarize, observations, deadline_summary
 
 
 class LaboratoryHarnessTest(unittest.TestCase):
@@ -20,3 +20,18 @@ class LaboratoryHarnessTest(unittest.TestCase):
         for data in ['{"control":"identity","serial_number":"private"}','{"control":"trained_model"}']:
             with self.assertRaises(ValueError):observations(data)
         self.assertEqual([{'control':'identity','photographic_enhancement':False}],observations('---- beginning\n{"control":"identity","photographic_enhancement":false}'))
+    def test_deadline_preserves_completed_cases_and_only_controlled_progress(self):
+        partial = self.output(end='', count=2) + ('INSTRUMENTATION_STATUS: class=com.precisioncam.app.ObsidianUiTest\n'
+            'INSTRUMENTATION_STATUS: test=doubleFontScaleKeepsShutterAndSheetDismissAccessible\n'
+            'INSTRUMENTATION_STATUS: stack=private path and raw diagnostics\nINSTRUMENTATION_STATUS_CODE: 1\n')
+        result = deadline_summary(partial.encode(), 600)
+        self.assertEqual(1, result['passed']); self.assertEqual('BLOCKED', result['status'])
+        self.assertFalse(result['complete']); self.assertEqual(600, result['deadline_seconds'])
+        self.assertEqual({'class':'com.precisioncam.app.ObsidianUiTest','test':'doubleFontScaleKeepsShutterAndSheetDismissAccessible'}, result['last_inflight'])
+        self.assertNotIn('private path', str(result))
+        unsafe = partial.replace('doubleFontScaleKeepsShutterAndSheetDismissAccessible','private/path')
+        self.assertIsNone(deadline_summary(unsafe, 600)['last_inflight'])
+    def test_deadline_cannot_promote_a_complete_trailer_or_empty_output_to_pass(self):
+        for raw in [self.output(), b'', None]:
+            result = deadline_summary(raw, 600)
+            self.assertEqual('BLOCKED', result['status']); self.assertFalse(result['complete'])
