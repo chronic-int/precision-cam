@@ -85,6 +85,10 @@ def main():
         for path in [apk,test_apk]:
             if 'Success' not in command('install','-r',path,timeout=120): raise RuntimeError('Lab installation was not acknowledged')
         command('logcat','-c')
+        if kind == 'lab' and args.phase == 'p2':
+            # Revocation can kill the target UID: reset this disposable emulator fixture
+            # before starting instrumentation, never from its running test process.
+            command('shell','pm','revoke',package,'android.permission.RECORD_AUDIO')
         runner=['shell','am','instrument','-w','-r']
         if kind == 'lab' and args.storage_only:
             runner += ['-e','class','com.precisioncam.app.LabFileFirstTest,com.precisioncam.app.PhotoRepositoryTest,com.precisioncam.app.FeedbackReportTest']
@@ -102,7 +106,7 @@ def main():
              'sessionOptInTelemetryAndBlockedCaptureRemainTruthfulInBothOrientations','liveBindingJpegPublicationSwitchAndLifecycleUseFreshEvidence',
              'compactControlsAndSettingsRemainAccessibleInPortraitAndLandscape'})
         if kind == 'lab' and args.phase == 'p2' and not args.storage_only:
-            required |= {'silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions', 'lifecycleInterruptsRecordingAndPreservesRecoverableOutputWithoutFalseSuccess', 'deniedMicrophoneDoesNotActivateAudioOrStartRecording', 'explicitAudioOptInRecordsAnActualAudioTrack', 'interruptedUnfinalizedBytesRemainPrivateAndNeverBecomePublished'}
+            required |= {'silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions', 'lifecycleInterruptsRecordingAndPreservesRecoverableOutputWithoutFalseSuccess', 'deniedMicrophoneDoesNotActivateAudioOrStartRecording', 'zzExplicitAudioOptInRecordsAnActualAudioTrack', 'interruptedUnfinalizedBytesRemainPrivateAndNeverBecomePublished'}
         passed={c['test'] for c in summary['tests'] if c['status']=='PASS'}
         missing=sorted(required-passed)
         if missing:

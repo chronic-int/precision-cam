@@ -15,10 +15,13 @@ import com.precisioncam.core.media.MediaOutput
 import com.precisioncam.core.video.*
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.FixMethodOrder
+import org.junit.runners.MethodSorters
 import org.junit.runner.RunWith
 
 /** Execute with the guarded disposable-emulator harness, never an unsolicited owner-phone install. */
 @RunWith(AndroidJUnit4::class)
+@FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class VideoRuntimeTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -45,7 +48,9 @@ class VideoRuntimeTest {
         tokens.forEach { token -> listOf("videos/$token.mp4", "video-journal/$token.json").forEach { java.io.File(context.filesDir, it).delete() } }
     }
     @Test fun silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions() {
-        permission(Manifest.permission.CAMERA, true); permission(Manifest.permission.RECORD_AUDIO, false)
+        permission(Manifest.permission.CAMERA, true)
+        assertEquals("Harness must reset microphone permission outside instrumentation", android.content.pm.PackageManager.PERMISSION_DENIED,
+            androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO))
         val before = java.io.File(context.filesDir, "video-journal").listFiles().orEmpty().map { it.name }.toSet()
         val uris = mutableSetOf<Uri>()
         try {
@@ -121,7 +126,9 @@ class VideoRuntimeTest {
         }
     }
     @Test fun deniedMicrophoneDoesNotActivateAudioOrStartRecording() {
-        permission(Manifest.permission.CAMERA, true); permission(Manifest.permission.RECORD_AUDIO, false)
+        permission(Manifest.permission.CAMERA, true)
+        assertEquals("Harness must reset microphone permission outside instrumentation", android.content.pm.PackageManager.PERMISSION_DENIED,
+            androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO))
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             await(scenario, "Initial preview", ::ready)
             scenario.onActivity { controller(it).setVideoAudio(true) }
@@ -130,7 +137,7 @@ class VideoRuntimeTest {
             assertEquals(RecordingState.IDLE, state.camera.video.phase)
         }
     }
-    @Test fun explicitAudioOptInRecordsAnActualAudioTrack() {
+    @Test fun zzExplicitAudioOptInRecordsAnActualAudioTrack() {
         permission(Manifest.permission.CAMERA, true); permission(Manifest.permission.RECORD_AUDIO, true)
         val before = java.io.File(context.filesDir, "video-journal").listFiles().orEmpty().map { it.name }.toSet()
         val uris = mutableSetOf<Uri>()
@@ -151,7 +158,7 @@ class VideoRuntimeTest {
             }
         } finally {
             val added = java.io.File(context.filesDir, "video-journal").listFiles().orEmpty().filterNot { it.name in before }.map { it.name.removeSuffix(".json") }.toSet()
-            clean(added, uris); permission(Manifest.permission.RECORD_AUDIO, false)
+            clean(added, uris)
         }
     }
 }
