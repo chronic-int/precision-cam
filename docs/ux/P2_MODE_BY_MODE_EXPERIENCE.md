@@ -39,7 +39,7 @@ This specification details the end-to-end user experience, interactive controls,
 - **Exit Path:** Swipe carousel to adjacent mode (`Portrait`, `Video`, `Pro`), tap Gallery thumbnail, or background application.
 
 ### 2. Preview Design & Viewport
-- **Aspect Framing:** Sensor-native 4:3 (`width : height = 3 : 4` portrait, `4 : 3` landscape). Letterboxed within Obsidian Void matte bars (`#040605`) with symmetrical `FIT_CENTER` scaling.
+- **Aspect Framing:** Sensor-native 4:3 orientation in portrait hold is displayed as **3:4** (`width : height = 3 : 4`, `412 × 549 dp` on 412 × 915 screen; landscape hold is `4 : 3`). Symmetrical letterbox bars in `CamColors.Void` (`#040605`).
 - **Overlays:** Zero static chrome inside the live image rectangle. Clean optical view.
 
 ### 3. Capture Controls & Shutter Deck
@@ -50,7 +50,7 @@ This specification details the end-to-end user experience, interactive controls,
 ### 4. Secondary Controls & Telemetry
 - **Top Instrument Capsule:** `[ Flash Auto ] · [ NATURAL · 8.0 MP ] · [ ⌄ Quick Settings ]`.
 - **Viewfinder Reticle:** Tap anywhere creates an AF/AE bracket reticle (`64dp`) with vertical EV compensation scrub slider.
-- **Lens Switcher Hub:** Centered above carousel: `[ 0.6× ]  ( 1.0× )  [ 2.0× ]`.
+- **Lens Switcher Hub:** Centered above carousel: `( 1× WIDE )` optical base, with digital zoom presets clearly badged (`[ 2× CROP ]`). Multi-lens physical routes appear only when verified on hardware.
 
 ### 5. Visual Feedback & Lifecycle
 ```mermaid
@@ -83,21 +83,20 @@ stateDiagram-v2
 - **Exit Path:** Swipe carousel away (blocked during active recording) or exit application.
 
 ### 2. Preview Design & Viewport
-- **Aspect Framing:** Cinema standard 16:9 (`width : height = 9 : 16` portrait, `16 : 9` landscape). Viewfinder expands slightly vertically to reflect the 16:9 crop factor.
+- **Aspect Framing:** Standard 16:9 video in portrait orientation is displayed as **9:16 portrait video** (`width : height = 9 : 16`, `412 × 732 dp`).
 - **Overlays:** During recording, a subtle `1.5dp` pulsing red border surrounds the active viewfinder frame.
 
 ### 3. Capture Controls & Shutter Deck
 - **Idle State:** Outer ring `80dp` white; Inner core solid `CamColors.RecordingRed` circle (`66dp`).
 - **Recording State:** Inner core morphs into a `32dp × 32dp` rounded square (`CamColors.RecordingRed`). Outer ring pulses gently (0.5 Hz).
-- **Snapshot Secondary Shutter:** A `40dp` white circular still-shutter appears to the left of the stop button, enabling full-resolution snapshot extraction during recording without breaking the video stream.
-- **Pause/Resume Trigger:** A `40dp` pause button appears to the right of the stop button.
+- **Secondary Trigger:** Dedicated Pause / Resume trigger (`40dp` button) appears on the right wing. No still snapshot button is rendered during recording, matching `CameraReducer` still-lockout rules.
 
 ### 4. Secondary Controls & Telemetry
 - **Top Instrument Capsule (Idle):** `[ FHD · 30fps · H.264 ] · [ Audio ON ]`.
 - **Recording HUD (Top Bar during Record):**
-  - Left: Blinking red recording dot + Running timecode (`CamTelemetry.Large`: `00:14:28.4`).
-  - Center: Live Audio VU Level Meter (Dynamic dual-channel bar showing `-40 dB` to `0 dB`).
-  - Right: Storage Headroom Time Remaining (`"28 min free"`).
+  - Left: Blinking red recording dot + Running timecode (`CamTelemetry.Large`: `REC 00:14`).
+  - Center: Audio status pill: `[ MIC ACTIVE · SDR ]` or `[ SILENT RECORDING ]`.
+  - Right: Quality & storage status: `[ FHD · STORAGE OK ]`.
 
 ### 5. Lifecycle & Finalization
 ```mermaid
@@ -126,18 +125,17 @@ stateDiagram-v2
 ## Mode 03: Portrait (`Optical Subject Isolation`)
 
 ### 1. User Goal & Entry/Exit
-- **User Goal:** Create expressive portraits of people, pets, or objects with natural, shallow depth-of-field separation and organic optical bokeh.
-- **Entry Path:** Swipe left on carousel from `Photo` to `Portrait`.
+- **User Goal:** Create expressive portraits with natural, shallow depth-of-field separation and organic optical bokeh.
+- **Entry Path:** Accessible via Tactical Mode Catalog (Planned P2.3).
 
 ### 2. Preview Design & Viewport
-- **Aspect Framing:** Standard 4:3.
-- **Depth Reticle:** A dynamic subject boundary box detects human faces or primary focal objects, tinting from `CamColors.Amber` to `CamColors.Sage` when subject distance is optimal (`0.8m – 2.0m`).
+- **Aspect Framing:** Standard 3:4 portrait aspect ratio.
+- **Framing Guide:** Subtle subject guide outline assisting with distance and composition without claiming unverified facial landmark locks.
 
 ### 3. Capture Controls & Secondary Telemetry
 - **Shutter:** Standard white photo shutter.
-- **Aperture Vernier Dial:** Positioned above the mode carousel: Simulated aperture control from $f/1.4$ (maximum separation) to $f/16$ (deep focus). Default anchor: $f/2.8$.
-- **Distance Guidance Pill:** Floating below the top capsule:
-  - `"Move further away"` (Subject closer than 0.5m).
+- **Blur Strength Vernier Dial:** Positioned above the mode carousel: Horizontal control for simulated depth of field from `0%` (sharp background) to `100%` (maximum bokeh). Default anchor: `50%`. Replaces fake optical f-stop numbers.
+- **Status Identity Pill:** Floating below top capsule: `[ PORTRAIT · OEM BOKEH ]`.
   - `"Move closer"` (Subject further than 3.0m).
   - `"Ready — Depth Acquired"` in `CamColors.Sage`.
 
@@ -270,4 +268,4 @@ Above the carousel sits the Pro Parameter Selector with 5 switchable dials:
 - **Post-Capture Review Sheet:**
   - Manual Corner Adjustment: 4 corner handles with magnifying loupes for millimeter-accurate positioning.
   - Filter Selection: `Color Document`, `Grayscale`, `B&W High-Contrast Threshold`.
-  - Multi-Page Flow: Tap `"Add Page"` or `"Finish & Save PDF"`.
+  - Multi-Page Flow: Tap `"Add Page"` or `"Finish & Save PDF"` (compiles standard scanned image PDF; no unverified OCR or PDF/A claimed).

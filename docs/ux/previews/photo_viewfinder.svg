@@ -14,16 +14,12 @@
       <stop offset="0%" stop-color="#B4D6BE" stop-opacity="0.15" />
       <stop offset="100%" stop-color="#000000" stop-opacity="0" />
     </radialGradient>
-    <filter id="subtleGlow" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="3" result="blur" />
-      <feComposite in="SourceGraphic" in2="blur" operator="over" />
-    </filter>
   </defs>
 
   <!-- Device Screen Frame -->
   <rect width="412" height="915" fill="url(#bgGrad)" />
 
-  <!-- Symmetrical 4:3 Sacred Viewfinder Stage (Width 412, Height 549.3 -> y: 88 to 637) -->
+  <!-- 3:4 Portrait Viewfinder Stage (Sensor 4:3 held in portrait -> 3:4 aspect, y: 88 to 637) -->
   <rect x="0" y="88" width="412" height="549" fill="url(#viewfinderGrad)" />
   <circle cx="206" cy="362" r="220" fill="url(#lensHighlight)" />
 
@@ -35,12 +31,10 @@
 
   <!-- Center Optical Reticle (Focus / Metering Target) -->
   <g transform="translate(182, 338)">
-    <!-- 4 Precision Corner Brackets (Locked Sage State) -->
     <path d="M 0,12 L 0,0 L 12,0" stroke="#B4D6BE" stroke-width="2" fill="none" stroke-linecap="round" />
     <path d="M 36,0 L 48,0 L 48,12" stroke="#B4D6BE" stroke-width="2" fill="none" stroke-linecap="round" />
     <path d="M 48,36 L 48,48 L 36,48" stroke="#B4D6BE" stroke-width="2" fill="none" stroke-linecap="round" />
     <path d="M 12,48 L 0,48 L 0,36" stroke="#B4D6BE" stroke-width="2" fill="none" stroke-linecap="round" />
-    <!-- Center Dot -->
     <circle cx="24" cy="24" r="2" fill="#B4D6BE" />
   </g>
 
@@ -51,13 +45,12 @@
     <path d="M 17,7 L 10,17 L 15,17 L 14,25 L 22,14 L 17,14 Z" stroke="#F5CA38" stroke-width="1.6" fill="none" stroke-linejoin="round" />
   </g>
 
-  <!-- Top Instrument Capsule (Center) -->
+  <!-- Top Instrument Capsule (Center) - Accurate Sensor Resolution Telemetry -->
   <g transform="translate(96, 34)">
     <rect width="220" height="40" rx="20" fill="#0A0D0B" fill-opacity="0.9" stroke="#FFFFFF" stroke-opacity="0.12" />
-    <text x="110" y="24" font-family="monospace" font-size="12" font-weight="600" fill="#F5F7F6" text-anchor="middle" letter-spacing="0.5">
+    <text x="110" y="24" font-family="monospace" font-size="11" font-weight="600" fill="#F5F7F6" text-anchor="middle" letter-spacing="0.5">
       NATURAL · JPEG · 8.0 MP
     </text>
-    <!-- Small downward disclosure chevron -->
     <path d="M 194,18 L 198,22 L 202,18" stroke="#9EAAA3" stroke-width="1.6" fill="none" stroke-linecap="round" />
   </g>
 
@@ -69,35 +62,32 @@
   </g>
 
   <!-- LOWER CONTROL ZONE: Starts at y: 645 -->
-  <!-- 1. Lens Selector Hub (Centered at y: 660) -->
+  <!-- 1. Honest Zoom Hub: 1x Physical Base + 2x Digital Crop identified honestly -->
   <g transform="translate(136, 650)">
     <rect width="140" height="34" rx="17" fill="#0A0D0B" fill-opacity="0.85" stroke="#FFFFFF" stroke-opacity="0.12" />
-    <!-- 0.6x -->
-    <text x="26" y="21" font-family="sans-serif" font-size="11" font-weight="500" fill="#9EAAA3" text-anchor="middle">.6</text>
-    <!-- 1.0x (Active Pill with Gold Ring) -->
-    <rect x="52" y="3" width="36" height="28" rx="14" fill="#181E1A" stroke="#F5CA38" stroke-width="1" />
-    <text x="70" y="21" font-family="monospace" font-size="12" font-weight="600" fill="#F5CA38" text-anchor="middle">1×</text>
-    <!-- 2.0x -->
-    <text x="114" y="21" font-family="sans-serif" font-size="11" font-weight="500" fill="#9EAAA3" text-anchor="middle">2</text>
+    <!-- 1.0x Physical Lens (Active Pill with Gold Ring) -->
+    <rect x="14" y="3" width="50" height="28" rx="14" fill="#181E1A" stroke="#F5CA38" stroke-width="1" />
+    <text x="39" y="21" font-family="monospace" font-size="11" font-weight="700" fill="#F5CA38" text-anchor="middle">1× WIDE</text>
+    <!-- 2.0x Digital Crop Presets -->
+    <text x="100" y="21" font-family="sans-serif" font-size="11" font-weight="500" fill="#9EAAA3" text-anchor="middle">2× CROP</text>
   </g>
 
   <!-- 2. Primary Mode Carousel (Centered at y: 720) -->
+  <!-- Truthful status: PHOTO & VIDEO implemented; others in More library -->
   <g transform="translate(0, 715)">
-    <!-- Modes: PRO · PORTRAIT · [ PHOTO ] · VIDEO · NIGHT -->
-    <text x="50" y="14" font-family="sans-serif" font-size="12" font-weight="500" fill="#9EAAA3" fill-opacity="0.6" text-anchor="middle">PRO</text>
-    <text x="125" y="14" font-family="sans-serif" font-size="12" font-weight="500" fill="#9EAAA3" fill-opacity="0.6" text-anchor="middle">PORTRAIT</text>
     <!-- Active Anchor Mode: PHOTO in Sage with Under-Pip -->
-    <text x="206" y="14" font-family="sans-serif" font-size="13" font-weight="700" fill="#B4D6BE" text-anchor="middle" letter-spacing="0.5">PHOTO</text>
-    <circle cx="206" cy="22" r="2" fill="#F5CA38" />
-    <text x="285" y="14" font-family="sans-serif" font-size="12" font-weight="500" fill="#9EAAA3" fill-opacity="0.6" text-anchor="middle">VIDEO</text>
-    <text x="355" y="14" font-family="sans-serif" font-size="12" font-weight="500" fill="#9EAAA3" fill-opacity="0.6" text-anchor="middle">NIGHT</text>
+    <text x="140" y="14" font-family="sans-serif" font-size="13" font-weight="700" fill="#B4D6BE" text-anchor="middle" letter-spacing="0.5">PHOTO</text>
+    <circle cx="140" cy="22" r="2" fill="#F5CA38" />
+    <!-- Implemented VIDEO Mode -->
+    <text x="216" y="14" font-family="sans-serif" font-size="12" font-weight="500" fill="#9EAAA3" text-anchor="middle">VIDEO</text>
+    <!-- MODES Drawer Entry -->
+    <text x="286" y="14" font-family="sans-serif" font-size="12" font-weight="500" fill="#9EAAA3" fill-opacity="0.6" text-anchor="middle">MODES</text>
   </g>
 
   <!-- 3. Primary Shutter Deck (y: 760 to 860) -->
   <!-- Left Wing: Media Review Portal -->
   <g transform="translate(36, 776)">
     <rect width="52" height="52" rx="14" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.15" />
-    <!-- Thumbnail preview placeholder -->
     <rect x="4" y="4" width="44" height="44" rx="10" fill="#243029" />
     <circle cx="26" cy="22" r="7" fill="#B4D6BE" fill-opacity="0.4" />
     <path d="M 10,42 L 20,30 L 32,42 Z" fill="#B4D6BE" fill-opacity="0.25" />
@@ -105,20 +95,17 @@
 
   <!-- Center Wing: The Kinetic Shutter Trigger -->
   <g transform="translate(166, 762)">
-    <!-- Outer Anchor Ring (80dp, stroke 3dp) -->
     <circle cx="40" cy="40" r="38.5" fill="none" stroke="#F5F7F6" stroke-width="3" />
-    <!-- Inner Core (66dp, solid fill) -->
     <circle cx="40" cy="40" r="33" fill="#F5F7F6" />
   </g>
 
   <!-- Right Wing: Camera Flip Trigger -->
   <g transform="translate(324, 776)">
     <circle cx="26" cy="26" r="26" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.15" />
-    <!-- Switch camera arrows -->
     <path d="M 18,20 A 9,9 0 0,1 34,20 M 34,32 A 9,9 0 0,1 18,32" stroke="#F5F7F6" stroke-width="1.8" fill="none" stroke-linecap="round" />
     <path d="M 31,17 L 34,20 L 31,23 M 21,29 L 18,32 L 21,35" stroke="#F5F7F6" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" />
   </g>
 
-  <!-- Bottom Android Navigation Bar Pill Indicator (y: 896) -->
+  <!-- Bottom Android Navigation Bar Pill (y: 896) -->
   <rect x="166" y="896" width="80" height="4" rx="2" fill="#FFFFFF" fill-opacity="0.3" />
 </svg>

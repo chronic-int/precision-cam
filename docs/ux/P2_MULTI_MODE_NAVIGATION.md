@@ -19,34 +19,37 @@ If all 13 modes were placed in a continuous horizontal scroll strip:
 - Crucial screen space would be consumed by text labels.
 
 Obsidian Optics 2.0 resolves this through a **Two-Tier Navigation Architecture**:
-1. **Tier 1: The Primary Mode Carousel:** Five high-velocity everyday modes (`PRO`, `PORTRAIT`, `PHOTO`, `VIDEO`, `NIGHT`) anchored by a `"MORE"` portal.
-2. **Tier 2: The Tactical Mode Library ("More" Sheet):** An organized, two-column tactical grid presenting the remaining eight specialized photographic instruments (`Pro Video`, `Panorama`, `Time-lapse`, `Slow Motion`, `Macro`, `High Resolution`, `RAW / DNG`, `Document`).
+1. **Tier 1: The Primary Mode Carousel:** High-velocity everyday modes (`[ PHOTO ]`, `VIDEO`, and `MODES` active in P2.2; expandable to full 5-slot carousel as modes qualify).
+2. **Tier 2: The Tactical Mode Catalog ("Modes" Sheet):** An organized, two-column tactical grid presenting the remaining specialized photographic instruments (`Portrait`, `Night`, `Pro Photo`, `Pro Video`, `Panorama`, `Time-lapse`, `Slow Motion`, `Macro`, `High Resolution`, `RAW / DNG`, `Document`) with truthful status badges (`ACTIVE ROUTE`, `PLANNED P2.3+`, or `HARDWARE LOCKED`).
 
 ```mermaid
 flowchart TD
-    subgraph "Tier 1: Primary Lower Carousel"
+    subgraph "Tier 1: Primary Lower Carousel (P2.2 Active)"
         direction LR
-        M1["PRO"] <--> M2["PORTRAIT"] <--> M3["[ PHOTO ]"] <--> M4["VIDEO"] <--> M5["NIGHT"] <--> M6["MORE..."]
+        M1["[ PHOTO ] (Active)"] <--> M2["VIDEO (Active)"] <--> M3["MODES (Catalog Portal)"]
     end
 
-    subgraph "Tier 2: Tactical Mode Library (Modal Sheet)"
+    subgraph "Tier 2: Tactical Mode Catalog (Modal Sheet)"
         direction TB
         subgraph "Cinema & Motion"
-            S1["Pro Video"]
-            S2["Time-lapse"]
-            S3["Slow Motion"]
+            S1["Pro Video · Planned P2.4"]
+            S2["Time-lapse · Planned P2.4"]
+            S3["Slow Motion · Hardware Locked"]
         end
         subgraph "Computational & Precision"
-            S4["Panorama"]
-            S5["Macro"]
-            S6["High Resolution"]
-            S7["RAW / DNG"]
-            S8["Document"]
+            S4["Portrait · Planned P2.3"]
+            S5["Night · Planned P2.3"]
+            S6["Pro Photo · Planned P2.4"]
+            S7["Macro · Planned P2.4"]
+            S8["High Resolution · Qual Req"]
+            S9["RAW / DNG · Planned P2.4"]
+            S10["Document · Planned P2.4"]
+            S11["Panorama · Planned P2.4"]
         end
     end
 
-    M6 ==>|Tap or Fling Right| Tier2
-    Tier2 -.->|One-Tap Selection| M3
+    M3 ==>|Tap or Fling Right| Tier2
+    Tier2 -.->|One-Tap Selection| M1
 ```
 
 ---

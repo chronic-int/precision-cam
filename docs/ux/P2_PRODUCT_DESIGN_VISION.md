@@ -81,17 +81,17 @@ flowchart LR
 ```
 
 ### Pillar 1: The Sacred Viewfinder
-- **Aspect Ratio Integrity:** The camera preview is rendered in strict `FIT_CENTER` mode with mathematically symmetrical letterboxing matte bars (`#040605` Obsidian Void). No dynamic sensor crop is ever hidden from the user.
+- **Aspect Ratio Integrity:** The camera preview is rendered in strict `FIT_CENTER` mode with mathematically symmetrical letterboxing matte bars (`#040605` Obsidian Void). Sensor 4:3 orientation in a vertical phone hold is displayed as **3:4** (`width : height = 3 : 4`); requested 16:9 video in vertical phone hold is displayed as **9:16** (`width : height = 9 : 16`). No dynamic sensor crop is hidden from the user, while recognizing that `FIT_CENTER` avoids UI distortion but optical framing must be verified against saved media due to OEM EIS/distortion differences.
 - **Clear Optical Stage:** The live preview rectangle is treated as a clean optical plane. No permanent buttons, telemetry pills, or banners may intersect the interior active composition rectangle. Overlays inside the viewfinder are strictly transient (AF/AE target reticle, document boundary quads, level gauge).
 
 ### Pillar 2: Unified Instrument Capsule (Top Zone)
 - Rather than a constellation of scattered buttons, all secondary settings and session telemetry are unified into a floating **Obsidian Instrument Capsule** anchored to the top letterbox bar.
-- Displays live capture parameters: `[NATURAL · JPEG · 8.0 MP]`.
-- A single tap or downward swipe expands the capsule into the **Quick Settings Tactical Sheet** (Aspect Ratio, Timer, Flash, Grid, Raw Bypass, Horizon Level).
+- Displays live capture parameters: `[NATURAL · JPEG · 8.0 MP]` for photo, or `[FHD · SDR · AUDIO]` for video.
+- A single tap or downward swipe expands the capsule into the **Quick Settings Tactical Sheet** (Aspect Ratio, Timer, Flash, Grid, Horizon Level).
 
 ### Pillar 3: Ergonomic Command & Capture Deck (Bottom Zone)
 - Over 95% of frequent capture actions are concentrated within the lower **Thumb-Arc Zone** (bottom 220 dp of the device screen).
-- Anchored by the **Primary Mode Carousel** (`PRO`, `PORTRAIT`, `PHOTO`, `VIDEO`, `NIGHT`, `MORE`), the physical **Kinetic Shutter Trigger**, the **Lens Selector Hub** (`0.6×`, `1×`, `2×`, `5×`), and the **Media Review Portal**.
+- Anchored by the **Primary Mode Carousel** (`PHOTO`, `VIDEO`, `MODES` active in P2.2; full 13-mode catalog in sheet), the physical **Kinetic Shutter Trigger**, the **Honest Zoom Selector** (`1× WIDE` optical base, digital zoom badged honestly), and the **Media Review Portal**.
 
 ### Pillar 4: Tactile Pro Vernier Controls
 - Horizontal rolling vernier ribbons replace standard linear sliders for manual parameters (ISO, Shutter Speed, Focus Distance, EV Bias, White Balance).

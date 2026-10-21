@@ -73,17 +73,19 @@ flowchart TD
 ### Phase 3: Dedicated Video Capture Implementation
 **Goal:** Transform the video button into a genuine, production-grade video recording experience with audio telemetry and deterministic finalization.
 
+> [!NOTE]
+> **P2.2 Build-Ready Handoff Note:** For the build-ready component removal and refactoring guidance matching the Codex P2.1 executable checkpoint (`f1f3599`), see [P2_2_DESIGN_EXECUTION_HANDOFF.md](P2_2_DESIGN_EXECUTION_HANDOFF.md) and [P2_2_FINAL_VISUAL_DIRECTION.md](../ux/P2_2_FINAL_VISUAL_DIRECTION.md).
+
 - [ ] **Task 3.1: Video Capture Session Binding (`RecordingSession.kt` Integration)**
   - Bind CameraX `VideoCapture` and `Recorder` using verified `VideoProfile` in `CameraCoordinator`.
   - Wire `RecordingState` (`IDLE`, `STARTING`, `RECORDING`, `FINALIZING`, `FINALIZED`, `FAILED`) to UI state.
 - [ ] **Task 3.2: High-Visibility Recording HUD (`VideoRecordingHud.kt`)**
-  - Render blinking red dot (`10dp`) with sine breath glow + running timecode in `CamTelemetry.Large` (`00:14:28.4`).
-  - Implement dynamic stereo audio VU meters (`-40 dB` to `0 dB`) reading live microphone amplitude buffers.
-  - Calculate storage headroom time remaining based on active bitrate and free disk bytes.
-- [ ] **Task 3.3: Dual Recording Shutter Deck (`CameraControls.kt`)**
+  - Render blinking red dot (`10dp`) with sine breath glow + running timecode in `CamTelemetry.Large` (`REC 00:14`).
+  - Implement honest microphone indicator (`[ MIC ACTIVE · SDR ]` or `[ SILENT RECORDING ]`).
+  - Display discovered quality and storage status (`[ FHD · STORAGE OK ]`).
+- [ ] **Task 3.3: Dedicated Recording Shutter Deck (`CameraControls.kt`)**
   - Morph center shutter from solid red circle (`66dp`) to a `32dp × 32dp` rounded square (`CamColors.RecordingRed`, corner radius `6dp`) during recording.
-  - Add secondary white still snapshot button (`44dp`) on left wing to extract JPEG frames during active recording.
-  - Add pause/resume button (`44dp`) on right wing.
+  - Add pause/resume button (`44dp`) on right wing. No still snapshot button rendered during recording.
 - [ ] **Task 3.4: Audio Permissions & Deterministic Finalization Protocol**
   - If `RECORD_AUDIO` is denied, allow explicit silent video capture with amber notification: `[ Silent Recording Only ]`.
   - On stop tap, display circular progress spinner on stop button until MP4 moov atom is closed, preventing corrupt files.
@@ -109,14 +111,14 @@ flowchart TD
 ### Phase 5: Specialized Flagship Modes
 **Goal:** Build out the interaction models for Portrait, Document, Macro, and RAW modes.
 
-- [ ] **Task 5.1: Portrait Mode & Aperture Vernier (`PortraitScreen.kt`)**
+- [ ] **Task 5.1: Portrait Mode & Blur Strength Vernier (`PortraitScreen.kt`)**
   - Bind OEM CameraX `ExtensionMode.PORTRAIT` where verified.
-  - Implement face tracking reticle and distance guidance pill (`Ready`, `Too Close`, `Move Away`).
-  - Implement simulated aperture vernier dial ($f/1.4$ to $f/16$ with $f/2.8$ default).
+  - Implement subject framing guide wireframe.
+  - Implement honest Blur Strength vernier slider (`0%` to `100%` with `50%` default), replacing fake optical f-stops.
 - [ ] **Task 5.2: Document Mode & Perspective Rectification (`DocumentScanScreen.kt`)**
   - Implement OpenCV/native boundary quadrangle detection tracking paper corners with animated green polygon.
   - Build post-capture rectification review sheet with 4 corner drag handles and $2.5\times$ magnifying loupes.
-  - Add multi-page scanning flow and PDF compilation.
+  - Compile standard scanned image PDF or JPEG without unverified OCR claims.
 - [ ] **Task 5.3: RAW / DNG Direct Sensor Capture (`RawDngSession.kt`)**
   - Bind `StreamRole.STILL` `RAW_SENSOR` and package output with paired `TotalCaptureResult` into compliant Adobe DNG files.
 

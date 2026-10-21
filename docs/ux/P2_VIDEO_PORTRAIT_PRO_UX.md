@@ -27,23 +27,23 @@ Video in Precision Cam is an autonomous media pipeline with independent encoder 
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│ 🔴 00:14:28.4    [-18 dB ▇▇▇▇▇▇░░░░]        [ 28 min free ] │
+│ 🔴 REC 00:14     [ MIC ACTIVE · SDR ]      [ FHD · OK ]     │
 ├─────────────────────────────────────────────────────────────┤
 │                                                             │
 │                                                             │
-│                 VIEWFINDER (16:9 CINEMA STAGE)              │
-│                Subtle 1.5dp Pulsing Red Border              │
+│                 VIEWFINDER (9:16 PORTRAIT VIDEO)            │
+│                 1.5dp Pulsing Recording Border              │
 │                                                             │
 │                                                             │
 ├─────────────────────────────────────────────────────────────┤
-│                     LENS ZOOM CONTROLS                      │
-│                    [ 1.0× ]    [ 2.0× ]                     │
+│                    PRIMARY MODE CAROUSEL                    │
+│                 PHOTO    [ VIDEO ]    MODES                 │
+│                              •                              │
 ├─────────────────────────────────────────────────────────────┤
 │                                                             │
-│   ┌────────┐              ┌────────┐             ┌────────┐ │
-│   │  (📷)  │              │  [ ⏹ ]  │             │  (⏸)   │ │
-│   │Snapshot│              │  STOP  │             │ Pause  │ │
-│   └────────┘              └────────┘             └────────┘ │
+│         [ Gallery ]             [ ⏹ ]              ( ⏸ )     │
+│          (Locked)               STOP               Pause    │
+│                                                             │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -51,20 +51,17 @@ Video in Precision Cam is an autonomous media pipeline with independent encoder 
 When recording is initiated, the standard top bar transforms into the **High-Visibility Recording HUD**:
 1. **Pulsing Recording Status & Timecode:**
    - An active red circular pip (`CamColors.RecordingRed`, `10dp`) pulses via a sine curve (1.2s cycle) next to the active timecode.
-   - Timecode is formatted in `CamTelemetry.Large` as `HH:MM:SS.d` (e.g. `00:14:28.4`) with fixed-width numerals.
-2. **Dynamic Stereo Audio VU Meter:**
-   - A dual-channel horizontal decibel meter (Left/Right) rendered in `CamColors.Glass` with active level bars.
-   - Levels from `-40 dB` to `-6 dB` render in `CamColors.Sage`.
-   - Peaks from `-6 dB` to `0 dB` turn `CamColors.Amber`.
-   - Clipping at `0 dB` flashes `CamColors.Alert`.
-3. **Storage Headroom Monitor:**
-   - Continuous background calculation of remaining flash storage based on active bitrate (e.g., 25 Mbps for 1080p H.264).
-   - Displayed as `CamTelemetry.Small`: `"28 min free"`.
+   - Timecode is formatted in `CamTelemetry.Large` as `REC %02d:%02d` (e.g. `REC 00:14`) reading native `video.elapsedNanos`.
+2. **Truthful Audio Feedback:**
+   - Center pill displays `[ MIC ACTIVE · SDR ]` when microphone permission is granted and audio requested, or `[ SILENT RECORDING ]` when mic is denied or disabled. No fake stereo VU meters.
+3. **Discovered Quality & Storage Headroom:**
+   - Right pill displays verified CameraX SDR quality (`FHD`, `HD`, `SD`) and storage status (`STORAGE OK` or `LOW STORAGE`). No fake minute-remaining estimates.
 
-### 2.2 Dual Shutter & Control Deck
+### 2.2 Shutter & Control Deck
 - **Stop Trigger (Center):** The outer `80dp` ring pulses gently in red; the inner core is a `32dp × 32dp` rounded square (`CamColors.RecordingRed`, corner radius `6dp`). Tapping immediately triggers finalization.
-- **Still Snapshot Trigger (Left Wing):** A `44dp` circular white shutter button. Tapping it extracts a full-resolution JPEG frame from the active sensor stream without dropping video frames or interrupting audio.
-- **Pause / Resume Trigger (Right Wing):** A `44dp` circular button with pause bars (`||`). Tapping toggles `RecordingState.PAUSED` without closing the output file container.
+- **Pause / Resume Trigger (Right Wing):** A `44dp` circular button with pause bars (`||`) when recording or play triangle (`▶`) when paused. Tapping toggles `RecordingState.PAUSED` without closing the output file container.
+- **Still Snapshot Trigger Removed:** In accordance with `CameraReducer` still-lockout rules, still capture during video recording is disabled.
+- **Control Lockouts:** Mode switching, camera flip, and gallery review are visibly locked and disabled (`alpha = 0.35`) during recording.
 
 ### 2.3 Audio Permissions & Silent Recording Protocol
 - If `RECORD_AUDIO` permission is not granted, Precision Cam does **not** crash or block video capture.
@@ -82,51 +79,48 @@ stateDiagram-v2
     FINALIZING --> FINALIZED : MP4 moov atom written & closed
     FINALIZED --> IDLE : Media committed to MediaStore
     FINALIZING --> FAILED : Disk error / crash
-    FAILED --> RECOVERY : Partial stream recovery via RecoverableMedia
+    FAILED --> RECOVERY : Partial stream recovery via RetainedVideo
 ```
 
 ---
 
 ## 3. Portrait & Depth Isolation Experience
 
-The Portrait experience simulates the optical characteristics of wide-aperture portrait prime lenses ($50mm$ $f/1.4$, $85mm$ $f/1.8$) using verified hardware depth maps or OEM Bokeh extensions (`ExtensionMode.PORTRAIT`).
+The Portrait experience is designed around verified OEM CameraX Bokeh extensions (`ExtensionMode.PORTRAIT`) or verified depth streams.
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│              [ READY — DEPTH ACQUIRED ]                     │
+│                 [ PORTRAIT · OEM BOKEH ]                    │
 ├─────────────────────────────────────────────────────────────┤
 │                                                             │
 │                         ┌──────┐                            │
 │                         │ [👤] │                            │
 │                         └──────┘                            │
-│                     Subject Reticle                         │
+│                   Subject Framing Guide                     │
 │                                                             │
 ├─────────────────────────────────────────────────────────────┤
-│                  APERTURE VERNIER DIAL                      │
-│           f/1.4   f/2.0  ( f/2.8 )  f/4.0   f/5.6           │
+│                 BLUR STRENGTH VERNIER DIAL                  │
+│             BLUR   ───●──────────   50%                     │
 ├─────────────────────────────────────────────────────────────┤
 │         [ Gallery ]         (( SHUTTER ))         [ Flip ]  │
 └─────────────────────────────────────────────────────────────┘
 ```
 
-### 3.1 Subject Detection & Distance Guidance Reticle
-- As the user frames a subject, the computer vision engine tracks facial and upper-torso landmarks, rendering a soft-cornered tracking reticle.
-- **Intelligent Distance Guidance:**
-  - *Under 0.5 meters:* Top prompt displays `[ Move Further Away ]` with amber reticle.
-  - *Over 3.0 meters:* Top prompt displays `[ Move Closer ]`.
-  - *Optimal Distance (0.8m – 2.0m):* Top prompt flashes `[ Ready — Depth Acquired ]` in `CamColors.Sage`; reticle snaps to green.
+### 3.1 Subject Framing Guide
+- As the user frames a subject, a subtle framing guide reticle assists with subject positioning.
+- No unverified "Face Acquired" or "Depth Acquired" status is displayed unless real Camera2/OEM extension metadata is emitted.
 
-### 3.2 Simulated Aperture Vernier Dial
-Positioned in the lower thumb-arc deck, this horizontal rotary dial allows the photographer to dial in optical depth of field:
-- Range: $f/1.4$ (extreme shallow depth, creamy bokeh balls) to $f/16$ (pan-focus landscape depth).
-- Default preset: $f/2.8$.
-- As the dial rotates, the live viewfinder adjusts its synthetic preview blur in real time, accompanied by subtle haptic detents (`CLOCK_TICK`).
+### 3.2 Honest Blur Strength Vernier Control
+Phone cameras have fixed physical apertures. To maintain total technical truth, the fake "$f/1.4 - f/16$" aperture dial is replaced with an honest **Blur Strength** control:
+- Range: `0%` (sharp optical focal plane) to `100%` (maximum qualified bokeh separation).
+- Default preset: `50%`.
+- Numeric readout badge displays exact percentage with tactile micro-detents (`CLOCK_TICK`).
 
 ### 3.3 Honest Fallback for Unsupported Hardware (`QA-05`)
-If the host device lacks an active OEM Bokeh extension and cannot compute a depth map:
-- The aperture dial is disabled with a subtle lock icon.
-- An informative diagnostic message appears: `"Hardware depth sensing unavailable on this sensor. Capturing standard optical focal plane."`
-- The system never applies crude whole-image blur.
+If the host device lacks an active OEM Bokeh extension (`Feature.PORTRAIT_EXTENSION`) and cannot compute a depth map:
+- The blur strength slider is disabled with a subtle lock icon.
+- An informative diagnostic message appears: `"Hardware Bokeh Unavailable on this sensor. Capturing standard optical focal plane."`
+- The system never applies crude whole-image Gaussian blur.
 
 ---
 
@@ -206,4 +200,4 @@ Immediately following capture, the user is presented with a full-screen review s
    - *B&W Threshold:* High-contrast black-and-white photocopy effect, ideal for signatures and text.
 3. **Multi-Page Sequencing & Export:**
    - Single tap on `"Add Page"` returns to the viewfinder to scan subsequent pages.
-   - Tap `"Finish"` compiles all scanned pages into a standard, searchable PDF document stored in the public `Documents/Precision Cam/` directory.
+   - Tap `"Finish"` compiles all scanned pages into a standard **Scanned Image PDF** (or high-contrast JPEG sequence) stored in the public `Documents/Precision Cam/` directory. No unverified OCR text layer or PDF/A conformance is claimed.

@@ -42,17 +42,17 @@ The standard mobile portrait layout is optimized for swift, secure, one-handed s
 ├─────────────────────────────────────────────────────────────┤
 │                                                             │
 │                                                             │
-│                 SACRED VIEWFINDER (4:3)                     │
-│                 Symmetrical Letterboxing                    │
+│                 SACRED VIEWFINDER (3:4)                     │
+│                 Sensor 4:3 in Portrait Hold                 │
 │                 Zero Persistent Buttons                     │
 │                                                             │
 │                                                             │
 ├─────────────────────────────────────────────────────────────┤
-│                     LENS SELECTOR HUB                       │
-│                     [ .6 ]  ( 1× )  [ 2 ]                   │
+│                     HONEST ZOOM SELECTOR                    │
+│                    ( 1× WIDE )    [ 2× CROP ]               │
 ├─────────────────────────────────────────────────────────────┤
 │                    PRIMARY MODE CAROUSEL                    │
-│           PRO  ·  PORTRAIT  ·  [ PHOTO ]  ·  VIDEO  ·  NIGHT│
+│                 [ PHOTO ]    VIDEO    MODES                 │
 ├─────────────────────────────────────────────────────────────┤
 │                                                             │
 │         [ Gallery ]         (( SHUTTER ))         [ Flip ]  │

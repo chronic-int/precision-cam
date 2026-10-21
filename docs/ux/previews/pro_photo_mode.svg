@@ -17,7 +17,7 @@
   <!-- Device Screen Frame -->
   <rect width="412" height="915" fill="url(#bgGrad)" />
 
-  <!-- 4:3 Viewfinder Stage (y: 88 to 637) -->
+  <!-- 3:4 Viewfinder Stage (Sensor 4:3 held in portrait -> 3:4 aspect, y: 88 to 637) -->
   <rect x="0" y="88" width="412" height="549" fill="url(#proGrad)" />
 
   <!-- Over-Exposed Highlight Area with Zebra Stripes -->
@@ -32,34 +32,32 @@
   <!-- Live Luminance Histogram Overlay (Top Right Viewfinder, y: 104) -->
   <g transform="translate(296, 104)">
     <rect width="100" height="48" rx="8" fill="#0A0D0B" fill-opacity="0.85" stroke="#FFFFFF" stroke-opacity="0.15" />
-    <!-- Histogram Waveform -->
     <path d="M 10,40 Q 20,38 30,30 T 50,14 T 70,25 T 90,40 Z" fill="#F5F7F6" fill-opacity="0.25" stroke="#F5F7F6" stroke-width="1.2" />
-    <!-- Clip indicator dot -->
     <circle cx="92" cy="14" r="2.5" fill="#E05246" />
     <text x="12" y="16" font-family="monospace" font-size="9" fill="#9EAAA3">HISTO</text>
   </g>
 
-  <!-- TOP BAR: Status & Parameter Readout Capsule -->
-  <g transform="translate(76, 34)">
-    <rect width="260" height="40" rx="20" fill="#0A0D0B" fill-opacity="0.9" stroke="#FFFFFF" stroke-opacity="0.12" />
-    <text x="130" y="24" font-family="monospace" font-size="12" font-weight="600" fill="#F5CA38" text-anchor="middle" letter-spacing="0.5">
-      ISO 200 · 1/250s · EV 0.0 · 5500K
+  <!-- TOP BAR: Status & Verified Capabilities Capsule -->
+  <g transform="translate(66, 34)">
+    <rect width="280" height="40" rx="20" fill="#0A0D0B" fill-opacity="0.9" stroke="#FFFFFF" stroke-opacity="0.12" />
+    <text x="140" y="24" font-family="monospace" font-size="11" font-weight="600" fill="#F5CA38" text-anchor="middle" letter-spacing="0.5">
+      ISO 200 · 1/250s · EV 0.0 · VERIFIED
     </text>
   </g>
 
   <!-- LOWER CONTROL ZONE: Starts at y: 640 -->
-  <!-- 1. Pro Parameter Selector Chips (y: 644) -->
+  <!-- 1. Pro Parameter Selector Chips (y: 644) - Gated to verified capabilities -->
   <g transform="translate(26, 644)">
-    <!-- EV -->
+    <!-- EV (Verified) -->
     <rect x="0" y="0" width="60" height="26" rx="13" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.1" />
     <text x="30" y="17" font-family="sans-serif" font-size="11" font-weight="600" fill="#9EAAA3" text-anchor="middle">EV</text>
-    <!-- SEC -->
+    <!-- SEC (Verified) -->
     <rect x="70" y="0" width="65" height="26" rx="13" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.1" />
     <text x="102" y="17" font-family="sans-serif" font-size="11" font-weight="600" fill="#9EAAA3" text-anchor="middle">SEC</text>
-    <!-- ISO (ACTIVE CHIP IN GOLD) -->
+    <!-- ISO (ACTIVE CHIP IN GOLD - Verified) -->
     <rect x="145" y="0" width="70" height="26" rx="13" fill="#181E1A" stroke="#F5CA38" stroke-width="1.2" />
     <text x="180" y="17" font-family="sans-serif" font-size="11" font-weight="700" fill="#F5CA38" text-anchor="middle">ISO</text>
-    <!-- AF -->
+    <!-- AF (Variable Focus Verified) -->
     <rect x="225" y="0" width="65" height="26" rx="13" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.1" />
     <text x="257" y="17" font-family="sans-serif" font-size="11" font-weight="600" fill="#9EAAA3" text-anchor="middle">AF</text>
     <!-- WB -->
@@ -67,11 +65,10 @@
     <text x="330" y="17" font-family="sans-serif" font-size="11" font-weight="600" fill="#9EAAA3" text-anchor="middle">WB</text>
   </g>
 
-  <!-- 2. Tactile Horizontal Vernier Dial Ribbon (y: 680 to 726) -->
+  <!-- 2. Tactile Horizontal Vernier Dial Ribbon (y: 678 to 726) -->
   <g transform="translate(16, 678)">
     <rect width="380" height="46" rx="12" fill="#0A0D0B" fill-opacity="0.95" stroke="#FFFFFF" stroke-opacity="0.12" />
     
-    <!-- Minor & Major Ticks across the vernier ruler -->
     <!-- 50 -->
     <line x1="40" y1="18" x2="40" y2="38" stroke="#9EAAA3" stroke-width="1.5" />
     <text x="40" y="14" font-family="monospace" font-size="10" fill="#9EAAA3" text-anchor="middle">50</text>
@@ -103,13 +100,11 @@
 
   <!-- 3. Primary Mode Carousel (y: 736) -->
   <g transform="translate(0, 736)">
-    <!-- Active PRO Mode in Sage with Gold Pip -->
     <text x="50" y="14" font-family="sans-serif" font-size="13" font-weight="700" fill="#B4D6BE" text-anchor="middle" letter-spacing="0.5">PRO</text>
     <circle cx="50" cy="22" r="2" fill="#F5CA38" />
-    <text x="125" y="14" font-family="sans-serif" font-size="12" font-weight="500" fill="#9EAAA3" fill-opacity="0.6" text-anchor="middle">PORTRAIT</text>
-    <text x="206" y="14" font-family="sans-serif" font-size="12" font-weight="500" fill="#9EAAA3" fill-opacity="0.6" text-anchor="middle">PHOTO</text>
-    <text x="285" y="14" font-family="sans-serif" font-size="12" font-weight="500" fill="#9EAAA3" fill-opacity="0.6" text-anchor="middle">VIDEO</text>
-    <text x="355" y="14" font-family="sans-serif" font-size="12" font-weight="500" fill="#9EAAA3" fill-opacity="0.6" text-anchor="middle">NIGHT</text>
+    <text x="140" y="14" font-family="sans-serif" font-size="12" font-weight="500" fill="#9EAAA3" text-anchor="middle">PHOTO</text>
+    <text x="216" y="14" font-family="sans-serif" font-size="12" font-weight="500" fill="#9EAAA3" text-anchor="middle">VIDEO</text>
+    <text x="286" y="14" font-family="sans-serif" font-size="12" font-weight="500" fill="#9EAAA3" fill-opacity="0.6" text-anchor="middle">MODES</text>
   </g>
 
   <!-- 4. Shutter Deck (y: 776 to 860) -->
@@ -121,7 +116,6 @@
     <circle cx="40" cy="40" r="38.5" fill="none" stroke="#F5F7F6" stroke-width="3" />
     <circle cx="40" cy="40" r="33" fill="#F5F7F6" />
   </g>
-  <!-- Pro Reset to Auto Button -->
   <g transform="translate(324, 786)">
     <circle cx="26" cy="26" r="26" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.15" />
     <text x="26" y="30" font-family="sans-serif" font-size="11" font-weight="700" fill="#F5CA38" text-anchor="middle">AUTO</text>

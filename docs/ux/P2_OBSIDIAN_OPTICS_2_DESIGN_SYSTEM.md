@@ -94,10 +94,10 @@ val CamTelemetry = TextStyle(
 | `Typography.bodyMedium` | 13.sp | 18.sp | Normal | `CamFontFamily` | Diagnostic error text, capability explanations |
 | `Typography.labelLarge` | 13.sp | 16.sp | Bold | `CamFontFamily` | Mode carousel active label (all-caps) |
 | `Typography.labelMedium` | 11.sp | 14.sp | Medium | `CamFontFamily` | Inactive mode carousel labels, lens pill badges |
-| `CamTelemetry.Large` | 16.sp | 20.sp | SemiBold | `CamMonoFamily` | Video running timecode (`00:14:28`) |
+| `CamTelemetry.Large` | 16.sp | 20.sp | SemiBold | `CamMonoFamily` | Video running timecode (`REC 00:14`) |
 | `CamTelemetry.Medium` | 13.sp | 16.sp | SemiBold | `CamMonoFamily` | Active zoom ratio (`1.0×`), ISO (`ISO 200`) |
 | `CamTelemetry.Small` | 11.sp | 14.sp | Medium | `CamMonoFamily` | Shutter speed (`1/250`), EV readout (`+0.3`) |
-| `CamTelemetry.Micro` | 9.sp | 12.sp | Normal | `CamMonoFamily` | Sensor dimensions (`3264×2448`), audio level dB |
+| `CamTelemetry.Micro` | 9.sp | 12.sp | Normal | `CamMonoFamily` | Sensor dimensions (`3264×2448`), elapsed seconds |
 
 ---
 
@@ -109,12 +109,14 @@ val CamTelemetry = TextStyle(
 - **Background:** `CamColors.Glass` (`#0A0D0BE6`) with `1dp` border of `CamColors.Hairline`.
 - **Contents:**
   - Left: Quick Flash status indicator (32×32 dp touch target).
-  - Center: Capsule Telemetry Badge: `[ NATURAL · 8.0 MP ]` in `CamTelemetry.Small`.
+  - Center: Capsule Telemetry Badge: `[ NATURAL · 8.0 MP ]` in `CamTelemetry.Small` for Photo, or `[ FHD · SDR · AUDIO ]` for Video.
   - Right: Quick Settings disclosure arrow (`CHEVRON_DOWN`, rotates 180° when open).
 - **Behavior:** Tap anywhere on the capsule expands the full Quick Settings Tactical Sheet.
 
 ### 4.2 The Sacred Viewfinder (`ViewfinderStage`)
-- **Aspect Framing:** Standard 4:3 (`width : height = 3 : 4` in portrait). Letterboxed inside `CamColors.Void` letterbox bars.
+- **Aspect Framing:**
+  - *Photo Mode (3:4 Portrait Stage):* Sensor 4:3 orientation in a vertical phone hold is displayed as **3:4** (`width : height = 3 : 4`, `412 × 549 dp` on 412 × 915 viewport). Symmetrical letterbox bars in `CamColors.Void`.
+  - *Video Mode (9:16 Portrait Stage):* Requested 16:9 video in vertical phone hold is displayed as **9:16** (`width : height = 9 : 16`, `412 × 732 dp` on 412 × 915 viewport). Sits between 91dp matte bars with 1.5dp pulsing red border during recording.
 - **Rules of Non-Occlusion:**
   - Viewfinder interior area is 100% free of static control buttons.
   - Interactive touch zones: Single tap triggers AF/AE target reticle. Pinch triggers fluid continuous zoom.
@@ -128,19 +130,18 @@ val CamTelemetry = TextStyle(
   - *AF/AE Lock (Long Press):* Corner brackets form a solid square; small lock icon appears above reticle with text `"AF/AE LOCKED"`.
 - **Integrated EV Offset Bar:** Vertical slider track attached to the right edge of the reticle (12dp offset, 80dp track height), featuring a sun icon (`SUN`) that tracks the photographer's vertical thumb drag.
 
-### 4.4 Lens Selector Hub (`LensSelector`)
+### 4.4 Honest Zoom Selector Hub (`LensSelector`)
 - **Placement:** Centered horizontally, anchored `16dp` above the Mode Carousel.
 - **Container:** Horizontal pill with `CamColors.Glass` background, `36dp` height.
-- **Buttons:** Circular lens chips (`0.6×`, `1×`, `2×`, `5×`).
-  - Chip Size: `30dp × 30dp` (Touch target expanded to `44dp × 44dp`).
-  - Selected Chip: Solid `CamColors.Container` background, highlighted with `CamColors.Gold` typography and subtle `1dp` border.
-  - Inactive Chip: Transparent background, `CamColors.Secondary` text.
+- **Physical vs Digital Zoom Truth:**
+  - Physical lens chips require verified `controls.physicalRoutes` with multiple physical cameras.
+  - On single physical lens hardware (e.g. Infinix X6840), the hub displays `( 1× WIDE )` as the verified optical base and identifies digital zoom presets honestly (`2× CROP`).
 
 ### 4.5 Primary Mode Carousel (`ModeCarousel`)
 - **Placement:** Anchored `18dp` above the Shutter Deck.
 - **Height:** `44dp`.
 - **Structure:** Horizontally scrollable snap list.
-- **Spacing:** `24dp` between mode centers.
+- **Modes:** `PHOTO`, `VIDEO`, `MODES` active in P2.2.
 - **Visual Presentation:**
   - Active Mode: Rendered in `CamColors.Sage`, font weight `Bold`, all-caps. Positioned exactly at screen horizontal center. Anchored by a 3dp circular indicator dot (`SagePip`) positioned 4dp beneath the label.
   - Inactive Modes: Rendered in `CamColors.Secondary`, font weight `Medium`, opacity 65%.
@@ -170,7 +171,7 @@ The shutter trigger is the physical heart of Precision Cam:
 - **Video Shutter Dynamics:**
   - Idle: Outer ring white (`CamColors.Ink`), Inner core solid `CamColors.RecordingRed` circle (`66dp`).
   - Recording: Outer ring pulses red (0.5 Hz breath). Inner core animates via Compose shape morphing into a `32dp × 32dp` rounded square (`CamColors.RecordingRed`, corner radius `6dp`).
-  - Snapshot Trigger: Small circular photo button (`40dp`) appears to the left of the stop button during active video recording, allowing simultaneous still frame capture without interrupting video encoding.
+  - Secondary Trigger: Dedicated Pause/Resume trigger (`44dp`) sits on right wing. No still snapshot button is rendered during recording, matching `CameraReducer` still-lockout rules.
 
 ### 4.7 Pro Vernier Dial Ribbon (`VernierRibbon`)
 - **Placement:** Sits above the mode carousel in Pro Photo and Pro Video modes.
