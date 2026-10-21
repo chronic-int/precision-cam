@@ -1,0 +1,164 @@
+package com.precisioncam.app
+
+import android.Manifest
+import android.content.pm.ActivityInfo
+import android.graphics.Rect
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.precisioncam.app.camera.CameraUiState
+import com.precisioncam.core.camera.*
+import com.precisioncam.core.video.*
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Actual Compose semantics, bounds, input and native Recorder; only the guarded test emulator. */
+@RunWith(AndroidJUnit4::class)
+class ObsidianUiTest {
+    private var activeScenario: ActivityScenario<MainActivity>? = null
+    private val instrument = InstrumentationRegistry.getInstrumentation()
+    private val context = instrument.targetContext
+    private fun shell(command: String) = instrument.uiAutomation.executeShellCommand(command).use {
+        java.io.FileInputStream(it.fileDescriptor).use { stream -> stream.readBytes().toString(Charsets.UTF_8).trim() }
+    }
+    private fun camera(activity: MainActivity) = ViewModelProvider(activity)[CameraViewModel::class.java].camera
+    private fun snapshot(scenario: ActivityScenario<MainActivity>): CameraUiState {
+        var value: CameraUiState? = null; scenario.onActivity { value = camera(it).ui }; return value!!
+    }
+    private fun await(scenario: ActivityScenario<MainActivity>, check: (CameraUiState) -> Boolean): CameraUiState {
+        val end = android.os.SystemClock.elapsedRealtime() + 40_000
+        while (android.os.SystemClock.elapsedRealtime() < end) { val value = snapshot(scenario); if (check(value)) return value; Thread.sleep(100) }
+        throw AssertionError("UI/runtime did not reach expected state: ${snapshot(scenario).camera}")
+    }
+    private fun nodes(): List<AccessibilityNodeInfo> {
+        val queue = java.util.ArrayDeque<AccessibilityNodeInfo>(); val result = mutableListOf<AccessibilityNodeInfo>()
+        instrument.uiAutomation.rootInActiveWindow?.let(queue::add)
+        while (queue.isNotEmpty()) {
+            val n = queue.removeFirst()
+            if (!n.refresh()) continue // Query the live provider, not UiAutomation's cached pre-click node.
+            result += n; repeat(n.childCount) { n.getChild(it)?.let(queue::add) }
+        }
+        return result
+    }
+    private fun find(label: String): AccessibilityNodeInfo {
+        val end = android.os.SystemClock.elapsedRealtime() + 10_000
+        while (android.os.SystemClock.elapsedRealtime() < end) {
+            nodes().firstOrNull { it.isVisibleToUser && (it.contentDescription?.toString() == label || it.text?.toString() == label) }?.let { return it }
+            Thread.sleep(100)
+        }
+        val state = activeScenario?.let(::snapshot)
+        val labels = nodes().filter { it.isVisibleToUser && it.packageName?.toString() == context.packageName }
+            .mapNotNull { (it.contentDescription ?: it.text)?.toString() }.take(30)
+        throw AssertionError("Missing visible Compose control: $label; root=${instrument.uiAutomation.rootInActiveWindow?.packageName}; preview=${state?.camera?.preview}; video=${state?.camera?.video?.phase}; error=${state?.camera?.video?.interruption}; visible=$labels")
+    }
+    private fun click(label: String) {
+        var n: AccessibilityNodeInfo? = find(label)
+        repeat(3) { n?.let { node ->
+            if (node.isEnabled && node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }) {
+                assertTrue(node.performAction(AccessibilityNodeInfo.ACTION_CLICK)); instrument.waitForIdleSync(); return
+            }
+            n = node.parent
+        } }
+        fail("No enabled action: $label")
+    }
+    private fun modeAction(label: String) {
+        val carousel = find("Camera mode carousel")
+        val action = carousel.actionList.firstOrNull { it.label?.toString() == label }
+        assertNotNull("Accessible mode alternative $label", action)
+        assertTrue(carousel.performAction(action!!.id)); instrument.waitForIdleSync()
+    }
+    private fun target(label: String): Rect {
+        val bounds = Rect().also(find(label)::getBoundsInScreen)
+        val minimum = (48 * context.resources.displayMetrics.density).toInt() - 2
+        assertTrue("$label minimum target", bounds.width() >= minimum && bounds.height() >= minimum)
+        val root = Rect().also(instrument.uiAutomation.rootInActiveWindow!!::getBoundsInScreen)
+        assertTrue("$label clipped by window", root.contains(bounds)); return bounds
+    }
+    private fun actionEnabled(label: String): Boolean {
+        val labelNode = find(label)
+        // A static label can remain enabled inside a disabled clickable tab.
+        // Test the actual action ancestor, as the click helper does.
+        return generateSequence(labelNode) { it.parent }.take(4)
+            .firstOrNull { it.isClickable || it.actionList.any { action -> action.id == AccessibilityNodeInfo.ACTION_CLICK } }?.isEnabled ?: false
+    }
+    private fun ready(value: CameraUiState) = value.camera.preview == PreviewLifecycle.ACTIVE && !value.controlsBusy
+    private fun orient(scenario: ActivityScenario<MainActivity>, orientation: Int) {
+        scenario.onActivity { it.requestedOrientation = orientation }
+        val expected = if (orientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) android.content.res.Configuration.ORIENTATION_PORTRAIT else android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val end = android.os.SystemClock.elapsedRealtime() + 10_000
+        while (android.os.SystemClock.elapsedRealtime() < end) {
+            var actual = 0; scenario.onActivity { actual = it.resources.configuration.orientation }
+            if (actual == expected) return
+            Thread.sleep(100)
+        }
+        fail("Requested orientation was not applied")
+    }
+
+    @Test fun carouselCapsuleRecordingAndSheetsStayTruthfulInBothOrientations() {
+        shell("pm grant ${context.packageName} ${Manifest.permission.CAMERA}")
+        val generated = mutableSetOf<android.net.Uri>()
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                activeScenario = scenario
+                for (orientation in listOf(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)) {
+                    orient(scenario, orientation)
+                    val first = await(scenario, ::ready)
+                    assertTrue("A failed Video bind must retain explicit Photo navigation", com.precisioncam.app.ui.navigationEnabled(first.copy(camera = first.camera.copy(mode = CameraMode.VIDEO, preview = PreviewLifecycle.ERROR))))
+                    val preview = Rect().also(find(context.getString(R.string.live_viewfinder))::getBoundsInScreen)
+                    val shutter = target(context.getString(R.string.take_photo))
+                    assertFalse("Static shutter must not occlude preview", Rect.intersects(preview, shutter))
+                    val capsule = target(context.getString(R.string.quick_settings))
+                    assertFalse("Capsule must not occlude preview", Rect.intersects(preview, capsule))
+                    click(context.getString(R.string.quick_settings))
+                    target(context.getString(R.string.close_panel))
+                    click(context.getString(R.string.grid_label)); click(context.getString(R.string.close_panel))
+                    assertEquals("Decorative settings must not rebind", first.camera.generation, snapshot(scenario).camera.generation)
+                    modeAction("Switch to Video")
+                    await(scenario) { ready(it) && it.camera.mode == CameraMode.VIDEO }
+                    click("Record silent video")
+                    await(scenario) { it.camera.video.phase == RecordingState.RECORDING && it.recording.elapsedNanos > 500_000_000 }
+                    assertFalse("Mode navigation must be disabled while recording", find("Camera mode carousel").actionList.any { it.label?.toString()?.startsWith("Switch to") == true })
+                    val semanticsDeadline = android.os.SystemClock.elapsedRealtime() + 3_000
+                    while (actionEnabled("Photo") && android.os.SystemClock.elapsedRealtime() < semanticsDeadline) Thread.sleep(50)
+                    assertFalse("Photo tab action must describe its disabled state", actionEnabled("Photo"))
+                    assertFalse("Settings must not cover Stop", find(context.getString(R.string.quick_settings)).isEnabled)
+                    target("Stop recording"); click("Pause")
+                    await(scenario) { it.camera.video.phase == RecordingState.PAUSED }
+                    click("Resume"); await(scenario) { it.camera.video.phase == RecordingState.RECORDING }
+                    click("Stop recording")
+                    val finalized = await(scenario) { !it.camera.video.busy && !it.recording.storageBusy }
+                    assertTrue(finalized.camera.video.result.toString(), finalized.camera.video.result is RecordingResult.Published)
+                    generated += android.net.Uri.parse((finalized.camera.video.result as RecordingResult.Published).media.uri.value)
+                    target("Review video")
+                    modeAction("Switch to Photo"); await(scenario) { ready(it) && it.camera.mode == CameraMode.PHOTO }
+                    target(context.getString(R.string.take_photo))
+                    modeAction("Open camera modes")
+                    find("Camera modes"); find("Planned · not active")
+                    assertEquals(CameraMode.PHOTO, snapshot(scenario).camera.mode)
+                    click(context.getString(R.string.close_panel))
+                }
+            }
+        } finally { generated.forEach { context.contentResolver.delete(it, null, null) } }
+    }
+
+    @Test fun doubleFontScaleKeepsShutterAndSheetDismissAccessible() {
+        val original = shell("settings get system font_scale").takeIf { it.matches(Regex("[0-9.]+")) } ?: "1.0"
+        shell("pm grant ${context.packageName} ${Manifest.permission.CAMERA}")
+        try {
+            shell("settings put system font_scale 2.0")
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                activeScenario = scenario
+                for (orientation in listOf(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)) {
+                    orient(scenario, orientation)
+                    await(scenario, ::ready)
+                    target(context.getString(R.string.take_photo)); target(context.getString(R.string.quick_settings))
+                    click(context.getString(R.string.quick_settings)); target(context.getString(R.string.close_panel))
+                    click(context.getString(R.string.close_panel))
+                }
+            }
+        } finally { shell("settings put system font_scale $original") }
+    }
+}

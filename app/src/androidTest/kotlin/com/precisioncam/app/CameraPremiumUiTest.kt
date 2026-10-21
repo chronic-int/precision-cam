@@ -46,6 +46,7 @@ class CameraPremiumUiTest {
                     instrumentation.uiAutomation.rootInActiveWindow?.let(queue::add)
                     while (queue.isNotEmpty()) {
                         val node = queue.removeFirst()
+                        if (!node.refresh()) continue
                         if ((node.contentDescription?.toString() == label || node.text?.toString() == label) && node.isVisibleToUser && (!progress || node.rangeInfo != null)) {
                             if (!clickable) return node
                             // Material text buttons expose their label as a child of the action node.
@@ -65,11 +66,17 @@ class CameraPremiumUiTest {
                 throw AssertionError("Missing visible UI node: $label")
             }
             fun target(label: String) {
-                val node = find(label)
-                val bounds = Rect().also(node::getBoundsInScreen)
                 val minimum = (48 * context.resources.displayMetrics.density).toInt() - 2
-                assertTrue("$label width", bounds.width() >= minimum)
-                assertTrue("$label height", bounds.height() >= minimum)
+                val deadline = android.os.SystemClock.elapsedRealtime() + 5_000
+                var bounds: Rect
+                do {
+                    bounds = Rect().also(find(label, clickable = true)::getBoundsInScreen)
+                    if (bounds.width() >= minimum && bounds.height() >= minimum) break
+                    // Native idle is not the end of a Compose sheet's enter animation.
+                    Thread.sleep(50)
+                } while (android.os.SystemClock.elapsedRealtime() < deadline)
+                assertTrue("$label width ${bounds.width()} minimum $minimum", bounds.width() >= minimum)
+                assertTrue("$label height ${bounds.height()} minimum $minimum", bounds.height() >= minimum)
                 val root = Rect().also { instrumentation.uiAutomation.rootInActiveWindow!!.getBoundsInScreen(it) }
                 assertTrue("$label outside window", root.contains(bounds))
                 android.util.Log.i("P19Layout", "$label target=${bounds.width()}x${bounds.height()}px; minimum=${minimum}px")

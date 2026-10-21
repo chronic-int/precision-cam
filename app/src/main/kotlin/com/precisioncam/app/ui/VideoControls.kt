@@ -9,7 +9,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -23,43 +23,14 @@ import com.precisioncam.core.camera.*
 import com.precisioncam.core.video.*
 import java.util.Locale
 
-@Composable internal fun ModeNavigation(model: CameraUiState, select: (CameraMode) -> Unit, library: () -> Unit) {
-    val enabled = !model.camera.photo.busy && !model.camera.video.busy && !model.captureInFlight && !model.ioBusy && !model.recording.storageBusy &&
-        model.camera.foreground && model.camera.permissionGranted && !model.camera.thermalBlocked
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        for (mode in listOf(CameraMode.PHOTO, CameraMode.VIDEO)) TextButton(onClick = { select(mode) }, enabled = enabled,
-            modifier = Modifier.heightIn(min = 48.dp).semantics { selected = model.camera.mode == mode }) {
-            Text(if (mode == CameraMode.PHOTO) "Photo" else "Video", color = if (model.camera.mode == mode) CamColors.Gold else CamColors.Secondary)
-        }
-        TextButton(onClick = library, modifier = Modifier.heightIn(min = 48.dp)) { Text("Modes") }
-    }
-}
-
-@Composable internal fun ModeLibrary(dismiss: () -> Unit) {
-    AlertDialog(onDismissRequest = dismiss, title = { Text("Camera modes") }, text = {
-        Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Photo and Video are implemented. Availability still depends on the selected camera and a successful session. Other modes cannot capture in this build.")
-            ModeCatalog.modes.forEach { mode -> Text("${mode.identity.name.replace('_', ' ')} · ${if (mode.implementation == ModeImplementation.IMPLEMENTED) "Available route; session required" else "Planned — not active"}") }
-        }
-    }, confirmButton = { TextButton(onClick = dismiss) { Text("Close") } })
-}
-
 @Composable internal fun VideoCaptureDeck(model: CameraUiState, controller: CameraCoordinator, landscape: Boolean,
     ready: Boolean, review: () -> Unit) {
     val phase = model.camera.video.phase
     val recording = phase in setOf(RecordingState.RECORDING, RecordingState.PAUSED)
     val start = ready && !model.controlsBusy && !model.camera.video.busy && !model.recording.storageBusy
     val stop = phase in setOf(RecordingState.STARTING, RecordingState.RECORDING, RecordingState.PAUSED)
-    val button: @Composable () -> Unit = {
-        val label = if (stop) "Stop recording" else if (model.recording.audioRequested) "Record video with audio" else "Record silent video"
-        Box(Modifier.size(76.dp).border(3.dp, CamColors.Ink, CircleShape)
-            .clickable(enabled = start || stop, role = Role.Button, onClick = { if (stop) controller.stopVideo() else controller.startVideo() })
-            .semantics { contentDescription = label; if (!start && !stop) disabled() }, contentAlignment = Alignment.Center) {
-            Box(Modifier.size(if (stop) 28.dp else 58.dp).background(if (start || stop) CamColors.Alert else CamColors.Secondary,
-                if (stop) RoundedCornerShape(6.dp) else CircleShape))
-            if (phase == RecordingState.FINALIZING || model.recording.storageBusy) CircularProgressIndicator(Modifier.size(50.dp), color = CamColors.Ink)
-        }
-    }
+    val button: @Composable () -> Unit = { VideoShutter(stop, start, model.recording.audioRequested, phase == RecordingState.STARTING, phase == RecordingState.FINALIZING,
+        phase == RecordingState.FINALIZING || model.recording.storageBusy, controller::startVideo, controller::stopVideo) }
     val secondary: @Composable () -> Unit = {
         if (recording) TextButton(onClick = { if (phase == RecordingState.PAUSED) controller.resumeVideo() else controller.pauseVideo() },
             enabled = !model.recording.controlPending, modifier = Modifier.sizeIn(minWidth = 56.dp, minHeight = 48.dp)) {
@@ -71,9 +42,29 @@ import java.util.Locale
             (model.recording.lastPublished != null || model.recording.retained.isNotEmpty()), action = review)
     }
     if (landscape) Column(Modifier.width(104.dp).fillMaxHeight().background(CamColors.Base).padding(vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) { Text("VIDEO", color = CamColors.Alert); secondary(); button(); gallery() }
-    else Row(Modifier.fillMaxWidth().height(112.dp).padding(horizontal = 30.dp).background(CamColors.Base),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) { secondary(); button(); gallery() }
+    else Row(Modifier.fillMaxWidth().height(112.dp).padding(horizontal = 16.dp).background(CamColors.Base),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) { gallery(); button(); secondary() }
+}
+
+/** Primitive state and a fresh action node across start/stop; pointer and TalkBack use the same live action. */
+@Composable private fun VideoShutter(stop: Boolean, start: Boolean, audio: Boolean, preparing: Boolean, finalizing: Boolean, working: Boolean,
+    record: () -> Unit, finish: () -> Unit) {
+    val action by rememberUpdatedState(if (stop) finish else record)
+    val label = when { preparing -> "Cancel video preparation"; stop -> "Stop recording"; finalizing -> "Finalizing video"; working -> "Video storage busy"; audio -> "Record video with audio"; else -> "Record silent video" }
+    key(stop, preparing, finalizing) {
+        Box(Modifier.size(CamMetrics.Shutter).border(3.dp, CamColors.Ink, CircleShape)
+            .clickable(enabled = start || stop, role = Role.Button, onClick = { action() })
+            .clearAndSetSemantics {
+                contentDescription = label; role = Role.Button
+                if (!start && !stop) disabled()
+                onClick { if (start || stop) { action(); true } else false }
+            }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(if (stop) 28.dp else 58.dp).background(if (start || stop) CamColors.RecordingRed else CamColors.Secondary,
+                if (stop) RoundedCornerShape(6.dp) else CircleShape))
+            if (working) CircularProgressIndicator(Modifier.size(50.dp), color = CamColors.Ink)
+        }
+    }
 }
 
 @Composable internal fun VideoStatus(model: CameraUiState, modifier: Modifier = Modifier) {
@@ -81,38 +72,21 @@ import java.util.Locale
     val seconds = video.elapsedNanos / 1_000_000_000
     val elapsed = String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60)
     val message = when {
-        video.blockers.isNotEmpty() -> "Recording blocked: ${video.blockers.joinToString()}"
-        video.error != null -> "Recording: ${video.error}. ${if (video.retained.isNotEmpty()) "Private output retained; review before retrying." else "No saved recording confirmed."}"
         phase == RecordingState.STARTING -> "Preparing video — not recording yet"
         phase == RecordingState.FINALIZING -> "Finalizing video — not yet saved"
+        phase == RecordingState.RECORDING -> "REC $elapsed · ${if (video.audioRequested) "Audio requested" else "Silent"}${if (video.error != null) " · Control issue: ${video.error}" else ""}"
+        phase == RecordingState.PAUSED -> "PAUSED $elapsed${if (video.error != null) " · Control issue: ${video.error}" else ""}"
         video.storageBusy -> "Checking video storage"
-        phase == RecordingState.RECORDING -> "REC $elapsed · ${if (video.audioRequested) "Audio requested" else "Silent"}"
-        phase == RecordingState.PAUSED -> "PAUSED $elapsed"
+        video.blockers.isNotEmpty() -> "Recording blocked: ${video.blockers.joinToString()}"
+        video.error != null -> "Recording: ${video.error}. ${if (video.retained.isNotEmpty()) "Private output retained; review before retrying." else "No saved recording confirmed."}"
         phase == RecordingState.FINALIZED -> "Video saved · $elapsed"
         video.mediaNotice == com.precisioncam.app.camera.VideoMediaNotice.PUBLISHED -> "Video saved to gallery"
         video.mediaNotice == com.precisioncam.app.camera.VideoMediaNotice.EXPORTED -> "Video exported to the chosen destination"
         else -> "Video · ${video.selectedQuality ?: "Negotiating"} · ${if (video.audioRequested) "Audio requested" else "Silent"}"
     }
     Text(message, color = if (phase == RecordingState.RECORDING) CamColors.Alert else CamColors.Ink, fontSize = 12.sp,
-        modifier = modifier.background(CamColors.Glass, RoundedCornerShape(14.dp)).padding(12.dp)
+        modifier = modifier.padding(horizontal = 12.dp, vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }
             )
-}
-
-@Composable internal fun VideoSettings(model: CameraUiState, controller: CameraCoordinator, requestAudio: () -> Unit, dismiss: () -> Unit) {
-    val enabled = !model.camera.video.busy && !model.recording.storageBusy
-    AlertDialog(onDismissRequest = dismiss, title = { Text("Video settings") }, text = {
-        Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("SDR · device-advertised qualities. Changing quality reopens preview. No frame rate or stabilization guarantee.")
-            model.recording.qualities.forEach { quality -> TextButton(onClick = { controller.selectVideoQuality(quality); dismiss() }, enabled = enabled) { Text("$quality${if (quality == model.recording.selectedQuality) " · Selected" else ""}") } }
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Microphone", Modifier.weight(1f))
-                Switch(model.recording.audioRequested, { value -> if (value) requestAudio() else controller.setVideoAudio(false) }, enabled = enabled,
-                    modifier = Modifier.semantics { contentDescription = "Record audio" })
-            }
-            Text("Audio is off by default. Enabling asks for microphone permission and does not start recording. Unknown/moderate thermal information limits clips to60s/64MiB; severe/critical blocks start. These are conservative experimental limits, not thermal qualification.")
-            Text("API23–28 recordings stay private; use Export. Preview and recorded framing/orientation require device validation.")
-        }
-    }, confirmButton = { TextButton(onClick = dismiss) { Text("Close") } })
 }
 
 @Composable internal fun RetainedVideoPanel(model: CameraUiState, controller: CameraCoordinator,

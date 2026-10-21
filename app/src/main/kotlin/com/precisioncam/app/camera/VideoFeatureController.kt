@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.SystemClock
 import androidx.camera.core.CameraInfo
 import androidx.camera.core.DynamicRange
 import androidx.camera.video.*
@@ -30,6 +31,7 @@ data class VideoUiState(
     val mediaNotice: VideoMediaNotice = VideoMediaNotice.NONE,
     val eligibleQualities: List<String> = emptyList(),
     val qualityReason: QualitySelectionReason? = null,
+    val timings: RecordingTimings? = null,
 )
 
 /** Recorder/encoder ownership is separate from JPEG acquisition and publication workers. */
@@ -52,6 +54,7 @@ class VideoFeatureController(context: Context, private val main: Executor,
     private var stopping = false
     private var finishing = false
     private var durationLimitMillis = 0L
+    private var timings: RecordingTimings? = null
     private var qualityCamera: String? = null
     private val rejectedQualities = mutableSetOf<String>()
     var ui = VideoUiState()
@@ -64,9 +67,10 @@ class VideoFeatureController(context: Context, private val main: Executor,
     fun build(info: CameraInfo, rotation: Int, cameraId: String): VideoCapture<Recorder> {
         check(activeId == null)
         val preferred = ui.selectedQuality.takeIf { qualityCamera == cameraId }
+        val previousError = ui.error.takeIf { phase() == RecordingState.FAILED }
         if (qualityCamera != cameraId) rejectedQualities.clear()
         qualityCamera = cameraId
-        update(ui.copy(qualities = emptyList(), selectedQuality = null, error = null, mediaNotice = VideoMediaNotice.NONE))
+        update(ui.copy(qualities = emptyList(), eligibleQualities = emptyList(), selectedQuality = null, error = previousError, mediaNotice = VideoMediaNotice.NONE))
         val qualities = Recorder.getVideoCapabilities(info).getSupportedQualities(DynamicRange.SDR)
         if (qualities.isEmpty()) update(ui.copy(error = RecordingError.CAMERA_UNAVAILABLE))
         check(qualities.isNotEmpty()) { "No advertised SDR recorder quality" }
@@ -78,8 +82,8 @@ class VideoFeatureController(context: Context, private val main: Executor,
         update(ui.copy(qualityReason = selection.reason, eligibleQualities = selection.eligible.map { it.name }))
         val choice = qualities.firstOrNull { label(it) == selection.selected?.name }
             ?: error("No resource-admitted advertised SDR quality")
-        update(ui.copy(qualities = qualities.map(::label), selectedQuality = label(choice), elapsedNanos = 0,
-            recordedBytes = 0, error = null, blockers = emptySet(), controlPending = false))
+        update(ui.copy(qualities = qualities.map(::label), selectedQuality = label(choice),
+            error = previousError, blockers = emptySet(), controlPending = false))
         val recorder = Recorder.Builder().setQualitySelector(QualitySelector.from(choice)).setExecutor(VideoWorkers.encoder).build()
         this.recorder = recorder
         return VideoCapture.Builder(recorder).setDynamicRange(DynamicRange.SDR).setTargetRotation(rotation).build().also { useCase = it }
@@ -96,7 +100,8 @@ class VideoFeatureController(context: Context, private val main: Executor,
     fun blocked(reasons: Set<VideoAdmissionBlock>) { update(ui.copy(blockers = reasons, storageBusy = false)) }
     fun reserve(id: String) {
         check(activeId == null); activeId = id; stopping = false; finishing = false
-        update(ui.copy(storageBusy = true, elapsedNanos = 0, recordedBytes = 0, error = null, blockers = emptySet(), measurement = null, mediaNotice = VideoMediaNotice.NONE))
+        timings = RecordingTimings(SystemClock.elapsedRealtimeNanos())
+        update(ui.copy(storageBusy = true, elapsedNanos = 0, recordedBytes = 0, error = null, blockers = emptySet(), measurement = null, mediaNotice = VideoMediaNotice.NONE, timings = timings))
     }
     fun decline(id: String, error: RecordingError) { terminal(id, error) }
     fun qualityAdmitted(): Boolean {
@@ -141,7 +146,10 @@ class VideoFeatureController(context: Context, private val main: Executor,
     private fun handle(id: String, native: VideoRecordEvent) {
         if (id != activeId || finishing) return
         when (native) {
-            is VideoRecordEvent.Start -> event(CameraEvent.VideoStarted(id))
+            is VideoRecordEvent.Start -> {
+                timings = timings?.copy(startCallbackNanos = SystemClock.elapsedRealtimeNanos())
+                update(ui.copy(timings = timings)); event(CameraEvent.VideoStarted(id))
+            }
             is VideoRecordEvent.Pause -> if (!stopping && phase() == RecordingState.RECORDING) { update(ui.copy(controlPending = false)); event(CameraEvent.VideoPaused(id)) }
             is VideoRecordEvent.Resume -> if (!stopping && phase() == RecordingState.PAUSED) { update(ui.copy(controlPending = false)); event(CameraEvent.VideoResumed(id)) }
             is VideoRecordEvent.Status -> {
@@ -151,6 +159,7 @@ class VideoFeatureController(context: Context, private val main: Executor,
                     update(ui.copy(elapsedNanos = native.recordingStats.recordedDurationNanos, recordedBytes = native.recordingStats.numBytesRecorded))
             }
             is VideoRecordEvent.Finalize -> {
+                timings = timings?.copy(finalizeCallbackNanos = SystemClock.elapsedRealtimeNanos())
                 update(ui.copy(elapsedNanos = native.recordingStats.recordedDurationNanos, recordedBytes = native.recordingStats.numBytesRecorded))
                 active = null
                 val error = when (native.error) {
@@ -179,15 +188,18 @@ class VideoFeatureController(context: Context, private val main: Executor,
             main.execute {
                 if (activeId != id) return@execute
                 activeId = null; active = null; prepared = null; stopping = false; finishing = false
+                val completedAt = SystemClock.elapsedRealtimeNanos()
+                timings = timings?.copy(storageResultNanos = completedAt, publicationNanos = completedAt.takeIf { result.result is RecordingResult.Published })
                 update(ui.copy(storageBusy = false, error = (result.result as? RecordingResult.Failed)?.error, retained = items,
                     lastPublished = (result.result as? RecordingResult.Published)?.media?.uri?.value?.let(Uri::parse) ?: ui.lastPublished,
-                    measurement = result.measurement, mediaNotice = if (result.result is RecordingResult.Published) VideoMediaNotice.PUBLISHED else VideoMediaNotice.NONE))
+                    measurement = result.measurement, mediaNotice = if (result.result is RecordingResult.Published) VideoMediaNotice.PUBLISHED else VideoMediaNotice.NONE, timings = timings))
                 event(CameraEvent.VideoFinalized(id, result.result))
             }
         }
     }
     fun stop() {
         if (activeId == null || stopping) return
+        timings = timings?.copy(stopRequestNanos = SystemClock.elapsedRealtimeNanos())
         stopping = true
         // If storage is still preparing, its completion will decline start and retain safely.
         runCatching { active?.stop() }.onFailure { /* Await Recorder's terminal callback; do not publish an open file. */ }

@@ -33,7 +33,8 @@ CPU_KEYS = {'schema','app_version','android_api','control','model_sha256','backe
     'managed_before_bytes','native_before_bytes','initialization_ms','iterations','max_reference_error','max_input_change','tensor_io_bytes',
     'declared_policy_bytes','native_reserve_is_measurement','fixture','texture_qualification','cleanup_ms','total_ms',
     'managed_after_bytes','native_after_bytes','memory_scope','status'}
-VIDEO_KEYS = {'test','duration_ms','width','height','rotation','bytes','has_audio','max_heap_bytes','used_heap_bytes'}
+VIDEO_KEYS = {'test','duration_ms','width','height','rotation','bytes','has_audio','max_heap_bytes','used_heap_bytes','start_callback_ms','stop_finalize_ms','finalize_storage_ms'}
+CAPABILITY_KEYS = {'oem', 'manual_exposure_advertised', 'raw_size_count'}
 FILE_KEYS = {'fixture','source_bytes','maximum_read_bytes','elapsed_ms','coded_jpeg_preserved','restart_and_publication'}
 
 
@@ -42,9 +43,12 @@ def observations(raw):
     for line in raw.splitlines():
         if not line.startswith('{'): continue
         item = json.loads(line)
-        allowed = CPU_KEYS if 'control' in item else VIDEO_KEYS if 'test' in item else FILE_KEYS
+        allowed = CPU_KEYS if 'control' in item else VIDEO_KEYS if 'test' in item else CAPABILITY_KEYS if 'oem' in item else FILE_KEYS
         if not set(item) <= allowed: raise ValueError('Unexpected diagnostic fields; refuse raw-log retention')
         if 'control' in item and item['control'] not in {'identity', 'blur_control'}: raise ValueError('Unexpected control')
+        if 'oem' in item:
+            if set(item['oem']) != {'BOKEH', 'NIGHT', 'HDR'} or not set(item['oem'].values()) <= {'UNQUERIED','RUNTIME_UNAVAILABLE','UNSUPPORTED','ADVERTISED_BIND_REQUIRED','QUERY_FAILED'}: raise ValueError('Unexpected OEM diagnostic fields')
+            if type(item['manual_exposure_advertised']) is not bool or type(item['raw_size_count']) is not int or not 0 <= item['raw_size_count'] <= 4096: raise ValueError('Unexpected capability counters')
         result.append(item)
     return result
 
@@ -98,7 +102,7 @@ def main():
         except subprocess.TimeoutExpired:
             command('shell','am','force-stop',package)
             summary={'status':'BLOCKED','reason':'instrumentation deadline','tests':[]}
-        raw=command('logcat','-d','-v','raw','-s','P112Cpu:I','P112File:I','P21Video:I','*:S')
+        raw=command('logcat','-d','-v','raw','-s','P112Cpu:I','P112File:I','P21Video:I','P23Capabilities:I','*:S')
         samples=observations(raw)
         required = {'identityExecutesOnAndroidAndPreservesRegisteredPixels','gaussianExecutesAndMatchesReferenceButFailsTextureQualification','launchDoesNotInferUntilExplicitSessionOptInAndRun'} if kind == 'neuralLab' else (
             {'packageProviderAndExperimentalGateAreVariantSpecific','partialCancelledOriginalCanNeverBecomeCompleteOrPublished'} if args.storage_only else
@@ -107,6 +111,7 @@ def main():
              'compactControlsAndSettingsRemainAccessibleInPortraitAndLandscape'})
         if kind == 'lab' and args.phase == 'p2' and not args.storage_only:
             required |= {'immediateStopAndRepeatedTapsNeverStartAfterCancellation', 'silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions', 'lifecycleInterruptsRecordingAndPreservesRecoverableOutputWithoutFalseSuccess', 'deniedMicrophoneDoesNotActivateAudioOrStartRecording', 'zzExplicitAudioOptInRecordsAnActualAudioTrack', 'interruptedUnfinalizedBytesRemainPrivateAndNeverBecomePublished'}
+            required |= {'carouselCapsuleRecordingAndSheetsStayTruthfulInBothOrientations', 'doubleFontScaleKeepsShutterAndSheetDismissAccessible', 'actualPerCameraQueriesStayDistinctFromSessionAndControlVerification'}
         passed={c['test'] for c in summary['tests'] if c['status']=='PASS'}
         missing=sorted(required-passed)
         if missing:

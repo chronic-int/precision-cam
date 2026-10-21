@@ -25,7 +25,7 @@ class LaboratoryUiTest {
             fun nodes(): List<AccessibilityNodeInfo> {
                 val queue = java.util.ArrayDeque<AccessibilityNodeInfo>(); val result = mutableListOf<AccessibilityNodeInfo>()
                 instrument.uiAutomation.rootInActiveWindow?.let(queue::add)
-                while (queue.isNotEmpty()) { val node = queue.removeFirst(); result += node; repeat(node.childCount) { node.getChild(it)?.let(queue::add) } }
+                while (queue.isNotEmpty()) { val node = queue.removeFirst(); if (!node.refresh()) continue; result += node; repeat(node.childCount) { node.getChild(it)?.let(queue::add) } }
                 return result
             }
             fun awaitNode(label: String, scroll: Boolean = false): AccessibilityNodeInfo {
@@ -36,7 +36,10 @@ class LaboratoryUiTest {
                     if (scroll) all.lastOrNull { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
                     Thread.sleep(150)
                 }
-                throw AssertionError("Missing lab UI state: $label")
+                var state: com.precisioncam.app.camera.CameraUiState? = null
+                scenario.onActivity { state = ViewModelProvider(it)[CameraViewModel::class.java].camera.ui }
+                val visible = nodes().filter { it.isVisibleToUser && it.packageName?.toString() == context.packageName }.mapNotNull { (it.contentDescription ?: it.text)?.toString() }.take(25)
+                throw AssertionError("Missing lab UI state: $label; mode=${state?.camera?.mode}; preview=${state?.camera?.preview}; error=${state?.camera?.recoveryError}; visible=$visible")
             }
             fun click(label: String, scroll: Boolean = false) {
                 var node: AccessibilityNodeInfo? = awaitNode(label, scroll)

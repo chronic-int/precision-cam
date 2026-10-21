@@ -111,6 +111,9 @@ class VideoRuntimeTest {
                 val uri = (final.camera.video.result as RecordingResult.Published).media.uri.value.let(Uri::parse); uris += uri
                 val measured = VideoRepository(context).inspect(uri)
                 assertFalse(measured.hasAudio); assertTrue(measured.durationMillis > 0); assertTrue(measured.bytes > 0)
+                assertNotNull(final.recording.timings!!.requestToStartMillis)
+                assertNotNull(final.recording.timings!!.stopToFinalizeMillis)
+                assertNotNull(final.recording.timings!!.requestToPublicationMillis)
                 val decoder = MediaMetadataRetriever()
                 try {
                     decoder.setDataSource(context, uri)
@@ -121,12 +124,23 @@ class VideoRuntimeTest {
                 }
                 android.util.Log.i("P21Video", org.json.JSONObject().put("test", "silent_publish_decode")
                     .put("duration_ms", measured.durationMillis).put("width", measured.width).put("height", measured.height)
-                    .put("rotation", measured.rotation).put("bytes", measured.bytes).put("has_audio", measured.hasAudio).toString())
+                    .put("rotation", measured.rotation).put("bytes", measured.bytes).put("has_audio", measured.hasAudio)
+                    .put("start_callback_ms", final.recording.timings!!.requestToStartMillis)
+                    .put("stop_finalize_ms", final.recording.timings!!.stopToFinalizeMillis)
+                    .put("finalize_storage_ms", final.recording.timings!!.finalizeToStorageResultMillis).toString())
+                val recordedElapsed = final.recording.elapsedNanos
+                scenario.recreate()
+                val reopened = await(scenario, "Recreated Video") { ready(it) && it.camera.mode == CameraMode.VIDEO }
+                assertEquals("Rebinding must not erase actual saved clip duration", recordedElapsed, reopened.recording.elapsedNanos)
                 scenario.onActivity { controller(it).selectMode(CameraMode.PHOTO) }
                 await(scenario, "Return Photo") { ready(it) && it.camera.mode == CameraMode.PHOTO }
                 scenario.onActivity { controller(it).takePhoto() }
                 val saved = await(scenario, "Natural JPEG regression") { !it.captureInFlight && it.camera.photo.saving == MediaSavingState.PUBLISHED }
                 saved.lastPublished?.let { uris += it }; assertTrue(saved.measurements!!.saved!!.encodedPayloadPreserved)
+                scenario.onActivity { controller(it).selectMode(CameraMode.VIDEO) }
+                val reentered = await(scenario, "Second Video entry") { ready(it) && it.camera.mode == CameraMode.VIDEO }
+                assertEquals(RecordingState.IDLE, reentered.camera.video.phase)
+                assertNull(reentered.camera.video.result)
             }
         } finally {
             val added = java.io.File(context.filesDir, "video-journal").listFiles().orEmpty().filterNot { it.name in before }.map { it.name.removeSuffix(".json") }.toSet()

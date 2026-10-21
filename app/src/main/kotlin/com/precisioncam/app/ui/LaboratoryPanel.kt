@@ -42,6 +42,7 @@ import kotlinx.coroutines.withContext
     val telemetryLabel = stringResource(R.string.lab_telemetry)
     var freeDisk by remember { mutableLongStateOf(0) }
     var missingCpuLab by remember { mutableStateOf(false) }
+    var missingDenoiserLab by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { freeDisk = withContext(Dispatchers.IO) { runCatching { android.os.StatFs(context.filesDir.path).availableBytes }.getOrDefault(0) } }
     val current = model.camera.generation
     val inventory = model.resolutionInventory?.takeIf { it.generation == current }
@@ -81,6 +82,11 @@ import kotlinx.coroutines.withContext
                     try { context.startActivity(Intent().setComponent(ComponentName("com.precisioncam.neurallab", "com.precisioncam.neurallab.MainActivity"))) }
                     catch (_: ActivityNotFoundException) { missingCpuLab = true }
                 }) { Text(stringResource(R.string.lab_open_cpu)) }
+                TextButton(onClick = {
+                    try { context.startActivity(Intent().setComponent(ComponentName("com.precisioncam.denoiselab", "com.precisioncam.denoiselab.MainActivity"))) }
+                    catch (_: ActivityNotFoundException) { missingDenoiserLab = true }
+                }) { Text(stringResource(R.string.lab_open_denoiser)) }
+                if (missingDenoiserLab) Text("The separate trained denoiser laboratory is not installed or is unavailable on this Android version.", color = CamColors.Secondary)
                 if (missingCpuLab) Text(stringResource(R.string.lab_cpu_not_installed), color = CamColors.Secondary)
             }
         }

@@ -105,12 +105,9 @@ enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_OFF, CHEVRON, ARCHIVE, IN
     }
     if (landscape) Column(Modifier.width(104.dp).fillMaxHeight().background(CamColors.Base).padding(vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
-        Text(stringResource(R.string.photo_mode), color = CamColors.Sage, fontSize = 11.sp, letterSpacing = 1.sp)
         swap(); Shutter(interactive, busy, shutter); gallery()
     } else Column(Modifier.fillMaxWidth().background(CamColors.Base), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(stringResource(R.string.photo_mode), color = CamColors.Sage, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-            letterSpacing = 2.sp, modifier = Modifier.heightIn(min = 28.dp).padding(top = 4.dp))
-        Row(Modifier.fillMaxWidth().height(88.dp).padding(horizontal = 30.dp), verticalAlignment = Alignment.CenterVertically,
+        Row(Modifier.fillMaxWidth().height(88.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) { gallery(); Shutter(interactive, busy, shutter); swap() }
     }
 }
@@ -120,7 +117,7 @@ enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_OFF, CHEVRON, ARCHIVE, IN
     val pressed by interaction.collectIsPressedAsState()
     val coreScale by animateFloatAsState(if (pressed) 0.88f else 1f, spring(), label = "Shutter press")
     val label = stringResource(if (busy) R.string.capture_busy else R.string.take_photo)
-    Box(Modifier.size(76.dp).clip(CircleShape)
+    Box(Modifier.size(CamMetrics.Shutter).clip(CircleShape)
         .clickable(enabled = enabled, interactionSource = interaction, indication = null, role = Role.Button, onClick = capture)
         .semantics { contentDescription = label; if (!enabled) disabled() }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) { drawCircle(CamColors.Ink.copy(alpha = if (enabled) 1f else 0.4f), radius = size.minDimension / 2 - 2.dp.toPx(), style = Stroke(3.5.dp.toPx())) }
