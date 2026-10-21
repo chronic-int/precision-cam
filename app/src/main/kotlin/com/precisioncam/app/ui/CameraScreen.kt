@@ -104,6 +104,7 @@ import kotlin.math.roundToInt
     BoxWithConstraints(Modifier.fillMaxSize().background(CamColors.Base).safeDrawingPadding()) {
         val landscape = maxWidth > maxHeight
         val wideRail = maxHeight < 340.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.4f
+        val sideBySideHeader = landscape && maxWidth >= 600.dp && !wideRail
         val stage: @Composable () -> Unit = {
             CameraViewfinder(controller, owner, model, landscape, ready, interactive, grid, zoom, ev,
                 zoomRequest = { if (controlInput) desiredZoom = it }, evRequest = { if (controlInput) desiredEv = it },
@@ -165,19 +166,31 @@ import kotlin.math.roundToInt
                 switch = { haptic(); controller.switchCamera() })
         }
         Column(Modifier.fillMaxSize()) {
-            TopInstrumentCapsule(model, interactive, flash, { haptic(); controller.toggleFlash() }, { trayOpen = true; zoomOpen = false; evOpen = false })
+            val capsule: @Composable () -> Unit = {
+                TopInstrumentCapsule(model, interactive, flash, { haptic(); controller.toggleFlash() }, { trayOpen = true; zoomOpen = false; evOpen = false })
+            }
+            val modes: @Composable () -> Unit = { ModeCarousel(model, controller::selectMode) { modesOpen = true } }
+            // A 128dp grip cannot expose three primary modes. Give navigation its
+            // own real width instead of making a clipped neighbouring tab the only
+            // pointer route. Large text uses a full-width row below the capsule.
+            if (sideBySideHeader) Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { capsule() }
+                Box(Modifier.width(288.dp)) { modes() }
+            } else {
+                capsule()
+                if (landscape) modes()
+            }
             if (landscape) Row(Modifier.weight(1f)) {
                 Column(Modifier.weight(1f)) { Box(Modifier.weight(1f)) { stage() }; status() }
                 Column(Modifier.width(if (wideRail) 208.dp else 128.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
                     controls()
-                    ModeCarousel(model, controller::selectMode) { modesOpen = true }
                     if (wideRail) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { deck(false) }
                     else Box(Modifier.weight(1f)) { deck(true) }
                 }
             } else {
                 Box(Modifier.weight(1f)) { stage() }
                 status(); controls()
-                ModeCarousel(model, controller::selectMode) { modesOpen = true }
+                modes()
                 deck(false)
             }
         }

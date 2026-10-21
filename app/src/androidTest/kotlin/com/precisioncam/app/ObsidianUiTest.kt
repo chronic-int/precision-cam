@@ -106,6 +106,9 @@ class ObsidianUiTest {
                 for (orientation in listOf(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)) {
                     orient(scenario, orientation)
                     val first = await(scenario, ::ready)
+                    // All primary destinations must have a complete pointer target;
+                    // custom TalkBack actions alone do not fix a clipped landscape rail.
+                    target("Photo"); target("Video"); target("Modes")
                     assertTrue("A failed Video bind must retain explicit Photo navigation", com.precisioncam.app.ui.navigationEnabled(first.copy(camera = first.camera.copy(mode = CameraMode.VIDEO, preview = PreviewLifecycle.ERROR))))
                     val preview = Rect().also(find(context.getString(R.string.live_viewfinder))::getBoundsInScreen)
                     val shutter = target(context.getString(R.string.take_photo))
@@ -158,6 +161,7 @@ class ObsidianUiTest {
                 for (orientation in listOf(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)) {
                     orient(scenario, orientation)
                     await(scenario, ::ready)
+                    target("Photo"); target("Video"); target("Modes")
                     target(context.getString(R.string.take_photo)); target(context.getString(R.string.quick_settings))
                     click(context.getString(R.string.quick_settings)); target(context.getString(R.string.close_panel))
                     click(context.getString(R.string.close_panel))
