@@ -4,6 +4,24 @@ import json
 
 
 class LaboratoryHarnessTest(unittest.TestCase):
+    def test_failure_retains_only_project_source_site_without_raw_diagnostics(self):
+        raw = ('INSTRUMENTATION_STATUS: numtests=1\n'
+            'INSTRUMENTATION_STATUS: class=com.precisioncam.app.ObsidianUiTest\n'
+            'INSTRUMENTATION_STATUS: test=case\n'
+            'INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: secret /sdcard/private.jpg\n'
+            ' at third.party.Class.method(Unknown.java:123)\n'
+            ' at com.precisioncam.app.ObsidianUiTest.find(ObsidianUiTest.kt:60)\n'
+            'INSTRUMENTATION_STATUS_CODE: -2\nFAILURES!!!\n')
+        result = summarize(raw)
+        self.assertEqual('FAIL', result['status'])
+        self.assertEqual({'class':'com.precisioncam.app.ObsidianUiTest','method':'find','source_file':'ObsidianUiTest.kt','line':60}, result['tests'][0]['failure_site'])
+        self.assertNotIn('secret', str(result)); self.assertNotIn('/sdcard', str(result))
+        self.assertNotIn('third.party', str(result))
+    def test_source_site_is_not_carried_to_a_later_pass(self):
+        raw = ('INSTRUMENTATION_STATUS: stack=private\n'
+               ' at com.precisioncam.app.ObsidianUiTest.find(ObsidianUiTest.kt:60)\n'
+               'INSTRUMENTATION_STATUS_CODE: 1\n') + self.output()
+        self.assertNotIn('failure_site', summarize(raw)['tests'][0])
     def output(self, code=0, end='OK (1 test)', count=1):
         return f'INSTRUMENTATION_STATUS: numtests={count}\nINSTRUMENTATION_STATUS: class=com.precisioncam.test\nINSTRUMENTATION_STATUS: test=case\nINSTRUMENTATION_STATUS_CODE: {code}\n{end}\n'
     def test_exit_zero_from_adb_cannot_mask_junit_failure(self):

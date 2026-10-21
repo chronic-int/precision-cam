@@ -15,7 +15,7 @@ from apk_bundle import BUILD_TOOLS, manifest_policy, payload_policy, run, source
 
 
 def summarize(output):
-    cases, current, expected = [], {}, 0
+    cases, current, expected, failure_site = [], {}, 0, None
     for line in output.splitlines():
         if line.startswith('INSTRUMENTATION_STATUS: '):
             key, _, value = line.removeprefix('INSTRUMENTATION_STATUS: ').partition('=')
@@ -24,9 +24,19 @@ def summarize(output):
         elif line.startswith('INSTRUMENTATION_STATUS_CODE: '):
             code = int(line.split(': ', 1)[1])
             if code != 1 and 'test' in current:
-                cases.append({'class': current.get('class'), 'test': current['test'],
-                              'status': 'PASS' if code == 0 else ('NOT RUN' if code in {-3, -4} else 'FAIL')})
-            current = {}
+                case = {'class': current.get('class'), 'test': current['test'],
+                        'status': 'PASS' if code == 0 else ('NOT RUN' if code in {-3, -4} else 'FAIL')}
+                if case['status'] == 'FAIL' and failure_site is not None:
+                    case['failure_site'] = failure_site
+                cases.append(case)
+            current = {}; failure_site = None
+        elif failure_site is None and 'stack' in current:
+            # Keep only an allowlisted project source frame. Never export assertion
+            # messages, raw stacks, paths, UI labels, device identifiers or URIs.
+            match = re.fullmatch(r'\s*at (com\.precisioncam\.(?:app|neurallab|denoiselab)\.[A-Za-z0-9_$]+)\.([A-Za-z0-9_$]+)\(([A-Za-z0-9_$]+\.kt):([0-9]{1,6})\)\s*', line)
+            if match:
+                failure_site = dict(zip(('class', 'method', 'source_file', 'line'), match.groups()))
+                failure_site['line'] = int(failure_site['line'])
     complete = bool(expected) and len(cases) == expected and bool(re.search(r'OK \(\d+ tests?\)', output))
     failed = sum(c['status'] == 'FAIL' for c in cases)
     return {'tests': cases, 'total': len(cases), 'declared': expected, 'complete': complete,
