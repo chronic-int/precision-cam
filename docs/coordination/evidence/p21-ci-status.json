@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "source_sha": "f1f359984f9d0eb07f1e6c035a1407d16505c815",
+  "recorded_utc": "2026-10-21T09:31:50.094766+00:00",
+  "repository": "chronic-int/precision-cam",
+  "private": true,
+  "default_branch": "main",
+  "runs": [
+    {
+      "id": 39574395736,
+      "name": "P2 isolated camera and CPU laboratories",
+      "head_sha": "f1f359984f9d0eb07f1e6c035a1407d16505c815",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/chronic-int/precision-cam/actions/runs/39574395736",
+      "created_at": "2026-10-21T09:06:34Z",
+      "updated_at": "2026-10-21T09:18:12Z",
+      "jobs": [
+        {
+          "id": 119136193767,
+          "name": "laboratories",
+          "conclusion": "success",
+          "started_at": "2026-10-21T09:06:37Z",
+          "completed_at": "2026-10-21T09:18:11Z"
+        }
+      ],
+      "artifacts": [
+        {
+          "id": 12334660652,
+          "name": "p21-lab-apks-f1f359984f9d0eb07f1e6c035a1407d16505c815-39574395736-1",
+          "digest": "sha256:21d563dd3d0ca0515e2e1e12275792adeeea1ceb4ff18ea392f28f7f01ea0748",
+          "expired": false,
+          "size_in_bytes": 26870036
+        },
+        {
+          "id": 12334635814,
+          "name": "p21-lab-evidence-f1f359984f9d0eb07f1e6c035a1407d16505c815-39574395736-1",
+          "digest": "sha256:e09c828f68e8f6d1d39b0c622b438d711a10150fbf2d498144ebb6bdc1f6f002",
+          "expired": false,
+          "size_in_bytes": 3602
+        }
+      ]
+    },
+    {
+      "id": 39574697427,
+      "name": "Android foundation verification",
+      "head_sha": "f1f359984f9d0eb07f1e6c035a1407d16505c815",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/chronic-int/precision-cam/actions/runs/39574697427",
+      "created_at": "2026-10-21T09:08:54Z",
+      "updated_at": "2026-10-21T09:22:23Z",
+      "jobs": [
+        {
+          "id": 119137856127,
+          "name": "contracts",
+          "conclusion": "success",
+          "started_at": "2026-10-21T09:10:29Z",
+          "completed_at": "2026-10-21T09:11:33Z"
+        },
+        {
+          "id": 119138338424,
+          "name": "android",
+          "conclusion": "success",
+          "started_at": "2026-10-21T09:11:36Z",
+          "completed_at": "2026-10-21T09:22:22Z"
+        }
+      ],
+      "artifacts": [
+        {
+          "id": 12333653001,
+          "name": "precision-cam-debug-f1f359984f9d0eb07f1e6c035a1407d16505c815-39574697427-1",
+          "digest": "sha256:d0bfbe2db961af3d68a0e197aa7565da33a6e75f0ddc34b7f48d0e9d2c11bdbd",
+          "expired": false,
+          "size_in_bytes": 15843662
+        },
+        {
+          "id": 12333349731,
+          "name": "android-runtime-reports-f1f359984f9d0eb07f1e6c035a1407d16505c815-39574697427-1",
+          "digest": "sha256:fbfa6ea160f459699b1635b1159fe2a07de3814ff8b9b8f2d9043f5b90340ac6",
+          "expired": false,
+          "size_in_bytes": 1865
+        },
+        {
+          "id": 12333294660,
+          "name": "android-lint-reports-f1f359984f9d0eb07f1e6c035a1407d16505c815-39574697427-1",
+          "digest": "sha256:11c03342531e53c61b985a702021eae61b66e6a79bb5656073b4f1f4b9b83bd6",
+          "expired": false,
+          "size_in_bytes": 3070
+        },
+        {
+          "id": 12332944849,
+          "name": "contract-reports-f1f359984f9d0eb07f1e6c035a1407d16505c815-39574697427-1",
+          "digest": "sha256:9bf10d15dc306c22da4c00388da612c97bb181eae19d1a3a2a4c66ffbce09af2",
+          "expired": false,
+          "size_in_bytes": 56392
+        }
+      ]
+    }
+  ]
+}

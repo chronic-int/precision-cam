@@ -3,20 +3,22 @@
 A native Android camera foundation focused on reliable capture, truthful image
 processing, runtime feature detection and offline privacy.
 
-**Current stage: P1 internal camera alpha, authorized by the owner.** CameraX
-Preview and Natural JPEG capture, per-camera discovery, permission/lifecycle
-coordination, storage/export and supported controls are implemented. Physical
-camera compatibility and quality remain subject to device validation and review.
-No Video, RAW or advanced processing is exposed. No simulated camera output is
-part of the application. The working branch is `p1/codex-camera-runtime`, starting
-from approved P0 commit `5030c2648eedda8e81121e0ebd9c9cfcb7878990`.
+**Current stage: P2.1 experimental Photo and Video checkpoint.** Natural JPEG
+remains independent. Real CameraX Recorder MP4 capture, explicit optional audio,
+pause/resume, generation-safe mode changes and private media recovery are implemented
+and tested on API 29 emulators. This P2 revision has not been physically validated.
+The other 11 canonical modes remain explicitly planned in the build library and
+preserved in the complete product roadmap. RAW and photographic neural processing
+are unavailable. The working branch is `p1/codex-camera-runtime`; the full P2.2
+redesign and later P2 milestones remain separate deliveries. No release or protected
+branch promotion is implied. See the [P2.1 checkpoint report](docs/coordination/P2_1_MODE_AND_VIDEO_REPORT.md).
 
 ## Repository
 
 ```text
 app/                          Native Compose camera UI and Android adapters
   .../camera/                 CameraX coordinator, Camera2 probe, thermal monitor
-  .../media/                  Durable JPEG retention, gallery publication and SAF
+  .../media/                  Separate durable JPEG/MP4 journals, publication and SAF
 core/contracts/               Pure Kotlin capability/policy and interface module
   .../device/                 Per-camera support and session evidence
   .../camera/                 Capture and photo admission contracts
@@ -34,7 +36,7 @@ docs/coordination/            Ownership, results, file list and reproducible han
 
 Antigravity exclusively owns docs/ux/, docs/modes/, docs/qa/ and distribution/site/.
 Their documents and gated static website are present in this staging-derived tree.
-Production Compose implementation belongs to Codex under the P1 assignment.
+Production Compose implementation belongs to Codex under the current engineering assignment.
 
 ## Build and test
 
@@ -71,12 +73,33 @@ The standalone APK command is:
 
 On Windows use `.\gradlew.bat :app:assembleDebug`. This produces the development
 preview at `app/build/outputs/apk/debug/app-debug.apk`, application ID
-`com.precisioncam.app`, version `0.1.12-p1-dev` / code `5`, minimum Android 6.0
+`com.precisioncam.app`, version `0.2.1-p2-dev` / code `6`, minimum Android 6.0
 (API 23). These are manifest/build properties, not evidence of device installation.
 See [APK build, internal artifacts and installation](docs/coordination/APK_BUILD_AND_INSTALL.md)
 and [signing and proposed release architecture](docs/architecture/APK_DISTRIBUTION.md).
 Controlled testing uses a separately signed, non-debuggable `internalTesting`
 candidate; persistent signing is blocked until the owner supplies an approved key.
+
+For an independently installable experiment, use `./gradlew :app:assembleLab`:
+`app/build/outputs/apk/lab/app-lab.apk`, `com.precisioncam.app.lab`, version
+`0.2.1-p2-lab-dev` / code `6`. It has separate private storage and does not migrate
+the normal app's photographs. Do not install the normal debug APK over the owner's
+app or uninstall an existing Lab to bypass a certificate mismatch. Compare the
+installed and candidate certificates first. Audio is off initially; microphone
+permission and Record are separate explicit actions. API 23–28 Video uses private
+retention and user-chosen export; runtime compatibility there remains unverified.
+
+P2 verification adds:
+
+```powershell
+python -m unittest discover -s tools -p 'test_*.py'
+.\gradlew.bat -PincludeNeuralLab=true -PcameraTestBuildType=lab verifyFoundationConfiguration verifyExperimentalIsolation :core:contracts:test :app:assembleLab :app:lintLab :app:assembleLabAndroidTest :lab:neural:assembleDebug :lab:neural:lintDebug :lab:neural:assembleDebugAndroidTest --no-daemon --console=plain --max-workers=2
+```
+
+The guarded native harness `tools/run_android_laboratories.py --phase p2` requires
+an explicitly selected, allowlisted disposable emulator. It must never target an
+owner's phone. The private laboratory workflow retains source-bound APKs only after
+the native suites pass; artifact IDs, SHA-256 and signing identities are in the report.
 
 Core contracts can be tested without an Android SDK:
 
@@ -114,8 +137,8 @@ with high-resolution capture disabled pending qualification. Read the
 [experimental sprint report](docs/coordination/P1_12_EXPERIMENTAL_SPRINT_REPORT.md)
 and [laboratory guide](docs/coordination/P1_12_LABORATORY_GUIDE.md).
 The late UX/QA handoff is reconciled in the [technical alignment](docs/coordination/P1_10_ANTIGRAVITY_TECHNICAL_ALIGNMENT.md).
-Earlier physical results do not validate this build. Default identity is 0.1.12-p1-dev,
-versionCode 5; controlled candidates require an explicitly allocated code above 5.
+Earlier physical results do not validate this build. Default identity is 0.2.1-p2-dev,
+versionCode 6; controlled candidates require an explicitly allocated code above 6.
 GitHub Actions validates JVM contracts and Android compile/lint in separate jobs.
 An optional manual `emulator_tests` input also runs permission UI, CameraX and
 storage instrumentation on an isolated API 29 emulator. This remains separate
@@ -137,9 +160,13 @@ Camera2 supplies advertised ranges and observes actual session configuration.
 Readiness requires a current configured session and visible preview stream.
 Natural JPEG uses the device pipeline; no custom image processor is registered.
 Contract tests and synthetic storage fixtures grant no hardware capability proof.
+Video has a separate verified Preview/encoder session, admission policy, feature
+controller and media journal; it does not pass through PhotoPolicy. Read the
+[mode/Video architecture](docs/architecture/P2_MODE_AND_VIDEO_ARCHITECTURE.md) and
+[Antigravity/runtime alignment](docs/coordination/P2_DESIGN_RUNTIME_ALIGNMENT.md).
 
-Use p1/codex-camera-runtime for this assignment. The approved P0 baseline remains
-preserved in main and integration/p0. Never let two agents
+Use p1/codex-camera-runtime for this assignment. Protected main and integration/p0
+are not modified by this checkpoint. Never let two agents
 edit/commit the same working tree or silently change ownership. Review the
 [coordination contract](docs/coordination/P0_CONTRACT.md) before contributing.
 Commit related units; include commands and observed results. No force pushes,
