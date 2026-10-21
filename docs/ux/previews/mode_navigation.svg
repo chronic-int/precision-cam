@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 412 915" width="412" height="915">
+  <defs>
+    <linearGradient id="sheetBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#121614" />
+      <stop offset="100%" stop-color="#0A0D0B" />
+    </linearGradient>
+    <filter id="sheetShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="-8" stdDeviation="16" flood-color="#000000" flood-opacity="0.8" />
+    </filter>
+  </defs>
+
+  <!-- Dark Dimmed Root App Canvas -->
+  <rect width="412" height="915" fill="#040605" />
+
+  <!-- Dimmed Viewfinder Silhouette behind Sheet -->
+  <rect x="0" y="88" width="412" height="549" fill="#141A17" opacity="0.3" />
+
+  <!-- SLIDING TACTICAL MODE LIBRARY SHEET (y: 260 to 915) -->
+  <g transform="translate(0, 240)" filter="url(#sheetShadow)">
+    <!-- Sheet Container with Rounded Top Corners -->
+    <rect width="412" height="675" rx="28" fill="url(#sheetBg)" stroke="#FFFFFF" stroke-opacity="0.12" />
+
+    <!-- Sheet Grab Handle (Centered) -->
+    <rect x="186" y="12" width="40" height="4" rx="2" fill="#5A6660" />
+
+    <!-- Sheet Header -->
+    <g transform="translate(24, 38)">
+      <text x="0" y="18" font-family="sans-serif" font-size="18" font-weight="700" fill="#F5F7F6" letter-spacing="0.5">
+        TACTICAL MODE LIBRARY
+      </text>
+      <text x="0" y="34" font-family="sans-serif" font-size="11" fill="#9EAAA3">
+        8 Specialized Photographic Instruments · Select to Bind
+      </text>
+      <!-- Close Button Right -->
+      <g transform="translate(332, 0)">
+        <circle cx="16" cy="16" r="16" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.1" />
+        <path d="M 11,11 L 21,21 M 21,11 L 11,21" stroke="#F5F7F6" stroke-width="1.8" stroke-linecap="round" />
+      </g>
+    </g>
+
+    <!-- 2-COLUMN TACTICAL CARD GRID (Starts at y: 90) -->
+    <!-- Row 1: Pro Video & Panorama -->
+    <!-- Card 1: Pro Video (Verified) -->
+    <g transform="translate(20, 92)">
+      <rect width="178" height="84" rx="14" fill="#181E1A" stroke="#B4D6BE" stroke-width="1.2" />
+      <circle cx="28" cy="28" r="14" fill="#0A0D0B" />
+      <path d="M 23,23 L 33,28 L 23,33 Z" fill="#B4D6BE" />
+      <text x="50" y="32" font-family="sans-serif" font-size="13" font-weight="700" fill="#F5F7F6">PRO VIDEO</text>
+      <text x="16" y="58" font-family="sans-serif" font-size="10" fill="#9EAAA3">Manual cinema controls</text>
+      <text x="16" y="72" font-family="monospace" font-size="9" font-weight="600" fill="#B4D6BE">● VERIFIED READY</text>
+    </g>
+
+    <!-- Card 2: Panorama (Planned P2+) -->
+    <g transform="translate(214, 92)">
+      <rect width="178" height="84" rx="14" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.08" />
+      <circle cx="28" cy="28" r="14" fill="#0A0D0B" />
+      <path d="M 20,33 L 26,24 L 31,30 L 36,22 L 40,33 Z" stroke="#9EAAA3" stroke-width="1.2" fill="none" />
+      <text x="50" y="32" font-family="sans-serif" font-size="13" font-weight="600" fill="#F5F7F6">PANORAMA</text>
+      <text x="16" y="58" font-family="sans-serif" font-size="10" fill="#9EAAA3">Gyro-guided wide sweep</text>
+      <!-- Planned Badge -->
+      <rect x="14" y="62" width="76" height="14" rx="7" fill="#0A0D0B" stroke="#5A6660" stroke-width="0.8" />
+      <text x="52" y="73" font-family="sans-serif" font-size="8" font-weight="700" fill="#9EAAA3" text-anchor="middle">PLANNED P2+</text>
+    </g>
+
+    <!-- Row 2: Time-lapse & Slow Motion -->
+    <!-- Card 3: Time-lapse (Verified) -->
+    <g transform="translate(20, 188)">
+      <rect width="178" height="84" rx="14" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.12" />
+      <circle cx="28" cy="28" r="14" fill="#0A0D0B" />
+      <circle cx="28" cy="28" r="8" stroke="#B4D6BE" stroke-width="1.5" fill="none" />
+      <path d="M 28,24 L 28,28 L 32,28" stroke="#B4D6BE" stroke-width="1.5" stroke-linecap="round" />
+      <text x="50" y="32" font-family="sans-serif" font-size="13" font-weight="700" fill="#F5F7F6">TIME-LAPSE</text>
+      <text x="16" y="58" font-family="sans-serif" font-size="10" fill="#9EAAA3">Interval motion capture</text>
+      <text x="16" y="72" font-family="monospace" font-size="9" font-weight="600" fill="#B4D6BE">● VERIFIED READY</text>
+    </g>
+
+    <!-- Card 4: Slow Motion (Hardware Unavailable Gate) -->
+    <g transform="translate(214, 188)">
+      <rect width="178" height="84" rx="14" fill="#141816" stroke="#FFFFFF" stroke-opacity="0.05" />
+      <circle cx="28" cy="28" r="14" fill="#0A0D0B" />
+      <path d="M 30,20 L 24,28 L 30,28 L 26,36" stroke="#5A6660" stroke-width="1.5" fill="none" />
+      <text x="50" y="32" font-family="sans-serif" font-size="13" font-weight="600" fill="#9EAAA3">SLOW MOTION</text>
+      <text x="16" y="58" font-family="sans-serif" font-size="10" fill="#5A6660">120/240fps high-speed</text>
+      <!-- Hardware Lock Badge -->
+      <rect x="14" y="62" width="100" height="14" rx="7" fill="#0A0D0B" stroke="#E05246" stroke-width="0.8" />
+      <text x="64" y="73" font-family="sans-serif" font-size="8" font-weight="700" fill="#E05246" text-anchor="middle">HARDWARE LOCKED</text>
+    </g>
+
+    <!-- Row 3: Macro & High Resolution -->
+    <!-- Card 5: Macro (Verified) -->
+    <g transform="translate(20, 284)">
+      <rect width="178" height="84" rx="14" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.12" />
+      <circle cx="28" cy="28" r="14" fill="#0A0D0B" />
+      <circle cx="26" cy="26" r="6" stroke="#B4D6BE" stroke-width="1.5" fill="none" />
+      <line x1="31" y1="31" x2="36" y2="36" stroke="#B4D6BE" stroke-width="1.8" stroke-linecap="round" />
+      <text x="50" y="32" font-family="sans-serif" font-size="13" font-weight="700" fill="#F5F7F6">MACRO</text>
+      <text x="16" y="58" font-family="sans-serif" font-size="10" fill="#9EAAA3">Extreme close-focus</text>
+      <text x="16" y="72" font-family="monospace" font-size="9" font-weight="600" fill="#B4D6BE">● VERIFIED READY</text>
+    </g>
+
+    <!-- Card 6: High Resolution (Verified) -->
+    <g transform="translate(214, 284)">
+      <rect width="178" height="84" rx="14" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.12" />
+      <circle cx="28" cy="28" r="14" fill="#0A0D0B" />
+      <polygon points="28,20 36,28 28,36 20,28" stroke="#B4D6BE" stroke-width="1.5" fill="none" />
+      <text x="50" y="32" font-family="sans-serif" font-size="13" font-weight="700" fill="#F5F7F6">HIGH-RES</text>
+      <text x="16" y="58" font-family="sans-serif" font-size="10" fill="#9EAAA3">Unbinned full sensor</text>
+      <text x="16" y="72" font-family="monospace" font-size="9" font-weight="600" fill="#B4D6BE">● VERIFIED READY</text>
+    </g>
+
+    <!-- Row 4: RAW / DNG & Document -->
+    <!-- Card 7: RAW / DNG (Verified) -->
+    <g transform="translate(20, 380)">
+      <rect width="178" height="84" rx="14" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.12" />
+      <circle cx="28" cy="28" r="14" fill="#0A0D0B" />
+      <rect x="22" y="22" width="12" height="12" rx="2" stroke="#F5CA38" stroke-width="1.5" fill="none" />
+      <text x="50" y="32" font-family="sans-serif" font-size="13" font-weight="700" fill="#F5F7F6">RAW / DNG</text>
+      <text x="16" y="58" font-family="sans-serif" font-size="10" fill="#9EAAA3">Direct Bayer sensor buffer</text>
+      <text x="16" y="72" font-family="monospace" font-size="9" font-weight="600" fill="#F5CA38">● 12-BIT LINEAR</text>
+    </g>
+
+    <!-- Card 8: Document (Verified) -->
+    <g transform="translate(214, 380)">
+      <rect width="178" height="84" rx="14" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.12" />
+      <circle cx="28" cy="28" r="14" fill="#0A0D0B" />
+      <rect x="22" y="21" width="12" height="14" rx="1" stroke="#B4D6BE" stroke-width="1.4" fill="none" />
+      <line x1="25" y1="25" x2="31" y2="25" stroke="#B4D6BE" stroke-width="1" />
+      <line x1="25" y1="28" x2="31" y2="28" stroke="#B4D6BE" stroke-width="1" />
+      <text x="50" y="32" font-family="sans-serif" font-size="13" font-weight="700" fill="#F5F7F6">DOCUMENT</text>
+      <text x="16" y="58" font-family="sans-serif" font-size="10" fill="#9EAAA3">Auto edge quad scan</text>
+      <text x="16" y="72" font-family="monospace" font-size="9" font-weight="600" fill="#B4D6BE">● VERIFIED READY</text>
+    </g>
+
+    <!-- Bottom Actions (y: 480) -->
+    <g transform="translate(20, 484)">
+      <rect width="372" height="48" rx="24" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.12" />
+      <text x="186" y="29" font-family="sans-serif" font-size="13" font-weight="600" fill="#B4D6BE" text-anchor="middle">
+        + Customize Primary Carousel Modes
+      </text>
+    </g>
+  </g>
+
+  <!-- Android Navigation Bar (y: 896) -->
+  <rect x="166" y="896" width="80" height="4" rx="2" fill="#FFFFFF" fill-opacity="0.3" />
+</svg>

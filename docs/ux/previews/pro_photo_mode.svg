@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 412 915" width="412" height="915">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#040605" />
+      <stop offset="100%" stop-color="#0A0D0B" />
+    </linearGradient>
+    <linearGradient id="proGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#121815" />
+      <stop offset="50%" stop-color="#1B2420" />
+      <stop offset="100%" stop-color="#0D120F" />
+    </linearGradient>
+    <pattern id="zebraStripes" width="10" height="10" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+      <line x1="0" y1="0" x2="0" y2="10" stroke="#F5CA38" stroke-width="3" stroke-opacity="0.8" />
+    </pattern>
+  </defs>
+
+  <!-- Device Screen Frame -->
+  <rect width="412" height="915" fill="url(#bgGrad)" />
+
+  <!-- 4:3 Viewfinder Stage (y: 88 to 637) -->
+  <rect x="0" y="88" width="412" height="549" fill="url(#proGrad)" />
+
+  <!-- Over-Exposed Highlight Area with Zebra Stripes -->
+  <ellipse cx="90" cy="160" rx="60" ry="35" fill="url(#zebraStripes)" />
+
+  <!-- Architectural In-Focus Object with Neon Cyan Focus Peaking Edges -->
+  <g transform="translate(140, 240)">
+    <polygon points="60,20 120,80 80,180 20,150" fill="#1C2420" stroke="#00F0FF" stroke-width="2" filter="drop-shadow(0 0 2px #00F0FF)" />
+    <line x1="60" y1="20" x2="40" y2="110" stroke="#00F0FF" stroke-width="2" />
+  </g>
+
+  <!-- Live Luminance Histogram Overlay (Top Right Viewfinder, y: 104) -->
+  <g transform="translate(296, 104)">
+    <rect width="100" height="48" rx="8" fill="#0A0D0B" fill-opacity="0.85" stroke="#FFFFFF" stroke-opacity="0.15" />
+    <!-- Histogram Waveform -->
+    <path d="M 10,40 Q 20,38 30,30 T 50,14 T 70,25 T 90,40 Z" fill="#F5F7F6" fill-opacity="0.25" stroke="#F5F7F6" stroke-width="1.2" />
+    <!-- Clip indicator dot -->
+    <circle cx="92" cy="14" r="2.5" fill="#E05246" />
+    <text x="12" y="16" font-family="monospace" font-size="9" fill="#9EAAA3">HISTO</text>
+  </g>
+
+  <!-- TOP BAR: Status & Parameter Readout Capsule -->
+  <g transform="translate(76, 34)">
+    <rect width="260" height="40" rx="20" fill="#0A0D0B" fill-opacity="0.9" stroke="#FFFFFF" stroke-opacity="0.12" />
+    <text x="130" y="24" font-family="monospace" font-size="12" font-weight="600" fill="#F5CA38" text-anchor="middle" letter-spacing="0.5">
+      ISO 200 · 1/250s · EV 0.0 · 5500K
+    </text>
+  </g>
+
+  <!-- LOWER CONTROL ZONE: Starts at y: 640 -->
+  <!-- 1. Pro Parameter Selector Chips (y: 644) -->
+  <g transform="translate(26, 644)">
+    <!-- EV -->
+    <rect x="0" y="0" width="60" height="26" rx="13" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.1" />
+    <text x="30" y="17" font-family="sans-serif" font-size="11" font-weight="600" fill="#9EAAA3" text-anchor="middle">EV</text>
+    <!-- SEC -->
+    <rect x="70" y="0" width="65" height="26" rx="13" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.1" />
+    <text x="102" y="17" font-family="sans-serif" font-size="11" font-weight="600" fill="#9EAAA3" text-anchor="middle">SEC</text>
+    <!-- ISO (ACTIVE CHIP IN GOLD) -->
+    <rect x="145" y="0" width="70" height="26" rx="13" fill="#181E1A" stroke="#F5CA38" stroke-width="1.2" />
+    <text x="180" y="17" font-family="sans-serif" font-size="11" font-weight="700" fill="#F5CA38" text-anchor="middle">ISO</text>
+    <!-- AF -->
+    <rect x="225" y="0" width="65" height="26" rx="13" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.1" />
+    <text x="257" y="17" font-family="sans-serif" font-size="11" font-weight="600" fill="#9EAAA3" text-anchor="middle">AF</text>
+    <!-- WB -->
+    <rect x="300" y="0" width="60" height="26" rx="13" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.1" />
+    <text x="330" y="17" font-family="sans-serif" font-size="11" font-weight="600" fill="#9EAAA3" text-anchor="middle">WB</text>
+  </g>
+
+  <!-- 2. Tactile Horizontal Vernier Dial Ribbon (y: 680 to 726) -->
+  <g transform="translate(16, 678)">
+    <rect width="380" height="46" rx="12" fill="#0A0D0B" fill-opacity="0.95" stroke="#FFFFFF" stroke-opacity="0.12" />
+    
+    <!-- Minor & Major Ticks across the vernier ruler -->
+    <!-- 50 -->
+    <line x1="40" y1="18" x2="40" y2="38" stroke="#9EAAA3" stroke-width="1.5" />
+    <text x="40" y="14" font-family="monospace" font-size="10" fill="#9EAAA3" text-anchor="middle">50</text>
+    <line x1="65" y1="26" x2="65" y2="38" stroke="#5A6660" stroke-width="1" />
+    <line x1="90" y1="26" x2="90" y2="38" stroke="#5A6660" stroke-width="1" />
+
+    <!-- 100 -->
+    <line x1="115" y1="18" x2="115" y2="38" stroke="#9EAAA3" stroke-width="1.5" />
+    <text x="115" y="14" font-family="monospace" font-size="10" fill="#9EAAA3" text-anchor="middle">100</text>
+    <line x1="140" y1="26" x2="140" y2="38" stroke="#5A6660" stroke-width="1" />
+    <line x1="165" y1="26" x2="165" y2="38" stroke="#5A6660" stroke-width="1" />
+
+    <!-- 200 (CENTERED ON GOLD HAIRLINE) -->
+    <line x1="190" y1="12" x2="190" y2="42" stroke="#F5CA38" stroke-width="2.5" />
+    <text x="190" y="8" font-family="monospace" font-size="11" font-weight="700" fill="#F5CA38" text-anchor="middle">200</text>
+    <line x1="215" y1="26" x2="215" y2="38" stroke="#5A6660" stroke-width="1" />
+    <line x1="240" y1="26" x2="240" y2="38" stroke="#5A6660" stroke-width="1" />
+
+    <!-- 400 -->
+    <line x1="265" y1="18" x2="265" y2="38" stroke="#9EAAA3" stroke-width="1.5" />
+    <text x="265" y="14" font-family="monospace" font-size="10" fill="#9EAAA3" text-anchor="middle">400</text>
+    <line x1="290" y1="26" x2="290" y2="38" stroke="#5A6660" stroke-width="1" />
+    <line x1="315" y1="26" x2="315" y2="38" stroke="#5A6660" stroke-width="1" />
+
+    <!-- 800 -->
+    <line x1="340" y1="18" x2="340" y2="38" stroke="#9EAAA3" stroke-width="1.5" />
+    <text x="340" y="14" font-family="monospace" font-size="10" fill="#9EAAA3" text-anchor="middle">800</text>
+  </g>
+
+  <!-- 3. Primary Mode Carousel (y: 736) -->
+  <g transform="translate(0, 736)">
+    <!-- Active PRO Mode in Sage with Gold Pip -->
+    <text x="50" y="14" font-family="sans-serif" font-size="13" font-weight="700" fill="#B4D6BE" text-anchor="middle" letter-spacing="0.5">PRO</text>
+    <circle cx="50" cy="22" r="2" fill="#F5CA38" />
+    <text x="125" y="14" font-family="sans-serif" font-size="12" font-weight="500" fill="#9EAAA3" fill-opacity="0.6" text-anchor="middle">PORTRAIT</text>
+    <text x="206" y="14" font-family="sans-serif" font-size="12" font-weight="500" fill="#9EAAA3" fill-opacity="0.6" text-anchor="middle">PHOTO</text>
+    <text x="285" y="14" font-family="sans-serif" font-size="12" font-weight="500" fill="#9EAAA3" fill-opacity="0.6" text-anchor="middle">VIDEO</text>
+    <text x="355" y="14" font-family="sans-serif" font-size="12" font-weight="500" fill="#9EAAA3" fill-opacity="0.6" text-anchor="middle">NIGHT</text>
+  </g>
+
+  <!-- 4. Shutter Deck (y: 776 to 860) -->
+  <g transform="translate(36, 786)">
+    <rect width="52" height="52" rx="14" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.15" />
+    <rect x="4" y="4" width="44" height="44" rx="10" fill="#243029" />
+  </g>
+  <g transform="translate(166, 772)">
+    <circle cx="40" cy="40" r="38.5" fill="none" stroke="#F5F7F6" stroke-width="3" />
+    <circle cx="40" cy="40" r="33" fill="#F5F7F6" />
+  </g>
+  <!-- Pro Reset to Auto Button -->
+  <g transform="translate(324, 786)">
+    <circle cx="26" cy="26" r="26" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.15" />
+    <text x="26" y="30" font-family="sans-serif" font-size="11" font-weight="700" fill="#F5CA38" text-anchor="middle">AUTO</text>
+  </g>
+
+  <!-- Android Navigation Bar (y: 896) -->
+  <rect x="166" y="896" width="80" height="4" rx="2" fill="#FFFFFF" fill-opacity="0.3" />
+</svg>

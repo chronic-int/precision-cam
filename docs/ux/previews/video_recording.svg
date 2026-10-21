@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 412 915" width="412" height="915">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#040605" />
+      <stop offset="100%" stop-color="#0A0D0B" />
+    </linearGradient>
+    <linearGradient id="cinemaGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#161F1A" />
+      <stop offset="50%" stop-color="#212C26" />
+      <stop offset="100%" stop-color="#111613" />
+    </linearGradient>
+    <filter id="recGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="4" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+  </defs>
+
+  <!-- Device Screen Frame -->
+  <rect width="412" height="915" fill="url(#bgGrad)" />
+
+  <!-- 16:9 Cinema Viewfinder Stage (y: 84 to 640) with 1.5dp Pulsing Red Border -->
+  <rect x="0" y="84" width="412" height="556" fill="url(#cinemaGrad)" />
+  <rect x="1" y="85" width="410" height="554" fill="none" stroke="#E02E2E" stroke-width="2" stroke-opacity="0.8" />
+
+  <!-- TOP RECORDING HUD (y: 30 to 76) -->
+  <!-- 1. Left: Blinking Red Dot & Timecode -->
+  <g transform="translate(16, 42)">
+    <!-- Red Rec Dot with Glow -->
+    <circle cx="8" cy="12" r="6" fill="#E02E2E" filter="url(#recGlow)" />
+    <!-- Running Timecode in CamTelemetry.Large -->
+    <text x="24" y="17" font-family="monospace" font-size="16" font-weight="700" fill="#F5F7F6" letter-spacing="0.5">
+      00:14:28.4
+    </text>
+  </g>
+
+  <!-- 2. Center: Dynamic Stereo Audio VU Meter -->
+  <g transform="translate(170, 42)">
+    <rect width="110" height="24" rx="12" fill="#0A0D0B" fill-opacity="0.9" stroke="#FFFFFF" stroke-opacity="0.12" />
+    <!-- Mic icon -->
+    <path d="M 12,7 A 3,3 0 0,1 18,7 L 18,13 A 3,3 0 0,1 12,13 Z M 9,11 A 6,6 0 0,0 21,11" stroke="#B4D6BE" stroke-width="1.2" fill="none" />
+    <!-- Left Channel Bar (-40dB to 0dB) -->
+    <rect x="26" y="8" width="70" height="3" rx="1.5" fill="#181E1A" />
+    <rect x="26" y="8" width="46" height="3" rx="1.5" fill="#B4D6BE" />
+    <!-- Right Channel Bar -->
+    <rect x="26" y="13" width="70" height="3" rx="1.5" fill="#181E1A" />
+    <rect x="26" y="13" width="42" height="3" rx="1.5" fill="#B4D6BE" />
+    <!-- Peak indicator yellow dot -->
+    <circle cx="78" cy="9.5" r="1.5" fill="#F5CA38" />
+  </g>
+
+  <!-- 3. Right: Storage Headroom Time Remaining -->
+  <g transform="translate(294, 42)">
+    <rect width="102" height="24" rx="12" fill="#0A0D0B" fill-opacity="0.9" stroke="#FFFFFF" stroke-opacity="0.12" />
+    <text x="51" y="16" font-family="monospace" font-size="11" font-weight="600" fill="#9EAAA3" text-anchor="middle">
+      28 MIN FREE
+    </text>
+  </g>
+
+  <!-- LOWER CONTROL ZONE: Starts at y: 650 -->
+  <!-- Lens Zoom Buttons (y: 656) -->
+  <g transform="translate(156, 654)">
+    <rect width="100" height="32" rx="16" fill="#0A0D0B" fill-opacity="0.85" stroke="#FFFFFF" stroke-opacity="0.12" />
+    <rect x="6" y="4" width="40" height="24" rx="12" fill="#181E1A" stroke="#F5CA38" stroke-width="1" />
+    <text x="26" y="20" font-family="monospace" font-size="11" font-weight="600" fill="#F5CA38" text-anchor="middle">1×</text>
+    <text x="74" y="20" font-family="sans-serif" font-size="11" font-weight="500" fill="#9EAAA3" text-anchor="middle">2</text>
+  </g>
+
+  <!-- Mode Carousel (y: 712) -->
+  <g transform="translate(0, 712)">
+    <text x="50" y="14" font-family="sans-serif" font-size="12" font-weight="500" fill="#9EAAA3" fill-opacity="0.6" text-anchor="middle">PRO</text>
+    <text x="125" y="14" font-family="sans-serif" font-size="12" font-weight="500" fill="#9EAAA3" fill-opacity="0.6" text-anchor="middle">PORTRAIT</text>
+    <text x="206" y="14" font-family="sans-serif" font-size="12" font-weight="500" fill="#9EAAA3" fill-opacity="0.6" text-anchor="middle">PHOTO</text>
+    <!-- Active VIDEO Mode in Sage with Gold Pip -->
+    <text x="285" y="14" font-family="sans-serif" font-size="13" font-weight="700" fill="#B4D6BE" text-anchor="middle" letter-spacing="0.5">VIDEO</text>
+    <circle cx="285" cy="22" r="2" fill="#F5CA38" />
+    <text x="355" y="14" font-family="sans-serif" font-size="12" font-weight="500" fill="#9EAAA3" fill-opacity="0.6" text-anchor="middle">NIGHT</text>
+  </g>
+
+  <!-- DUAL RECORDING SHUTTER DECK (y: 760 to 860) -->
+  <!-- Left Wing: Simultaneous Still Snapshot Shutter -->
+  <g transform="translate(46, 782)">
+    <circle cx="20" cy="20" r="20" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.2" />
+    <!-- White photo camera icon -->
+    <circle cx="20" cy="20" r="8" fill="none" stroke="#F5F7F6" stroke-width="1.8" />
+    <circle cx="20" cy="20" r="4" fill="#F5F7F6" />
+  </g>
+
+  <!-- Center Wing: The Active Stop Recording Button -->
+  <g transform="translate(166, 762)">
+    <!-- Pulsing Outer Red Ring (80dp) -->
+    <circle cx="40" cy="40" r="38.5" fill="none" stroke="#E02E2E" stroke-width="3" filter="url(#recGlow)" />
+    <!-- Morphed Inner Core: 32dp Rounded Square in RecordingRed -->
+    <rect x="24" y="24" width="32" height="32" rx="6" fill="#E02E2E" />
+  </g>
+
+  <!-- Right Wing: Pause / Resume Button -->
+  <g transform="translate(326, 782)">
+    <circle cx="20" cy="20" r="20" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.2" />
+    <!-- Pause Bars -->
+    <rect x="14" y="12" width="4" height="16" rx="1.5" fill="#F5F7F6" />
+    <rect x="22" y="12" width="4" height="16" rx="1.5" fill="#F5F7F6" />
+  </g>
+
+  <!-- Android Navigation Bar Pill (y: 896) -->
+  <rect x="166" y="896" width="80" height="4" rx="2" fill="#FFFFFF" fill-opacity="0.3" />
+</svg>

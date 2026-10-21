@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 412 915" width="412" height="915">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#040605" />
+      <stop offset="100%" stop-color="#0A0D0B" />
+    </linearGradient>
+    <linearGradient id="dialogBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#181D1A" />
+      <stop offset="100%" stop-color="#101412" />
+    </linearGradient>
+    <filter id="dialogShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="16" stdDeviation="24" flood-color="#000000" flood-opacity="0.95" />
+    </filter>
+  </defs>
+
+  <!-- Root Dimmed App Background -->
+  <rect width="412" height="915" fill="url(#bgGrad)" />
+
+  <!-- Frozen Viewfinder Stage in Background -->
+  <rect x="0" y="88" width="412" height="549" fill="#141A17" opacity="0.3" />
+
+  <!-- MODAL HARDWARE DIAGNOSTIC DIALOG (Centered, y: 190 to 720) -->
+  <g transform="translate(20, 200)" filter="url(#dialogShadow)">
+    <rect width="372" height="510" rx="24" fill="url(#dialogBg)" stroke="#FFFFFF" stroke-opacity="0.15" />
+
+    <!-- Top Alert Icon Banner -->
+    <g transform="translate(24, 28)">
+      <circle cx="20" cy="20" r="20" fill="#241C1A" stroke="#E05246" stroke-width="1.5" />
+      <!-- Lock glyph -->
+      <rect x="14" y="18" width="12" height="10" rx="2" fill="#E05246" />
+      <path d="M 16,18 L 16,14 A 4,4 0 0,1 24,14 L 24,18" stroke="#E05246" stroke-width="1.8" fill="none" />
+    </g>
+
+    <!-- Header & Subtitle -->
+    <g transform="translate(74, 28)">
+      <text x="0" y="16" font-family="sans-serif" font-size="14" font-weight="700" fill="#F5F7F6" letter-spacing="0.5">
+        HARDWARE DIAGNOSTIC
+      </text>
+      <text x="0" y="32" font-family="monospace" font-size="11" font-weight="600" fill="#E05246">
+        SLOW MOTION (120/240 FPS)
+      </text>
+    </g>
+
+    <!-- Status Box: Strict Truthfulness Disclosed -->
+    <g transform="translate(20, 84)">
+      <rect width="332" height="52" rx="12" fill="#0A0D0B" stroke="#E05246" stroke-width="1" />
+      <text x="16" y="22" font-family="sans-serif" font-size="11" font-weight="700" fill="#E05246">
+        CAPABILITY GATE: HARDWARE UNAVAILABLE
+      </text>
+      <text x="16" y="38" font-family="sans-serif" font-size="11" fill="#9EAAA3">
+        Feature software is present, but active sensor cannot execute it.
+      </text>
+    </g>
+
+    <!-- Technical Reason Breakdown -->
+    <g transform="translate(20, 150)">
+      <text x="0" y="14" font-family="sans-serif" font-size="12" font-weight="600" fill="#F5F7F6">TECHNICAL ROOT CAUSE</text>
+      <rect x="0" y="24" width="332" height="130" rx="12" fill="#0A0D0B" stroke="#FFFFFF" stroke-opacity="0.08" />
+      <text x="14" y="46" font-family="monospace" font-size="10" fill="#F5CA38">Sensor: Camera ID 0 (Rear Main)</text>
+      <text x="14" y="64" font-family="monospace" font-size="10" fill="#9EAAA3">Camera2 Capability Check:</text>
+      <text x="14" y="80" font-family="monospace" font-size="9" fill="#E05246">CONSTRAINED_HIGH_SPEED_VIDEO = FALSE</text>
+      <text x="14" y="104" font-family="sans-serif" font-size="11" fill="#F5F7F6">
+        The hardware ISP does not allocate high-speed 120fps ring buffers. Attempting capture would drop frames and trigger hardware failure.
+      </text>
+    </g>
+
+    <!-- Verified Alternatives -->
+    <g transform="translate(20, 320)">
+      <text x="0" y="14" font-family="sans-serif" font-size="12" font-weight="600" fill="#B4D6BE">VERIFIED ALTERNATIVES</text>
+      <text x="0" y="34" font-family="sans-serif" font-size="11" fill="#9EAAA3">
+        • Standard Video Mode (1080p @ 30 fps) is verified and ready.
+      </text>
+      <text x="0" y="52" font-family="sans-serif" font-size="11" fill="#9EAAA3">
+        • Check secondary optical sensor for high-speed capabilities.
+      </text>
+    </g>
+
+    <!-- Action Buttons -->
+    <g transform="translate(20, 426)">
+      <!-- View Hardware Capabilities Button -->
+      <rect width="332" height="42" rx="21" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.15" />
+      <text x="166" y="26" font-family="sans-serif" font-size="12" font-weight="600" fill="#F5F7F6" text-anchor="middle">
+        View Full Camera2 Capabilities Table
+      </text>
+    </g>
+    <g transform="translate(20, 476)">
+      <text x="166" y="16" font-family="sans-serif" font-size="12" font-weight="600" fill="#9EAAA3" text-anchor="middle">
+        Dismiss
+      </text>
+    </g>
+  </g>
+
+  <!-- Android Navigation Bar (y: 896) -->
+  <rect x="166" y="896" width="80" height="4" rx="2" fill="#FFFFFF" fill-opacity="0.3" />
+</svg>
