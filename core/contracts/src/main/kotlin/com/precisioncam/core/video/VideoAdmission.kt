@@ -2,7 +2,7 @@ package com.precisioncam.core.video
 
 import com.precisioncam.core.performance.ThermalState
 
-enum class VideoAdmissionBlock { CAMERA_PERMISSION, AUDIO_PERMISSION, SESSION, STORAGE, MEMORY, THERMAL, BUSY }
+enum class VideoAdmissionBlock { CAMERA_PERMISSION, AUDIO_PERMISSION, SESSION, STORAGE, MEMORY, THERMAL, BUSY, QUALITY }
 data class VideoLimits(val maximumBytes: Long, val maximumDurationMillis: Long)
 data class VideoAdmission(val limits: VideoLimits?, val blockers: Set<VideoAdmissionBlock>)
 object VideoAdmissionPolicy {

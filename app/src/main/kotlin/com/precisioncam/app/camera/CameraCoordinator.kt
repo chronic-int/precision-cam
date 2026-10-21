@@ -136,7 +136,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         changed = { if (!disposed) ui = ui.copy(recording = it) },
         event = ::videoEvent,
         canStart = { id, token -> state.video.id == id && state.video.phase == RecordingState.STARTING && state.mode == CameraMode.VIDEO && usable(token) },
-        interruption = { id -> state.video.takeIf { it.id == id }?.interruption }, thermal = { ui.thermal }) }
+        interruption = { id -> state.video.takeIf { it.id == id }?.interruption }, thermal = { ui.thermal }, phase = { state.video.phase }) }
     override val state: CameraState get() = ui.camera
     fun previewResponsiveness(): PreviewResponsiveness? =
         if (state.preview == PreviewLifecycle.ACTIVE && state.generation?.let(::usable) == true) responsiveness.snapshot() else null
@@ -182,6 +182,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
     private fun granted() = ContextCompat.checkSelfPermission(app, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
     fun permissionRequested() { preferences.edit { putBoolean("requested", true) } }
     fun permissionChanged(rationale: Boolean? = null) {
+        video.checkPermissions()
         if (rationale != null) lastRationale = rationale
         val permission = PermissionPolicy.evaluate(granted(), preferences.getBoolean("requested", false), lastRationale)
         ui = ui.copy(permission = permission)
@@ -296,7 +297,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
             imageCapture = capture; useCases += capture
             } else {
                 val info = provider.availableCameraInfos.first { Camera2CameraInfo.from(it).cameraId == selected.id }
-                useCases += video.build(info, rotation())
+                useCases += video.build(info, rotation(), selected.id)
                 ui = ui.copy(resolutionInventory = description!!.resolutions, requestedPhotoDimensions = null)
             }
             this.preview = preview
@@ -417,6 +418,8 @@ class CameraCoordinator(context: Context) : CaptureSession {
     }
     private fun fail(error: CameraError, autoRetry: Boolean = true) {
         if (disposed) return
+        if (error == CameraError.BIND_FAILED && state.mode == CameraMode.VIDEO && !state.video.busy)
+            ui.selected?.let(video::bindingFailed)
         if (state.generation == null) send(CameraEvent.Open(granted(), generation("unselected")))
         send(CameraEvent.CameraFailed(error))
         ui = ui.copy(notice = when (error) { CameraError.NO_CAMERA -> CameraNotice.NO_CAMERA; CameraError.PERMISSION_REVOKED -> CameraNotice.PERMISSION; else -> CameraNotice.CAMERA_FAILED })
@@ -608,18 +611,24 @@ class CameraCoordinator(context: Context) : CaptureSession {
     fun setVideoAudio(enabled: Boolean) { if (!state.video.busy) video.setAudio(enabled) }
     fun startVideo() {
         val generation = state.generation ?: return
-        if (state.mode != CameraMode.VIDEO || ui.controlsBusy || ui.ioBusy || ui.captureInFlight || ui.recording.storageBusy) return
+        if (state.mode != CameraMode.VIDEO || state.video.busy || ui.controlsBusy || ui.ioBusy || ui.captureInFlight || ui.recording.storageBusy) return
+        val id = UUID.randomUUID().toString()
+        if (!send(CameraEvent.VideoStartRequested(id))) return
+        video.reserve(id)
         video.diskAndStart { free ->
-            if (state.generation != generation || disposed) { video.blocked(emptySet()); return@diskAndStart }
+            if (state.generation != generation || disposed || state.video.id != id || state.video.phase != RecordingState.STARTING) {
+                video.decline(id, RecordingError.CANCELLED); return@diskAndStart
+            }
             val runtime = Runtime.getRuntime()
-            val admission = VideoAdmissionPolicy.assess(ModePolicy.blockers(CameraMode.VIDEO, state, ui.capabilities, ui.thermal).isEmpty(), granted(),
+            val admission = VideoAdmissionPolicy.assess(ModePolicy.blockers(CameraMode.VIDEO, state, ui.capabilities, ui.thermal).minus(ModeBlock.BUSY).isEmpty(), granted(),
                 video.ui.audioRequested, ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
-                state.photo.busy || state.video.busy || ui.ioBusy || ui.captureInFlight, free,
+                state.photo.busy || ui.ioBusy || ui.captureInFlight, free,
                 runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory()), ui.thermal)
             video.blocked(admission.blockers)
-            val limits = admission.limits ?: return@diskAndStart
-            val id = UUID.randomUUID().toString()
-            if (send(CameraEvent.VideoStartRequested(id))) video.start(id, generation, limits)
+            val limits = admission.limits
+            if (limits == null) { video.decline(id, RecordingError.RESOURCE_LIMIT); return@diskAndStart }
+            if (!video.qualityAdmitted()) { video.blocked(setOf(VideoAdmissionBlock.QUALITY)); video.decline(id, RecordingError.RESOURCE_LIMIT); return@diskAndStart }
+            video.start(id, generation, limits)
         }
     }
     fun stopVideo() { send(CameraEvent.VideoStopRequested) }

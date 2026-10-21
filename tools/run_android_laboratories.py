@@ -106,7 +106,7 @@ def main():
              'sessionOptInTelemetryAndBlockedCaptureRemainTruthfulInBothOrientations','liveBindingJpegPublicationSwitchAndLifecycleUseFreshEvidence',
              'compactControlsAndSettingsRemainAccessibleInPortraitAndLandscape'})
         if kind == 'lab' and args.phase == 'p2' and not args.storage_only:
-            required |= {'silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions', 'lifecycleInterruptsRecordingAndPreservesRecoverableOutputWithoutFalseSuccess', 'deniedMicrophoneDoesNotActivateAudioOrStartRecording', 'zzExplicitAudioOptInRecordsAnActualAudioTrack', 'interruptedUnfinalizedBytesRemainPrivateAndNeverBecomePublished'}
+            required |= {'immediateStopAndRepeatedTapsNeverStartAfterCancellation', 'silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions', 'lifecycleInterruptsRecordingAndPreservesRecoverableOutputWithoutFalseSuccess', 'deniedMicrophoneDoesNotActivateAudioOrStartRecording', 'zzExplicitAudioOptInRecordsAnActualAudioTrack', 'interruptedUnfinalizedBytesRemainPrivateAndNeverBecomePublished'}
         passed={c['test'] for c in summary['tests'] if c['status']=='PASS'}
         missing=sorted(required-passed)
         if missing:

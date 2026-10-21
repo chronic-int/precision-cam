@@ -8,6 +8,31 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CameraStateTest {
+    @Test fun `stop during start rejects late callbacks and repeated actions`() {
+        var state = step(active().copy(mode = CameraMode.VIDEO), CameraEvent.VideoStartRequested("race"))
+        state = step(state, CameraEvent.VideoStopRequested)
+        for (event in listOf(CameraEvent.VideoStarted("race"), CameraEvent.VideoPaused("race"), CameraEvent.VideoResumed("race"),
+            CameraEvent.VideoStopRequested, CameraEvent.VideoStartRequested("second"), CameraEvent.ModeRequested(CameraMode.PHOTO))) rejected(state, event)
+        state = step(state, CameraEvent.VideoFinalized("race", RecordingResult.Failed(RecordingError.CANCELLED)))
+        val photo = step(state, CameraEvent.ModeRequested(CameraMode.PHOTO))
+        val reentered = step(photo, CameraEvent.ModeRequested(CameraMode.VIDEO))
+        assertEquals(RecordingState.IDLE, reentered.video.phase)
+        assertNull(reentered.video.result)
+    }
+    @Test fun `pause resume ordering cannot revive a finalizing or disconnected clip`() {
+        var state = step(step(active().copy(mode = CameraMode.VIDEO), CameraEvent.VideoStartRequested("order")), CameraEvent.VideoStarted("order"))
+        rejected(state, CameraEvent.VideoResumed("order"))
+        state = step(state, CameraEvent.VideoPaused("order"))
+        rejected(state, CameraEvent.VideoPaused("order"))
+        state = step(state, CameraEvent.VideoResumed("order"))
+        for (failure in listOf(CameraEvent.Backgrounded, CameraEvent.PermissionRevoked, CameraEvent.CameraFailed(CameraError.CAMERA_DISCONNECTED),
+            CameraEvent.VideoInterrupted("order", RecordingError.AUDIO_PERMISSION_DENIED), CameraEvent.CameraFailed(CameraError.STORAGE_FULL), CameraEvent.CriticalThermal)) {
+            val interrupted = step(state, failure)
+            assertEquals(RecordingState.FINALIZING, interrupted.video.phase)
+            rejected(interrupted, CameraEvent.VideoPaused("order"))
+            rejected(interrupted, CameraEvent.VideoResumed("order"))
+        }
+    }
     @Test fun `restored preview does not erase a failed photograph before the next shutter`() {
         val failed = step(exposing(), CameraEvent.PhotoFailed("photo-1", CameraError.CAPTURE_FAILED))
         var recovered = step(step(failed, CameraEvent.CameraFailed(CameraError.CAPTURE_FAILED)), CameraEvent.Retry)

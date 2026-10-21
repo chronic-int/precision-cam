@@ -23,6 +23,27 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class VideoRuntimeTest {
+    @Test fun immediateStopAndRepeatedTapsNeverStartAfterCancellation() {
+        permission(Manifest.permission.CAMERA, true)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            await(scenario, "Initial preview", ::ready)
+            scenario.onActivity { controller(it).selectMode(CameraMode.VIDEO) }
+            await(scenario, "Video preview") { ready(it) && it.camera.mode == CameraMode.VIDEO }
+            repeat(3) {
+                val previous = snapshot(scenario).recording.lastPublished
+                scenario.onActivity { activity ->
+                    val c = controller(activity)
+                    c.startVideo(); c.startVideo(); c.stopVideo(); c.stopVideo(); c.pauseVideo(); c.resumeVideo()
+                    assertEquals(RecordingState.FINALIZING, c.state.video.phase)
+                }
+                val final = await(scenario, "Cancelled preparation") { !it.camera.video.busy && !it.recording.storageBusy }
+                assertTrue(final.camera.video.result is RecordingResult.Failed)
+                assertEquals(previous, final.recording.lastPublished)
+                assertTrue(final.camera.video.result.toString(), (final.camera.video.result as RecordingResult.Failed).error == RecordingError.CANCELLED)
+                assertEquals(PreviewLifecycle.ACTIVE, final.camera.preview)
+            }
+        }
+    }
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private fun shell(command: String) = instrumentation.uiAutomation.executeShellCommand(command).use {

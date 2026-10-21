@@ -28,6 +28,8 @@ data class VideoUiState(
     val retained: List<RetainedVideo> = emptyList(), val lastPublished: Uri? = null,
     val measurement: VideoMeasurement? = null,
     val mediaNotice: VideoMediaNotice = VideoMediaNotice.NONE,
+    val eligibleQualities: List<String> = emptyList(),
+    val qualityReason: QualitySelectionReason? = null,
 )
 
 /** Recorder/encoder ownership is separate from JPEG acquisition and publication workers. */
@@ -37,6 +39,7 @@ class VideoFeatureController(context: Context, private val main: Executor,
     private val canStart: (String, SessionGeneration) -> Boolean,
     private val interruption: (String) -> RecordingError?,
     private val thermal: () -> com.precisioncam.core.performance.ThermalState,
+    private val phase: () -> RecordingState,
 ) {
     private val app = context.applicationContext
     private val repository by lazy { VideoRepository(app) }
@@ -49,6 +52,8 @@ class VideoFeatureController(context: Context, private val main: Executor,
     private var stopping = false
     private var finishing = false
     private var durationLimitMillis = 0L
+    private var qualityCamera: String? = null
+    private val rejectedQualities = mutableSetOf<String>()
     var ui = VideoUiState()
         private set
     private fun update(next: VideoUiState) { ui = next; changed(next) }
@@ -56,14 +61,23 @@ class VideoFeatureController(context: Context, private val main: Executor,
         Quality.UHD -> "UHD"; Quality.FHD -> "FHD"; Quality.HD -> "HD"; Quality.SD -> "SD"
         else -> "Device quality"
     }
-    fun build(info: CameraInfo, rotation: Int): VideoCapture<Recorder> {
+    fun build(info: CameraInfo, rotation: Int, cameraId: String): VideoCapture<Recorder> {
         check(activeId == null)
-        val preferred = ui.selectedQuality
+        val preferred = ui.selectedQuality.takeIf { qualityCamera == cameraId }
+        if (qualityCamera != cameraId) rejectedQualities.clear()
+        qualityCamera = cameraId
         update(ui.copy(qualities = emptyList(), selectedQuality = null, error = null, mediaNotice = VideoMediaNotice.NONE))
         val qualities = Recorder.getVideoCapabilities(info).getSupportedQualities(DynamicRange.SDR)
         if (qualities.isEmpty()) update(ui.copy(error = RecordingError.CAMERA_UNAVAILABLE))
         check(qualities.isNotEmpty()) { "No advertised SDR recorder quality" }
-        val choice = qualities.firstOrNull { label(it) == preferred } ?: qualities.last()
+        val runtime = Runtime.getRuntime()
+        val available = qualities.mapNotNull { runCatching { RecordingQuality.valueOf(label(it)) }.getOrNull() }.toSet()
+        val selection = VideoQualityPolicy.select(available.filter { it.name !in rejectedQualities }.toSet(),
+            preferred?.let { runCatching { RecordingQuality.valueOf(it) }.getOrNull() }, thermal(),
+            runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory()))
+        update(ui.copy(qualityReason = selection.reason, eligibleQualities = selection.eligible.map { it.name }))
+        val choice = qualities.firstOrNull { label(it) == selection.selected?.name }
+            ?: error("No resource-admitted advertised SDR quality")
         update(ui.copy(qualities = qualities.map(::label), selectedQuality = label(choice), elapsedNanos = 0,
             recordedBytes = 0, error = null, blockers = emptySet(), controlPending = false))
         val recorder = Recorder.Builder().setQualitySelector(QualitySelector.from(choice)).setExecutor(VideoWorkers.encoder).build()
@@ -71,7 +85,7 @@ class VideoFeatureController(context: Context, private val main: Executor,
         return VideoCapture.Builder(recorder).setDynamicRange(DynamicRange.SDR).setTargetRotation(rotation).build().also { useCase = it }
     }
     fun selectQuality(label: String): Boolean {
-        if (activeId != null || ui.storageBusy || label !in ui.qualities || label == ui.selectedQuality) return false
+        if (activeId != null || ui.storageBusy || label !in ui.eligibleQualities || label == ui.selectedQuality) return false
         update(ui.copy(selectedQuality = label)); return true
     }
     fun setAudio(requested: Boolean) {
@@ -80,10 +94,21 @@ class VideoFeatureController(context: Context, private val main: Executor,
         update(ui.copy(audioRequested = requested && allowed, error = if (allowed) null else RecordingError.AUDIO_PERMISSION_DENIED))
     }
     fun blocked(reasons: Set<VideoAdmissionBlock>) { update(ui.copy(blockers = reasons, storageBusy = false)) }
-    fun start(id: String, generation: SessionGeneration, limits: VideoLimits) {
+    fun reserve(id: String) {
         check(activeId == null); activeId = id; stopping = false; finishing = false
-        durationLimitMillis = limits.maximumDurationMillis
         update(ui.copy(storageBusy = true, elapsedNanos = 0, recordedBytes = 0, error = null, blockers = emptySet(), measurement = null, mediaNotice = VideoMediaNotice.NONE))
+    }
+    fun decline(id: String, error: RecordingError) { terminal(id, error) }
+    fun qualityAdmitted(): Boolean {
+        val quality = ui.selectedQuality?.let { runCatching { RecordingQuality.valueOf(it) }.getOrNull() } ?: return false
+        val runtime = Runtime.getRuntime()
+        return VideoQualityPolicy.select(ui.qualities.mapNotNull { runCatching { RecordingQuality.valueOf(it) }.getOrNull() }.toSet(),
+            quality, thermal(), runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())).selected == quality
+    }
+    fun start(id: String, generation: SessionGeneration, limits: VideoLimits) {
+        if (activeId != id || finishing) return
+        if (stopping || !canStart(id, generation)) { terminal(id, RecordingError.CANCELLED); return }
+        durationLimitMillis = limits.maximumDurationMillis
         val audio = ui.audioRequested
         VideoWorkers.storage.execute {
             val output = runCatching { repository.prepare(audio) }
@@ -114,12 +139,13 @@ class VideoFeatureController(context: Context, private val main: Executor,
         }
     }
     private fun handle(id: String, native: VideoRecordEvent) {
-        if (id != activeId) return
+        if (id != activeId || finishing) return
         when (native) {
             is VideoRecordEvent.Start -> event(CameraEvent.VideoStarted(id))
-            is VideoRecordEvent.Pause -> { update(ui.copy(controlPending = false)); event(CameraEvent.VideoPaused(id)) }
-            is VideoRecordEvent.Resume -> { update(ui.copy(controlPending = false)); event(CameraEvent.VideoResumed(id)) }
+            is VideoRecordEvent.Pause -> if (!stopping && phase() == RecordingState.RECORDING) { update(ui.copy(controlPending = false)); event(CameraEvent.VideoPaused(id)) }
+            is VideoRecordEvent.Resume -> if (!stopping && phase() == RecordingState.PAUSED) { update(ui.copy(controlPending = false)); event(CameraEvent.VideoResumed(id)) }
             is VideoRecordEvent.Status -> {
+                checkPermissions()
                 enforceThermal(thermal(), native.recordingStats.recordedDurationNanos)
                 if (ui.elapsedNanos / 1_000_000_000 != native.recordingStats.recordedDurationNanos / 1_000_000_000)
                     update(ui.copy(elapsedNanos = native.recordingStats.recordedDurationNanos, recordedBytes = native.recordingStats.numBytesRecorded))
@@ -172,16 +198,27 @@ class VideoFeatureController(context: Context, private val main: Executor,
         VideoAdmissionPolicy.continuationFailure(state, elapsed, durationLimitMillis)?.let { event(CameraEvent.VideoInterrupted(id, it)) }
     }
     fun pause() {
-        if (ui.controlPending || stopping || active == null) return
+        if (phase() != RecordingState.RECORDING || ui.controlPending || stopping || active == null) return
         update(ui.copy(controlPending = true))
         runCatching { active?.pause() }.onFailure { update(ui.copy(controlPending = false, error = RecordingError.CAMERA_UNAVAILABLE)) }
     }
     fun resume() {
-        if (ui.controlPending || stopping || active == null) return
+        if (phase() != RecordingState.PAUSED || ui.controlPending || stopping || active == null) return
         update(ui.copy(controlPending = true))
         runCatching { active?.resume() }.onFailure { update(ui.copy(controlPending = false, error = RecordingError.CAMERA_UNAVAILABLE)) }
     }
     fun unbound() { check(activeId == null); useCase = null; recorder = null }
+    fun bindingFailed(cameraId: String) {
+        if (qualityCamera == cameraId && activeId == null) ui.selectedQuality?.let { rejectedQualities += it }
+    }
+    fun checkPermissions() {
+        val id = activeId ?: return
+        if (finishing || stopping) return
+        when {
+            ContextCompat.checkSelfPermission(app, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED -> event(CameraEvent.VideoInterrupted(id, RecordingError.CAMERA_PERMISSION_REVOKED))
+            ui.audioRequested && ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED -> event(CameraEvent.VideoInterrupted(id, RecordingError.AUDIO_PERMISSION_DENIED))
+        }
+    }
     fun refresh() { VideoWorkers.storage.execute {
         runCatching { repository.reconcile() }
         val items = runCatching { repository.retained() }.getOrDefault(emptyList())
