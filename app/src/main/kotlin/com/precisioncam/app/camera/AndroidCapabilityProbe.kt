@@ -10,12 +10,16 @@ import android.util.Size
 import com.precisioncam.core.device.*
 import com.precisioncam.core.camera.JpegResolutionInventory
 import com.precisioncam.core.camera.PhotoDimensions
+import com.precisioncam.core.camera.ProfessionalCameraInventory
+import com.precisioncam.core.camera.WhiteBalancePreset
+import com.precisioncam.core.camera.FocusCalibration
 
 data class CameraDescription(
     val capabilities: CameraCapabilities, val logical: Boolean,
     val previewSizes: List<Size>, val jpegSizes: List<Size>,
     val realtimeTimestamps: Boolean,
     val resolutions: JpegResolutionInventory,
+    val professional: ProfessionalCameraInventory,
 )
 
 /** Real Camera2 API inspection; advertised individual outputs are never invented combinations. */
@@ -78,12 +82,41 @@ class AndroidCapabilityProbe(context: Context) : CapabilityProbe {
             ),
             controls = ControlCapabilities(focus = focus?.let { VerifiedControl(it, evidence) }, manualExposure = manual?.let { VerifiedControl(it, evidence) }),
         )
+        val keys = characteristics.availableCaptureRequestKeys.orEmpty().toSet()
+        val aeModes = (characteristics.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_MODES) ?: intArrayOf()).toSet()
+        val wbModes = (characteristics.get(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES) ?: intArrayOf()).toSet()
+        val professional = ProfessionalCameraInventory(generation, manual,
+            CameraCharacteristics.CONTROL_AE_MODE_OFF in aeModes,
+            setOf(android.hardware.camera2.CaptureRequest.CONTROL_AE_MODE, android.hardware.camera2.CaptureRequest.SENSOR_SENSITIVITY,
+                android.hardware.camera2.CaptureRequest.SENSOR_EXPOSURE_TIME, android.hardware.camera2.CaptureRequest.SENSOR_FRAME_DURATION).all { it in keys },
+            characteristics.get(CameraCharacteristics.SENSOR_INFO_MAX_FRAME_DURATION)?.takeIf { it > 0 },
+            CameraCharacteristics.CONTROL_AF_MODE_OFF in afModes, distance?.takeIf { it.isFinite() && it >= 0 },
+            when (characteristics.get(CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION)) {
+                CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_APPROXIMATE -> FocusCalibration.APPROXIMATE
+                CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_CALIBRATED -> FocusCalibration.CALIBRATED
+                else -> FocusCalibration.UNKNOWN
+            }, mapOf(
+                CameraCharacteristics.CONTROL_AWB_MODE_OFF to WhiteBalancePreset.OFF,
+                CameraCharacteristics.CONTROL_AWB_MODE_AUTO to WhiteBalancePreset.AUTO,
+                CameraCharacteristics.CONTROL_AWB_MODE_INCANDESCENT to WhiteBalancePreset.INCANDESCENT,
+                CameraCharacteristics.CONTROL_AWB_MODE_FLUORESCENT to WhiteBalancePreset.FLUORESCENT,
+                CameraCharacteristics.CONTROL_AWB_MODE_WARM_FLUORESCENT to WhiteBalancePreset.WARM_FLUORESCENT,
+                CameraCharacteristics.CONTROL_AWB_MODE_DAYLIGHT to WhiteBalancePreset.DAYLIGHT,
+                CameraCharacteristics.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT to WhiteBalancePreset.CLOUDY_DAYLIGHT,
+                CameraCharacteristics.CONTROL_AWB_MODE_TWILIGHT to WhiteBalancePreset.TWILIGHT,
+                CameraCharacteristics.CONTROL_AWB_MODE_SHADE to WhiteBalancePreset.SHADE,
+            ).filterKeys { it in wbModes }.values.toSet(),
+            characteristics.get(CameraCharacteristics.CONTROL_AWB_LOCK_AVAILABLE) == true,
+            characteristics.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE) == true,
+            CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW in requests,
+            runCatching { dimensions(outputs?.getOutputSizes(ImageFormat.RAW_SENSOR)).orEmpty() }.getOrDefault(emptyList()),
+            EvidenceOrigin.DEVICE_OBSERVATION)
         return CameraDescription(capabilities,
             Build.VERSION.SDK_INT >= 28 && CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_LOGICAL_MULTI_CAMERA in requests,
             outputs?.getOutputSizes(SurfaceTexture::class.java)?.toList().orEmpty(),
             outputs?.getOutputSizes(ImageFormat.JPEG)?.toList().orEmpty(),
             characteristics.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE) == CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME,
-            inventory,
+            inventory, professional,
         )
     }
 }

@@ -84,6 +84,8 @@ data class CameraUiState(
     val resolutionInventory: JpegResolutionInventory? = null,
     val requestedPhotoDimensions: PhotoDimensions? = null,
     val recording: VideoUiState = VideoUiState(),
+    val extensions: ExtensionInventory? = null,
+    val professional: ProfessionalCameraInventory? = null,
 )
 
 /** Camera commands/state/effects are serialized on main; JPEG and provider IO use separate bounded workers. */
@@ -91,6 +93,7 @@ data class CameraUiState(
 class CameraCoordinator(context: Context) : CaptureSession {
     private val app = context.applicationContext
     private val main = ContextCompat.getMainExecutor(app)
+    private val extensionDiscovery = ExtensionDiscovery(app)
     private val handler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val captureExecutor = PhotoWorkers.capture
@@ -267,7 +270,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
             }
             send(CameraEvent.ProbeCompleted(token))
             val previewBuilder = Preview.Builder().setDynamicRange(DynamicRange.SDR).setTargetRotation(rotation())
-                .setResolutionSelector(selector(Size(1280, 960)))
+                .setResolutionSelector(selector(if (state.mode == CameraMode.VIDEO) Size(1280, 720) else Size(1280, 960), state.mode == CameraMode.VIDEO))
             Camera2Interop.Extender(previewBuilder).setSessionCaptureCallback(measurementCallback(true))
             Camera2Interop.Extender(previewBuilder).setSessionStateCallback(object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(session: CameraCaptureSession) { main.execute {
@@ -328,8 +331,8 @@ class CameraCoordinator(context: Context) : CaptureSession {
             handler.postDelayed({ if (usable(token) && state.preview == PreviewLifecycle.BINDING) fail(CameraError.BIND_FAILED) }, 12_000)
         } catch (_: Exception) { fail(if (granted()) CameraError.BIND_FAILED else CameraError.PERMISSION_REVOKED) }
     }
-    private fun selector(size: Size) = ResolutionSelector.Builder()
-        .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+    private fun selector(size: Size, video: Boolean = false) = ResolutionSelector.Builder()
+        .setAspectRatioStrategy(if (video) AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY else AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
         .setResolutionStrategy(ResolutionStrategy(size, ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)).build()
     private fun ready(token: SessionGeneration) {
         if (!usable(token) || state.preview != PreviewLifecycle.BINDING) return
@@ -347,6 +350,10 @@ class CameraCoordinator(context: Context) : CaptureSession {
             previewDimensions = PhotoDimensions(previewSize.width, previewSize.height),
             photoDimensions = if (state.mode == CameraMode.PHOTO) PhotoDimensions(output.width, output.height) else null)
         if (send(CameraEvent.PreviewStarted(token))) {
+            ui = ui.copy(professional = description?.professional)
+            provider?.let { currentProvider -> extensionDiscovery.discover(currentProvider, token) { inventory ->
+                if (!disposed && usable(token)) ui = ui.copy(extensions = inventory)
+            } }
             responsiveness.start(token)
             runCatching { qualifyControls(token) }.onFailure { ui = ui.copy(controlsBusy = false, notice = CameraNotice.CONTROL_FAILED) }
         }
@@ -429,6 +436,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         }
     }
     private fun release() {
+        extensionDiscovery.invalidate()
         openVersion++; opening = false
         controlVersion++
         binding = null; observation?.invalidate(); observation = null; configuredSession = null; surfaceSize = null
@@ -439,7 +447,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         runCatching { provider?.unbind(*listOfNotNull(oldPreview, oldCapture, oldVideo).toTypedArray()) }
         video.unbound()
         frames.reset(null); responsiveness.stop()
-        ui = ui.copy(capabilities = null, controlsBusy = false, flashOn = false, previewDimensions = null, photoDimensions = null, focusFeedback = FocusFeedback.IDLE, resolutionInventory = null, requestedPhotoDimensions = null)
+        ui = ui.copy(capabilities = null, controlsBusy = false, flashOn = false, previewDimensions = null, photoDimensions = null, focusFeedback = FocusFeedback.IDLE, resolutionInventory = null, requestedPhotoDimensions = null, extensions = null, professional = null)
     }
     private fun send(event: CameraEvent): Boolean {
         val transition = CameraReducer.reduce(state, event) as? CameraTransition.Accepted ?: return false

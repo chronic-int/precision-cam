@@ -8,6 +8,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CameraStateTest {
+    @Test fun `unavailable Video permits explicit return to Photo without granting old session evidence`() {
+        val failed = active().copy(mode = CameraMode.VIDEO, preview = PreviewLifecycle.ERROR)
+        val photo = step(failed, CameraEvent.ModeRequested(CameraMode.PHOTO))
+        assertEquals(PreviewLifecycle.SUSPENDED, photo.preview)
+        assertEquals(CameraMode.PHOTO, photo.mode)
+        assertNotEquals(failed.generation, photo.generation)
+        rejected(photo, CameraEvent.Shutter("not-bound-yet"))
+    }
     @Test fun `stop during start rejects late callbacks and repeated actions`() {
         var state = step(active().copy(mode = CameraMode.VIDEO), CameraEvent.VideoStartRequested("race"))
         state = step(state, CameraEvent.VideoStopRequested)
