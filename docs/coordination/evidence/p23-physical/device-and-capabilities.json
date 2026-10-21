@@ -1,0 +1,479 @@
+{
+  "schema": 1,
+  "initial": {
+    "observed_at_utc": "2026-10-21T21:08:45.479321+00:00",
+    "physical_target_count": 1,
+    "manufacturer": "INFINIX",
+    "model": "Infinix X6840",
+    "android_release": "16",
+    "android_api": "36",
+    "abi": "arm64-v8a",
+    "abi_list": "arm64-v8a",
+    "memory_kib": {
+      "MemTotal": 3831080,
+      "MemFree": 81200,
+      "MemAvailable": 757752
+    },
+    "battery": {
+      "status": 2,
+      "level": 24,
+      "scale": 100,
+      "temperature_celsius": 34.0
+    },
+    "thermal": {
+      "hal_ready": true,
+      "overall_status": 0,
+      "status_override": false,
+      "sustained_safety_qualified": false
+    },
+    "camera_service_present": true,
+    "package_inventory": [
+      "com.precisioncam.app",
+      "com.precisioncam.neurallab",
+      "com.precisioncam.app.test",
+      "com.precisioncam.app.lab"
+    ],
+    "data_storage": {
+      "total_kib": 49910752,
+      "used_kib": 28400624,
+      "available_kib": 20973260,
+      "used_percent": 58
+    }
+  },
+  "final": {
+    "observed_at_utc": "2026-10-21T22:39:05.173599+00:00",
+    "android_api": 36,
+    "memory_kib": {
+      "MemTotal": 3831080,
+      "MemFree": 57596,
+      "MemAvailable": 622584
+    },
+    "battery": {
+      "status": 2,
+      "level": 25,
+      "scale": 100,
+      "temperature_celsius": 34.0
+    },
+    "thermal": {
+      "hal_ready": true,
+      "overall_status": 0,
+      "status_override": false,
+      "sustained_safety_qualified": false
+    },
+    "data_storage": {
+      "total_kib": 49910752,
+      "used_kib": 28848716,
+      "available_kib": 20525168
+    },
+    "display_settings_restored": true,
+    "session_journal_summary": {
+      "photos": {
+        "records": 7,
+        "published_complete": 7
+      },
+      "videos": {
+        "records": 5,
+        "published": 3,
+        "valid_retained": 1,
+        "cancelled_no_valid_media": 1
+      }
+    }
+  },
+  "camera_static_observed_at_utc": "2026-10-21T21:12:32.818090+00:00",
+  "cameras": [
+    {
+      "local_camera_id": "0",
+      "advertising_only": true,
+      "characteristics": {
+        "android.lens.facing": [
+          "BACK"
+        ],
+        "android.info.supportedHardwareLevel": [
+          "FULL"
+        ],
+        "android.sensor.info.sensitivityRange": [
+          "100 16000"
+        ],
+        "android.sensor.info.exposureTimeRange": [
+          "100000 6000000000"
+        ],
+        "android.sensor.info.maxFrameDuration": [
+          "6000000000"
+        ],
+        "android.lens.info.minimumFocusDistance": [
+          "12.50000000"
+        ],
+        "android.lens.info.focusDistanceCalibration": [
+          "UNCALIBRATED"
+        ],
+        "android.control.aeAvailableModes": [
+          "0 1 2 3"
+        ],
+        "android.control.afAvailableModes": [
+          "0 1 2 3 4"
+        ],
+        "android.control.awbAvailableModes": [
+          "0 1 2 3 4 5 6 7 8"
+        ],
+        "android.request.availableCapabilities": [
+          "BACKWARD_COMPATIBLE MANUAL_SENSOR MANUAL_POST_PROCESSING READ_SENSOR_SETTINGS BURST_CAPTURE RAW STREAM_USE_CASE"
+        ],
+        "android.sensor.info.pixelArraySize": [
+          "3264 2448"
+        ],
+        "android.control.zoomRatioRange": [
+          "1.00000000 10.00000000"
+        ],
+        "android.scaler.availableStreamConfigurationsMaximumResolution": null
+      },
+      "advertised_jpeg_sizes": [
+        [
+          3264,
+          2448
+        ],
+        [
+          3248,
+          1488
+        ],
+        [
+          3072,
+          1728
+        ],
+        [
+          2560,
+          1920
+        ],
+        [
+          2560,
+          1440
+        ],
+        [
+          2432,
+          2432
+        ],
+        [
+          1920,
+          1440
+        ],
+        [
+          1920,
+          1088
+        ],
+        [
+          1920,
+          1080
+        ],
+        [
+          1600,
+          1200
+        ],
+        [
+          1568,
+          720
+        ],
+        [
+          1536,
+          704
+        ],
+        [
+          1532,
+          864
+        ],
+        [
+          1440,
+          1080
+        ],
+        [
+          1280,
+          960
+        ],
+        [
+          1280,
+          720
+        ],
+        [
+          1080,
+          1080
+        ],
+        [
+          1024,
+          1024
+        ],
+        [
+          960,
+          720
+        ],
+        [
+          960,
+          540
+        ],
+        [
+          800,
+          600
+        ],
+        [
+          800,
+          480
+        ],
+        [
+          720,
+          720
+        ],
+        [
+          720,
+          480
+        ],
+        [
+          704,
+          704
+        ],
+        [
+          640,
+          480
+        ],
+        [
+          384,
+          176
+        ],
+        [
+          352,
+          288
+        ],
+        [
+          320,
+          240
+        ],
+        [
+          176,
+          144
+        ]
+      ],
+      "advertised_raw_sensor_sizes": [
+        [
+          3264,
+          2448
+        ]
+      ],
+      "camera_x_extension_queries": {
+        "BOKEH": "UNSUPPORTED",
+        "NIGHT": "UNSUPPORTED",
+        "HDR": "UNSUPPORTED"
+      },
+      "extension_session_bound": false,
+      "manual_requests_applied": false,
+      "raw_capture_executed": false
+    },
+    {
+      "local_camera_id": "1",
+      "advertising_only": true,
+      "characteristics": {
+        "android.lens.facing": [
+          "FRONT"
+        ],
+        "android.info.supportedHardwareLevel": [
+          "LIMITED"
+        ],
+        "android.sensor.info.sensitivityRange": [
+          "100 2400"
+        ],
+        "android.sensor.info.exposureTimeRange": [
+          "100000 200000000"
+        ],
+        "android.sensor.info.maxFrameDuration": [
+          "200000000"
+        ],
+        "android.lens.info.minimumFocusDistance": [
+          "0.00000000"
+        ],
+        "android.lens.info.focusDistanceCalibration": [
+          "UNCALIBRATED"
+        ],
+        "android.control.aeAvailableModes": [
+          "0 1"
+        ],
+        "android.control.afAvailableModes": [
+          "0"
+        ],
+        "android.control.awbAvailableModes": [
+          "0 1 2 3 4 5 6 7 8"
+        ],
+        "android.request.availableCapabilities": [
+          "BACKWARD_COMPATIBLE MANUAL_SENSOR MANUAL_POST_PROCESSING READ_SENSOR_SETTINGS RAW BURST_CAPTURE STREAM_USE_CASE"
+        ],
+        "android.sensor.info.pixelArraySize": [
+          "3264 2448"
+        ],
+        "android.control.zoomRatioRange": [
+          "1.00000000 4.00000000"
+        ],
+        "android.scaler.availableStreamConfigurationsMaximumResolution": null
+      },
+      "advertised_jpeg_sizes": [
+        [
+          3264,
+          2448
+        ],
+        [
+          3248,
+          1488
+        ],
+        [
+          3072,
+          1728
+        ],
+        [
+          2560,
+          1920
+        ],
+        [
+          2560,
+          1440
+        ],
+        [
+          2432,
+          2432
+        ],
+        [
+          1920,
+          1440
+        ],
+        [
+          1920,
+          1088
+        ],
+        [
+          1920,
+          1080
+        ],
+        [
+          1600,
+          1200
+        ],
+        [
+          1568,
+          720
+        ],
+        [
+          1536,
+          704
+        ],
+        [
+          1532,
+          864
+        ],
+        [
+          1440,
+          1080
+        ],
+        [
+          1280,
+          960
+        ],
+        [
+          1280,
+          720
+        ],
+        [
+          1080,
+          1080
+        ],
+        [
+          1024,
+          1024
+        ],
+        [
+          960,
+          720
+        ],
+        [
+          960,
+          540
+        ],
+        [
+          800,
+          600
+        ],
+        [
+          800,
+          480
+        ],
+        [
+          720,
+          720
+        ],
+        [
+          720,
+          480
+        ],
+        [
+          704,
+          704
+        ],
+        [
+          640,
+          480
+        ],
+        [
+          384,
+          176
+        ],
+        [
+          352,
+          288
+        ],
+        [
+          320,
+          240
+        ],
+        [
+          176,
+          144
+        ]
+      ],
+      "advertised_raw_sensor_sizes": [
+        [
+          3264,
+          2448
+        ]
+      ],
+      "camera_x_extension_queries": {
+        "BOKEH": "UNSUPPORTED",
+        "NIGHT": "UNSUPPORTED",
+        "HDR": "UNSUPPORTED"
+      },
+      "extension_session_bound": false,
+      "manual_requests_applied": false,
+      "raw_capture_executed": false
+    }
+  ],
+  "camera_x_slow_high_resolution_sizes": [],
+  "maximum_resolution_map_available": false,
+  "maximum_resolution_capability_advertised": false,
+  "high_resolution_capture_enabled": false,
+  "thermal_sustained_qualification": false,
+  "display_restoration": {
+    "original": {
+      "accelerometer_rotation": "0",
+      "user_rotation": "0",
+      "font_scale": "1.0"
+    },
+    "after": {
+      "accelerometer_rotation": "0",
+      "user_rotation": "0",
+      "font_scale": "1.0"
+    },
+    "restored": true,
+    "scope": "Temporary forced display orientation/font; not physical posture or ergonomics qualification"
+  },
+  "stability": {
+    "observed_at_utc": "2026-10-21T22:41:24.308523+00:00",
+    "package": "com.precisioncam.app.lab.p23",
+    "scope": "Bounded available app-UID ring buffer and package exit-info; NOT complete OS-wide crash/ANR history",
+    "fatal_exception_markers": 0,
+    "exit_reason_codes": [],
+    "crash_exit_records": 0,
+    "anr_exit_records": 0,
+    "log_buffer_can_have_evicted_earlier_messages": true,
+    "physical_test_harness_revoked_permissions": false
+  }
+}

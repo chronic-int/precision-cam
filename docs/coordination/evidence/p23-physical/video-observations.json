@@ -1,0 +1,246 @@
+{
+  "schema": 1,
+  "camera_source_sha": "6ae8b646eb2433575690654b5382a8bd0d09519e",
+  "quality_advertised": [
+    "FHD",
+    "HD",
+    "SD"
+  ],
+  "selected": "FHD",
+  "selection_is_sustained_qualification": false,
+  "files": [
+    {
+      "test": "video-01",
+      "bytes": 102044806,
+      "sha256": "3a09110e3a998e353312741e4191c991631fc3081b0204356c17f5a4f11cfc8b",
+      "tracks": [
+        {
+          "kind": "vide",
+          "codec": "avc1",
+          "timescale": 90000,
+          "duration_seconds": 41.24001111111111,
+          "samples": 1218,
+          "mean_samples_per_second": 29.534424632389097,
+          "decode_interval_min_ms": 33.77777777777777,
+          "decode_interval_max_ms": 132.45555555555555,
+          "encoded_width": 1920,
+          "encoded_height": 1080
+        }
+      ],
+      "full_video_audio_decode": "PASS",
+      "decoder": "pre-existing FFmpeg 20.5.0-f2bcd19d3f Windows host",
+      "decoder_exit": 0,
+      "journal": {
+        "audio_requested": false,
+        "finalized": true,
+        "valid": true,
+        "published": true,
+        "error": null,
+        "device_originals_or_published_rows_modified": false
+      },
+      "rotation_degrees_android": 90,
+      "host_display_matrix_rotation_degrees": -90,
+      "displayed_dimensions": [
+        1080,
+        1920
+      ]
+    },
+    {
+      "test": "video-02",
+      "bytes": 23566500,
+      "sha256": "6795c7f21a10bc3b1309f546e8c3e4709c0cd0a20d44e71c4de108b9bbed57f1",
+      "tracks": [
+        {
+          "kind": "vide",
+          "codec": "avc1",
+          "timescale": 90000,
+          "duration_seconds": 9.086222222222222,
+          "samples": 269,
+          "mean_samples_per_second": 29.605263157894736,
+          "decode_interval_min_ms": 33.77777777777777,
+          "decode_interval_max_ms": 33.77777777777777,
+          "encoded_width": 1920,
+          "encoded_height": 1080
+        },
+        {
+          "kind": "soun",
+          "codec": "mp4a",
+          "timescale": 48000,
+          "duration_seconds": 9.0911875,
+          "samples": 426,
+          "mean_samples_per_second": 46.858564956448205,
+          "decode_interval_min_ms": 21.333333333333332,
+          "decode_interval_max_ms": 24.083333333333336
+        }
+      ],
+      "full_video_audio_decode": "PASS",
+      "decoder": "pre-existing FFmpeg 20.5.0-f2bcd19d3f Windows host",
+      "decoder_exit": 0,
+      "journal": {
+        "audio_requested": true,
+        "finalized": true,
+        "valid": true,
+        "published": true,
+        "error": null,
+        "device_originals_or_published_rows_modified": false
+      },
+      "rotation_degrees_android": 90,
+      "host_display_matrix_rotation_degrees": -90,
+      "displayed_dimensions": [
+        1080,
+        1920
+      ]
+    },
+    {
+      "test": "video-03",
+      "bytes": 232647585,
+      "sha256": "a6e2ec1de368cfcaeac4a0356bc887366a2fccfd9c3784443a449f3cb543635a",
+      "tracks": [
+        {
+          "kind": "vide",
+          "codec": "avc1",
+          "timescale": 90000,
+          "duration_seconds": 94.13866666666667,
+          "samples": 2787,
+          "mean_samples_per_second": 29.605263157894736,
+          "decode_interval_min_ms": 33.77777777777777,
+          "decode_interval_max_ms": 33.77777777777777,
+          "encoded_width": 1920,
+          "encoded_height": 1080
+        }
+      ],
+      "full_video_audio_decode": "PASS",
+      "decoder": "pre-existing FFmpeg 20.5.0-f2bcd19d3f Windows host",
+      "decoder_exit": 0,
+      "journal": {
+        "audio_requested": false,
+        "finalized": true,
+        "valid": true,
+        "published": true,
+        "error": null,
+        "device_originals_or_published_rows_modified": false
+      },
+      "rotation_degrees_android": 90,
+      "host_display_matrix_rotation_degrees": -90,
+      "displayed_dimensions": [
+        1080,
+        1920
+      ]
+    },
+    {
+      "test": "video-04",
+      "bytes": 11222742,
+      "sha256": "68e1f88ccadafbbaa09ffd28ef4b2a11b9b6768a8b5a51fb71c5db0285b62e5f",
+      "tracks": [
+        {
+          "kind": "vide",
+          "codec": "avc1",
+          "timescale": 90000,
+          "duration_seconds": 4.357333333333333,
+          "samples": 129,
+          "mean_samples_per_second": 29.60526315789474,
+          "decode_interval_min_ms": 33.77777777777777,
+          "decode_interval_max_ms": 33.77777777777777,
+          "encoded_width": 1920,
+          "encoded_height": 1080
+        }
+      ],
+      "full_video_audio_decode": "PASS",
+      "decoder": "pre-existing FFmpeg 20.5.0-f2bcd19d3f Windows host",
+      "decoder_exit": 0,
+      "journal": {
+        "audio_requested": false,
+        "finalized": true,
+        "valid": true,
+        "published": false,
+        "error": "LIFECYCLE_INTERRUPTED",
+        "device_originals_or_published_rows_modified": false
+      },
+      "rotation_degrees_android": 90,
+      "host_display_matrix_rotation_degrees": -90,
+      "displayed_dimensions": [
+        1080,
+        1920
+      ]
+    }
+  ],
+  "cancelled_record": {
+    "test": "video-05",
+    "bytes": 0,
+    "media_created": false,
+    "error": "CANCELLED",
+    "published": false,
+    "device_originals_or_published_rows_modified": false
+  },
+  "first_video_metrics": {
+    "request_to_native_start_ms": 291.753538,
+    "stop_to_native_finalize_ms": 198.737231,
+    "native_finalize_to_storage_result_ms": 3501.000923,
+    "source": "Actual Video 01 TechnicalPanel text read on physical device"
+  },
+  "rapid_stop": {
+    "test": "rapid_record_stop_taps",
+    "tap_command_gap_ms": 213.7343999929726,
+    "returned_to_idle": true,
+    "extra_stop_required": false,
+    "new_record_count": 1,
+    "records": [
+      {
+        "finalized": false,
+        "valid": null,
+        "published": false,
+        "error": "CANCELLED"
+      }
+    ],
+    "starting_phase_specifically_observed": false
+  },
+  "mode_lockout": {
+    "recording_after_photo_attempt": true,
+    "still_shutter_absent": true,
+    "switch_absent": true,
+    "gallery_enabled": "false",
+    "photo_count_unchanged": true
+  },
+  "background": {
+    "background_observations": [
+      {
+        "test_app_resumed": false
+      },
+      {
+        "test_app_resumed": false
+      },
+      {
+        "test_app_resumed": false
+      },
+      {
+        "test_app_resumed": false
+      },
+      {
+        "test_app_resumed": false
+      }
+    ],
+    "recording_after_verified_background_return": false,
+    "visible_statuses": [
+      "Recording: LIFECYCLE_INTERRUPTED. Private output retained; review before retrying.",
+      "Record silent video"
+    ],
+    "manual_stop_if_continued": false,
+    "evidence_type": "physical supervised silent disposable recording; no photo contents read"
+  },
+  "initial_background_attempt": "NOT ESTABLISHED: brief Home/return did not prove background; clip 03 continued and was manually stopped. Not evidence of a lifecycle defect.",
+  "owner_playback": {
+    "photo_review": "PASS_OWNER_CONFIRMED",
+    "photo_orientation": "PASS_OWNER_CONFIRMED",
+    "audio_test_clip_requested_for_viewing": true,
+    "gallery_screenshots_taken": false,
+    "audio_test_playback": "PASS_OWNER_CONFIRMED",
+    "audio_audible": "PASS_OWNER_CONFIRMED",
+    "audio_video_sync": "NO_OBVIOUS_DESYNCHRONIZATION_OWNER_OBSERVATION",
+    "quantitative_audio_video_sync": "NOT_RUN"
+  },
+  "quantitative_av_sync": "NOT RUN: no registered audiovisual timing fixture",
+  "frame_timing_scope": "MP4 mdhd/stts actual encoded sample intervals; not a fixed FPS or displayed frame-rate guarantee. Pause/resume clip has a longer timestamp interval.",
+  "destructive_resource_stress": false,
+  "rotation_during_recording": "NOT RUN",
+  "microphone_revocation_during_recording": "NOT RUN"
+}

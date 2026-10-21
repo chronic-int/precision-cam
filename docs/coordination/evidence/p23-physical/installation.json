@@ -1,0 +1,451 @@
+{
+  "schema": 1,
+  "scope": "Owner-approved supervised physical session; executable identities and counts only",
+  "original_ci": {
+    "observed_at_utc": "2026-10-21T21:08:45.479321+00:00",
+    "source_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+    "run_id": 39638340073,
+    "artifact_id": 12365467983,
+    "packages": [
+      {
+        "package": "com.precisioncam.app.lab",
+        "candidate": {
+          "application_id": "com.precisioncam.app.lab",
+          "version_code": 8,
+          "version_name": "0.2.3-p2-lab-dev",
+          "min_sdk": 23,
+          "certificate_sha256": "35e527ba0d5b10e97665692d38b3dc39890b9dc14b8a403e41a3dd2e85606ffd",
+          "apk_sha256": "79c76c1952de0b6c18fb935cee3973e52888e143e5eecd5b88c0e871cf00dc6c"
+        },
+        "manifest": {
+          "application_id": "com.precisioncam.app.lab",
+          "version_code": 8,
+          "version_name": "0.2.3-p2-lab-dev",
+          "min_sdk": 23,
+          "target_sdk": 37,
+          "label": "Precision Cam Lab",
+          "debuggable": true,
+          "permissions": [
+            "android.permission.CAMERA",
+            "android.permission.READ_EXTERNAL_STORAGE",
+            "android.permission.RECORD_AUDIO",
+            "android.permission.WRITE_EXTERNAL_STORAGE",
+            "com.precisioncam.app.lab.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+          ],
+          "native_abis": [
+            "arm64-v8a",
+            "armeabi-v7a",
+            "x86",
+            "x86_64"
+          ]
+        },
+        "payload": {
+          "model_assets": [],
+          "inference_runtime_present": false,
+          "photographic_enhancement_qualified": false
+        },
+        "signature": {
+          "certificate_sha256": "35e527ba0d5b10e97665692d38b3dc39890b9dc14b8a403e41a3dd2e85606ffd",
+          "schemes": {
+            "v1": true,
+            "v2": true,
+            "v3": false,
+            "v3.1": false,
+            "v4": false
+          }
+        },
+        "alignment": "PASS",
+        "installed": {
+          "application_id": "com.precisioncam.app.lab",
+          "version_code": 5,
+          "version_name": "0.1.12-p1-lab-dev",
+          "min_sdk": 23,
+          "certificate_sha256": "0fc0c53de3af1804e94cb36d3fc242e6ed1d82cb11fc0a7e18f531c7237325c2",
+          "apk_sha256": "2bc90f9245074bcaa63f8f32ab5be2b43b7539b27e5dda29015e929c1b1c1cc4"
+        },
+        "installation_performed": false,
+        "preflight": {
+          "status": "BLOCKED",
+          "blockers": [
+            "SIGNING_MISMATCH_OWNER_DECISION_REQUIRED"
+          ],
+          "retained_media_status": "PRESENT",
+          "installation_performed": false,
+          "data_modified": false,
+          "normal_app_targeted": false,
+          "scope": "Read-only preflight; compatible signing does not qualify camera behavior",
+          "schema": 1,
+          "candidate": {
+            "application_id": "com.precisioncam.app.lab",
+            "version_code": 8,
+            "version_name": "0.2.3-p2-lab-dev",
+            "min_sdk": 23,
+            "certificate_sha256": "35e527ba0d5b10e97665692d38b3dc39890b9dc14b8a403e41a3dd2e85606ffd",
+            "apk_sha256": "79c76c1952de0b6c18fb935cee3973e52888e143e5eecd5b88c0e871cf00dc6c"
+          },
+          "installed": {
+            "application_id": "com.precisioncam.app.lab",
+            "version_code": 5,
+            "version_name": "0.1.12-p1-lab-dev",
+            "min_sdk": 23,
+            "certificate_sha256": "0fc0c53de3af1804e94cb36d3fc242e6ed1d82cb11fc0a7e18f531c7237325c2",
+            "apk_sha256": "2bc90f9245074bcaa63f8f32ab5be2b43b7539b27e5dda29015e929c1b1c1cc4"
+          },
+          "retained_file_counts": {
+            "captures": 0,
+            "capture-originals": 0,
+            "photo-journal": 5,
+            "videos": 0,
+            "video-journal": 0,
+            "lab-originals": 0
+          },
+          "retention_evidence": "read-only private-directory counts",
+          "device_api": 36
+        }
+      },
+      {
+        "package": "com.precisioncam.neurallab",
+        "candidate": {
+          "application_id": "com.precisioncam.neurallab",
+          "version_code": 2,
+          "version_name": "0.2.1-cpu-lab-dev",
+          "min_sdk": 24,
+          "certificate_sha256": "35e527ba0d5b10e97665692d38b3dc39890b9dc14b8a403e41a3dd2e85606ffd",
+          "apk_sha256": "915a0b0bf03e42fcb5269113ef6277a989179cb22c00cbe1797d107fbbd0e4d9"
+        },
+        "manifest": {
+          "application_id": "com.precisioncam.neurallab",
+          "version_code": 2,
+          "version_name": "0.2.1-cpu-lab-dev",
+          "min_sdk": 24,
+          "target_sdk": 37,
+          "label": "Precision CPU Control Lab",
+          "debuggable": true,
+          "permissions": [],
+          "native_abis": [
+            "arm64-v8a",
+            "armeabi-v7a",
+            "x86_64"
+          ]
+        },
+        "payload": {
+          "model_assets": [
+            "assets/controls/blur_control.tflite",
+            "assets/controls/identity.tflite"
+          ],
+          "inference_runtime_present": true,
+          "photographic_enhancement_qualified": false
+        },
+        "signature": {
+          "certificate_sha256": "35e527ba0d5b10e97665692d38b3dc39890b9dc14b8a403e41a3dd2e85606ffd",
+          "schemes": {
+            "v1": true,
+            "v2": true,
+            "v3": false,
+            "v3.1": false,
+            "v4": false
+          }
+        },
+        "alignment": "PASS",
+        "installed": {
+          "application_id": "com.precisioncam.neurallab",
+          "version_code": 1,
+          "version_name": "0.1.12-cpu-lab-dev",
+          "min_sdk": 24,
+          "certificate_sha256": "0fc0c53de3af1804e94cb36d3fc242e6ed1d82cb11fc0a7e18f531c7237325c2",
+          "apk_sha256": "a92f78c5f6bb3b6b502c32f301e72e61944b8231a1f09f95ecd52dd0b7089246"
+        },
+        "installation_performed": false,
+        "preflight": {
+          "status": "BLOCKED",
+          "blockers": [
+            "SIGNING_MISMATCH_OWNER_DECISION_REQUIRED"
+          ],
+          "retained_media_status": "NOT_APPLICABLE_NO_MEDIA_FEATURES",
+          "scope": "Independent package/version/certificate/API observation; Camera Lab helper deliberately rejects other IDs"
+        }
+      },
+      {
+        "package": "com.precisioncam.denoiselab",
+        "candidate": {
+          "application_id": "com.precisioncam.denoiselab",
+          "version_code": 1,
+          "version_name": "0.2.3-denoise-lab-dev",
+          "min_sdk": 24,
+          "certificate_sha256": "35e527ba0d5b10e97665692d38b3dc39890b9dc14b8a403e41a3dd2e85606ffd",
+          "apk_sha256": "f6158f6c79f0677b1db6f441552e5e6aa84a5d534e94a9d21e15b87097a75a53"
+        },
+        "manifest": {
+          "application_id": "com.precisioncam.denoiselab",
+          "version_code": 1,
+          "version_name": "0.2.3-denoise-lab-dev",
+          "min_sdk": 24,
+          "target_sdk": 37,
+          "label": "Precision Denoiser Lab",
+          "debuggable": true,
+          "permissions": [],
+          "native_abis": [
+            "arm64-v8a",
+            "armeabi-v7a",
+            "x86_64"
+          ]
+        },
+        "payload": {
+          "model_assets": [
+            "assets/denoise/dncnn.tflite"
+          ],
+          "inference_runtime_present": true,
+          "photographic_enhancement_qualified": false
+        },
+        "signature": {
+          "certificate_sha256": "35e527ba0d5b10e97665692d38b3dc39890b9dc14b8a403e41a3dd2e85606ffd",
+          "schemes": {
+            "v1": true,
+            "v2": true,
+            "v3": false,
+            "v3.1": false,
+            "v4": false
+          }
+        },
+        "alignment": "PASS",
+        "installed": null,
+        "installation_performed": false,
+        "preflight": {
+          "status": "READY_FOR_OWNER_INSTALL",
+          "blockers": [],
+          "retained_media_status": "NONE_PACKAGE_ABSENT",
+          "scope": "Independent package/version/certificate/API observation; Camera Lab helper deliberately rejects other IDs"
+        }
+      }
+    ],
+    "normal_app": {
+      "application_id": "com.precisioncam.app",
+      "version_code": 2,
+      "version_name": "0.1.0-p1-dev",
+      "min_sdk": 23,
+      "certificate_sha256": "80cbe446281e9e20c9b84c7881125994eefd49346888a08e8094940e65132d04",
+      "apk_sha256": "51c24760a3de2660710d076d7e0cb5cb237c549bfb56006953d5c604d26b6620"
+    }
+  },
+  "authenticated_artifact": {
+    "run": {
+      "id": 39638340073,
+      "head_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/chronic-int/precision-cam/actions/runs/39638340073",
+      "updated_at": "2026-10-21T17:10:11Z"
+    },
+    "artifact": {
+      "id": 12365467983,
+      "name": "p23-lab-apks-1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb-39638340073-1",
+      "digest": "sha256:4c71c14880b95d86503136713c8424cf3724337e412a8811298e546a4d891826",
+      "expired": false,
+      "size_in_bytes": 40518477,
+      "workflow_run": {
+        "id": 39638340073,
+        "repository_id": 1425176137,
+        "head_repository_id": 1425176137,
+        "head_branch": "p1/codex-camera-runtime",
+        "head_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb"
+      }
+    },
+    "authenticated_api": "PASS",
+    "local_bytes_to_be_reverified": true
+  },
+  "coexistence_candidate": {
+    "application_id": "com.precisioncam.app.lab.p23",
+    "version_code": 8,
+    "version_name": "0.2.3-p2-lab-p23-dev",
+    "min_sdk": 23,
+    "target_sdk": 37,
+    "label": "Precision Cam P2.3 Lab",
+    "debuggable": true,
+    "permissions": [
+      "android.permission.CAMERA",
+      "android.permission.READ_EXTERNAL_STORAGE",
+      "android.permission.RECORD_AUDIO",
+      "android.permission.WRITE_EXTERNAL_STORAGE",
+      "com.precisioncam.app.lab.p23.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+    ],
+    "native_abis": [
+      "arm64-v8a",
+      "armeabi-v7a",
+      "x86",
+      "x86_64"
+    ],
+    "commit_sha": "6ae8b646eb2433575690654b5382a8bd0d09519e",
+    "source_dirty": false,
+    "ref": null,
+    "run_id": null,
+    "run_attempt": null,
+    "model_assets": [],
+    "inference_runtime_present": false,
+    "photographic_enhancement_qualified": false,
+    "schema": 1,
+    "variant": "labP23",
+    "filename": "precision-cam-0.2.3-p2-lab-p23-dev-vc8-6ae8b646eb2433575690654b5382a8bd0d09519e-labP23.apk",
+    "apk_sha256": "bcff02b8db6c56e2db39615208fda9639af880bfdd3c2b7849bfbfbb11aaf659",
+    "build_tools": "36.0.0",
+    "signature": {
+      "certificate_sha256": "80cbe446281e9e20c9b84c7881125994eefd49346888a08e8094940e65132d04",
+      "schemes": {
+        "v1": true,
+        "v2": true,
+        "v3": false,
+        "v3.1": false,
+        "v4": false
+      }
+    },
+    "alignment_verified": true,
+    "signing_warning_count": 84,
+    "phase": "p2",
+    "camera_functionality": "CameraX JPEG + Recorder implemented; physical validation not implied",
+    "experimental_only": true,
+    "physical_installation": "not tested",
+    "publication_approved": false
+  },
+  "camera_installation": {
+    "source_sha": "6ae8b646eb2433575690654b5382a8bd0d09519e",
+    "package": "com.precisioncam.app.lab.p23",
+    "apk_sha256": "bcff02b8db6c56e2db39615208fda9639af880bfdd3c2b7849bfbfbb11aaf659",
+    "owner_approved_exact_apk": true,
+    "preflight": "READY_FOR_OWNER_INSTALL",
+    "installation": "PASS",
+    "existing_app_update": false,
+    "uninstall_or_clear": false,
+    "timestamp_utc": "2026-10-21T21:23:52.630796+00:00"
+  },
+  "camera_preflight": {
+    "status": "READY_FOR_OWNER_INSTALL",
+    "blockers": [],
+    "retained_media_status": "NONE",
+    "installation_performed": false,
+    "data_modified": false,
+    "normal_app_targeted": false,
+    "scope": "Read-only preflight; compatible signing does not qualify camera behavior",
+    "schema": 1,
+    "candidate": {
+      "application_id": "com.precisioncam.app.lab.p23",
+      "version_code": 8,
+      "version_name": "0.2.3-p2-lab-p23-dev",
+      "min_sdk": 23,
+      "certificate_sha256": "80cbe446281e9e20c9b84c7881125994eefd49346888a08e8094940e65132d04",
+      "apk_sha256": "bcff02b8db6c56e2db39615208fda9639af880bfdd3c2b7849bfbfbb11aaf659"
+    },
+    "installed": null,
+    "retained_file_counts": null,
+    "retention_evidence": "operator attestation; UNKNOWN unless explicitly supplied",
+    "device_api": 36
+  },
+  "denoiser_installation": {
+    "source_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+    "candidate": {
+      "application_id": "com.precisioncam.denoiselab",
+      "version_code": 1,
+      "version_name": "0.2.3-denoise-lab-dev",
+      "min_sdk": 24,
+      "certificate_sha256": "35e527ba0d5b10e97665692d38b3dc39890b9dc14b8a403e41a3dd2e85606ffd",
+      "apk_sha256": "f6158f6c79f0677b1db6f441552e5e6aa84a5d534e94a9d21e15b87097a75a53"
+    },
+    "package_absent_before": true,
+    "owner_approved": true,
+    "installation": "PASS",
+    "old_cpu_lab_replaced": false,
+    "retained_media": "NONE_ABSENT_PACKAGE",
+    "sensitive_permissions": []
+  },
+  "final_packages": [
+    {
+      "package": "com.precisioncam.app.lab",
+      "identity": {
+        "application_id": "com.precisioncam.app.lab",
+        "version_code": 5,
+        "version_name": "0.1.12-p1-lab-dev",
+        "min_sdk": 23,
+        "certificate_sha256": "0fc0c53de3af1804e94cb36d3fc242e6ed1d82cb11fc0a7e18f531c7237325c2",
+        "apk_sha256": "2bc90f9245074bcaa63f8f32ab5be2b43b7539b27e5dda29015e929c1b1c1cc4"
+      },
+      "matches_expected_identity": true,
+      "private_file_counts": {
+        "captures": 0,
+        "capture-originals": 0,
+        "photo-journal": 5,
+        "videos": 0,
+        "video-journal": 0,
+        "lab-originals": 0
+      },
+      "counts_unchanged": true
+    },
+    {
+      "package": "com.precisioncam.neurallab",
+      "identity": {
+        "application_id": "com.precisioncam.neurallab",
+        "version_code": 1,
+        "version_name": "0.1.12-cpu-lab-dev",
+        "min_sdk": 24,
+        "certificate_sha256": "0fc0c53de3af1804e94cb36d3fc242e6ed1d82cb11fc0a7e18f531c7237325c2",
+        "apk_sha256": "a92f78c5f6bb3b6b502c32f301e72e61944b8231a1f09f95ecd52dd0b7089246"
+      },
+      "matches_expected_identity": true
+    },
+    {
+      "package": "com.precisioncam.app",
+      "identity": {
+        "application_id": "com.precisioncam.app",
+        "version_code": 2,
+        "version_name": "0.1.0-p1-dev",
+        "min_sdk": 23,
+        "certificate_sha256": "80cbe446281e9e20c9b84c7881125994eefd49346888a08e8094940e65132d04",
+        "apk_sha256": "51c24760a3de2660710d076d7e0cb5cb237c549bfb56006953d5c604d26b6620"
+      },
+      "matches_expected_identity": true
+    },
+    {
+      "package": "com.precisioncam.app.lab.p23",
+      "identity": {
+        "application_id": "com.precisioncam.app.lab.p23",
+        "version_code": 8,
+        "version_name": "0.2.3-p2-lab-p23-dev",
+        "min_sdk": 23,
+        "certificate_sha256": "80cbe446281e9e20c9b84c7881125994eefd49346888a08e8094940e65132d04",
+        "apk_sha256": "bcff02b8db6c56e2db39615208fda9639af880bfdd3c2b7849bfbfbb11aaf659"
+      },
+      "matches_expected_identity": true,
+      "private_file_counts": {
+        "captures": 0,
+        "capture-originals": 0,
+        "photo-journal": 7,
+        "videos": 1,
+        "video-journal": 5,
+        "lab-originals": 0
+      }
+    },
+    {
+      "package": "com.precisioncam.denoiselab",
+      "identity": {
+        "application_id": "com.precisioncam.denoiselab",
+        "version_code": 1,
+        "version_name": "0.2.3-denoise-lab-dev",
+        "min_sdk": 24,
+        "certificate_sha256": "35e527ba0d5b10e97665692d38b3dc39890b9dc14b8a403e41a3dd2e85606ffd",
+        "apk_sha256": "f6158f6c79f0677b1db6f441552e5e6aa84a5d534e94a9d21e15b87097a75a53"
+      },
+      "matches_expected_identity": true
+    }
+  ],
+  "owner_approvals": [
+    "Separate Camera P2.3 identity preparation",
+    "Exact local signed Camera P2.3 APK fresh installation",
+    "Neutral rear/front test scenes and private test screenshots",
+    "Android camera permission granted manually",
+    "Neutral audio test and microphone permission granted manually",
+    "Exact CI Denoiser APK fresh installation and tests"
+  ],
+  "uninstall_or_clear_performed": false,
+  "normal_app_modified": false,
+  "original_lab_contents_opened": false,
+  "original_lab_journal_file_count": 5,
+  "original_lab_recovery_status": "UNKNOWN; file counts only, not five proven retained photographs",
+  "new_signing_credentials_created": false
+}

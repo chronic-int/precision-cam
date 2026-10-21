@@ -1,0 +1,332 @@
+{
+  "schema": 1,
+  "camera_source_sha": "6ae8b646eb2433575690654b5382a8bd0d09519e",
+  "physical_test_scope": "Seven authorized neutral-scene JPEGs, host Pillow full decode, actual app telemetry and owner Gallery confirmation",
+  "files": [
+    {
+      "test": "front-01",
+      "decode": "PASS",
+      "format": "JPEG",
+      "dimensions": [
+        2448,
+        3264
+      ],
+      "mode": "RGB",
+      "bytes": 1785443,
+      "sha256": "968a55857e193f0f920599856425f87f87b6312ec9026fc72456e38e36d4eb72",
+      "orientation": 1,
+      "gps_ifd_present": false,
+      "exposure_seconds": 0.030005,
+      "iso": 700
+    },
+    {
+      "test": "rear-01",
+      "decode": "PASS",
+      "format": "JPEG",
+      "dimensions": [
+        2448,
+        3264
+      ],
+      "mode": "RGB",
+      "bytes": 1742917,
+      "sha256": "d8d93566cc721a352fc46d418bb2f8df0a90bf7a034ec98960c745eac21f83f6",
+      "orientation": 1,
+      "gps_ifd_present": false,
+      "exposure_seconds": 0.040001,
+      "iso": 1552
+    },
+    {
+      "test": "rear-02",
+      "decode": "PASS",
+      "format": "JPEG",
+      "dimensions": [
+        2448,
+        3264
+      ],
+      "mode": "RGB",
+      "bytes": 1738339,
+      "sha256": "2ff33e4251afbfd95dada934860a653e063c72181d590392ea2a2972b27bc28c",
+      "orientation": 1,
+      "gps_ifd_present": false,
+      "exposure_seconds": 0.040001,
+      "iso": 1552
+    },
+    {
+      "test": "rear-03",
+      "decode": "PASS",
+      "format": "JPEG",
+      "dimensions": [
+        2448,
+        3264
+      ],
+      "mode": "RGB",
+      "bytes": 1738201,
+      "sha256": "d42f9519f71d236d94ac1ad9fa7cb22976e48393a56dfd7407728c530abd538d",
+      "orientation": 1,
+      "gps_ifd_present": false,
+      "exposure_seconds": 0.040001,
+      "iso": 1552
+    },
+    {
+      "test": "rear-04",
+      "decode": "PASS",
+      "format": "JPEG",
+      "dimensions": [
+        2448,
+        3264
+      ],
+      "mode": "RGB",
+      "bytes": 1740020,
+      "sha256": "68249c2f4845a2be53ec6b90bcc26e06e0865be128df527a14e470b8f7f0d71e",
+      "orientation": 1,
+      "gps_ifd_present": false,
+      "exposure_seconds": 0.040001,
+      "iso": 1552
+    },
+    {
+      "test": "rear-05",
+      "decode": "PASS",
+      "format": "JPEG",
+      "dimensions": [
+        2448,
+        3264
+      ],
+      "mode": "RGB",
+      "bytes": 1739729,
+      "sha256": "ce7693caa8807ab41eec829003fd364a1d6f4e451d081f99db213f5b40f9e506",
+      "orientation": 1,
+      "gps_ifd_present": false,
+      "exposure_seconds": 0.040001,
+      "iso": 1552
+    },
+    {
+      "test": "rear-after-video",
+      "decode": "PASS",
+      "format": "JPEG",
+      "dimensions": [
+        2448,
+        3264
+      ],
+      "mode": "RGB",
+      "bytes": 1607605,
+      "sha256": "0e55accf73b7299fcb7361103fb6a91e16d9a1dd0e30021ba926e63fe880973d",
+      "orientation": 1,
+      "gps_ifd_present": false,
+      "exposure_seconds": 0.040001,
+      "iso": 1600
+    }
+  ],
+  "rear_five_capture_series": {
+    "published": 5,
+    "duplicates_observed": 0,
+    "missing_observed": 0
+  },
+  "measurements": {
+    "rear_05": {
+      "requested_jpeg_quality": 95,
+      "facing": "BACK",
+      "capture_mode": "MINIMIZE_LATENCY",
+      "negotiated_dimensions": "3264x2448",
+      "requested_dimensions": "3264x2448",
+      "acquired_dimensions": "2448x3264",
+      "rotation_degrees": 0,
+      "shutter_to_callback_ms": 520.594846,
+      "shutter_to_exposure_ms": null,
+      "shutter_to_storage_result_ms": 1173.756615,
+      "capture_result_match": "exact_sensor_timestamp_and_generation",
+      "af_state": "PASSIVE_FOCUSED",
+      "ae_state": "CONVERGED",
+      "sensor_exposure_ns": 40001000,
+      "sensor_iso": 1552,
+      "advertised_normal_jpeg": [
+        "3264x2448",
+        "2432x2432",
+        "3072x1728",
+        "2560x1920",
+        "3248x1488",
+        "2560x1440",
+        "1920x1440",
+        "1920x1088",
+        "1920x1080",
+        "1600x1200",
+        "1440x1080",
+        "1532x864",
+        "1280x960",
+        "1080x1080",
+        "1568x720",
+        "1536x704",
+        "1024x1024",
+        "1280x720",
+        "960x720",
+        "960x540",
+        "720x720",
+        "704x704",
+        "800x600",
+        "800x480",
+        "720x480",
+        "640x480",
+        "352x288",
+        "320x240",
+        "384x176",
+        "176x144"
+      ],
+      "advertised_slow_jpeg": [],
+      "advertised_maximum_sensor_jpeg": null,
+      "maximum_sensor_capability_advertised": false,
+      "saved_dimensions": "2448x3264",
+      "saved_bytes": 1739729,
+      "exif_exposure_seconds": 0.040001,
+      "exif_iso": 1552,
+      "exif_orientation": 1,
+      "encoded_jpeg_preserved": true,
+      "jpeg_copy_ms": 3.080846,
+      "managed_used_bytes_after_copy": 13734032,
+      "native_allocated_bytes_after_copy": 17517120,
+      "repository_private_write_ms": 23.702154,
+      "repository_render_validate_ms": 203.033154,
+      "repository_publication_ms": 405.061846,
+      "repository_total_ms": 636.416,
+      "preview_responsiveness": {
+        "ui_callback_cadence": {
+          "intervals": 240,
+          "rejected_timestamps": 0,
+          "median_gap_ms": 16.508231,
+          "p95_gap_ms": 17.296615,
+          "max_gap_ms": 107.932692
+        },
+        "preview_result_cadence": {
+          "intervals": 240,
+          "rejected_timestamps": 0,
+          "median_gap_ms": 40.196,
+          "p95_gap_ms": 40.196,
+          "max_gap_ms": 80.392
+        }
+      }
+    },
+    "front_01": {
+      "requested_jpeg_quality": 95,
+      "facing": "FRONT",
+      "capture_mode": "MINIMIZE_LATENCY",
+      "negotiated_dimensions": "3264x2448",
+      "requested_dimensions": "3264x2448",
+      "acquired_dimensions": "2448x3264",
+      "rotation_degrees": 0,
+      "shutter_to_callback_ms": 523.087,
+      "shutter_to_exposure_ms": null,
+      "shutter_to_storage_result_ms": 1471.288539,
+      "capture_result_match": "exact_sensor_timestamp_and_generation",
+      "af_state": "INACTIVE",
+      "ae_state": "CONVERGED",
+      "sensor_exposure_ns": 30005000,
+      "sensor_iso": 700,
+      "advertised_normal_jpeg": [
+        "3264x2448",
+        "2432x2432",
+        "3072x1728",
+        "2560x1920",
+        "3248x1488",
+        "2560x1440",
+        "1920x1440",
+        "1920x1088",
+        "1920x1080",
+        "1600x1200",
+        "1440x1080",
+        "1532x864",
+        "1280x960",
+        "1080x1080",
+        "1568x720",
+        "1536x704",
+        "1024x1024",
+        "1280x720",
+        "960x720",
+        "960x540",
+        "720x720",
+        "704x704",
+        "800x600",
+        "800x480",
+        "720x480",
+        "640x480",
+        "352x288",
+        "320x240",
+        "384x176",
+        "176x144"
+      ],
+      "advertised_slow_jpeg": [],
+      "advertised_maximum_sensor_jpeg": null,
+      "maximum_sensor_capability_advertised": false,
+      "saved_dimensions": "2448x3264",
+      "saved_bytes": 1785443,
+      "exif_exposure_seconds": 0.030005,
+      "exif_iso": 700,
+      "exif_orientation": 1,
+      "encoded_jpeg_preserved": true,
+      "jpeg_copy_ms": 3.106769,
+      "managed_used_bytes_after_copy": 18649776,
+      "native_allocated_bytes_after_copy": 25259744,
+      "repository_private_write_ms": 34.157308,
+      "repository_render_validate_ms": 227.165615,
+      "repository_publication_ms": 673.552616,
+      "repository_total_ms": 938.194769,
+      "preview_responsiveness": {
+        "ui_callback_cadence": {
+          "intervals": 240,
+          "rejected_timestamps": 0,
+          "median_gap_ms": 16.505538,
+          "p95_gap_ms": 17.161846,
+          "max_gap_ms": 84.770231
+        },
+        "preview_result_cadence": {
+          "intervals": 240,
+          "rejected_timestamps": 0,
+          "median_gap_ms": 33.774,
+          "p95_gap_ms": 33.774,
+          "max_gap_ms": 67.548
+        }
+      }
+    },
+    "preview_without_shutter": {
+      "ui_callback_cadence": {
+        "intervals": 240,
+        "rejected_timestamps": 0,
+        "median_gap_ms": 16.517615,
+        "p95_gap_ms": 17.087923,
+        "max_gap_ms": 47.392
+      },
+      "preview_result_cadence": {
+        "intervals": 240,
+        "rejected_timestamps": 0,
+        "median_gap_ms": 40.196,
+        "p95_gap_ms": 40.196,
+        "max_gap_ms": 40.196
+      }
+    }
+  },
+  "independent_original_vs_published_comparison": "NOT RUN; original removed by normal successful publication; encoded_jpeg_preserved is the app integrity guard result",
+  "owner_gallery": {
+    "photo_review": "PASS_OWNER_CONFIRMED",
+    "photo_orientation": "PASS_OWNER_CONFIRMED",
+    "audio_test_clip_requested_for_viewing": true,
+    "gallery_screenshots_taken": false,
+    "audio_test_playback": "PASS_OWNER_CONFIRMED",
+    "audio_audible": "PASS_OWNER_CONFIRMED",
+    "audio_video_sync": "NO_OBVIOUS_DESYNCHRONIZATION_OWNER_OBSERVATION",
+    "quantitative_audio_video_sync": "NOT_RUN"
+  },
+  "front_mirroring": "PASS_OBSERVED: preview test cup at left; saved unmirrored JPEG at right; orientation 1; no assertion of exact optical field-of-view equality",
+  "focus": {
+    "rear": "Autofocus reported success; sharpness not measured",
+    "front": "Metering request completed; fixed-focus AF INACTIVE",
+    "center_and_edge_reticle_observed": true
+  },
+  "controls": {
+    "zoom_applied_ratio": 2.0593562,
+    "zoom_display": "2.1x",
+    "zoom_reset": 1.0,
+    "ev_applied": 0.4,
+    "ev_reset": 0.0,
+    "pinch_current_apk": "NOT RUN",
+    "photometric_exposure_calibration": "NOT RUN"
+  },
+  "shutter_to_exposure": "NOT RUN: clock relationship not qualified; null retained honestly",
+  "native_camera_comparison": "NOT RUN"
+}
