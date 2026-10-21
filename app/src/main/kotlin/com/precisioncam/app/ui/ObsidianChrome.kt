@@ -17,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -200,7 +201,10 @@ internal fun modeTitle(mode: CameraMode) = when (mode) {
                 CamIconButton(stringResource(R.string.close_panel), CameraGlyph.CLOSE, action = dismiss)
             }
             HorizontalDivider(color = CamColors.Hairline)
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+            // Keep off-screen child semantics inside the body as well as its drawing.
+            // Otherwise an upstream scrolled row can occlude the fixed Close action
+            // in Android's accessibility bounds even while the header paints correctly.
+            Column(Modifier.weight(1f, fill = false).clipToBounds().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
         }
     }
