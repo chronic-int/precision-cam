@@ -112,11 +112,15 @@ import kotlin.math.roundToInt
             }
         }
         val status: @Composable () -> Unit = {
-            Column(Modifier.fillMaxWidth().heightIn(min = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (model.camera.mode == CameraMode.PHOTO && BuildConfig.EXPERIMENTAL_BUILD && labEnabled && labTelemetry && ready)
                     BoundResolutionTelemetry(model.photoDimensions?.width ?: 0, model.photoDimensions?.height ?: 0)
-                if (model.camera.mode == CameraMode.VIDEO) VideoStatus(model)
-                else Text(if (model.camera.photo.outcome is CaptureOutcome.Failed) stringResource(R.string.capture_failed_status) else cameraNotice(model), color = if (model.notice in setOf(CameraNotice.RETAINED, CameraNotice.STORAGE_FULL, CameraNotice.SAVE_FAILED)) CamColors.Amber else CamColors.Secondary,
+                if (model.camera.mode == CameraMode.VIDEO) {
+                    val phase = model.camera.video.phase
+                    if (phase in setOf(com.precisioncam.core.video.RecordingState.STARTING, com.precisioncam.core.video.RecordingState.FINALIZING, com.precisioncam.core.video.RecordingState.FINALIZED, com.precisioncam.core.video.RecordingState.FAILED) ||
+                        model.recording.error != null || model.recording.blockers.isNotEmpty() || model.recording.storageBusy) VideoStatus(model)
+                } else if (model.notice != CameraNotice.READY || model.camera.photo.busy || model.ioBusy || model.camera.photo.outcome is CaptureOutcome.Failed)
+                    Text(if (model.camera.photo.outcome is CaptureOutcome.Failed) stringResource(R.string.capture_failed_status) else cameraNotice(model), color = if (model.notice in setOf(CameraNotice.RETAINED, CameraNotice.STORAGE_FULL, CameraNotice.SAVE_FAILED)) CamColors.Amber else CamColors.Secondary,
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite })
             }
         }

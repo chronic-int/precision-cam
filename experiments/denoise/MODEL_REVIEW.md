@@ -24,6 +24,9 @@ device qualification.
   graph outputs a denoised image, not the noise residual. Android tensor is NHWC
   float32 `[1,256,256,1]`, normalized grayscale `[0,1]`; reference ONNX uses NCHW.
   This is not a qualified color/sensor-RAW/real-ISO noise model.
+  Publisher metadata does not specify a photographic transfer function; these are
+  grayscale code values. RGB/YUV conversion, gamma and color management remain
+  unimplemented and must be qualified before any photographic integration.
 - Android: LiteRT 2.3.0 CompiledModel CPU only / one thread, minSdk24 in a separate
   opt-in module and package. Camera minSdk23 and dependency graphs stay unchanged.
   No GPU/NPU, downloaded delegate, account, network permission, gallery input or

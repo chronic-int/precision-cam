@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.precisioncam.app.R
 
-enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_OFF, CHEVRON, ARCHIVE, INFO, SUN, CLOSE }
+enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_OFF, CHEVRON, ARCHIVE, INFO, SUN, CLOSE, PAUSE, PLAY }
 
 /** Small vector strokes, no icon font or bitmap assets. Labels live on the accessible parent. */
 @Composable fun CamIcon(glyph: CameraGlyph, modifier: Modifier = Modifier, color: Color = CamColors.Ink) {
@@ -68,6 +68,11 @@ enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_OFF, CHEVRON, ARCHIVE, IN
                 for (i in 0..7) { val angle = i * Math.PI / 4; drawLine(color, center + Offset(kotlin.math.cos(angle).toFloat(), kotlin.math.sin(angle).toFloat()) * (7 * unit), center + Offset(kotlin.math.cos(angle).toFloat(), kotlin.math.sin(angle).toFloat()) * (10 * unit), 1.5f * unit) }
             }
             CameraGlyph.CLOSE -> { line(6f, 6f, 18f, 18f); line(6f, 18f, 18f, 6f) }
+            CameraGlyph.PAUSE -> { line(8f, 5f, 8f, 19f); line(16f, 5f, 16f, 19f) }
+            CameraGlyph.PLAY -> {
+                val path = Path().apply { moveTo(8 * unit, 4 * unit); lineTo(20 * unit, 12 * unit); lineTo(8 * unit, 20 * unit); close() }
+                drawPath(path, color, style = Stroke(1.8f * unit))
+            }
         }
     }
 }
@@ -121,7 +126,7 @@ enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_OFF, CHEVRON, ARCHIVE, IN
         .clickable(enabled = enabled, interactionSource = interaction, indication = null, role = Role.Button, onClick = capture)
         .semantics { contentDescription = label; if (!enabled) disabled() }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) { drawCircle(CamColors.Ink.copy(alpha = if (enabled) 1f else 0.4f), radius = size.minDimension / 2 - 2.dp.toPx(), style = Stroke(3.5.dp.toPx())) }
-        Box(Modifier.size(60.dp).scale(coreScale).background(CamColors.Ink.copy(alpha = if (enabled) 1f else 0.35f), CircleShape))
+        Box(Modifier.size(66.dp).scale(coreScale).background(CamColors.Ink.copy(alpha = if (enabled) 1f else 0.35f), CircleShape))
         if (busy) CircularProgressIndicator(Modifier.size(42.dp), color = CamColors.Base, strokeWidth = 2.dp)
     }
 }

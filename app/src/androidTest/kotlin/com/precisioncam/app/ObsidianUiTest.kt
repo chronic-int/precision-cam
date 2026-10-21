@@ -137,6 +137,10 @@ class ObsidianUiTest {
                     target(context.getString(R.string.take_photo))
                     modeAction("Open camera modes")
                     find("Camera modes"); find("Planned · not active")
+                    click("About Portrait — Planned")
+                    find("Portrait — Planned")
+                    assertEquals("Planned information must never activate capture", CameraMode.PHOTO, snapshot(scenario).camera.mode)
+                    click("Back to catalog")
                     assertEquals(CameraMode.PHOTO, snapshot(scenario).camera.mode)
                     click(context.getString(R.string.close_panel))
                 }

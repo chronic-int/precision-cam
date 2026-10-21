@@ -32,9 +32,10 @@ import java.util.Locale
     val button: @Composable () -> Unit = { VideoShutter(stop, start, model.recording.audioRequested, phase == RecordingState.STARTING, phase == RecordingState.FINALIZING,
         phase == RecordingState.FINALIZING || model.recording.storageBusy, controller::startVideo, controller::stopVideo) }
     val secondary: @Composable () -> Unit = {
-        if (recording) TextButton(onClick = { if (phase == RecordingState.PAUSED) controller.resumeVideo() else controller.pauseVideo() },
-            enabled = !model.recording.controlPending, modifier = Modifier.sizeIn(minWidth = 56.dp, minHeight = 48.dp)) {
-            Text(if (phase == RecordingState.PAUSED) "Resume" else "Pause")
+        if (recording) key(phase) {
+            CamIconButton(if (phase == RecordingState.PAUSED) "Resume" else "Pause",
+                if (phase == RecordingState.PAUSED) CameraGlyph.PLAY else CameraGlyph.PAUSE,
+                enabled = !model.recording.controlPending) { if (phase == RecordingState.PAUSED) controller.resumeVideo() else controller.pauseVideo() }
         } else CamIconButton("Switch", CameraGlyph.SWITCH, enabled = start && model.choices.size > 1) { controller.switchCamera() }
     }
     val gallery: @Composable () -> Unit = {
@@ -53,14 +54,14 @@ import java.util.Locale
     val action by rememberUpdatedState(if (stop) finish else record)
     val label = when { preparing -> "Cancel video preparation"; stop -> "Stop recording"; finalizing -> "Finalizing video"; working -> "Video storage busy"; audio -> "Record video with audio"; else -> "Record silent video" }
     key(stop, preparing, finalizing) {
-        Box(Modifier.size(CamMetrics.Shutter).border(3.dp, CamColors.Ink, CircleShape)
+        Box(Modifier.size(CamMetrics.Shutter).border(3.dp, if (stop && !preparing) CamColors.RecordingRed else CamColors.Ink, CircleShape)
             .clickable(enabled = start || stop, role = Role.Button, onClick = { action() })
             .clearAndSetSemantics {
                 contentDescription = label; role = Role.Button
                 if (!start && !stop) disabled()
                 onClick { if (start || stop) { action(); true } else false }
             }, contentAlignment = Alignment.Center) {
-            Box(Modifier.size(if (stop) 28.dp else 58.dp).background(if (start || stop) CamColors.RecordingRed else CamColors.Secondary,
+            Box(Modifier.size(if (stop) 32.dp else 58.dp).background(if (start || stop) CamColors.RecordingRed else CamColors.Secondary,
                 if (stop) RoundedCornerShape(6.dp) else CircleShape))
             if (working) CircularProgressIndicator(Modifier.size(50.dp), color = CamColors.Ink)
         }
