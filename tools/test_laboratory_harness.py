@@ -1,5 +1,6 @@
 import unittest
-from run_android_laboratories import summarize, observations, deadline_summary
+from run_android_laboratories import summarize, observations, deadline_summary, ui_capture_allowed
+import json
 
 
 class LaboratoryHarnessTest(unittest.TestCase):
@@ -35,3 +36,14 @@ class LaboratoryHarnessTest(unittest.TestCase):
         for raw in [self.output(), b'', None]:
             result = deadline_summary(raw, 600)
             self.assertEqual('BLOCKED', result['status']); self.assertFalse(result['complete'])
+    def test_cadence_is_numeric_bounded_schema_without_identifiers(self):
+        cadence = dict(intervals=20,rejected_timestamps=0,median_gap_ms=16.7,p95_gap_ms=20.0,max_gap_ms=22.0)
+        item = dict(phase='preview-without-shutter',ui_callback_cadence=dict(cadence),preview_result_cadence=dict(cadence))
+        self.assertEqual([item],observations(json.dumps(item)))
+        for bad in [dict(cadence,serial='private'),dict(cadence,intervals=True),dict(cadence,p95_gap_ms=float('nan')),dict(cadence,max_gap_ms=-1)]:
+            with self.assertRaises(ValueError):observations(json.dumps(dict(item,ui_callback_cadence=bad)))
+        with self.assertRaises(ValueError):observations(json.dumps(dict(item,phase='private scene')))
+    def test_screenshots_require_the_fixed_ci_virtual_scene(self):
+        self.assertTrue(ui_capture_allowed(True,'precision_p112','emulated','p2',False))
+        for args in [(False,'precision_p112','emulated','p2',False),(True,'PrecisionCam_P2_API29','emulated','p2',False),(True,'precision_p112','environment','p2',False),(True,'precision_p112','unknown','p2',False),(True,'precision_p112','emulated','p1',False),(True,'precision_p112','emulated','p2',True)]:
+            self.assertFalse(ui_capture_allowed(*args))

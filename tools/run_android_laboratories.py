@@ -1,11 +1,15 @@
 """Run only the explicitly selected Precision Cam test emulator; retain sanitized text evidence."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import struct
+import math
+import threading
 import time
 from apk_bundle import BUILD_TOOLS, manifest_policy, payload_policy, run, source_context
 
@@ -58,6 +62,25 @@ CPU_KEYS = {'schema','app_version','android_api','control','model_sha256','backe
 VIDEO_KEYS = {'test','duration_ms','width','height','rotation','bytes','has_audio','max_heap_bytes','used_heap_bytes','start_callback_ms','stop_finalize_ms','finalize_storage_ms'}
 CAPABILITY_KEYS = {'oem', 'manual_exposure_advertised', 'raw_size_count'}
 FILE_KEYS = {'fixture','source_bytes','maximum_read_bytes','elapsed_ms','coded_jpeg_preserved','restart_and_publication'}
+CADENCE_KEYS = {'intervals','rejected_timestamps','median_gap_ms','p95_gap_ms','max_gap_ms'}
+SCREENSHOTS = ('photo-portrait','photo-landscape','video-recording-portrait','video-recording-landscape',
+    'video-paused-portrait','video-paused-landscape','video-finalized-portrait','video-finalized-landscape',
+    'mode-library-portrait','mode-library-landscape','settings-landscape-scrolled','mode-library-landscape-scrolled','video-lifecycle-recovery')
+
+
+def ui_capture_allowed(ci, avd, source, phase, storage_only):
+    return ci and avd == 'precision_p112' and source == 'emulated' and phase == 'p2' and not storage_only
+
+
+def cadence_observation(item):
+    if set(item) != {'phase','ui_callback_cadence','preview_result_cadence'} or item['phase'] != 'preview-without-shutter':
+        raise ValueError('Unexpected preview observer fields')
+    for key in ('ui_callback_cadence','preview_result_cadence'):
+        values = item[key]
+        if not isinstance(values, dict) or set(values) != CADENCE_KEYS: raise ValueError('Unexpected cadence fields')
+        if any(type(values[k]) is not int or values[k] < 0 for k in ('intervals','rejected_timestamps')): raise ValueError('Invalid cadence counts')
+        if any(v is not None and (type(v) not in (int,float) or not math.isfinite(v) or v < 0) for k,v in values.items() if k not in {'intervals','rejected_timestamps'}): raise ValueError('Invalid cadence measurements')
+    return item
 
 
 def observations(raw):
@@ -65,6 +88,8 @@ def observations(raw):
     for line in raw.splitlines():
         if not line.startswith('{'): continue
         item = json.loads(line)
+        if 'phase' in item:
+            result.append(cadence_observation(item)); continue
         allowed = CPU_KEYS if 'control' in item else VIDEO_KEYS if 'test' in item else CAPABILITY_KEYS if 'oem' in item else FILE_KEYS
         if not set(item) <= allowed: raise ValueError('Unexpected diagnostic fields; refuse raw-log retention')
         if 'control' in item and item['control'] not in {'identity', 'blur_control'}: raise ValueError('Unexpected control')
@@ -85,9 +110,12 @@ def main():
     parser.add_argument('--allow-dirty', action='store_true', help='Development evidence only; source_dirty remains explicit')
     parser.add_argument('--storage-only', action='store_true', help='Do not open the legacy emulator camera; file/feedback and CPU controls only')
     parser.add_argument('--camera-source', choices=['emulated','environment','unknown'], default='unknown', help='Requested launch setting, not verified sensor evidence')
+    parser.add_argument('--capture-ui', action='store_true', help='Private CI virtual-scene screenshots only; refuses other environments')
     args = parser.parse_args()
     if not re.fullmatch(r'emulator-\d+', args.serial): raise ValueError('Physical devices are never installed by this test harness')
     if args.sdk is None: raise ValueError('Set ANDROID_HOME or --sdk')
+    if args.capture_ui and not ui_capture_allowed(os.environ.get('GITHUB_ACTIONS') == 'true', args.expected_avd, args.camera_source, args.phase, args.storage_only):
+        raise ValueError('UI evidence requires the fixed private CI virtual-camera fixture')
     commit, _ = run(['git','rev-parse','HEAD']); provenance = source_context(commit.strip(), args.allow_dirty)
     adb = args.sdk / 'platform-tools' / ('adb.exe' if os.name == 'nt' else 'adb')
     def command(*parts, timeout=60):
@@ -116,12 +144,22 @@ def main():
             # before starting instrumentation, never from its running test process.
             command('shell','pm','revoke',package,'android.permission.RECORD_AUDIO')
         runner=['shell','am','instrument','-w','-r']
+        if kind == 'lab' and args.capture_ui: runner += ['-e','captureEmulatorUi','true']
         if kind == 'lab' and args.storage_only:
             runner += ['-e','class','com.precisioncam.app.LabFileFirstTest,com.precisioncam.app.PhotoRepositoryTest,com.precisioncam.app.FeedbackReportTest']
         # P2 now runs 28 cases, including both orientations, 200% text and real
         # Recorder round trips. Bound the whole suite separately from unchanged
         # per-case readiness deadlines and camera/processing safety policies.
         deadline = 600 if kind == 'lab' and args.phase == 'p2' and not args.storage_only else 300
+        # Stream only fixed app diagnostic tags. A busy camera/HAL can evict the
+        # pre-shutter cadence from Android's shared ring before the suite ends.
+        diagnostic = subprocess.Popen([str(adb),'-s',args.serial,'logcat','-v','raw','-s','P112Cpu:I','P112File:I','P21Video:I','P23Capabilities:I','P110Preview:I','*:S'],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding='utf-8', errors='replace')
+        lines = []
+        def collect():
+            for line in diagnostic.stdout:
+                if line.startswith('{') and len(line) <= 32768 and len(lines) < 128: lines.append(line.strip())
+        collector = threading.Thread(target=collect, daemon=True); collector.start()
         started = time.monotonic()
         try:
             output=command(*runner,package+'.test/androidx.test.runner.AndroidJUnitRunner',timeout=deadline)
@@ -129,9 +167,10 @@ def main():
         except subprocess.TimeoutExpired as failure:
             command('shell','am','force-stop',package)
             summary=deadline_summary(failure.stdout, deadline)
+        finally:
+            diagnostic.terminate(); diagnostic.wait(timeout=10); collector.join(timeout=10)
         elapsed = (time.monotonic() - started) * 1000
-        raw=command('logcat','-d','-v','raw','-s','P112Cpu:I','P112File:I','P21Video:I','P23Capabilities:I','*:S')
-        samples=observations(raw)
+        samples=observations('\n'.join(lines))
         required = {'identityExecutesOnAndroidAndPreservesRegisteredPixels','gaussianExecutesAndMatchesReferenceButFailsTextureQualification','launchDoesNotInferUntilExplicitSessionOptInAndRun'} if kind == 'neuralLab' else (
             {'packageProviderAndExperimentalGateAreVariantSpecific','partialCancelledOriginalCanNeverBecomeCompleteOrPublished'} if args.storage_only else
             {'packageProviderAndExperimentalGateAreVariantSpecific','largeOriginalIsStreamedDurablyAndPublishedAfterRestartWithoutRecompression',
@@ -148,6 +187,20 @@ def main():
         report['runs'].append({'kind':kind,'package':package,'result':summary,'observations':samples,
                               'instrumentation_deadline_seconds':deadline, 'instrumentation_elapsed_ms':elapsed})
         success &= summary['status']=='PASS'
+        if kind == 'lab' and args.capture_ui and summary['status'] == 'PASS':
+            folder = args.output.parent / 'screenshots'; folder.mkdir(parents=True, exist_ok=True)
+            images = []
+            for name in SCREENSHOTS:
+                path = folder / (name + '.png')
+                command('pull',f'/sdcard/Android/data/{package}/files/p23-screenshots/{name}.png',path)
+                if not 24 <= path.stat().st_size <= 16 * 1024 * 1024: raise ValueError('Unexpected screenshot size')
+                data = path.read_bytes()
+                if data[:8] != b'\x89PNG\r\n\x1a\n': raise ValueError('Expected unedited PNG evidence')
+                width,height = struct.unpack('>II',data[16:24])
+                if not (1 <= width <= 8192 and 1 <= height <= 8192): raise ValueError('Unexpected screenshot dimensions')
+                images.append({'filename':path.name,'sha256':hashlib.sha256(data).hexdigest(),'width':width,'height':height})
+            report['ui_evidence'] = {'scope':'fixed private CI virtual-scene emulator only; no physical/private photographs', 'commit_sha':provenance['commit_sha'],
+                'app_apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(), 'test_apk_sha256':hashlib.sha256(test_apk.read_bytes()).hexdigest(), 'images':images}
     report['status']='PASS' if success else 'FAIL'
     args.output.parent.mkdir(parents=True,exist_ok=True)
     args.output.write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')

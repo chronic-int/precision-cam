@@ -115,7 +115,7 @@ class CameraPremiumUiTest {
                     if (node.isScrollable && node.isVisibleToUser) { body = node; break }
                     repeat(node.childCount) { node.getChild(it)?.let(queue::add) }
                 }
-                assertNotNull("Mode library must expose its overflowing scroll body", body)
+                assertNotNull("The selected sheet fixture must expose its overflowing scroll body", body)
                 val bounds = Rect().also(body!!::getBoundsInScreen)
                 val density = context.resources.displayMetrics.density
                 val start = minOf(bounds.bottom - 24 * density, bounds.top + 180 * density)
@@ -154,6 +154,11 @@ class CameraPremiumUiTest {
                 assertTrue(grid.performAction(AccessibilityNodeInfo.ACTION_CLICK))
                 if (orientation == ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE) {
                     target(context.getString(R.string.close_panel))
+                    if (BuildConfig.EXPERIMENTAL_BUILD) {
+                        partiallyScrollSheet()
+                        target(context.getString(R.string.close_panel))
+                        EmulatedUiEvidence.capture("settings-landscape-scrolled")
+                    }
                 }
                 click(context.getString(R.string.close_panel))
                 ready()
@@ -167,6 +172,7 @@ class CameraPremiumUiTest {
                     target(context.getString(R.string.close_panel))
                     partiallyScrollSheet()
                     target(context.getString(R.string.close_panel))
+                    EmulatedUiEvidence.capture("mode-library-landscape-scrolled")
                     click(context.getString(R.string.close_panel))
                     ready()
                 }

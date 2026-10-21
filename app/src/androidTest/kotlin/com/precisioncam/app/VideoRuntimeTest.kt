@@ -166,6 +166,7 @@ class VideoRuntimeTest {
                 assertEquals("Interruption must preserve previous gallery history without publishing this clip", beforeRecording.recording.lastPublished, final.recording.lastPublished)
                 scenario.moveToState(Lifecycle.State.RESUMED)
                 await(scenario, "Resume preview", ::ready)
+                EmulatedUiEvidence.capture("video-lifecycle-recovery")
             }
         } finally {
             val added = java.io.File(context.filesDir, "video-journal").listFiles().orEmpty().filterNot { it.name in before }.map { it.name.removeSuffix(".json") }.toSet()

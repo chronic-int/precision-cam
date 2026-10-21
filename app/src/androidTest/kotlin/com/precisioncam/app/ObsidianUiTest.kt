@@ -115,6 +115,14 @@ class ObsidianUiTest {
                     assertFalse("Static shutter must not occlude preview", Rect.intersects(preview, shutter))
                     val capsule = target(context.getString(R.string.quick_settings))
                     assertFalse("Capsule must not occlude preview", Rect.intersects(preview, capsule))
+                    val direction = if (orientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) "portrait" else "landscape"
+                    if (android.os.Build.VERSION.SDK_INT >= 29) {
+                        val previousPhoto = snapshot(scenario).lastPublished
+                        click(context.getString(R.string.take_photo))
+                        val photo = await(scenario) { !it.captureInFlight && !it.ioBusy && it.lastPublished != previousPhoto && it.lastPublished != null }
+                        generated += photo.lastPublished!!
+                    }
+                    EmulatedUiEvidence.capture("photo-$direction")
                     click(context.getString(R.string.quick_settings))
                     target(context.getString(R.string.close_panel))
                     click(context.getString(R.string.grid_label)); click(context.getString(R.string.close_panel))
@@ -128,18 +136,22 @@ class ObsidianUiTest {
                     while (actionEnabled("Photo") && android.os.SystemClock.elapsedRealtime() < semanticsDeadline) Thread.sleep(50)
                     assertFalse("Photo tab action must describe its disabled state", actionEnabled("Photo"))
                     assertFalse("Settings must not cover Stop", find(context.getString(R.string.quick_settings)).isEnabled)
+                    EmulatedUiEvidence.capture("video-recording-$direction")
                     target("Stop recording"); click("Pause")
                     await(scenario) { it.camera.video.phase == RecordingState.PAUSED }
+                    EmulatedUiEvidence.capture("video-paused-$direction")
                     click("Resume"); await(scenario) { it.camera.video.phase == RecordingState.RECORDING }
                     click("Stop recording")
                     val finalized = await(scenario) { !it.camera.video.busy && !it.recording.storageBusy }
                     assertTrue(finalized.camera.video.result.toString(), finalized.camera.video.result is RecordingResult.Published)
                     generated += android.net.Uri.parse((finalized.camera.video.result as RecordingResult.Published).media.uri.value)
                     target("Review video")
+                    EmulatedUiEvidence.capture("video-finalized-$direction")
                     modeAction("Switch to Photo"); await(scenario) { ready(it) && it.camera.mode == CameraMode.PHOTO }
                     target(context.getString(R.string.take_photo))
                     modeAction("Open camera modes")
                     find("Camera modes"); find("Planned · not active")
+                    EmulatedUiEvidence.capture("mode-library-$direction")
                     click("About Portrait — Planned")
                     find("Portrait — Planned")
                     assertEquals("Planned information must never activate capture", CameraMode.PHOTO, snapshot(scenario).camera.mode)
