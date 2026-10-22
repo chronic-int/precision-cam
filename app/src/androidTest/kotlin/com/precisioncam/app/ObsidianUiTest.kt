@@ -25,7 +25,12 @@ class ObsidianUiTest {
         // Fixed test phases only. No UI labels, media locators or device identifiers.
         instrument.sendStatus(2, android.os.Bundle().apply { putString("p24_step", "$direction:$step") })
     }
-    private fun failureState(value: CameraUiState) {
+    private fun failureState(value: CameraUiState, captureFailure: Boolean = true) {
+        val issues = org.json.JSONArray()
+        activeScenario?.onActivity { activity -> camera(activity).bindingDiagnostics().forEach { issue ->
+            issues.put(org.json.JSONObject().put("point", issue.point.name).put("mode", issue.mode.name)
+                .put("preview", issue.preview.name).put("native_error_code", issue.nativeErrorCode ?: org.json.JSONObject.NULL))
+        } }
         val json = org.json.JSONObject().put("mode", value.camera.mode.name).put("preview", value.camera.preview.name)
             .put("video_phase", value.camera.video.phase.name).put("capture_in_flight", value.captureInFlight)
             .put("io_busy", value.ioBusy).put("controls_busy", value.controlsBusy).put("video_storage_busy", value.recording.storageBusy)
@@ -33,8 +38,9 @@ class ObsidianUiTest {
             .put("video_error", value.recording.error?.name ?: "NONE")
             .put("video_elapsed_ms", value.recording.elapsedNanos / 1_000_000)
             .put("video_result", when (value.camera.video.result) { is RecordingResult.Published -> "PUBLISHED"; is RecordingResult.Failed -> "FAILED"; else -> "NONE" })
+            .put("binding_issues", issues)
         instrument.sendStatus(2, android.os.Bundle().apply { putString("p24_runtime", json.toString()) })
-        runCatching { EmulatedUiEvidence.capture("stability-failure", failureOnly = true) }
+        if (captureFailure) runCatching { EmulatedUiEvidence.capture("stability-failure", failureOnly = true) }
     }
     private fun shell(command: String) = instrument.uiAutomation.executeShellCommand(command).use {
         java.io.FileInputStream(it.fileDescriptor).use { stream -> stream.readBytes().toString(Charsets.UTF_8).trim() }
@@ -187,6 +193,7 @@ class ObsidianUiTest {
                     assertEquals(CameraMode.PHOTO, snapshot(scenario).camera.mode)
                     click(context.getString(R.string.close_panel))
                 }
+                failureState(snapshot(scenario), captureFailure = false)
             }
         } finally { generated.forEach { context.contentResolver.delete(it, null, null) } }
     }

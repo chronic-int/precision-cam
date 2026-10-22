@@ -32,6 +32,7 @@ def summarize(output):
                     case['failure_site'] = failure_site
                 if case['status'] == 'FAIL' and step is not None: case['last_test_step'] = step
                 if case['status'] == 'FAIL' and runtime is not None: case['runtime_at_failure'] = runtime
+                if runtime is not None and runtime['binding_issues']: case['binding_issues_observed'] = runtime['binding_issues']
                 cases.append(case)
                 step = None; runtime = None
             if code == 1: step = None; runtime = None
@@ -59,9 +60,17 @@ def controlled_runtime(raw):
         'video_error':{'NONE','UNKNOWN','AUDIO_PERMISSION_DENIED','CAMERA_PERMISSION_REVOKED','CAMERA_UNAVAILABLE','CAMERA_DISCONNECTED','STORAGE_FULL',
             'ENCODER_FAILED','SOURCE_INACTIVE','NO_VALID_DATA','FINALIZATION_FAILED','PUBLICATION_FAILED','AUDIO_CAPTURE_FAILED',
             'LIFECYCLE_INTERRUPTED','CANCELLED','RESOURCE_LIMIT','THERMAL_THROTTLED','THERMAL_CRITICAL'}}
-    if not isinstance(value,dict) or set(value) != booleans | set(enums) | {'video_elapsed_ms'}: return None
+    if not isinstance(value,dict) or set(value) != booleans | set(enums) | {'video_elapsed_ms','binding_issues'}: return None
     if type(value['video_elapsed_ms']) is not int or not 0 <= value['video_elapsed_ms'] <= 600_000: return None
     if any(type(value[k]) is not bool for k in booleans) or any(type(value[k]) is not str or value[k] not in allowed for k,allowed in enums.items()): return None
+    issues=value['binding_issues'];points={'UNSPECIFIED','PROVIDER_TIMEOUT','PROVIDER_ERROR','BIND_EXCEPTION','BIND_TIMEOUT','CONFIGURE_FAILED','SESSION_REPLACED','SURFACE_CHANGED','SURFACE_CANCELLED','PREVIEW_IDLE','NATIVE_ERROR','NATIVE_RECOVERABLE_WAIT'}
+    if not isinstance(issues,list) or len(issues)>8: return None
+    for issue in issues:
+        if not isinstance(issue,dict) or set(issue)!={'point','mode','preview','native_error_code'}: return None
+        if type(issue['point']) is not str or issue['point'] not in points: return None
+        if type(issue['mode']) is not str or issue['mode'] not in enums['mode'] or type(issue['preview']) is not str or issue['preview'] not in enums['preview']: return None
+        code=issue['native_error_code']
+        if code is not None and (type(code) is not int or not 0<=code<=100): return None
     return value
 
 
@@ -90,7 +99,7 @@ CPU_KEYS = {'schema','app_version','android_api','control','model_sha256','backe
     'managed_before_bytes','native_before_bytes','initialization_ms','iterations','max_reference_error','max_input_change','tensor_io_bytes',
     'declared_policy_bytes','native_reserve_is_measurement','fixture','texture_qualification','cleanup_ms','total_ms',
     'managed_after_bytes','native_after_bytes','memory_scope','status'}
-VIDEO_KEYS = {'test','duration_ms','width','height','rotation','bytes','has_audio','max_heap_bytes','used_heap_bytes','start_callback_ms','stop_finalize_ms','finalize_storage_ms','publication_profile'}
+VIDEO_KEYS = {'test','duration_ms','width','height','rotation','bytes','has_audio','max_heap_bytes','used_heap_bytes','start_callback_ms','stop_finalize_ms','finalize_storage_ms','publication_profile','probe_stage','copied_bytes_equal','metadata_equal'}
 CAPABILITY_KEYS = {'oem', 'manual_exposure_advertised', 'raw_size_count'}
 FILE_KEYS = {'fixture','source_bytes','maximum_read_bytes','elapsed_ms','coded_jpeg_preserved','restart_and_publication'}
 CADENCE_KEYS = {'intervals','rejected_timestamps','median_gap_ms','p95_gap_ms','max_gap_ms'}
@@ -158,6 +167,10 @@ def observations(raw):
         if not set(item) <= allowed: raise ValueError('Unexpected diagnostic fields; refuse raw-log retention')
         if 'control' in item and item['control'] not in {'identity', 'blur_control'}: raise ValueError('Unexpected control')
         if 'publication_profile' in item: publication_profile(item['publication_profile'])
+        if 'probe_stage' in item:
+            if set(item) != {'test','probe_stage','copied_bytes_equal','metadata_equal'} or item['test'] != 'legacy_file_uri_probe' or item['probe_stage'] not in {'COPY','READBACK','INSPECTION','COMPLETE'}:
+                raise ValueError('Unexpected legacy fixture diagnostic')
+            if type(item['copied_bytes_equal']) is not bool or (item['metadata_equal'] is not None and type(item['metadata_equal']) is not bool): raise ValueError('Invalid legacy probe observations')
         if 'oem' in item:
             if set(item['oem']) != {'BOKEH', 'NIGHT', 'HDR'} or not set(item['oem'].values()) <= {'UNQUERIED','RUNTIME_UNAVAILABLE','UNSUPPORTED','ADVERTISED_BIND_REQUIRED','QUERY_FAILED'}: raise ValueError('Unexpected OEM diagnostic fields')
             if type(item['manual_exposure_advertised']) is not bool or type(item['raw_size_count']) is not int or not 0 <= item['raw_size_count'] <= 4096: raise ValueError('Unexpected capability counters')

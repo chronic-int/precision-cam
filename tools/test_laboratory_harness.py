@@ -4,13 +4,26 @@ import json
 
 
 class LaboratoryHarnessTest(unittest.TestCase):
+    def test_legacy_uri_probe_never_exports_a_locator_or_exception(self):
+        v=dict(test='legacy_file_uri_probe',probe_stage='INSPECTION',copied_bytes_equal=True,metadata_equal=None)
+        self.assertEqual([v],observations(json.dumps(v)))
+        for bad in [dict(v,uri='private'),dict(v,probe_stage='private path')]:
+            with self.assertRaises(ValueError): observations(json.dumps(bad))
     def test_failed_runtime_snapshot_accepts_only_fixed_enums_and_booleans(self):
-        v=dict(mode='PHOTO',preview='ACTIVE',video_phase='IDLE',video_error='NONE',video_elapsed_ms=0,video_result='NONE',capture_in_flight=False,io_busy=False,controls_busy=False,video_storage_busy=False,foreground=True,permission_granted=True)
+        v=dict(mode='PHOTO',preview='ACTIVE',video_phase='IDLE',video_error='NONE',video_elapsed_ms=0,video_result='NONE',binding_issues=[],capture_in_flight=False,io_busy=False,controls_busy=False,video_storage_busy=False,foreground=True,permission_granted=True)
         self.assertEqual(v,controlled_runtime(json.dumps(v)))
         self.assertIsNone(controlled_runtime(json.dumps(dict(v,token='private'))))
         self.assertIsNone(controlled_runtime(json.dumps(dict(v,video_error='private path'))))
         raw='INSTRUMENTATION_STATUS: p24_runtime='+json.dumps(v)+'\nINSTRUMENTATION_STATUS_CODE: 2\n'+self.output(-2,'FAILURES!!!')
         self.assertEqual(v,summarize(raw)['tests'][0]['runtime_at_failure'])
+    def test_binding_issue_history_is_bounded_and_cannot_contain_raw_native_causes(self):
+        v=dict(mode='VIDEO',preview='ERROR',video_phase='IDLE',video_error='NONE',video_elapsed_ms=0,video_result='NONE',capture_in_flight=False,io_busy=False,controls_busy=False,video_storage_busy=False,foreground=True,permission_granted=True)
+        issue=dict(point='NATIVE_ERROR',mode='VIDEO',preview='BINDING',native_error_code=1)
+        self.assertIsNotNone(controlled_runtime(json.dumps(dict(v,binding_issues=[issue]))))
+        raw='INSTRUMENTATION_STATUS: p24_runtime='+json.dumps(dict(v,binding_issues=[issue]))+'\nINSTRUMENTATION_STATUS_CODE: 2\n'+self.output()
+        self.assertEqual([issue],summarize(raw)['tests'][0]['binding_issues_observed'])
+        for issues in [[dict(issue,path='private')], [issue]*9, [dict(issue,native_error_code='private')]]:
+            self.assertIsNone(controlled_runtime(json.dumps(dict(v,binding_issues=issues))))
     def test_fixed_ui_progress_survives_nonterminal_status_and_excludes_private_text(self):
         raw = 'INSTRUMENTATION_STATUS: p24_step=landscape:pause\nINSTRUMENTATION_STATUS_CODE: 2\n'+self.output(-2, 'FAILURES!!!')
         self.assertEqual('landscape:pause', summarize(raw)['tests'][0]['last_test_step'])

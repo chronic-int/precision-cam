@@ -69,6 +69,9 @@ private object PhotoWorkers {
 
 enum class CameraNotice { STARTING, READY, SAVED, RETAINED, STORAGE_FULL, SAVE_FAILED, EXPORTED, PERMISSION, NO_CAMERA, CAMERA_FAILED, COOLING, CONTROL_FAILED, FOCUSED, FOCUS_NOT_LOCKED, METERED }
 data class CameraChoice(val id: String, val facing: Facing, val logical: Boolean)
+enum class BindingIssuePoint { UNSPECIFIED, PROVIDER_TIMEOUT, PROVIDER_ERROR, BIND_EXCEPTION, BIND_TIMEOUT, CONFIGURE_FAILED,
+    SESSION_REPLACED, SURFACE_CHANGED, SURFACE_CANCELLED, PREVIEW_IDLE, NATIVE_ERROR, NATIVE_RECOVERABLE_WAIT }
+data class BindingIssue(val point: BindingIssuePoint, val mode: CameraMode, val preview: PreviewLifecycle, val nativeErrorCode: Int?)
 data class CameraUiState(
     val camera: CameraState = CameraState(), val permission: CameraPermission = CameraPermission.DENIED,
     val choices: List<CameraChoice> = emptyList(), val selected: String? = null,
@@ -91,6 +94,12 @@ data class CameraUiState(
 /** Camera commands/state/effects are serialized on main; JPEG and provider IO use separate bounded workers. */
 @androidx.annotation.OptIn(markerClass = [ExperimentalCamera2Interop::class])
 class CameraCoordinator(context: Context) : CaptureSession {
+    private val bindingIssues = java.util.ArrayDeque<BindingIssue>()
+    fun bindingDiagnostics(): List<BindingIssue> = bindingIssues.toList()
+    private fun noteBinding(point: BindingIssuePoint, nativeCode: Int? = null) {
+        if (bindingIssues.size == 8) bindingIssues.removeFirst()
+        bindingIssues.addLast(BindingIssue(point, state.mode, state.preview, nativeCode))
+    }
     private val app = context.applicationContext
     private val main = ContextCompat.getMainExecutor(app)
     private val extensionDiscovery = ExtensionDiscovery(app)
@@ -206,11 +215,11 @@ class CameraCoordinator(context: Context) : CaptureSession {
         opening = true
         val requestVersion = ++openVersion
         handler.postDelayed({
-            if (!disposed && opening && openVersion == requestVersion && foreground) fail(CameraError.BIND_FAILED)
+            if (!disposed && opening && openVersion == requestVersion && foreground) fail(CameraError.BIND_FAILED, point = BindingIssuePoint.PROVIDER_TIMEOUT)
         }, 12_000)
         ui = ui.copy(notice = CameraNotice.STARTING)
         val future = try { ProcessCameraProvider.getInstance(app) } catch (_: Exception) {
-            opening = false; fail(CameraError.BIND_FAILED); return
+            opening = false; fail(CameraError.BIND_FAILED, point = BindingIssuePoint.PROVIDER_ERROR); return
         }
         future.addListener({
             if (requestVersion != openVersion) return@addListener
@@ -235,7 +244,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
                     bind(descriptions)
                 }
             }
-            catch (_: Exception) { fail(if (granted()) CameraError.BIND_FAILED else CameraError.PERMISSION_REVOKED) }
+            catch (_: Exception) { fail(if (granted()) CameraError.BIND_FAILED else CameraError.PERMISSION_REVOKED, point = BindingIssuePoint.PROVIDER_ERROR) }
         }, main)
     }
     private fun bind(descriptions: List<CameraDescription>) {
@@ -277,10 +286,10 @@ class CameraCoordinator(context: Context) : CaptureSession {
                     if (!usable(token)) return@execute
                     // Recorder can reactivate its encoder surface within the same CameraX binding.
                     // A mode/quality/surface rebind still creates a fresh generation.
-                    if (configuredSession != null && configuredSession !== session && state.mode == CameraMode.PHOTO) { fail(CameraError.BIND_FAILED); return@execute }
+                    if (configuredSession != null && configuredSession !== session && state.mode == CameraMode.PHOTO) { fail(CameraError.BIND_FAILED, point = BindingIssuePoint.SESSION_REPLACED); return@execute }
                     configuredSession = session; observation?.configured(token); ready(token)
                 } }
-                override fun onConfigureFailed(session: CameraCaptureSession) { main.execute { if (usable(token)) fail(CameraError.BIND_FAILED) } }
+                override fun onConfigureFailed(session: CameraCaptureSession) { main.execute { if (usable(token)) fail(CameraError.BIND_FAILED, point = BindingIssuePoint.CONFIGURE_FAILED) } }
             })
             val preview = previewBuilder.build()
             val useCases = mutableListOf<androidx.camera.core.UseCase>(preview)
@@ -306,9 +315,9 @@ class CameraCoordinator(context: Context) : CaptureSession {
             this.preview = preview
             preview.setSurfaceProvider(main) { request ->
                 if (!usable(token)) { request.willNotProvideSurface(); return@setSurfaceProvider }
-                if (surfaceSize != null && surfaceSize != request.resolution) { request.willNotProvideSurface(); fail(CameraError.BIND_FAILED); return@setSurfaceProvider }
+                if (surfaceSize != null && surfaceSize != request.resolution) { request.willNotProvideSurface(); fail(CameraError.BIND_FAILED, point = BindingIssuePoint.SURFACE_CHANGED); return@setSurfaceProvider }
                 surfaceSize = request.resolution
-                request.addRequestCancellationListener(main) { if (usable(token)) fail(CameraError.CAMERA_DISCONNECTED) }
+                request.addRequestCancellationListener(main) { if (usable(token)) fail(CameraError.CAMERA_DISCONNECTED, point = BindingIssuePoint.SURFACE_CANCELLED) }
                 view.surfaceProvider.onSurfaceRequested(request)
                 ready(token)
             }
@@ -317,7 +326,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
                 if (!usable(token)) return@Observer
                 if (stream == PreviewView.StreamState.IDLE) {
                     sawIdle = true
-                    if (state.preview == PreviewLifecycle.ACTIVE) fail(CameraError.CAMERA_DISCONNECTED)
+                    if (state.preview == PreviewLifecycle.ACTIVE) fail(CameraError.CAMERA_DISCONNECTED, point = BindingIssuePoint.PREVIEW_IDLE)
                 } else if (stream == PreviewView.StreamState.STREAMING && sawIdle) { observation?.streaming(token); ready(token) }
             }
             streamObserver = observer; view.previewStreamState.observe(owner, observer)
@@ -325,11 +334,16 @@ class CameraCoordinator(context: Context) : CaptureSession {
             boundCamera = camera
             val cameraStateObserver = Observer<androidx.camera.core.CameraState> { cameraState ->
                 if (!usable(token)) return@Observer
-                if (cameraState.error != null) fail(if (granted()) CameraError.CAMERA_DISCONNECTED else CameraError.PERMISSION_REVOKED)
+                cameraState.error?.let { error ->
+                    if (BindingErrorPolicy.awaitExistingDeadline(state.preview, error.type == androidx.camera.core.CameraState.ErrorType.RECOVERABLE))
+                        noteBinding(BindingIssuePoint.NATIVE_RECOVERABLE_WAIT, error.code)
+                    else fail(if (granted()) BindingErrorPolicy.failure(error.code == androidx.camera.core.CameraState.ERROR_STREAM_CONFIG) else CameraError.PERMISSION_REVOKED,
+                        point = BindingIssuePoint.NATIVE_ERROR, nativeCode = error.code)
+                }
             }
             cameraObserver = cameraStateObserver; camera.cameraInfo.cameraState.observe(owner, cameraStateObserver)
-            handler.postDelayed({ if (usable(token) && state.preview == PreviewLifecycle.BINDING) fail(CameraError.BIND_FAILED) }, 12_000)
-        } catch (_: Exception) { fail(if (granted()) CameraError.BIND_FAILED else CameraError.PERMISSION_REVOKED) }
+            handler.postDelayed({ if (usable(token) && state.preview == PreviewLifecycle.BINDING) fail(CameraError.BIND_FAILED, point = BindingIssuePoint.BIND_TIMEOUT) }, 12_000)
+        } catch (_: Exception) { fail(if (granted()) CameraError.BIND_FAILED else CameraError.PERMISSION_REVOKED, point = BindingIssuePoint.BIND_EXCEPTION) }
     }
     private fun selector(size: Size, video: Boolean = false) = ResolutionSelector.Builder()
         .setAspectRatioStrategy(if (video) AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY else AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
@@ -423,8 +437,9 @@ class CameraCoordinator(context: Context) : CaptureSession {
         if (state.preview == PreviewLifecycle.ERROR) { if (send(CameraEvent.UserRetry)) maybeOpen() }
         else maybeOpen()
     }
-    private fun fail(error: CameraError, autoRetry: Boolean = true) {
+    private fun fail(error: CameraError, autoRetry: Boolean = true, point: BindingIssuePoint = BindingIssuePoint.UNSPECIFIED, nativeCode: Int? = null) {
         if (disposed) return
+        noteBinding(point, nativeCode)
         if (error == CameraError.BIND_FAILED && state.mode == CameraMode.VIDEO && !state.video.busy)
             ui.selected?.let(video::bindingFailed)
         if (state.generation == null) send(CameraEvent.Open(granted(), generation("unselected")))

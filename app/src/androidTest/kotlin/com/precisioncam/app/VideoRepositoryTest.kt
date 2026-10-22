@@ -34,12 +34,29 @@ class VideoRepositoryTest {
     @Test fun validInterruptedOriginalCanRecoverWithExactBytesAfterRepositoryRestart() {
         val repository = VideoRepository(context); val output = fixture(repository)
         val expected = output.file.readBytes(); var published: android.net.Uri? = null
-        val destination = java.io.File(context.cacheDir, "p24-legacy-export-control.mp4")
+        val destination = java.io.File(context.filesDir, "videos/p24-legacy-export-control.mp4")
         try {
             val first = repository.finish(output.token, RecordingError.LIFECYCLE_INTERRUPTED)
             assertTrue(first.result is RecordingResult.Failed); assertTrue(output.file.exists())
             val fresh = VideoRepository(context); assertTrue(fresh.retained().single { it.token == output.token }.decodable)
-            val retry = if (android.os.Build.VERSION.SDK_INT >= 29) fresh.publish(output.token) else fresh.export(output.token, android.net.Uri.fromFile(destination))
+            if (android.os.Build.VERSION.SDK_INT < 29) {
+                val fileProbe = java.io.File(context.cacheDir, "p24-file-uri-probe.mp4")
+                var stage = "COPY"; var copied = false; var metadataEqual: Boolean? = null
+                try {
+                    val uri = android.net.Uri.fromFile(fileProbe)
+                    context.contentResolver.openOutputStream(uri, "w").use { out -> output.file.inputStream().use { it.copyTo(out!!) } }
+                    stage = "READBACK"; copied = context.contentResolver.openInputStream(uri).use { expected.contentEquals(it!!.readBytes()) }
+                    stage = "INSPECTION"; metadataEqual = fresh.inspect(uri) == first.measurement
+                    stage = "COMPLETE"
+                } catch (_: Exception) { /* Observe only the fixed failed stage; no private path or exception text. */ }
+                finally { fileProbe.delete() }
+                android.util.Log.i("P24Video", org.json.JSONObject().put("test", "legacy_file_uri_probe")
+                    .put("probe_stage", stage).put("copied_bytes_equal", copied).put("metadata_equal", metadataEqual ?: org.json.JSONObject.NULL).toString())
+            }
+            // Production SAF returns content URIs. This owned seekable provider is a storage fixture,
+            // not a claim that every external document provider is compatible or durable.
+            val exportUri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.retained", destination)
+            val retry = if (android.os.Build.VERSION.SDK_INT >= 29) fresh.publish(output.token) else fresh.export(output.token, exportUri)
             assertTrue(retry.result.toString(), retry.result is RecordingResult.Published)
             val uri = android.net.Uri.parse((retry.result as RecordingResult.Published).media.uri.value)
             if (android.os.Build.VERSION.SDK_INT >= 29) published = uri
