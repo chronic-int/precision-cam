@@ -82,6 +82,17 @@ def ui_capture_allowed(ci, avd, source, phase, storage_only):
     return ci and avd == 'precision_p112' and source == 'emulated' and phase == 'p2' and not storage_only
 
 
+STABILITY_CASE = 'carouselCapsuleRecordingAndSheetsStayTruthfulInBothOrientations'
+
+
+def stability_result(output):
+    """A bounded repeat must execute exactly the requested case, never a skip."""
+    result = summarize(output)
+    if result['total'] != 1 or not any(c['test'] == STABILITY_CASE and c['status'] == 'PASS' for c in result['tests']):
+        result['status'] = 'FAIL'
+    return result
+
+
 def cadence_observation(item):
     if set(item) != {'phase','ui_callback_cadence','preview_result_cadence'} or item['phase'] != 'preview-without-shutter':
         raise ValueError('Unexpected preview observer fields')
@@ -121,6 +132,8 @@ def main():
     parser.add_argument('--storage-only', action='store_true', help='Do not open the legacy emulator camera; file/feedback and CPU controls only')
     parser.add_argument('--camera-source', choices=['emulated','environment','unknown'], default='unknown', help='Requested launch setting, not verified sensor evidence')
     parser.add_argument('--capture-ui', action='store_true', help='Private CI virtual-scene screenshots only; refuses other environments')
+    parser.add_argument('--ui-stability-repetitions', type=int, choices=range(4), default=0,
+                        help='0-3 additional executions of the unchanged Obsidian scenario on the pinned API29 fixture')
     args = parser.parse_args()
     if not re.fullmatch(r'emulator-\d+', args.serial): raise ValueError('Physical devices are never installed by this test harness')
     if args.sdk is None: raise ValueError('Set ANDROID_HOME or --sdk')
@@ -134,6 +147,8 @@ def main():
         return process.stdout
     if command('shell','getprop','ro.kernel.qemu').strip() != '1': raise ValueError('Not an emulator')
     if command('emu','avd','name').splitlines()[0].strip() != args.expected_avd: raise ValueError('Unexpected AVD; no installation performed')
+    if args.ui_stability_repetitions and (args.expected_avd != 'precision_p112' or args.phase != 'p2' or args.storage_only or args.camera_source != 'emulated'):
+        raise ValueError('UI repetitions require the pinned P2 API29 virtual-camera fixture')
     report = {'schema':1, **provenance, 'environment':'isolated Android emulator; NOT physical camera/thermal qualification',
               'android_api':int(command('shell','getprop','ro.build.version.sdk').strip()), 'requested_camera_source':args.camera_source,
               'storage_only':args.storage_only,'public_publication':False,'runs':[]}
@@ -197,6 +212,24 @@ def main():
         report['runs'].append({'kind':kind,'package':package,'result':summary,'observations':samples,
                               'instrumentation_deadline_seconds':deadline, 'instrumentation_elapsed_ms':elapsed})
         success &= summary['status']=='PASS'
+        if kind == 'lab' and args.ui_stability_repetitions:
+            repeats = []
+            for index in range(args.ui_stability_repetitions):
+                started = time.monotonic()
+                try:
+                    raw = command('shell','am','instrument','-w','-r','-e','class',
+                        'com.precisioncam.app.ObsidianUiTest#'+STABILITY_CASE,
+                        package+'.test/androidx.test.runner.AndroidJUnitRunner',timeout=240)
+                    result = stability_result(raw)
+                except subprocess.TimeoutExpired as failure:
+                    command('shell','am','force-stop',package)
+                    result = deadline_summary(failure.stdout, 240)
+                repeats.append({'iteration':index+1,'result':result,'elapsed_ms':(time.monotonic()-started)*1000})
+                print(json.dumps({'ui_stability_iteration':index+1,'status':result['status']}),flush=True)
+                success &= result['status']=='PASS'
+            report['ui_stability'] = {'requested_repetitions':args.ui_stability_repetitions,
+                'executed_repetitions':len(repeats),'fixture':'precision_p112 API29 virtual camera',
+                'repetitions':repeats,'root_cause_resolved':False}
         if kind == 'lab' and args.capture_ui and summary['status'] == 'PASS':
             folder = args.output.parent / 'screenshots'; folder.mkdir(parents=True, exist_ok=True)
             images = []

@@ -1,9 +1,17 @@
 import unittest
-from run_android_laboratories import summarize, observations, deadline_summary, ui_capture_allowed
+from run_android_laboratories import summarize, observations, deadline_summary, ui_capture_allowed, stability_result, STABILITY_CASE
 import json
 
 
 class LaboratoryHarnessTest(unittest.TestCase):
+    def test_stability_repeat_requires_exact_executed_case(self):
+        raw = self.output().replace('test=case', 'test='+STABILITY_CASE)
+        self.assertEqual('PASS', stability_result(raw)['status'])
+        self.assertEqual('FAIL', stability_result(self.output())['status'])
+    def test_stability_repeat_cannot_treat_skip_as_pass(self):
+        raw = self.output(-3).replace('test=case', 'test='+STABILITY_CASE)
+        self.assertEqual('FAIL', stability_result(raw)['status'])
+        self.assertEqual('FAIL', stability_result('')['status'])
     def test_failure_retains_only_project_source_site_without_raw_diagnostics(self):
         raw = ('INSTRUMENTATION_STATUS: numtests=1\n'
             'INSTRUMENTATION_STATUS: class=com.precisioncam.app.ObsidianUiTest\n'
