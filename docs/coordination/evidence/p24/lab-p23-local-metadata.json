@@ -1,0 +1,52 @@
+{
+  "application_id": "com.precisioncam.app.lab.p23",
+  "version_code": 8,
+  "version_name": "0.2.3-p2-lab-p23-dev",
+  "min_sdk": 23,
+  "target_sdk": 37,
+  "label": "Precision Cam P2.3 Lab",
+  "debuggable": true,
+  "permissions": [
+    "android.permission.CAMERA",
+    "android.permission.READ_EXTERNAL_STORAGE",
+    "android.permission.RECORD_AUDIO",
+    "android.permission.WRITE_EXTERNAL_STORAGE",
+    "com.precisioncam.app.lab.p23.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+  ],
+  "native_abis": [
+    "arm64-v8a",
+    "armeabi-v7a",
+    "x86",
+    "x86_64"
+  ],
+  "commit_sha": "bcf9f4e8d766e2bb022ec37f9b6a9ac8f7f32025",
+  "source_dirty": false,
+  "ref": null,
+  "run_id": null,
+  "run_attempt": null,
+  "model_assets": [],
+  "inference_runtime_present": false,
+  "photographic_enhancement_qualified": false,
+  "schema": 1,
+  "variant": "labP23",
+  "filename": "precision-cam-0.2.3-p2-lab-p23-dev-vc8-bcf9f4e8d766e2bb022ec37f9b6a9ac8f7f32025-labP23.apk",
+  "apk_sha256": "6ec91abbae2316de8501443da6541177d3f29bbcdcf4c793f60c477160a8125c",
+  "build_tools": "36.0.0",
+  "signature": {
+    "certificate_sha256": "80cbe446281e9e20c9b84c7881125994eefd49346888a08e8094940e65132d04",
+    "schemes": {
+      "v1": true,
+      "v2": true,
+      "v3": false,
+      "v3.1": false,
+      "v4": false
+    }
+  },
+  "alignment_verified": true,
+  "signing_warning_count": 84,
+  "phase": "p2",
+  "camera_functionality": "CameraX JPEG + Recorder implemented; physical validation not implied",
+  "experimental_only": true,
+  "physical_installation": "not tested",
+  "publication_approved": false
+}

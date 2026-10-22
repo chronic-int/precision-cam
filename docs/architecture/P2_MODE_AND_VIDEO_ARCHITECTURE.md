@@ -148,3 +148,38 @@ and [advanced foundations](../coordination/P2_3_ADVANCED_MODES_REPORT.md) for ex
 source and evidence. The premium UI changes presentation without creating session
 evidence. OEM advertising, bounded Pro proposals and an isolated trained CPU chart
 experiment do not implement additional executable camera modes.
+
+## P2.4-A stabilization contracts
+
+A playable header alone does not close a native writer. Retained review, publication
+and export require a finalized journal entry and container validation. Normal
+completion reuses only the private measurement obtained within that same worker
+operation; explicit recovery inspects again. Both source and destination SHA-256
+passes, destination track/container checks, pending-row observation and durable
+journal acknowledgement remain mandatory.
+
+SAF export accepts a content document URI and rejects the application's own retained
+provider before opening a sink. Construct the typed publication result before any
+write/acknowledgement/cleanup that might consume the private original. The output
+descriptor is flushed/synced, copied bytes and metadata verified, then the journal
+is acknowledged; only then can the original be removed. A failed export is not a
+Gallery save. Test document-provider fixtures live in the instrumentation APK only.
+
+`VideoStorageProfile` measures fixed monotonic repository stages. `RecordingTimings`
+separates storage queue, repository completion, retained inventory, main delivery,
+durable acknowledgement and saved Compose composition. Composition and
+`FrameDelivery` callback/CPU/dispatch-lag observations are proxies, not displayed
+frame measurements. Optional exported diagnostics include fixed enums, durations
+and counts, never device IDs, URIs, paths, media contents or absolute clocks.
+
+An explicitly recoverable CameraX opening error may wait only while BINDING under
+the existing12s deadline. Critical errors still fail; stream-configuration errors
+use the existing camera-scoped bounded quality fallback. The reproduced critical
+bind error in the API29 virtual-camera fixture remains OPEN. No automatic retry
+may convert that diagnostic into verified session evidence.
+
+The separately approved historical Camera Lab identity also includes
+`com.precisioncam.app.lab.p23` (code8), with its own album/provider/sandbox. Future
+signing and version allocation remain an [owner decision](EXPERIMENTAL_SIGNING_DECISION.md).
+See the [source-bound engineering report](../coordination/P2_4_STABILITY_ENGINEERING_REPORT.md)
+for executed checks, unresolved failures and the separate physical test plan.

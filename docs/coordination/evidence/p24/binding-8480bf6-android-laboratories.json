@@ -1,0 +1,700 @@
+{
+  "schema": 1,
+  "commit_sha": "8480bf61aa8a192fb6479ba839a779f5eda1e9f0",
+  "source_dirty": false,
+  "ref": "refs/heads/p1/codex-camera-runtime",
+  "run_id": "39746958677",
+  "run_attempt": "1",
+  "environment": "isolated Android emulator; NOT physical camera/thermal qualification",
+  "android_api": 29,
+  "requested_camera_source": "emulated",
+  "storage_only": false,
+  "public_publication": false,
+  "runs": [
+    {
+      "kind": "lab",
+      "package": "com.precisioncam.app.lab",
+      "result": {
+        "tests": [
+          {
+            "class": "com.precisioncam.app.AdvancedDiscoveryTest",
+            "test": "actualPerCameraQueriesStayDistinctFromSessionAndControlVerification",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.CameraPremiumUiTest",
+            "test": "compactControlsAndSettingsRemainAccessibleInPortraitAndLandscape",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.CameraRuntimeTest",
+            "test": "liveBindingJpegPublicationSwitchAndLifecycleUseFreshEvidence",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.FeedbackReportTest",
+            "test": "recoveredPreviewDoesNotReportAFailedPhotoAsReady",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.FeedbackReportTest",
+            "test": "frameMatchingIsExactAndNeverCrossesGeneration",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.FeedbackReportTest",
+            "test": "automaticFieldsAreAllowlistedAndMeasurementsRequireOptIn",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.LabFileFirstTest",
+            "test": "largeOriginalIsStreamedDurablyAndPublishedAfterRestartWithoutRecompression",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.LabFileFirstTest",
+            "test": "packageProviderAndExperimentalGateAreVariantSpecific",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.LabFileFirstTest",
+            "test": "partialCancelledOriginalCanNeverBecomeCompleteOrPublished",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.LabFileFirstTest",
+            "test": "aTruncatedJpegWithAMatchingReceiptStillCannotRecoverAsComplete",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.LabFileFirstTest",
+            "test": "fileLimitsAndExpiredWorkNeverOpenTheSource",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.LaboratoryUiTest",
+            "test": "sessionOptInTelemetryAndBlockedCaptureRemainTruthfulInBothOrientations",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.ObsidianUiTest",
+            "test": "carouselCapsuleRecordingAndSheetsStayTruthfulInBothOrientations",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.ObsidianUiTest",
+            "test": "doubleFontScaleKeepsShutterAndSheetDismissAccessible",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.PhotoRepositoryTest",
+            "test": "legacyPrivateRetentionThenExplicitGrantPublishes",
+            "status": "NOT RUN"
+          },
+          {
+            "class": "com.precisioncam.app.PhotoRepositoryTest",
+            "test": "retainedCopyRemovesKnownPrivateTagsAndPreservesExposureAndRotation",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.PhotoRepositoryTest",
+            "test": "restartDiscardsOnlyJournalOwnedPendingRowAndKeepsOriginal",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.PhotoRepositoryTest",
+            "test": "pendingRowIsCommittedBeforePublishedAndPrivateCopiesAreRemoved",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.PhotoRepositoryTest",
+            "test": "malformedJpegNeverAcknowledgesPublication",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.PhotoRepositoryTest",
+            "test": "truncatedOriginalCannotBeReclassifiedAsComplete",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.PhotoRepositoryTest",
+            "test": "interruptedSanitizationCanBeRebuiltFromExactOriginal",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.PreviewResponsivenessTest",
+            "test": "observePreviewWithoutTakingAPhotographOrWritingPerFrameComposeState",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.VideoRepositoryTest",
+            "test": "interruptedUnfinalizedBytesRemainPrivateAndNeverBecomePublished",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.VideoRepositoryTest",
+            "test": "validInterruptedOriginalCanRecoverWithExactBytesAfterRepositoryRestart",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.VideoRepositoryTest",
+            "test": "changedPublishedRowCannotConsumeTheExactPrivateOriginal",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.VideoRepositoryTest",
+            "test": "aPlayableHeaderCannotAuthorizeLiveWriterReviewPublishOrExport",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.VideoRepositoryTest",
+            "test": "lostCommitResponseIsReacknowledgedWithoutDuplicateOrPrematureDeletion",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.VideoRepositoryTest",
+            "test": "largeAuthoredContainerKeepsBothHashesAndOnePrivateInspection",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.VideoRuntimeTest",
+            "test": "deniedMicrophoneDoesNotActivateAudioOrStartRecording",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.VideoRuntimeTest",
+            "test": "immediateStopAndRepeatedTapsNeverStartAfterCancellation",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.VideoRuntimeTest",
+            "test": "lifecycleInterruptsRecordingAndPreservesRecoverableOutputWithoutFalseSuccess",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.VideoRuntimeTest",
+            "test": "silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.VideoRuntimeTest",
+            "test": "zzExplicitAudioOptInRecordsAnActualAudioTrack",
+            "status": "PASS"
+          }
+        ],
+        "total": 33,
+        "declared": 33,
+        "complete": true,
+        "passed": 32,
+        "failed": 0,
+        "not_run": 1,
+        "status": "PASS"
+      },
+      "observations": [
+        {
+          "oem": {
+            "BOKEH": "UNSUPPORTED",
+            "NIGHT": "UNSUPPORTED",
+            "HDR": "UNSUPPORTED"
+          },
+          "manual_exposure_advertised": true,
+          "raw_size_count": 0
+        },
+        {
+          "oem": {
+            "BOKEH": "UNSUPPORTED",
+            "NIGHT": "UNSUPPORTED",
+            "HDR": "UNSUPPORTED"
+          },
+          "manual_exposure_advertised": true,
+          "raw_size_count": 0
+        },
+        {
+          "fixture": "generated 8x8 JPEG with APP15 padding; NOT a camera sample",
+          "source_bytes": 34080079,
+          "maximum_read_bytes": 65536,
+          "elapsed_ms": 2819,
+          "coded_jpeg_preserved": true,
+          "restart_and_publication": "PASS"
+        },
+        {
+          "ui_callback_cadence": {
+            "intervals": 66,
+            "rejected_timestamps": 0,
+            "median_gap_ms": 21.22943,
+            "p95_gap_ms": 71.84104,
+            "max_gap_ms": 101.3835
+          },
+          "preview_result_cadence": {
+            "intervals": 34,
+            "rejected_timestamps": 0,
+            "median_gap_ms": 41.43027,
+            "p95_gap_ms": 82.13129,
+            "max_gap_ms": 154.26879
+          },
+          "callback_delivery": {
+            "samples": 67,
+            "rejected": 0,
+            "p95_dispatch_lag_ms": 16.11058,
+            "max_callback_gap_ms": 101.3835,
+            "cpu_during_max_gap_ms": 0.791139,
+            "dispatch_lag_at_max_gap_ms": 15.707849,
+            "max_gap_scope": "since_session_monitor_reset"
+          },
+          "phase": "preview-without-shutter"
+        },
+        {
+          "test": "heap_snapshot",
+          "max_heap_bytes": 536870912,
+          "used_heap_bytes": 11372208
+        },
+        {
+          "test": "authored_padded_publication",
+          "bytes": 16778409,
+          "publication_profile": {
+            "storage_queue_ms": null,
+            "repository_ms": null,
+            "retained_inventory_ms": null,
+            "main_delivery_ms": null,
+            "ack_to_composition_ms": null,
+            "repository_total_ms": 750.98945,
+            "durable_acknowledged": true,
+            "stages": {
+              "PRIVATE_SYNC": {
+                "calls": 1,
+                "elapsed_ms": 37.02404
+              },
+              "PRIVATE_INSPECTION": {
+                "calls": 1,
+                "elapsed_ms": 28.8835
+              },
+              "SOURCE_HASH": {
+                "calls": 1,
+                "elapsed_ms": 126.28846
+              },
+              "COPY_AND_SYNC": {
+                "calls": 1,
+                "elapsed_ms": 100.88036
+              },
+              "READBACK_HASH": {
+                "calls": 1,
+                "elapsed_ms": 154.01406
+              },
+              "DESTINATION_INSPECTION": {
+                "calls": 1,
+                "elapsed_ms": 79.94779
+              },
+              "PROVIDER_COMMIT": {
+                "calls": 1,
+                "elapsed_ms": 130.18965
+              },
+              "JOURNAL_ACK": {
+                "calls": 1,
+                "elapsed_ms": 23.55883
+              },
+              "ORIGINAL_CLEANUP": {
+                "calls": 1,
+                "elapsed_ms": 8.44889
+              }
+            }
+          }
+        },
+        {
+          "test": "silent_publish_decode",
+          "duration_ms": 41106,
+          "width": 1280,
+          "height": 720,
+          "rotation": 90,
+          "bytes": 1296492,
+          "has_audio": false,
+          "start_callback_ms": 235.00704,
+          "stop_finalize_ms": 1712.44937,
+          "finalize_storage_ms": 496.44771,
+          "publication_profile": {
+            "storage_queue_ms": 6.66166,
+            "repository_ms": 409.42402,
+            "retained_inventory_ms": 0.94404,
+            "main_delivery_ms": 79.30912,
+            "ack_to_composition_ms": 115.20968,
+            "repository_total_ms": 409.34544,
+            "durable_acknowledged": true,
+            "stages": {
+              "PRIVATE_SYNC": {
+                "calls": 1,
+                "elapsed_ms": 97.08674
+              },
+              "PRIVATE_INSPECTION": {
+                "calls": 1,
+                "elapsed_ms": 95.37362
+              },
+              "SOURCE_HASH": {
+                "calls": 1,
+                "elapsed_ms": 13.90858
+              },
+              "COPY_AND_SYNC": {
+                "calls": 1,
+                "elapsed_ms": 53.58361
+              },
+              "READBACK_HASH": {
+                "calls": 1,
+                "elapsed_ms": 32.34415
+              },
+              "DESTINATION_INSPECTION": {
+                "calls": 1,
+                "elapsed_ms": 44.2834
+              },
+              "PROVIDER_COMMIT": {
+                "calls": 1,
+                "elapsed_ms": 19.54314
+              },
+              "JOURNAL_ACK": {
+                "calls": 1,
+                "elapsed_ms": 6.51821
+              },
+              "ORIGINAL_CLEANUP": {
+                "calls": 1,
+                "elapsed_ms": 0.2838
+              }
+            }
+          }
+        }
+      ],
+      "instrumentation_deadline_seconds": 600,
+      "instrumentation_elapsed_ms": 427043.938371
+    },
+    {
+      "kind": "neuralLab",
+      "package": "com.precisioncam.neurallab",
+      "result": {
+        "tests": [
+          {
+            "class": "com.precisioncam.neurallab.CpuControlLabTest",
+            "test": "mainThreadNeverRunsInference",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.neurallab.CpuControlLabTest",
+            "test": "identityExecutesOnAndroidAndPreservesRegisteredPixels",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.neurallab.CpuControlLabTest",
+            "test": "gaussianExecutesAndMatchesReferenceButFailsTextureQualification",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.neurallab.CpuControlLabTest",
+            "test": "integrityMemorySizeDeadlineAndCancellationRejectSafely",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.neurallab.CpuLabUiTest",
+            "test": "launchDoesNotInferUntilExplicitSessionOptInAndRun",
+            "status": "PASS"
+          }
+        ],
+        "total": 5,
+        "declared": 5,
+        "complete": true,
+        "passed": 5,
+        "failed": 0,
+        "not_run": 0,
+        "status": "PASS"
+      },
+      "observations": [
+        {
+          "schema": 1,
+          "app_version": "0.2.1-cpu-lab-dev",
+          "android_api": 29,
+          "control": "identity",
+          "model_sha256": "c2ae61af8b9081ea1707608e8cd4bbffbd733cab4183f8b2e57c6dfaa6597c7a",
+          "backend": "LiteRT 2.3.0 CompiledModel CPU only, one thread",
+          "photographic_enhancement": false,
+          "physical_qualification": false,
+          "managed_before_bytes": 8966768,
+          "native_before_bytes": 5006136,
+          "initialization_ms": 279.17822,
+          "iterations": [
+            {
+              "invoke_ms": 0.3182,
+              "iteration_with_transfers_ms": 15.9225
+            },
+            {
+              "invoke_ms": 0.2633,
+              "iteration_with_transfers_ms": 15.39216
+            },
+            {
+              "invoke_ms": 0.25111,
+              "iteration_with_transfers_ms": 13.04231
+            }
+          ],
+          "max_reference_error": 0,
+          "max_input_change": 0,
+          "tensor_io_bytes": 26160,
+          "declared_policy_bytes": 16854092,
+          "native_reserve_is_measurement": false,
+          "fixture": "authored checkerboard and RGB ramps 37x35",
+          "texture_qualification": "identity control only",
+          "cleanup_ms": 3.53016,
+          "total_ms": 668.77366,
+          "managed_after_bytes": 9457568,
+          "native_after_bytes": 5590072,
+          "memory_scope": "process snapshots, NOT peak or Android photographic qualification",
+          "status": "PASS_CONTROL"
+        },
+        {
+          "schema": 1,
+          "app_version": "0.2.1-cpu-lab-dev",
+          "android_api": 29,
+          "control": "blur_control",
+          "model_sha256": "c6b5543e0841fe5ee10f06fa59b1ed6b9594e335ea22ffe7e642a231fd30ce23",
+          "backend": "LiteRT 2.3.0 CompiledModel CPU only, one thread",
+          "photographic_enhancement": false,
+          "physical_qualification": false,
+          "managed_before_bytes": 9490384,
+          "native_before_bytes": 5624776,
+          "initialization_ms": 8.60745,
+          "iterations": [
+            {
+              "invoke_ms": 0.68271,
+              "iteration_with_transfers_ms": 9.53902
+            },
+            {
+              "invoke_ms": 0.23967,
+              "iteration_with_transfers_ms": 9.23494
+            },
+            {
+              "invoke_ms": 0.32238,
+              "iteration_with_transfers_ms": 13.57121
+            }
+          ],
+          "max_reference_error": 0,
+          "max_input_change": 0.5,
+          "tensor_io_bytes": 26160,
+          "declared_policy_bytes": 16856180,
+          "native_reserve_is_measurement": false,
+          "fixture": "authored checkerboard and RGB ramps 41x33",
+          "texture_qualification": "FAIL: blur destroys checker texture",
+          "cleanup_ms": 0.49949,
+          "total_ms": 82.46043,
+          "managed_after_bytes": 9842640,
+          "native_after_bytes": 5569912,
+          "memory_scope": "process snapshots, NOT peak or Android photographic qualification",
+          "status": "PASS_CONTROL"
+        }
+      ],
+      "instrumentation_deadline_seconds": 300,
+      "instrumentation_elapsed_ms": 5156.345673000033
+    }
+  ],
+  "ui_stability": {
+    "requested_repetitions": 3,
+    "executed_repetitions": 3,
+    "fixture": "precision_p112 API29 virtual camera",
+    "repetitions": [
+      {
+        "iteration": 1,
+        "result": {
+          "tests": [
+            {
+              "class": "com.precisioncam.app.ObsidianUiTest",
+              "test": "carouselCapsuleRecordingAndSheetsStayTruthfulInBothOrientations",
+              "status": "PASS"
+            }
+          ],
+          "total": 1,
+          "declared": 1,
+          "complete": true,
+          "passed": 1,
+          "failed": 0,
+          "not_run": 0,
+          "status": "PASS"
+        },
+        "elapsed_ms": 146587.84189200003
+      },
+      {
+        "iteration": 2,
+        "result": {
+          "tests": [
+            {
+              "class": "com.precisioncam.app.ObsidianUiTest",
+              "test": "carouselCapsuleRecordingAndSheetsStayTruthfulInBothOrientations",
+              "status": "FAIL",
+              "failure_site": {
+                "class": "com.precisioncam.app.ObsidianUiTest",
+                "method": "await",
+                "source_file": "ObsidianUiTest.kt",
+                "line": 56
+              },
+              "last_test_step": "landscape:layout",
+              "runtime_at_failure": {
+                "mode": "PHOTO",
+                "preview": "ERROR",
+                "video_phase": "FINALIZED",
+                "capture_in_flight": false,
+                "io_busy": false,
+                "controls_busy": false,
+                "video_storage_busy": false,
+                "foreground": true,
+                "permission_granted": true,
+                "video_error": "NONE",
+                "video_elapsed_ms": 33469,
+                "video_result": "PUBLISHED",
+                "binding_issues": [
+                  {
+                    "point": "NATIVE_ERROR",
+                    "mode": "PHOTO",
+                    "preview": "BINDING",
+                    "native_error_code": 6
+                  },
+                  {
+                    "point": "NATIVE_ERROR",
+                    "mode": "PHOTO",
+                    "preview": "BINDING",
+                    "native_error_code": 6
+                  }
+                ]
+              },
+              "binding_issues_observed": [
+                {
+                  "point": "NATIVE_ERROR",
+                  "mode": "PHOTO",
+                  "preview": "BINDING",
+                  "native_error_code": 6
+                },
+                {
+                  "point": "NATIVE_ERROR",
+                  "mode": "PHOTO",
+                  "preview": "BINDING",
+                  "native_error_code": 6
+                }
+              ]
+            }
+          ],
+          "total": 1,
+          "declared": 1,
+          "complete": false,
+          "passed": 0,
+          "failed": 1,
+          "not_run": 0,
+          "status": "FAIL"
+        },
+        "elapsed_ms": 113566.89250700014,
+        "private_virtual_scene_image": {
+          "filename": "stability-failure-2.png",
+          "sha256": "dd44aea6cf22eb0a407c8996e9b12e59aefc67d127e5285c994dc46dff66c338",
+          "width": 1920,
+          "height": 1080
+        }
+      },
+      {
+        "iteration": 3,
+        "result": {
+          "tests": [
+            {
+              "class": "com.precisioncam.app.ObsidianUiTest",
+              "test": "carouselCapsuleRecordingAndSheetsStayTruthfulInBothOrientations",
+              "status": "PASS"
+            }
+          ],
+          "total": 1,
+          "declared": 1,
+          "complete": true,
+          "passed": 1,
+          "failed": 0,
+          "not_run": 0,
+          "status": "PASS"
+        },
+        "elapsed_ms": 138964.4931150001
+      }
+    ],
+    "root_cause_resolved": false
+  },
+  "ui_evidence": {
+    "scope": "fixed private CI virtual-scene emulator only; no physical/private photographs",
+    "commit_sha": "8480bf61aa8a192fb6479ba839a779f5eda1e9f0",
+    "app_apk_sha256": "1b0109993c59ac06c94bcd06f86d60e7928ea8cbe48a3181cd8bf3bc2c930426",
+    "test_apk_sha256": "8354cf51d437bffd18a07c161d511d9f5deaaf36ea22f68f59f2381546ea8a11",
+    "images": [
+      {
+        "filename": "photo-portrait.png",
+        "sha256": "78965bfabb4b49bd458eba48353eefa3145fc47ae7fa5e45638d889d63ab536c",
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "filename": "photo-landscape.png",
+        "sha256": "29e17da5383a0e8ba9216c6ceafa3636c9d065f8bb67f38f4a39b58ee1ccf42e",
+        "width": 1920,
+        "height": 1080
+      },
+      {
+        "filename": "video-recording-portrait.png",
+        "sha256": "89f6bf65aaa6ea4427422cf1b88e0735d7f2829fa7ac40f50820a9be878f48e7",
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "filename": "video-recording-landscape.png",
+        "sha256": "89f01c5e4b97e882303b4e4d5bbcc0a9d983ce87d95f11ad2da4b8f4f66afd1a",
+        "width": 1920,
+        "height": 1080
+      },
+      {
+        "filename": "video-paused-portrait.png",
+        "sha256": "a69f29ba55e57b7ac49d1282aa6f855086e15224cda53cc3e0172525fb3f5cde",
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "filename": "video-paused-landscape.png",
+        "sha256": "8954119cc4039ac949482fa21a42b790390ba5457b6ccfe0d2764e45aef6b3ac",
+        "width": 1920,
+        "height": 1080
+      },
+      {
+        "filename": "video-finalized-portrait.png",
+        "sha256": "56cb33ed745691667809320e5e138ffb458d56539af00fc68bb3205086fa02ba",
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "filename": "video-finalized-landscape.png",
+        "sha256": "c59fc8c0bc305e30eaab613f3308581e3f717ac1c0a14b4785ed86be590d5120",
+        "width": 1920,
+        "height": 1080
+      },
+      {
+        "filename": "mode-library-portrait.png",
+        "sha256": "fc44b65557d5f71870a8d392607ee03de5028368a0e03f795915b512793f5d07",
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "filename": "mode-library-landscape.png",
+        "sha256": "33deee25dc795a0277a7ac50d815da768b19ac8a080742e99b253340248b0487",
+        "width": 1920,
+        "height": 1080
+      },
+      {
+        "filename": "settings-landscape-scrolled.png",
+        "sha256": "a2c2a8e9b0a1c3607cb8f526e0ca86b1023117fa0ad5395a80fb7e252c53fcbe",
+        "width": 1920,
+        "height": 1080
+      },
+      {
+        "filename": "mode-library-landscape-scrolled.png",
+        "sha256": "c3066c9f4aee183c0d4eedfab788318761f3437f36eca20a828c17e67765c957",
+        "width": 1920,
+        "height": 1080
+      },
+      {
+        "filename": "video-lifecycle-recovery.png",
+        "sha256": "6192dd7d515c8b3e31f158cf1ae18cca6eff7dc7bcf43c4c2db3a2c6be2c16ac",
+        "width": 1080,
+        "height": 1920
+      }
+    ]
+  },
+  "status": "FAIL"
+}
