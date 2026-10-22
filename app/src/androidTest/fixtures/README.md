@@ -16,3 +16,11 @@ ffmpeg -f lavfi -i color=c=gray:s=64x64:r=10:d=1 -c:v mpeg4 -q:v 5 -an -movflags
 
 The large-container test appends a legal 16MiB `free` box using a 64KiB buffer.
 Padding is not image detail, higher resolution, or photographic performance.
+
+`ExportFixtureProvider` exists only in the instrumentation APK and stores UUID-named
+controls in that APK's own cache. All data operations verify the caller's signing
+certificate; arbitrary paths and unrelated files are rejected. It exposes a
+controlled document URI and seekable descriptor for storage tests, not a full SAF
+picker or a claim that external document providers behave identically. The camera
+APKs contain neither this provider nor its manifest registration. A retained-media
+FileProvider is an origin, never an export destination.

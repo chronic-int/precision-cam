@@ -11,6 +11,7 @@ import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.provider.DocumentsContract
 import android.util.AtomicFile
 import androidx.core.content.FileProvider
 import com.precisioncam.app.BuildConfig
@@ -148,10 +149,11 @@ class VideoRepository(context: Context) {
             entry.optString("pending").takeIf { it.isNotEmpty() }?.toUri()?.let { old ->
                 val state = rowState(old)
                 if (state == RowState.PUBLISHED && trace.measure(VideoStorageStage.READBACK_HASH) { digest(requireNotNull(resolver.openInputStream(old))) } == expected) {
+                    val publication = RecordingResult.Published(PublishedMedia(MediaUri(old.toString()), MediaKind.VIDEO), measured.hasAudio)
                     trace.measure(VideoStorageStage.JOURNAL_ACK) { write(entry.put("published", old.toString()).removeAndReturn("pending")) }
                     trace.acknowledge()
                     trace.measure(VideoStorageStage.ORIGINAL_CLEANUP) { source.delete() }
-                    return VideoWriteResult(RecordingResult.Published(PublishedMedia(MediaUri(old.toString()), MediaKind.VIDEO), measured.hasAudio), measured)
+                    return VideoWriteResult(publication, measured)
                 }
                 check(state == RowState.PENDING || state == RowState.ABSENT)
                 if (state == RowState.PENDING) check(resolver.delete(old, "${MediaStore.Video.Media.IS_PENDING}=1", null) == 1)
@@ -164,6 +166,7 @@ class VideoRepository(context: Context) {
             }
             val destination = requireNotNull(resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values))
             pending = destination
+            val publication = RecordingResult.Published(PublishedMedia(MediaUri(destination.toString()), MediaKind.VIDEO), measured.hasAudio)
             write(entry.put("pending", destination.toString()))
             val descriptor = requireNotNull(resolver.openFileDescriptor(destination, "w"))
             trace.measure(VideoStorageStage.COPY_AND_SYNC) { ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use { output ->
@@ -178,7 +181,7 @@ class VideoRepository(context: Context) {
             trace.measure(VideoStorageStage.JOURNAL_ACK) { write(entry.put("published", destination.toString()).removeAndReturn("pending")) }
             trace.acknowledge()
             trace.measure(VideoStorageStage.ORIGINAL_CLEANUP) { source.delete() } // Only after durable acknowledgement.
-            VideoWriteResult(RecordingResult.Published(PublishedMedia(MediaUri(destination.toString()), MediaKind.VIDEO), measured.hasAudio), measured)
+            VideoWriteResult(publication, measured)
         } catch (_: Exception) {
             // A provider may have committed before throwing. Never delete a committed row or the original here.
             pending?.let { uri -> runCatching { if (rowState(uri) == RowState.PENDING) resolver.delete(uri, "${MediaStore.Video.Media.IS_PENDING}=1", null) } }
@@ -189,15 +192,26 @@ class VideoRepository(context: Context) {
         worker()
         if (!runCatching { read(token).optBoolean("finalized") }.getOrDefault(false))
             return VideoWriteResult(RecordingResult.Failed(RecordingError.NO_VALID_DATA, MediaOutput.Recoverable(retained(token, false))))
+        var measured: VideoMeasurement? = null
         return try {
-            val measured = inspectFile(token); val source = file(token); val expected = digest(FileInputStream(source))
-            resolver.openOutputStream(destination, "w").use { output -> check(output != null); FileInputStream(source).use { it.copyTo(output, 64 * 1024) } }
+            // Validate the supported SAF destination and typed result BEFORE any destructive open,
+            // journal acknowledgement or original removal. Our retained provider is never a sink.
+            require(destination.scheme == "content" && destination.authority != "${app.packageName}.retained" && DocumentsContract.isDocumentUri(app, destination))
+            val uri = MediaUri(destination.toString())
+            val inspected = inspectFile(token); measured = inspected
+            val publication = RecordingResult.Published(PublishedMedia(uri, MediaKind.VIDEO), inspected.hasAudio)
+            val source = file(token); val expected = digest(FileInputStream(source))
+            val descriptor = requireNotNull(resolver.openFileDescriptor(destination, "wt"))
+            ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use { output ->
+                FileInputStream(source).use { it.copyTo(output, 64 * 1024) }; output.flush(); output.fd.sync()
+            }
             check(digest(requireNotNull(resolver.openInputStream(destination))) == expected)
-            check(inspect(destination) == measured)
+            check(inspect(destination) == inspected)
             write(read(token).put("published", destination.toString()).put("exported", true))
             source.delete()
-            VideoWriteResult(RecordingResult.Published(PublishedMedia(MediaUri(destination.toString()), MediaKind.VIDEO), measured.hasAudio), measured)
-        } catch (_: Exception) { VideoWriteResult(RecordingResult.Failed(RecordingError.PUBLICATION_FAILED, MediaOutput.Recoverable(retained(token, true)))) }
+            VideoWriteResult(publication, inspected)
+        } catch (_: Exception) { VideoWriteResult(RecordingResult.Failed(RecordingError.PUBLICATION_FAILED,
+            if (file(token).exists()) MediaOutput.Recoverable(retained(token, measured != null)) else MediaOutput.None), measured) }
     }
     fun retained(): List<RetainedVideo> {
         worker()

@@ -263,6 +263,7 @@ def main():
             required |= {'carouselCapsuleRecordingAndSheetsStayTruthfulInBothOrientations', 'doubleFontScaleKeepsShutterAndSheetDismissAccessible', 'actualPerCameraQueriesStayDistinctFromSessionAndControlVerification'}
             required |= {'aPlayableHeaderCannotAuthorizeLiveWriterReviewPublishOrExport','validInterruptedOriginalCanRecoverWithExactBytesAfterRepositoryRestart','lostCommitResponseIsReacknowledgedWithoutDuplicateOrPrematureDeletion'}
             required |= {'largeAuthoredContainerKeepsBothHashesAndOnePrivateInspection','changedPublishedRowCannotConsumeTheExactPrivateOriginal'}
+            required |= {'unsupportedExportCannotAcknowledgeOrConsumeAnyRetainedOriginal'}
         passed={c['test'] for c in summary['tests'] if c['status']=='PASS'}
         missing=sorted(required-passed)
         if missing:

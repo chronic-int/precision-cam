@@ -19,6 +19,26 @@ class VideoRepositoryTest {
     private fun clean(output: com.precisioncam.app.media.PreparedVideo) {
         output.file.delete(); java.io.File(context.filesDir, "video-journal/${output.token}.json").delete()
     }
+    private fun exportFixture(token: String): android.net.Uri {
+        val testContext = InstrumentationRegistry.getInstrumentation().context
+        val provider = testContext.packageManager.getPackageInfo(testContext.packageName, android.content.pm.PackageManager.GET_PROVIDERS)
+            .providers.orEmpty().single { it.name == ExportFixtureProvider::class.java.name }
+        return android.net.Uri.Builder().scheme("content").authority(provider.authority).appendPath("document").appendPath("$token.mp4").build()
+    }
+    @Test fun unsupportedExportCannotAcknowledgeOrConsumeAnyRetainedOriginal() {
+        val repository = VideoRepository(context); val output = fixture(repository)
+        val expected = output.file.readBytes(); val destination = java.io.File(context.cacheDir, "p24-rejected-export.mp4")
+        try {
+            repository.finish(output.token, RecordingError.LIFECYCLE_INTERRUPTED)
+            val ownPhoto = android.net.Uri.parse("content://${context.packageName}.retained/retained_photos/${output.token}.jpg")
+            for (uri in listOf(android.net.Uri.fromFile(destination), repository.privateViewUri(output.token), ownPhoto)) {
+                assertTrue(repository.export(output.token, uri).result is RecordingResult.Failed)
+                assertTrue(output.file.exists()); assertArrayEquals(expected, output.file.readBytes())
+                assertFalse(org.json.JSONObject(java.io.File(context.filesDir, "video-journal/${output.token}.json").readText()).has("published"))
+            }
+            assertFalse(destination.exists())
+        } finally { clean(output); destination.delete() }
+    }
     @Test fun aPlayableHeaderCannotAuthorizeLiveWriterReviewPublishOrExport() {
         val repository = VideoRepository(context); val output = fixture(repository)
         val destination = java.io.File(context.cacheDir, "p24-export-control.mp4")
@@ -34,7 +54,7 @@ class VideoRepositoryTest {
     @Test fun validInterruptedOriginalCanRecoverWithExactBytesAfterRepositoryRestart() {
         val repository = VideoRepository(context); val output = fixture(repository)
         val expected = output.file.readBytes(); var published: android.net.Uri? = null
-        val destination = java.io.File(context.filesDir, "videos/p24-legacy-export-control.mp4")
+        var exported: android.net.Uri? = null
         try {
             val first = repository.finish(output.token, RecordingError.LIFECYCLE_INTERRUPTED)
             assertTrue(first.result is RecordingResult.Failed); assertTrue(output.file.exists())
@@ -53,17 +73,16 @@ class VideoRepositoryTest {
                 android.util.Log.i("P24Video", org.json.JSONObject().put("test", "legacy_file_uri_probe")
                     .put("probe_stage", stage).put("copied_bytes_equal", copied).put("metadata_equal", metadataEqual ?: org.json.JSONObject.NULL).toString())
             }
-            // Production SAF returns content URIs. This owned seekable provider is a storage fixture,
-            // not a claim that every external document provider is compatible or durable.
-            val exportUri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.retained", destination)
-            val retry = if (android.os.Build.VERSION.SDK_INT >= 29) fresh.publish(output.token) else fresh.export(output.token, exportUri)
+            // This test-APK-only document URI is not the app's private-original provider.
+            val retry = if (android.os.Build.VERSION.SDK_INT >= 29) fresh.publish(output.token)
+                else exportFixture(output.token).let { exported = it; fresh.export(output.token, it) }
             assertTrue(retry.result.toString(), retry.result is RecordingResult.Published)
             val uri = android.net.Uri.parse((retry.result as RecordingResult.Published).media.uri.value)
             if (android.os.Build.VERSION.SDK_INT >= 29) published = uri
             context.contentResolver.openInputStream(uri).use { assertArrayEquals(expected, it!!.readBytes()) }
             assertFalse(output.file.exists()); assertFalse(fresh.retained().any { it.token == output.token })
             if (android.os.Build.VERSION.SDK_INT >= 29) assertNotNull(retry.storageProfile?.durableAcknowledgementNanos)
-        } finally { published?.let { context.contentResolver.delete(it, null, null) }; clean(output); destination.delete() }
+        } finally { published?.let { context.contentResolver.delete(it, null, null) }; exported?.let { context.contentResolver.delete(it, null, null) }; clean(output) }
     }
     @Test fun largeAuthoredContainerKeepsBothHashesAndOnePrivateInspection() {
         org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 29)

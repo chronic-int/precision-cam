@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Instrumentation APK only. No fixture provider is included in any camera build. -->
+        <provider android:name="com.precisioncam.app.ExportFixtureProvider"
+            android:authorities="${applicationId}.p24documents"
+            android:exported="true" android:grantUriPermissions="true">
+            <intent-filter><action android:name="android.content.action.DOCUMENTS_PROVIDER" /></intent-filter>
+        </provider>
+    </application>
+</manifest>
