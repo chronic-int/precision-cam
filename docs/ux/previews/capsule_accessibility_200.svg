@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 620" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#080B09" />
+      <stop offset="100%" stop-color="#111613" />
+    </linearGradient>
+    <filter id="glassBlur" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="8" />
+    </filter>
+  </defs>
+
+  <!-- Background Canvas -->
+  <rect width="800" height="620" fill="url(#bgGrad)" />
+
+  <!-- Document Header -->
+  <g transform="translate(40, 40)">
+    <text x="0" y="0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="18" font-weight="700" fill="#F4F7F5" letter-spacing="0.5">PRECISION CAM — TOP INSTRUMENT CAPSULE RESPONSIVE SCALING</text>
+    <text x="0" y="24" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="400" fill="#8C9992">P2.4 Resolution of UX-02: Zero-clipping layout adaptation across 100% and 200% system font scales</text>
+  </g>
+
+  <!-- ========================================== -->
+  <!-- PANEL 1: STANDARD 100% FONT SCALE (PORTRAIT) -->
+  <!-- ========================================== -->
+  <g transform="translate(40, 95)">
+    <rect width="720" height="130" rx="12" fill="#111613" stroke="#FFFFFF" stroke-opacity="0.08" />
+    <text x="24" y="32" font-family="sans-serif" font-size="11" font-weight="700" fill="#96C4A6" letter-spacing="1">TIER 1: STANDARD 100% FONT SCALE (PORTRAIT · 412 DP CANVAS)</text>
+    <text x="24" y="50" font-family="sans-serif" font-size="10" font-weight="400" fill="#8C9992">Single-row inline capsule (width: 360dp, height: 48dp). Telemetry balanced with generous margins.</text>
+
+    <!-- Simulated Top Capsule Container -->
+    <g transform="translate(180, 64)">
+      <!-- Capsule Glass Body -->
+      <rect width="360" height="48" rx="24" fill="#111613" fill-opacity="0.85" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1" />
+
+      <!-- Left Pill: P2.3 LAB Badge -->
+      <g transform="translate(12, 10)">
+        <rect width="64" height="28" rx="14" fill="#F59E0B" fill-opacity="0.15" stroke="#F59E0B" stroke-opacity="0.3" stroke-width="1" />
+        <text x="32" y="18" font-family="monospace" font-size="10" font-weight="700" fill="#F59E0B" text-anchor="middle">P2.3 LAB</text>
+      </g>
+
+      <!-- Center Telemetry: Full Token String -->
+      <g transform="translate(180, 29)">
+        <text x="0" y="0" font-family="monospace" font-size="11" font-weight="600" fill="#F4F7F5" text-anchor="middle" letter-spacing="0.5">NATURAL · JPEG · 8.0 MP</text>
+      </g>
+
+      <!-- Right Action: Settings Chevron Gear -->
+      <g transform="translate(316, 12)">
+        <circle cx="12" cy="12" r="12" fill="#FFFFFF" fill-opacity="0.06" />
+        <!-- Chevron Icon -->
+        <path d="M9 10 L12 13 L15 10" stroke="#F4F7F5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+      </g>
+    </g>
+  </g>
+
+  <!-- ========================================== -->
+  <!-- PANEL 2: LARGE 200% FONT SCALE (PORTRAIT)  -->
+  <!-- ========================================== -->
+  <g transform="translate(40, 250)">
+    <rect width="720" height="175" rx="12" fill="#111613" stroke="#FFFFFF" stroke-opacity="0.08" />
+    <text x="24" y="32" font-family="sans-serif" font-size="11" font-weight="700" fill="#F59E0B" letter-spacing="1">TIER 2: ENLARGED 200% FONT SCALE (PORTRAIT · UX-02 REMEDIATION)</text>
+    <text x="24" y="50" font-family="sans-serif" font-size="10" font-weight="400" fill="#8C9992">Expanded width (388dp), adaptive 56dp height. Redundant 'JPEG' omitted to prioritize recipe and sensor resolution.</text>
+
+    <!-- Simulated Top Capsule Container at 200% -->
+    <g transform="translate(166, 68)">
+      <!-- Capsule Glass Body (Expanded to 388dp, height 58dp) -->
+      <rect width="388" height="58" rx="29" fill="#111613" fill-opacity="0.90" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1" />
+
+      <!-- Left Action: Auto-expanding LAB Pill (scaled font) -->
+      <g transform="translate(14, 12)">
+        <rect width="84" height="34" rx="17" fill="#F59E0B" fill-opacity="0.18" stroke="#F59E0B" stroke-opacity="0.4" stroke-width="1" />
+        <text x="42" y="22" font-family="monospace" font-size="14" font-weight="700" fill="#F59E0B" text-anchor="middle">P2.3 LAB</text>
+      </g>
+
+      <!-- Center Telemetry: Scaled 200% (Token Abbreviation) -->
+      <g transform="translate(216, 35)">
+        <text x="0" y="0" font-family="monospace" font-size="14" font-weight="700" fill="#F4F7F5" text-anchor="middle" letter-spacing="0.5">NATURAL · 8.0 MP</text>
+      </g>
+
+      <!-- Right Action: Settings Chevron Gear (Preserves 48dp hit area) -->
+      <g transform="translate(338, 11)">
+        <circle cx="18" cy="18" r="18" fill="#FFFFFF" fill-opacity="0.08" />
+        <path d="M14 15 L18 19 L22 15" stroke="#F4F7F5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+      </g>
+    </g>
+
+    <!-- Callout Annotation -->
+    <text x="24" y="152" font-family="sans-serif" font-size="10" font-weight="500" fill="#96C4A6">✓ Zero text clipping · Zero border collision · Minimum 48dp touch targets fully preserved</text>
+  </g>
+
+  <!-- ========================================== -->
+  <!-- PANEL 3: LANDSCAPE 200% FONT SCALE         -->
+  <!-- ========================================== -->
+  <g transform="translate(40, 450)">
+    <rect width="720" height="135" rx="12" fill="#111613" stroke="#FFFFFF" stroke-opacity="0.08" />
+    <text x="24" y="32" font-family="sans-serif" font-size="11" font-weight="700" fill="#96C4A6" letter-spacing="1">TIER 3: LANDSCAPE ADAPTATION (EXPANDED HORIZONTAL CANVAS)</text>
+    <text x="24" y="50" font-family="sans-serif" font-size="10" font-weight="400" fill="#8C9992">Capsule expands up to 480dp width with dedicated left flash button, full telemetry, and generous padding.</text>
+
+    <!-- Simulated Top Capsule Container (Landscape) -->
+    <g transform="translate(130, 68)">
+      <rect width="460" height="52" rx="26" fill="#111613" fill-opacity="0.90" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1" />
+
+      <!-- Flash Toggle -->
+      <g transform="translate(16, 12)">
+        <circle cx="14" cy="14" r="14" fill="#FFFFFF" fill-opacity="0.06" />
+        <path d="M14 7 L10 15 L14 15 L13 21 L18 13 L14 13 Z" fill="#E5B869" />
+      </g>
+
+      <!-- LAB Badge -->
+      <g transform="translate(56, 12)">
+        <rect width="76" height="28" rx="14" fill="#F59E0B" fill-opacity="0.15" stroke="#F59E0B" stroke-opacity="0.3" stroke-width="1" />
+        <text x="38" y="18" font-family="monospace" font-size="12" font-weight="700" fill="#F59E0B" text-anchor="middle">P2.3 LAB</text>
+      </g>
+
+      <!-- Center Telemetry -->
+      <g transform="translate(254, 32)">
+        <text x="0" y="0" font-family="monospace" font-size="13" font-weight="600" fill="#F4F7F5" text-anchor="middle">VIDEO · FHD SDR</text>
+      </g>
+
+      <!-- Settings Action -->
+      <g transform="translate(414, 12)">
+        <circle cx="14" cy="14" r="14" fill="#FFFFFF" fill-opacity="0.06" />
+        <path d="M11 12 L14 15 L17 12" stroke="#F4F7F5" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+      </g>
+    </g>
+  </g>
+</svg>

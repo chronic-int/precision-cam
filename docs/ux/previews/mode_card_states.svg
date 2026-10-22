@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 580" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#080B09" />
+      <stop offset="100%" stop-color="#111613" />
+    </linearGradient>
+  </defs>
+
+  <rect width="840" height="580" fill="url(#bgGrad)" />
+
+  <!-- Document Header -->
+  <g transform="translate(40, 40)">
+    <text x="0" y="0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="18" font-weight="700" fill="#F4F7F5" letter-spacing="0.5">PRECISION CAM — MODE CATALOG 5-STATE ARCHITECTURE</text>
+    <text x="0" y="24" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="400" fill="#8C9992">P2.4 Resolution of UX-01: Replaces deceptive "Session required" with dynamic, sensor-bound state fidelity</text>
+  </g>
+
+  <!-- STATE 1: CURRENTLY ACTIVE -->
+  <g transform="translate(40, 95)">
+    <rect width="360" height="110" rx="14" fill="#111613" stroke="#96C4A6" stroke-width="1.5" />
+    <g transform="translate(20, 24)">
+      <Row>
+        <text x="0" y="16" font-family="sans-serif" font-size="16" font-weight="700" fill="#F4F7F5">PHOTO</text>
+        <circle cx="304" cy="12" r="5" fill="#96C4A6" />
+      </Row>
+      <text x="0" y="44" font-family="monospace" font-size="11" font-weight="700" fill="#96C4A6" letter-spacing="0.5">CURRENTLY ACTIVE</text>
+      <text x="0" y="64" font-family="sans-serif" font-size="11" font-weight="400" fill="#8C9992">Bound to Rear Camera · 8.0 MP Natural JPEG</text>
+    </g>
+  </g>
+
+  <!-- STATE 2: READY TO SWITCH -->
+  <g transform="translate(440, 95)">
+    <rect width="360" height="110" rx="14" fill="#111613" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1" />
+    <g transform="translate(20, 24)">
+      <text x="0" y="16" font-family="sans-serif" font-size="16" font-weight="700" fill="#F4F7F5">VIDEO</text>
+      <text x="0" y="44" font-family="monospace" font-size="11" font-weight="700" fill="#F4F7F5" letter-spacing="0.5">READY · TAP TO SWITCH</text>
+      <text x="0" y="64" font-family="sans-serif" font-size="11" font-weight="400" fill="#8C9992">Executable route · Re-binds to SDR Recorder</text>
+    </g>
+  </g>
+
+  <!-- STATE 3: TEMPORARILY BLOCKED -->
+  <g transform="translate(40, 235)">
+    <rect width="360" height="110" rx="14" fill="#0D110F" stroke="#FFFFFF" stroke-opacity="0.04" stroke-width="1" />
+    <g transform="translate(20, 24)">
+      <text x="0" y="16" font-family="sans-serif" font-size="16" font-weight="700" fill="#5A6660">PHOTO</text>
+      <text x="0" y="44" font-family="monospace" font-size="11" font-weight="700" fill="#F59E0B" letter-spacing="0.5">LOCKED DURING RECORDING</text>
+      <text x="0" y="64" font-family="sans-serif" font-size="11" font-weight="400" fill="#5A6660">Stop video recording before switching use cases</text>
+    </g>
+  </g>
+
+  <!-- STATE 4: HARDWARE UNSUPPORTED -->
+  <g transform="translate(440, 235)">
+    <rect width="360" height="110" rx="14" fill="#0D110F" stroke="#FFFFFF" stroke-opacity="0.04" stroke-width="1" />
+    <g transform="translate(20, 24)">
+      <text x="0" y="16" font-family="sans-serif" font-size="16" font-weight="700" fill="#5A6660">PORTRAIT</text>
+      <text x="0" y="44" font-family="monospace" font-size="11" font-weight="700" fill="#8C9992" letter-spacing="0.5">SENSOR EXTENSION ABSENT</text>
+      <text x="0" y="64" font-family="sans-serif" font-size="11" font-weight="400" fill="#5A6660">OEM Bokeh extension unsupported on this hardware</text>
+    </g>
+  </g>
+
+  <!-- STATE 5: PLANNED IN ROADMAP -->
+  <g transform="translate(40, 375)">
+    <rect width="760" height="110" rx="14" fill="#0D110F" stroke="#FFFFFF" stroke-opacity="0.04" stroke-width="1" />
+    <g transform="translate(24, 24)">
+      <text x="0" y="16" font-family="sans-serif" font-size="16" font-weight="700" fill="#5A6660">PRO PHOTO · RAW · NIGHT · TIME-LAPSE · MACRO (9 PLANNED MODES)</text>
+      <text x="0" y="44" font-family="monospace" font-size="11" font-weight="700" fill="#8C9992" letter-spacing="0.5">PLANNED IN ROADMAP</text>
+      <text x="0" y="64" font-family="sans-serif" font-size="11" font-weight="400" fill="#5A6660">Architecture & specifications defined · Capture adapter pending release roadmap</text>
+    </g>
+  </g>
+
+  <!-- Bottom Explanatory Summary -->
+  <g transform="translate(40, 520)">
+    <text x="0" y="0" font-family="sans-serif" font-size="11" font-weight="500" fill="#96C4A6">✓ QA-05 Enforced: Unsupported or unbuilt features are never disguised as working camera modes.</text>
+  </g>
+</svg>
