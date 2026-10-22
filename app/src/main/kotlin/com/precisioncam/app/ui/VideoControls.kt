@@ -26,6 +26,9 @@ import java.util.Locale
 @Composable internal fun VideoCaptureDeck(model: CameraUiState, controller: CameraCoordinator, landscape: Boolean,
     ready: Boolean, review: () -> Unit) {
     val phase = model.camera.video.phase
+    if (phase == RecordingState.FINALIZED && model.recording.timings?.savedCompositionNanos == null) {
+        model.recording.timings?.requestNanos?.let { request -> SideEffect { controller.videoSavedComposition(request) } }
+    }
     val recording = phase in setOf(RecordingState.RECORDING, RecordingState.PAUSED)
     val start = ready && !model.controlsBusy && !model.camera.video.busy && !model.recording.storageBusy
     val stop = phase in setOf(RecordingState.STARTING, RecordingState.RECORDING, RecordingState.PAUSED)

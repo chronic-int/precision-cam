@@ -216,6 +216,7 @@ import kotlin.math.roundToInt
                 Text("Advertised qualities: ${model.recording.qualities.joinToString()}. Selected: ${model.recording.selectedQuality ?: "unknown"}. No frame rate or stabilization qualification.")
                 model.recording.measurement?.let { video -> Text("Last validated MP4: ${video.width} × ${video.height}; rotation ${video.rotation}°; ${video.durationMillis} ms; ${video.bytes} bytes; audio track ${video.hasAudio}; codec ${video.videoMime}.") }
                 model.recording.timings?.let { timing -> Text("Request → native start ${timing.requestToStartMillis ?: "unknown"} ms; stop → native finalize ${timing.stopToFinalizeMillis ?: "unknown"} ms; native finalize → storage result ${timing.finalizeToStorageResultMillis ?: "unknown"} ms. Preview cadence is measured independently.") }
+                model.recording.storageProfile?.let { Text(com.precisioncam.app.feedback.VideoDiagnostics.create(model.recording).toString(2), style = CamTelemetry.copy(fontSize = 11.sp)) }
             }
             Text("FIT_CENTER · no UI crop. Optical framing must be checked against the saved photo.")
             Text("Preview ${model.previewDimensions?.let { "${it.width} × ${it.height}" } ?: "unknown"}; JPEG ${model.photoDimensions?.let { "${it.width} × ${it.height}" } ?: "unknown"}.")

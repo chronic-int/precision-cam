@@ -654,6 +654,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
     fun retryVideo(token: String) { if (!state.video.busy && !state.photo.busy && !ui.ioBusy) video.retry(token) }
     fun exportVideo(token: String, destination: Uri) { if (!state.video.busy && !state.photo.busy && !ui.ioBusy) video.retry(token, destination) }
     fun privateVideoUri(token: String): Uri = video.privateUri(token)
+    fun videoSavedComposition(requestNanos: Long) = video.savedComposition(requestNanos)
     fun setZoom(ratio: Float) {
         val token = state.generation ?: return
         val descriptor = ui.capabilities?.controls?.zoom?.availableFor(token) ?: return

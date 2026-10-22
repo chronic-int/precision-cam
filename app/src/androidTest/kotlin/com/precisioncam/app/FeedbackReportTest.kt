@@ -27,11 +27,16 @@ class FeedbackReportTest {
                 requested = PhotoDimensions(4096, 3072),
                 advertised = com.precisioncam.core.camera.JpegResolutionInventory(SessionGeneration("private-camera-id", "private-process", 1),
                     listOf(PhotoDimensions(4096, 3072)), emptyList(), null, false)))
-        val report = JSONObject(FeedbackReport.create(model, "A controlled test", false, false))
+        val withVideo = model.copy(recording = com.precisioncam.app.camera.VideoUiState(
+            timings = com.precisioncam.core.video.RecordingTimings(918273645, publicationNanos = 918274645),
+            storageProfile = com.precisioncam.core.video.VideoStorageProfile(2.0, emptyMap(), 918274645)))
+        val report = JSONObject(FeedbackReport.create(withVideo, "A controlled test", false, false))
         assertEquals(setOf("schema", "app_version", "version_code", "android_api", "device_category", "stage", "status_code", "description"), report.keys().asSequence().toSet())
         assertFalse(report.toString().contains("private"))
         assertFalse(report.has("last_capture_measurements"))
-        val optedIn = FeedbackReport.create(model, "", true, false)
+        val optedIn = FeedbackReport.create(withVideo, "", true, false)
+        assertTrue(JSONObject(optedIn).has("last_video_measurements"))
+        assertFalse(optedIn.contains("918274645"))
         assertTrue(JSONObject(optedIn).has("last_capture_measurements"))
         assertFalse(optedIn.contains("918273645"))
         assertFalse(optedIn.contains("content://"))

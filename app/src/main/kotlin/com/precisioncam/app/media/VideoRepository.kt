@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.AtomicFile
 import androidx.core.content.FileProvider
@@ -30,7 +31,8 @@ data class VideoMeasurement(val width: Int, val height: Int, val rotation: Int, 
     val bytes: Long, val hasAudio: Boolean, val videoMime: String)
 data class RetainedVideo(val token: String, val displayName: String, val decodable: Boolean, val error: RecordingError?)
 data class PreparedVideo(val token: String, val file: File)
-data class VideoWriteResult(val result: RecordingResult, val measurement: VideoMeasurement? = null)
+data class VideoWriteResult(val result: RecordingResult, val measurement: VideoMeasurement? = null,
+    val storageProfile: VideoStorageProfile? = null)
 
 /** Worker-only, separate from the JPEG journal. Recorder always writes an app-private original.
  * A crash before MP4 finalization may leave an unplayable original; it is never labelled published.
@@ -96,21 +98,24 @@ class VideoRepository(context: Context) {
     private fun inspectFile(token: String) = inspect(FileProvider.getUriForFile(app, "${app.packageName}.retained", file(token)))
     fun finish(token: String, failure: RecordingError?): VideoWriteResult {
         worker()
+        val trace = VideoStorageRecorder(SystemClock::elapsedRealtimeNanos)
         val result = runCatching {
             val source = file(token); check(source.length() > 0)
-            FileOutputStream(source, true).use { it.fd.sync() }
-            val measured = inspectFile(token)
+            trace.measure(VideoStorageStage.PRIVATE_SYNC) { FileOutputStream(source, true).use { it.fd.sync() } }
+            val measured = trace.measure(VideoStorageStage.PRIVATE_INSPECTION) { inspectFile(token) }
             val entry = read(token).put("finalized", true).put("valid", true)
             val actualFailure = failure ?: if (entry.getBoolean("audioRequested") != measured.hasAudio) RecordingError.AUDIO_CAPTURE_FAILED else null
             actualFailure?.let { entry.put("error", it.name) }; write(entry)
             if (actualFailure != null) VideoWriteResult(RecordingResult.Failed(actualFailure, MediaOutput.Recoverable(retained(token, true))), measured)
-            else publish(token)
+            // This exact closed original was inspected on this same worker operation.
+            // Explicit retry still performs a fresh inspection; no persistent validity cache.
+            else publishValidated(token, measured, trace)
         }
         return result.getOrElse {
             runCatching { write(read(token).put("error", (failure ?: RecordingError.NO_VALID_DATA).name)) }
             VideoWriteResult(RecordingResult.Failed(failure ?: RecordingError.NO_VALID_DATA,
                 if (file(token).exists()) MediaOutput.Recoverable(retained(token, false)) else MediaOutput.None))
-        }
+        }.copy(storageProfile = trace.snapshot())
     }
     private enum class RowState { PENDING, PUBLISHED, ABSENT, UNKNOWN }
     private fun rowState(uri: Uri): RowState = runCatching {
@@ -121,8 +126,15 @@ class VideoRepository(context: Context) {
     }.getOrDefault(RowState.UNKNOWN)
     private fun committed(uri: Uri) = rowState(uri) == RowState.PUBLISHED
     fun publish(token: String): VideoWriteResult {
-        worker(); val measured = runCatching { inspectFile(token) }.getOrNull()
-            ?: return VideoWriteResult(RecordingResult.Failed(RecordingError.NO_VALID_DATA, MediaOutput.Recoverable(retained(token, false))))
+        worker()
+        val trace = VideoStorageRecorder(SystemClock::elapsedRealtimeNanos)
+        if (!runCatching { read(token).optBoolean("finalized") }.getOrDefault(false))
+            return VideoWriteResult(RecordingResult.Failed(RecordingError.NO_VALID_DATA, MediaOutput.Recoverable(retained(token, false))), storageProfile = trace.snapshot())
+        val measured = runCatching { trace.measure(VideoStorageStage.PRIVATE_INSPECTION) { inspectFile(token) } }.getOrNull()
+            ?: return VideoWriteResult(RecordingResult.Failed(RecordingError.NO_VALID_DATA, MediaOutput.Recoverable(retained(token, false))), storageProfile = trace.snapshot())
+        return publishValidated(token, measured, trace).copy(storageProfile = trace.snapshot())
+    }
+    private fun publishValidated(token: String, measured: VideoMeasurement, trace: VideoStorageRecorder): VideoWriteResult {
         var pending: Uri? = null
         return try {
             // Legacy MediaStore lacks pending-row isolation. Keep the original and offer explicit SAF export.
@@ -132,11 +144,13 @@ class VideoRepository(context: Context) {
             if (entry.getBoolean("audioRequested") != measured.hasAudio)
                 return VideoWriteResult(RecordingResult.Failed(RecordingError.AUDIO_CAPTURE_FAILED, MediaOutput.Recoverable(retained(token, true))), measured)
             check(availableBytes() > measured.bytes + VideoAdmissionPolicy.DISK_RESERVE)
-            val expected = digest(FileInputStream(source))
+            val expected = trace.measure(VideoStorageStage.SOURCE_HASH) { digest(FileInputStream(source)) }
             entry.optString("pending").takeIf { it.isNotEmpty() }?.toUri()?.let { old ->
                 val state = rowState(old)
-                if (state == RowState.PUBLISHED && digest(requireNotNull(resolver.openInputStream(old))) == expected) {
-                    write(entry.put("published", old.toString()).removeAndReturn("pending")); source.delete()
+                if (state == RowState.PUBLISHED && trace.measure(VideoStorageStage.READBACK_HASH) { digest(requireNotNull(resolver.openInputStream(old))) } == expected) {
+                    trace.measure(VideoStorageStage.JOURNAL_ACK) { write(entry.put("published", old.toString()).removeAndReturn("pending")) }
+                    trace.acknowledge()
+                    trace.measure(VideoStorageStage.ORIGINAL_CLEANUP) { source.delete() }
                     return VideoWriteResult(RecordingResult.Published(PublishedMedia(MediaUri(old.toString()), MediaKind.VIDEO), measured.hasAudio), measured)
                 }
                 check(state == RowState.PENDING || state == RowState.ABSENT)
@@ -148,19 +162,23 @@ class VideoRepository(context: Context) {
                 put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/${BuildConfig.MEDIA_ALBUM}")
                 put(MediaStore.Video.Media.IS_PENDING, 1)
             }
-            pending = requireNotNull(resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values))
-            write(entry.put("pending", pending.toString()))
-            val descriptor = requireNotNull(resolver.openFileDescriptor(pending, "w"))
-            ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use { output ->
+            val destination = requireNotNull(resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values))
+            pending = destination
+            write(entry.put("pending", destination.toString()))
+            val descriptor = requireNotNull(resolver.openFileDescriptor(destination, "w"))
+            trace.measure(VideoStorageStage.COPY_AND_SYNC) { ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use { output ->
                 FileInputStream(source).use { it.copyTo(output, 64 * 1024) }; output.flush(); output.fd.sync()
+            } }
+            trace.measure(VideoStorageStage.READBACK_HASH) { check(digest(requireNotNull(resolver.openInputStream(destination))) == expected) }
+            trace.measure(VideoStorageStage.DESTINATION_INSPECTION) { check(inspect(destination) == measured) }
+            trace.measure(VideoStorageStage.PROVIDER_COMMIT) {
+                check(resolver.update(destination, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null) == 1)
+                check(committed(destination))
             }
-            check(digest(requireNotNull(resolver.openInputStream(pending))) == expected)
-            check(inspect(pending) == measured)
-            check(resolver.update(pending, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null) == 1)
-            check(committed(pending))
-            write(entry.put("published", pending.toString()).removeAndReturn("pending"))
-            source.delete() // The original is dispensable only after the durable publication acknowledgement.
-            VideoWriteResult(RecordingResult.Published(PublishedMedia(MediaUri(pending.toString()), MediaKind.VIDEO), measured.hasAudio), measured)
+            trace.measure(VideoStorageStage.JOURNAL_ACK) { write(entry.put("published", destination.toString()).removeAndReturn("pending")) }
+            trace.acknowledge()
+            trace.measure(VideoStorageStage.ORIGINAL_CLEANUP) { source.delete() } // Only after durable acknowledgement.
+            VideoWriteResult(RecordingResult.Published(PublishedMedia(MediaUri(destination.toString()), MediaKind.VIDEO), measured.hasAudio), measured)
         } catch (_: Exception) {
             // A provider may have committed before throwing. Never delete a committed row or the original here.
             pending?.let { uri -> runCatching { if (rowState(uri) == RowState.PENDING) resolver.delete(uri, "${MediaStore.Video.Media.IS_PENDING}=1", null) } }
@@ -169,6 +187,8 @@ class VideoRepository(context: Context) {
     }
     fun export(token: String, destination: Uri): VideoWriteResult {
         worker()
+        if (!runCatching { read(token).optBoolean("finalized") }.getOrDefault(false))
+            return VideoWriteResult(RecordingResult.Failed(RecordingError.NO_VALID_DATA, MediaOutput.Recoverable(retained(token, false))))
         return try {
             val measured = inspectFile(token); val source = file(token); val expected = digest(FileInputStream(source))
             resolver.openOutputStream(destination, "w").use { output -> check(output != null); FileInputStream(source).use { it.copyTo(output, 64 * 1024) } }
@@ -183,7 +203,7 @@ class VideoRepository(context: Context) {
         worker()
         return tokens().mapNotNull { token -> runCatching {
             val entry = read(token)
-            if (entry.has("published") || !file(token).exists()) null else RetainedVideo(token, name(token), runCatching { inspectFile(token) }.isSuccess,
+            if (entry.has("published") || !file(token).exists()) null else RetainedVideo(token, name(token), entry.optBoolean("finalized") && runCatching { inspectFile(token) }.isSuccess,
                 entry.optString("error").let { value -> RecordingError.entries.firstOrNull { it.name == value } })
         }.getOrNull() }
     }

@@ -5,17 +5,21 @@ import android.view.Choreographer
 import com.precisioncam.core.device.SessionGeneration
 import com.precisioncam.core.performance.CadenceSnapshot
 import com.precisioncam.core.performance.FrameCadence
+import com.precisioncam.core.performance.FrameDelivery
+import com.precisioncam.core.performance.FrameDeliverySnapshot
 
-data class PreviewResponsiveness(val uiCallbackGaps: CadenceSnapshot, val previewResultGaps: CadenceSnapshot)
+data class PreviewResponsiveness(val uiCallbackGaps: CadenceSnapshot, val previewResultGaps: CadenceSnapshot,
+    val delivery: FrameDeliverySnapshot? = null)
 /** No Compose state writes per frame. UI callback cadence and preview capture-result cadence
  * are independent proxies; neither observes display presentation or proves camera frame rate. */
 class PreviewResponsivenessMonitor : Choreographer.FrameCallback {
     private val ui = FrameCadence()
     private val sensor = FrameCadence()
+    private val delivery = FrameDelivery()
     private var active = false
     @Volatile private var generation: SessionGeneration? = null
     @Synchronized fun start(current: SessionGeneration) {
-        stop(); ui.reset(); sensor.reset(); generation = current; active = true
+        stop(); ui.reset(); sensor.reset(); delivery.reset(); generation = current; active = true
         Choreographer.getInstance().postFrameCallback(this)
     }
     @Synchronized fun stop() {
@@ -24,9 +28,11 @@ class PreviewResponsivenessMonitor : Choreographer.FrameCallback {
     }
     override fun doFrame(frameTimeNanos: Long) {
         if (!active) return
-        ui.observe(SystemClock.elapsedRealtimeNanos())
+        val wall = SystemClock.elapsedRealtimeNanos()
+        ui.observe(wall)
+        delivery.observe(wall, frameTimeNanos, System.nanoTime(), android.os.Debug.threadCpuTimeNanos())
         Choreographer.getInstance().postFrameCallback(this)
     }
     @Synchronized fun previewResult(current: SessionGeneration, timestamp: Long) { if (generation == current) sensor.observe(timestamp) }
-    @Synchronized fun snapshot() = PreviewResponsiveness(ui.snapshot(), sensor.snapshot())
+    @Synchronized fun snapshot() = PreviewResponsiveness(ui.snapshot(), sensor.snapshot(), delivery.snapshot())
 }

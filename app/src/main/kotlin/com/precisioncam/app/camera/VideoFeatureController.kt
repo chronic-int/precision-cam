@@ -32,6 +32,7 @@ data class VideoUiState(
     val eligibleQualities: List<String> = emptyList(),
     val qualityReason: QualitySelectionReason? = null,
     val timings: RecordingTimings? = null,
+    val storageProfile: VideoStorageProfile? = null,
 )
 
 /** Recorder/encoder ownership is separate from JPEG acquisition and publication workers. */
@@ -101,7 +102,7 @@ class VideoFeatureController(context: Context, private val main: Executor,
     fun reserve(id: String) {
         check(activeId == null); activeId = id; stopping = false; finishing = false
         timings = RecordingTimings(SystemClock.elapsedRealtimeNanos())
-        update(ui.copy(storageBusy = true, elapsedNanos = 0, recordedBytes = 0, error = null, blockers = emptySet(), measurement = null, mediaNotice = VideoMediaNotice.NONE, timings = timings))
+        update(ui.copy(storageBusy = true, elapsedNanos = 0, recordedBytes = 0, error = null, blockers = emptySet(), measurement = null, storageProfile = null, mediaNotice = VideoMediaNotice.NONE, timings = timings))
     }
     fun decline(id: String, error: RecordingError) { terminal(id, error) }
     fun qualityAdmitted(): Boolean {
@@ -181,21 +182,37 @@ class VideoFeatureController(context: Context, private val main: Executor,
         val cause = interruption(id) ?: failure
         update(ui.copy(storageBusy = true, controlPending = false))
         val output = prepared
+        val queuedAt = SystemClock.elapsedRealtimeNanos()
         VideoWorkers.storage.execute {
-            val result = if (output == null) VideoWriteResult(RecordingResult.Failed(cause ?: RecordingError.FINALIZATION_FAILED))
+            val startedAt = SystemClock.elapsedRealtimeNanos()
+            val result = runCatching {
+                if (output == null) VideoWriteResult(RecordingResult.Failed(cause ?: RecordingError.FINALIZATION_FAILED))
                 else repository.finish(output.token, cause)
+            }.getOrElse { VideoWriteResult(RecordingResult.Failed(cause ?: RecordingError.PUBLICATION_FAILED)) }
+            val repositoryCompletedAt = SystemClock.elapsedRealtimeNanos()
             val items = runCatching { repository.retained() }.getOrDefault(emptyList())
+            val inventoryCompletedAt = SystemClock.elapsedRealtimeNanos()
             main.execute {
                 if (activeId != id) return@execute
                 activeId = null; active = null; prepared = null; stopping = false; finishing = false
                 val completedAt = SystemClock.elapsedRealtimeNanos()
-                timings = timings?.copy(storageResultNanos = completedAt, publicationNanos = completedAt.takeIf { result.result is RecordingResult.Published })
+                timings = timings?.copy(storageResultNanos = completedAt,
+                    publicationNanos = result.storageProfile?.durableAcknowledgementNanos.takeIf { result.result is RecordingResult.Published },
+                    storageQueuedNanos = queuedAt, storageStartedNanos = startedAt,
+                    repositoryCompletedNanos = repositoryCompletedAt, inventoryCompletedNanos = inventoryCompletedAt)
                 update(ui.copy(storageBusy = false, error = (result.result as? RecordingResult.Failed)?.error, retained = items,
                     lastPublished = (result.result as? RecordingResult.Published)?.media?.uri?.value?.let(Uri::parse) ?: ui.lastPublished,
-                    measurement = result.measurement, mediaNotice = if (result.result is RecordingResult.Published) VideoMediaNotice.PUBLISHED else VideoMediaNotice.NONE, timings = timings))
+                    measurement = result.measurement, storageProfile = result.storageProfile, mediaNotice = if (result.result is RecordingResult.Published) VideoMediaNotice.PUBLISHED else VideoMediaNotice.NONE, timings = timings))
                 event(CameraEvent.VideoFinalized(id, result.result))
             }
         }
+    }
+    fun savedComposition(requestNanos: Long) {
+        val current = timings ?: return
+        if (current.requestNanos != requestNanos || current.savedCompositionNanos != null || current.publicationNanos == null ||
+            ui.mediaNotice != VideoMediaNotice.PUBLISHED || phase() != RecordingState.FINALIZED) return
+        timings = current.copy(savedCompositionNanos = SystemClock.elapsedRealtimeNanos())
+        update(ui.copy(timings = timings))
     }
     fun stop() {
         if (activeId == null || stopping) return

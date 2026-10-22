@@ -7,8 +7,8 @@ import java.io.File
 
 /** Opt-in test evidence only. Never screenshots a physical target or production input. */
 internal object EmulatedUiEvidence {
-    fun capture(name: String) {
-        if (InstrumentationRegistry.getArguments().getString("captureEmulatorUi") != "true") return
+    fun capture(name: String, failureOnly: Boolean = false) {
+        if (InstrumentationRegistry.getArguments().getString(if (failureOnly) "captureStabilityFailure" else "captureEmulatorUi") != "true") return
         check(Build.HARDWARE in setOf("ranchu", "goldfish")) { "UI evidence requires the disposable emulator" }
         require(name.matches(Regex("[a-z-]{1,64}")))
         val instrumentation = InstrumentationRegistry.getInstrumentation()

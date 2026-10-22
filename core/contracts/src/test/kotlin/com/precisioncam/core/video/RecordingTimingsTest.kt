@@ -4,6 +4,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RecordingTimingsTest {
+    @Test fun workerQueueRepositoryInventoryDeliveryAndComposeAreIndependent() {
+        val t = RecordingTimings(0, publicationNanos = 4_000_000, storageQueuedNanos = 1_000_000,
+            storageStartedNanos = 2_000_000, repositoryCompletedNanos = 5_000_000,
+            inventoryCompletedNanos = 8_000_000, storageResultNanos = 9_000_000, savedCompositionNanos = 10_000_000)
+        assertEquals(1.0, t.storageQueueMillis!!, 0.0); assertEquals(3.0, t.repositoryMillis!!, 0.0)
+        assertEquals(3.0, t.retainedInventoryMillis!!, 0.0); assertEquals(1.0, t.mainDeliveryMillis!!, 0.0)
+        assertEquals(6.0, t.acknowledgementToCompositionMillis!!, 0.0)
+        assertNull(t.copy(publicationNanos = null).acknowledgementToCompositionMillis)
+    }
     @Test fun cancelledAndUnpublishedWorkCannotInventStartOrPublicationMeasurements() {
         val cancelled = RecordingTimings(100, stopRequestNanos = 200, storageResultNanos = 300)
         assertNull(cancelled.requestToStartMillis)

@@ -1,9 +1,34 @@
 import unittest
-from run_android_laboratories import summarize, observations, deadline_summary, ui_capture_allowed, stability_result, STABILITY_CASE
+from run_android_laboratories import summarize, observations, deadline_summary, ui_capture_allowed, stability_result, STABILITY_CASE, publication_profile, controlled_runtime
 import json
 
 
 class LaboratoryHarnessTest(unittest.TestCase):
+    def test_failed_runtime_snapshot_accepts_only_fixed_enums_and_booleans(self):
+        v=dict(mode='PHOTO',preview='ACTIVE',video_phase='IDLE',video_error='NONE',video_elapsed_ms=0,video_result='NONE',capture_in_flight=False,io_busy=False,controls_busy=False,video_storage_busy=False,foreground=True,permission_granted=True)
+        self.assertEqual(v,controlled_runtime(json.dumps(v)))
+        self.assertIsNone(controlled_runtime(json.dumps(dict(v,token='private'))))
+        self.assertIsNone(controlled_runtime(json.dumps(dict(v,video_error='private path'))))
+        raw='INSTRUMENTATION_STATUS: p24_runtime='+json.dumps(v)+'\nINSTRUMENTATION_STATUS_CODE: 2\n'+self.output(-2,'FAILURES!!!')
+        self.assertEqual(v,summarize(raw)['tests'][0]['runtime_at_failure'])
+    def test_fixed_ui_progress_survives_nonterminal_status_and_excludes_private_text(self):
+        raw = 'INSTRUMENTATION_STATUS: p24_step=landscape:pause\nINSTRUMENTATION_STATUS_CODE: 2\n'+self.output(-2, 'FAILURES!!!')
+        self.assertEqual('landscape:pause', summarize(raw)['tests'][0]['last_test_step'])
+        unsafe = raw.replace('landscape:pause', 'content://private')
+        self.assertNotIn('last_test_step', summarize(unsafe)['tests'][0])
+    def test_publication_diagnostics_cannot_export_identifiers_or_raw_stages(self):
+        p = dict.fromkeys(('storage_queue_ms','repository_ms','retained_inventory_ms','main_delivery_ms','ack_to_composition_ms','repository_total_ms'), 2.0)
+        p.update(durable_acknowledged=True, stages={'READBACK_HASH':{'calls':1,'elapsed_ms':1.0}})
+        self.assertEqual(p, publication_profile(p))
+        for bad in [dict(p, uri='private'), dict(p, repository_ms=float('nan')), dict(p, stages={'private path':{'calls':1,'elapsed_ms':1}}),dict(p, stages={'SOURCE_HASH':{'calls':True,'elapsed_ms':1}})]:
+            with self.assertRaises(ValueError): publication_profile(bad)
+    def test_callback_delivery_rejects_unqualified_scope_and_clock_values(self):
+        c=dict(intervals=2,rejected_timestamps=0,median_gap_ms=16,p95_gap_ms=17,max_gap_ms=20)
+        d=dict(samples=2,rejected=0,p95_dispatch_lag_ms=2,max_callback_gap_ms=20,cpu_during_max_gap_ms=3,dispatch_lag_at_max_gap_ms=2,max_gap_scope='since_session_monitor_reset')
+        item=dict(phase='preview-without-shutter',ui_callback_cadence=c,preview_result_cadence=c,callback_delivery=d)
+        self.assertEqual([item],observations(json.dumps(item)))
+        for bad in [dict(d,serial='private'),dict(d,p95_dispatch_lag_ms=-1),dict(d,max_gap_scope='private scene')]:
+            with self.assertRaises(ValueError): observations(json.dumps(dict(item,callback_delivery=bad)))
     def test_stability_repeat_requires_exact_executed_case(self):
         raw = self.output().replace('test=case', 'test='+STABILITY_CASE)
         self.assertEqual('PASS', stability_result(raw)['status'])

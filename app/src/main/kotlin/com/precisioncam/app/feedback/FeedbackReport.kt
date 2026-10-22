@@ -58,6 +58,8 @@ object FeedbackReport {
             }
             report.put("last_capture_measurements", metrics)
         }
+        if (includeMeasurements && model.recording.timings != null)
+            report.put("last_video_measurements", VideoDiagnostics.create(model.recording))
         return report.toString(2)
     }
 
@@ -69,6 +71,13 @@ object FeedbackReport {
             .put("max_gap_ms", value.maxNanos?.let { it / 1_000_000.0 } ?: JSONObject.NULL)
         return JSONObject().put("ui_callback_cadence", cadence(observed.uiCallbackGaps))
             .put("preview_result_cadence", cadence(observed.previewResultGaps))
+            .apply { observed.delivery?.let { value -> put("callback_delivery", JSONObject()
+                .put("samples", value.samples).put("rejected", value.rejected)
+                .put("p95_dispatch_lag_ms", value.p95DispatchLagNanos?.let { it / 1_000_000.0 } ?: JSONObject.NULL)
+                .put("max_callback_gap_ms", value.maxCallbackGapNanos?.let { it / 1_000_000.0 } ?: JSONObject.NULL)
+                .put("cpu_during_max_gap_ms", value.cpuDuringMaxGapNanos?.let { it / 1_000_000.0 } ?: JSONObject.NULL)
+                .put("dispatch_lag_at_max_gap_ms", value.dispatchLagAtMaxGapNanos?.let { it / 1_000_000.0 } ?: JSONObject.NULL)
+                .put("max_gap_scope", "since_session_monitor_reset")) } }
     }
 
     fun afState(value: Int?): String = when (value) {

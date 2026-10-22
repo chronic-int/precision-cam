@@ -12,6 +12,107 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class VideoRepositoryTest {
+    private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+    private fun fixture(repository: VideoRepository): com.precisioncam.app.media.PreparedVideo = repository.prepare(false).also { output ->
+        InstrumentationRegistry.getInstrumentation().context.assets.open("authored-gray-control.mp4").use { input -> output.file.outputStream().use { input.copyTo(it) } }
+    }
+    private fun clean(output: com.precisioncam.app.media.PreparedVideo) {
+        output.file.delete(); java.io.File(context.filesDir, "video-journal/${output.token}.json").delete()
+    }
+    @Test fun aPlayableHeaderCannotAuthorizeLiveWriterReviewPublishOrExport() {
+        val repository = VideoRepository(context); val output = fixture(repository)
+        val destination = java.io.File(context.cacheDir, "p24-export-control.mp4")
+        try {
+            assertTrue(repository.inspect(repository.privateViewUri(output.token)).durationMillis > 0)
+            assertFalse(repository.retained().single { it.token == output.token }.decodable)
+            val before = output.file.readBytes()
+            assertTrue(repository.publish(output.token).result is RecordingResult.Failed)
+            assertTrue(repository.export(output.token, android.net.Uri.fromFile(destination)).result is RecordingResult.Failed)
+            assertFalse(destination.exists()); assertArrayEquals(before, output.file.readBytes())
+        } finally { clean(output); destination.delete() }
+    }
+    @Test fun validInterruptedOriginalCanRecoverWithExactBytesAfterRepositoryRestart() {
+        val repository = VideoRepository(context); val output = fixture(repository)
+        val expected = output.file.readBytes(); var published: android.net.Uri? = null
+        val destination = java.io.File(context.cacheDir, "p24-legacy-export-control.mp4")
+        try {
+            val first = repository.finish(output.token, RecordingError.LIFECYCLE_INTERRUPTED)
+            assertTrue(first.result is RecordingResult.Failed); assertTrue(output.file.exists())
+            val fresh = VideoRepository(context); assertTrue(fresh.retained().single { it.token == output.token }.decodable)
+            val retry = if (android.os.Build.VERSION.SDK_INT >= 29) fresh.publish(output.token) else fresh.export(output.token, android.net.Uri.fromFile(destination))
+            assertTrue(retry.result.toString(), retry.result is RecordingResult.Published)
+            val uri = android.net.Uri.parse((retry.result as RecordingResult.Published).media.uri.value)
+            if (android.os.Build.VERSION.SDK_INT >= 29) published = uri
+            context.contentResolver.openInputStream(uri).use { assertArrayEquals(expected, it!!.readBytes()) }
+            assertFalse(output.file.exists()); assertFalse(fresh.retained().any { it.token == output.token })
+            if (android.os.Build.VERSION.SDK_INT >= 29) assertNotNull(retry.storageProfile?.durableAcknowledgementNanos)
+        } finally { published?.let { context.contentResolver.delete(it, null, null) }; clean(output); destination.delete() }
+    }
+    @Test fun largeAuthoredContainerKeepsBothHashesAndOnePrivateInspection() {
+        org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 29)
+        val repository = VideoRepository(context); val output = fixture(repository); var row: android.net.Uri? = null
+        try {
+            // Legal MP4 free-box padding; authored gray frames, not a large sensor capture.
+            java.io.DataOutputStream(java.io.FileOutputStream(output.file, true)).use { out ->
+                val padding = 16 * 1024 * 1024
+                out.writeInt(padding + 8); out.writeBytes("free")
+                val chunk = ByteArray(64 * 1024); repeat(padding / chunk.size) { out.write(chunk) }
+            }
+            val result = repository.finish(output.token, null)
+            assertTrue(result.result.toString(), result.result is RecordingResult.Published)
+            row = android.net.Uri.parse((result.result as RecordingResult.Published).media.uri.value)
+            val profile = result.storageProfile!!
+            for (stage in listOf(com.precisioncam.core.video.VideoStorageStage.PRIVATE_INSPECTION,
+                com.precisioncam.core.video.VideoStorageStage.SOURCE_HASH, com.precisioncam.core.video.VideoStorageStage.READBACK_HASH,
+                com.precisioncam.core.video.VideoStorageStage.DESTINATION_INSPECTION)) assertEquals(1, profile.stages.getValue(stage).calls)
+            assertTrue(result.measurement!!.bytes > 16L * 1024 * 1024)
+            android.util.Log.i("P24Video", org.json.JSONObject().put("test", "authored_padded_publication").put("bytes", result.measurement.bytes)
+                .put("publication_profile", com.precisioncam.app.feedback.VideoDiagnostics.create(com.precisioncam.app.camera.VideoUiState(storageProfile = profile))).toString())
+        } finally { row?.let { context.contentResolver.delete(it, null, null) }; clean(output) }
+    }
+    @Test fun changedPublishedRowCannotConsumeTheExactPrivateOriginal() {
+        org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 29)
+        val repository = VideoRepository(context); val output = fixture(repository); var row: android.net.Uri? = null
+        val expected = output.file.readBytes()
+        try {
+            repository.finish(output.token, RecordingError.LIFECYCLE_INTERRUPTED)
+            val uri = context.contentResolver.insert(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Video.Media.DISPLAY_NAME, "P24_CHANGED_CONTROL.mp4")
+                put(android.provider.MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                put(android.provider.MediaStore.Video.Media.IS_PENDING, 1)
+            })!!; row = uri
+            context.contentResolver.openOutputStream(uri).use { it!!.write(byteArrayOf(1, 2, 3, 4)) }
+            context.contentResolver.update(uri, android.content.ContentValues().apply { put(android.provider.MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
+            val journal = java.io.File(context.filesDir, "video-journal/${output.token}.json")
+            journal.writeText(org.json.JSONObject(journal.readText()).put("pending", uri.toString()).toString())
+            assertTrue(VideoRepository(context).publish(output.token).result is RecordingResult.Failed)
+            assertArrayEquals(expected, output.file.readBytes())
+            context.contentResolver.openInputStream(uri).use { assertArrayEquals(byteArrayOf(1, 2, 3, 4), it!!.readBytes()) }
+        } finally { row?.let { context.contentResolver.delete(it, null, null) }; clean(output) }
+    }
+    @Test fun lostCommitResponseIsReacknowledgedWithoutDuplicateOrPrematureDeletion() {
+        org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 29)
+        val repository = VideoRepository(context); val output = fixture(repository)
+        var row: android.net.Uri? = null
+        try {
+            repository.finish(output.token, RecordingError.LIFECYCLE_INTERRUPTED)
+            val uri = context.contentResolver.insert(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Video.Media.DISPLAY_NAME, "P24_AUTHORED_CONTROL.mp4")
+                put(android.provider.MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                put(android.provider.MediaStore.Video.Media.IS_PENDING, 1)
+            })!!; row = uri
+            context.contentResolver.openOutputStream(uri).use { out -> output.file.inputStream().use { it.copyTo(out!!) } }
+            context.contentResolver.update(uri, android.content.ContentValues().apply { put(android.provider.MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
+            // Disposable fixture models a crash after provider commit, before journal acknowledgement.
+            val journal = java.io.File(context.filesDir, "video-journal/${output.token}.json")
+            journal.writeText(org.json.JSONObject(journal.readText()).put("pending", uri.toString()).toString())
+            assertTrue(output.file.exists())
+            val retry = VideoRepository(context).publish(output.token)
+            assertTrue(retry.result is RecordingResult.Published)
+            assertEquals(uri.toString(), (retry.result as RecordingResult.Published).media.uri.value)
+            assertFalse(output.file.exists())
+        } finally { row?.let { context.contentResolver.delete(it, null, null) }; clean(output) }
+    }
     @Test fun interruptedUnfinalizedBytesRemainPrivateAndNeverBecomePublished() {
         val runtime = Runtime.getRuntime()
         android.util.Log.i("P21Video", org.json.JSONObject().put("test", "heap_snapshot")

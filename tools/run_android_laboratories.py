@@ -15,12 +15,14 @@ from apk_bundle import BUILD_TOOLS, manifest_policy, payload_policy, run, source
 
 
 def summarize(output):
-    cases, current, expected, failure_site = [], {}, 0, None
+    cases, current, expected, failure_site, step, runtime = [], {}, 0, None, None, None
     for line in output.splitlines():
         if line.startswith('INSTRUMENTATION_STATUS: '):
             key, _, value = line.removeprefix('INSTRUMENTATION_STATUS: ').partition('=')
             current[key] = value
             if key == 'numtests': expected = int(value)
+            if key == 'p24_step' and re.fullmatch(r'(portrait|landscape):(layout|photo|settings|video_bind|recording|pause|resume|finalize|photo_return|catalog|planned_info)',value): step = value
+            if key == 'p24_runtime': runtime = controlled_runtime(value)
         elif line.startswith('INSTRUMENTATION_STATUS_CODE: '):
             code = int(line.split(': ', 1)[1])
             if code != 1 and 'test' in current:
@@ -28,7 +30,11 @@ def summarize(output):
                         'status': 'PASS' if code == 0 else ('NOT RUN' if code in {-3, -4} else 'FAIL')}
                 if case['status'] == 'FAIL' and failure_site is not None:
                     case['failure_site'] = failure_site
+                if case['status'] == 'FAIL' and step is not None: case['last_test_step'] = step
+                if case['status'] == 'FAIL' and runtime is not None: case['runtime_at_failure'] = runtime
                 cases.append(case)
+                step = None; runtime = None
+            if code == 1: step = None; runtime = None
             current = {}; failure_site = None
         elif failure_site is None and 'stack' in current:
             # Keep only an allowlisted project source frame. Never export assertion
@@ -42,6 +48,21 @@ def summarize(output):
     return {'tests': cases, 'total': len(cases), 'declared': expected, 'complete': complete,
             'passed': sum(c['status'] == 'PASS' for c in cases), 'failed': failed,
             'not_run': sum(c['status'] == 'NOT RUN' for c in cases), 'status': 'PASS' if complete and not failed else 'FAIL'}
+
+
+def controlled_runtime(raw):
+    try: value=json.loads(raw)
+    except (ValueError,TypeError): return None
+    booleans={'capture_in_flight','io_busy','controls_busy','video_storage_busy','foreground','permission_granted'}
+    enums={'mode':{'PHOTO','VIDEO'},'preview':{'CLOSED','AWAITING_PERMISSION','DISCOVERING','BINDING','ACTIVE','SUSPENDED','ERROR'},
+        'video_phase':{'IDLE','STARTING','RECORDING','PAUSED','FINALIZING','FINALIZED','FAILED'},'video_result':{'NONE','PUBLISHED','FAILED'},
+        'video_error':{'NONE','UNKNOWN','AUDIO_PERMISSION_DENIED','CAMERA_PERMISSION_REVOKED','CAMERA_UNAVAILABLE','CAMERA_DISCONNECTED','STORAGE_FULL',
+            'ENCODER_FAILED','SOURCE_INACTIVE','NO_VALID_DATA','FINALIZATION_FAILED','PUBLICATION_FAILED','AUDIO_CAPTURE_FAILED',
+            'LIFECYCLE_INTERRUPTED','CANCELLED','RESOURCE_LIMIT','THERMAL_THROTTLED','THERMAL_CRITICAL'}}
+    if not isinstance(value,dict) or set(value) != booleans | set(enums) | {'video_elapsed_ms'}: return None
+    if type(value['video_elapsed_ms']) is not int or not 0 <= value['video_elapsed_ms'] <= 600_000: return None
+    if any(type(value[k]) is not bool for k in booleans) or any(type(value[k]) is not str or value[k] not in allowed for k,allowed in enums.items()): return None
+    return value
 
 
 def deadline_summary(output, seconds):
@@ -69,7 +90,7 @@ CPU_KEYS = {'schema','app_version','android_api','control','model_sha256','backe
     'managed_before_bytes','native_before_bytes','initialization_ms','iterations','max_reference_error','max_input_change','tensor_io_bytes',
     'declared_policy_bytes','native_reserve_is_measurement','fixture','texture_qualification','cleanup_ms','total_ms',
     'managed_after_bytes','native_after_bytes','memory_scope','status'}
-VIDEO_KEYS = {'test','duration_ms','width','height','rotation','bytes','has_audio','max_heap_bytes','used_heap_bytes','start_callback_ms','stop_finalize_ms','finalize_storage_ms'}
+VIDEO_KEYS = {'test','duration_ms','width','height','rotation','bytes','has_audio','max_heap_bytes','used_heap_bytes','start_callback_ms','stop_finalize_ms','finalize_storage_ms','publication_profile'}
 CAPABILITY_KEYS = {'oem', 'manual_exposure_advertised', 'raw_size_count'}
 FILE_KEYS = {'fixture','source_bytes','maximum_read_bytes','elapsed_ms','coded_jpeg_preserved','restart_and_publication'}
 CADENCE_KEYS = {'intervals','rejected_timestamps','median_gap_ms','p95_gap_ms','max_gap_ms'}
@@ -94,14 +115,36 @@ def stability_result(output):
 
 
 def cadence_observation(item):
-    if set(item) != {'phase','ui_callback_cadence','preview_result_cadence'} or item['phase'] != 'preview-without-shutter':
+    if not {'phase','ui_callback_cadence','preview_result_cadence'} <= set(item) <= {'phase','ui_callback_cadence','preview_result_cadence','callback_delivery'} or item['phase'] != 'preview-without-shutter':
         raise ValueError('Unexpected preview observer fields')
     for key in ('ui_callback_cadence','preview_result_cadence'):
         values = item[key]
         if not isinstance(values, dict) or set(values) != CADENCE_KEYS: raise ValueError('Unexpected cadence fields')
         if any(type(values[k]) is not int or values[k] < 0 for k in ('intervals','rejected_timestamps')): raise ValueError('Invalid cadence counts')
         if any(v is not None and (type(v) not in (int,float) or not math.isfinite(v) or v < 0) for k,v in values.items() if k not in {'intervals','rejected_timestamps'}): raise ValueError('Invalid cadence measurements')
+    if 'callback_delivery' in item:
+        d=item['callback_delivery']; numeric={'p95_dispatch_lag_ms','max_callback_gap_ms','cpu_during_max_gap_ms','dispatch_lag_at_max_gap_ms'}
+        if not isinstance(d,dict) or set(d) != numeric | {'samples','rejected','max_gap_scope'}: raise ValueError('Unexpected callback delivery fields')
+        if d['max_gap_scope'] != 'since_session_monitor_reset' or any(type(d[k]) is not int or d[k] < 0 for k in ('samples','rejected')): raise ValueError('Invalid callback delivery scope/counts')
+        nonnegative_measurements({k:d[k] for k in numeric})
     return item
+
+
+def nonnegative_measurements(values):
+    if any(v is not None and (type(v) not in (int,float) or not math.isfinite(v) or v < 0) for v in values.values()):
+        raise ValueError('Invalid numeric diagnostic measurement')
+
+
+def publication_profile(value):
+    fields={'storage_queue_ms','repository_ms','retained_inventory_ms','main_delivery_ms','ack_to_composition_ms','repository_total_ms','durable_acknowledged','stages'}
+    stages={'PRIVATE_SYNC','PRIVATE_INSPECTION','SOURCE_HASH','COPY_AND_SYNC','READBACK_HASH','DESTINATION_INSPECTION','PROVIDER_COMMIT','JOURNAL_ACK','ORIGINAL_CLEANUP'}
+    if not isinstance(value,dict) or set(value) != fields: raise ValueError('Unexpected publication fields')
+    nonnegative_measurements({k:v for k,v in value.items() if k.endswith('_ms')})
+    if type(value['durable_acknowledged']) is not bool or not isinstance(value['stages'],dict) or not set(value['stages']) <= stages: raise ValueError('Invalid publication stage schema')
+    for stage in value['stages'].values():
+        if not isinstance(stage,dict) or set(stage) != {'calls','elapsed_ms'} or type(stage['calls']) is not int or not 1 <= stage['calls'] <= 8: raise ValueError('Invalid publication stage')
+        nonnegative_measurements({'elapsed_ms':stage['elapsed_ms']})
+    return value
 
 
 def observations(raw):
@@ -114,6 +157,7 @@ def observations(raw):
         allowed = CPU_KEYS if 'control' in item else VIDEO_KEYS if 'test' in item else CAPABILITY_KEYS if 'oem' in item else FILE_KEYS
         if not set(item) <= allowed: raise ValueError('Unexpected diagnostic fields; refuse raw-log retention')
         if 'control' in item and item['control'] not in {'identity', 'blur_control'}: raise ValueError('Unexpected control')
+        if 'publication_profile' in item: publication_profile(item['publication_profile'])
         if 'oem' in item:
             if set(item['oem']) != {'BOKEH', 'NIGHT', 'HDR'} or not set(item['oem'].values()) <= {'UNQUERIED','RUNTIME_UNAVAILABLE','UNSUPPORTED','ADVERTISED_BIND_REQUIRED','QUERY_FAILED'}: raise ValueError('Unexpected OEM diagnostic fields')
             if type(item['manual_exposure_advertised']) is not bool or type(item['raw_size_count']) is not int or not 0 <= item['raw_size_count'] <= 4096: raise ValueError('Unexpected capability counters')
@@ -171,14 +215,14 @@ def main():
         runner=['shell','am','instrument','-w','-r']
         if kind == 'lab' and args.capture_ui: runner += ['-e','captureEmulatorUi','true']
         if kind == 'lab' and args.storage_only:
-            runner += ['-e','class','com.precisioncam.app.LabFileFirstTest,com.precisioncam.app.PhotoRepositoryTest,com.precisioncam.app.FeedbackReportTest']
+            runner += ['-e','class','com.precisioncam.app.LabFileFirstTest,com.precisioncam.app.PhotoRepositoryTest,com.precisioncam.app.FeedbackReportTest,com.precisioncam.app.VideoRepositoryTest']
         # P2 now runs 28 cases, including both orientations, 200% text and real
         # Recorder round trips. Bound the whole suite separately from unchanged
         # per-case readiness deadlines and camera/processing safety policies.
         deadline = 600 if kind == 'lab' and args.phase == 'p2' and not args.storage_only else 300
         # Stream only fixed app diagnostic tags. A busy camera/HAL can evict the
         # pre-shutter cadence from Android's shared ring before the suite ends.
-        diagnostic = subprocess.Popen([str(adb),'-s',args.serial,'logcat','-v','raw','-s','P112Cpu:I','P112File:I','P21Video:I','P23Capabilities:I','P110Preview:I','*:S'],
+        diagnostic = subprocess.Popen([str(adb),'-s',args.serial,'logcat','-v','raw','-s','P112Cpu:I','P112File:I','P21Video:I','P24Video:I','P23Capabilities:I','P110Preview:I','*:S'],
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding='utf-8', errors='replace')
         lines = []
         def collect():
@@ -204,6 +248,8 @@ def main():
         if kind == 'lab' and args.phase == 'p2' and not args.storage_only:
             required |= {'immediateStopAndRepeatedTapsNeverStartAfterCancellation', 'silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions', 'lifecycleInterruptsRecordingAndPreservesRecoverableOutputWithoutFalseSuccess', 'deniedMicrophoneDoesNotActivateAudioOrStartRecording', 'zzExplicitAudioOptInRecordsAnActualAudioTrack', 'interruptedUnfinalizedBytesRemainPrivateAndNeverBecomePublished'}
             required |= {'carouselCapsuleRecordingAndSheetsStayTruthfulInBothOrientations', 'doubleFontScaleKeepsShutterAndSheetDismissAccessible', 'actualPerCameraQueriesStayDistinctFromSessionAndControlVerification'}
+            required |= {'aPlayableHeaderCannotAuthorizeLiveWriterReviewPublishOrExport','validInterruptedOriginalCanRecoverWithExactBytesAfterRepositoryRestart','lostCommitResponseIsReacknowledgedWithoutDuplicateOrPrematureDeletion'}
+            required |= {'largeAuthoredContainerKeepsBothHashesAndOnePrivateInspection','changedPublishedRowCannotConsumeTheExactPrivateOriginal'}
         passed={c['test'] for c in summary['tests'] if c['status']=='PASS'}
         missing=sorted(required-passed)
         if missing:
@@ -215,16 +261,31 @@ def main():
         if kind == 'lab' and args.ui_stability_repetitions:
             repeats = []
             for index in range(args.ui_stability_repetitions):
+                if args.capture_ui:
+                    # Remove only the prior generated fixture on the already verified disposable emulator.
+                    command('shell','rm','-f',f'/sdcard/Android/data/{package}/files/p23-screenshots/stability-failure.png')
                 started = time.monotonic()
                 try:
-                    raw = command('shell','am','instrument','-w','-r','-e','class',
-                        'com.precisioncam.app.ObsidianUiTest#'+STABILITY_CASE,
-                        package+'.test/androidx.test.runner.AndroidJUnitRunner',timeout=240)
+                    repeat_runner=['shell','am','instrument','-w','-r','-e','class','com.precisioncam.app.ObsidianUiTest#'+STABILITY_CASE]
+                    if args.capture_ui: repeat_runner += ['-e','captureStabilityFailure','true']
+                    raw = command(*repeat_runner,package+'.test/androidx.test.runner.AndroidJUnitRunner',timeout=240)
                     result = stability_result(raw)
                 except subprocess.TimeoutExpired as failure:
                     command('shell','am','force-stop',package)
                     result = deadline_summary(failure.stdout, 240)
-                repeats.append({'iteration':index+1,'result':result,'elapsed_ms':(time.monotonic()-started)*1000})
+                observation={'iteration':index+1,'result':result,'elapsed_ms':(time.monotonic()-started)*1000}
+                if args.capture_ui and result['status'] != 'PASS':
+                    folder=args.output.parent/'screenshots';folder.mkdir(parents=True,exist_ok=True)
+                    path=folder/f'stability-failure-{index+1}.png'
+                    try:
+                        command('pull',f'/sdcard/Android/data/{package}/files/p23-screenshots/stability-failure.png',path)
+                        data=path.read_bytes()
+                        if not 24 <= len(data) <= 16*1024*1024 or data[:8] != b'\x89PNG\r\n\x1a\n': raise ValueError('Invalid private test image')
+                        width,height=struct.unpack('>II',data[16:24])
+                        if not 1 <= width <= 8192 or not 1 <= height <= 8192: raise ValueError('Invalid private test image bounds')
+                        observation['private_virtual_scene_image']={'filename':path.name,'sha256':hashlib.sha256(data).hexdigest(),'width':width,'height':height}
+                    except (RuntimeError,ValueError,OSError): observation['private_virtual_scene_image']='NOT AVAILABLE'
+                repeats.append(observation)
                 print(json.dumps({'ui_stability_iteration':index+1,'status':result['status']}),flush=True)
                 success &= result['status']=='PASS'
             report['ui_stability'] = {'requested_repetitions':args.ui_stability_repetitions,

@@ -114,6 +114,13 @@ class VideoRuntimeTest {
                 assertNotNull(final.recording.timings!!.requestToStartMillis)
                 assertNotNull(final.recording.timings!!.stopToFinalizeMillis)
                 assertNotNull(final.recording.timings!!.requestToPublicationMillis)
+                val profiled = await(scenario, "Saved result composition") { it.recording.timings?.savedCompositionNanos != null }
+                val stages = profiled.recording.storageProfile!!.stages
+                assertEquals(1, stages.getValue(VideoStorageStage.PRIVATE_INSPECTION).calls)
+                for (stage in listOf(VideoStorageStage.SOURCE_HASH, VideoStorageStage.READBACK_HASH, VideoStorageStage.DESTINATION_INSPECTION,
+                    VideoStorageStage.PROVIDER_COMMIT, VideoStorageStage.JOURNAL_ACK)) assertEquals(1, stages.getValue(stage).calls)
+                assertNotNull(profiled.recording.timings!!.storageQueueMillis)
+                assertNotNull(profiled.recording.timings!!.acknowledgementToCompositionMillis)
                 val decoder = MediaMetadataRetriever()
                 try {
                     decoder.setDataSource(context, uri)
@@ -127,7 +134,8 @@ class VideoRuntimeTest {
                     .put("rotation", measured.rotation).put("bytes", measured.bytes).put("has_audio", measured.hasAudio)
                     .put("start_callback_ms", final.recording.timings!!.requestToStartMillis)
                     .put("stop_finalize_ms", final.recording.timings!!.stopToFinalizeMillis)
-                    .put("finalize_storage_ms", final.recording.timings!!.finalizeToStorageResultMillis).toString())
+                    .put("finalize_storage_ms", final.recording.timings!!.finalizeToStorageResultMillis)
+                    .put("publication_profile", com.precisioncam.app.feedback.VideoDiagnostics.create(profiled.recording)).toString())
                 val recordedElapsed = final.recording.elapsedNanos
                 scenario.recreate()
                 val reopened = await(scenario, "Recreated Video") { ready(it) && it.camera.mode == CameraMode.VIDEO }
