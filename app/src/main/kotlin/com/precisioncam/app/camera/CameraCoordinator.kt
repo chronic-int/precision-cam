@@ -76,6 +76,7 @@ data class CameraUiState(
     val camera: CameraState = CameraState(), val permission: CameraPermission = CameraPermission.DENIED,
     val choices: List<CameraChoice> = emptyList(), val selected: String? = null,
     val capabilities: CameraCapabilities? = null, val zoom: Float = 1f, val ev: Int = 0,
+    val zoomControl: ZoomControlState? = null,
     val flashOn: Boolean = false, val controlsBusy: Boolean = false, val ioBusy: Boolean = false,
     val captureInFlight: Boolean = false, val retained: List<RetainedPhoto> = emptyList(),
     val lastPublished: Uri? = null, val thermal: ThermalState = ThermalState.UNKNOWN,
@@ -153,6 +154,19 @@ class CameraCoordinator(context: Context) : CaptureSession {
     }
     var ui by mutableStateOf(CameraUiState())
         private set
+    private val zoomController = CameraZoomController(handler, main,
+        { usable(it) && state.preview == PreviewLifecycle.ACTIVE }, ::controlsAllowed,
+        { value -> ui = ui.copy(zoomControl = value, zoom = value?.confirmedRatio?.toFloat() ?: ui.zoom) },
+        { ui = ui.copy(notice = CameraNotice.CONTROL_FAILED); if (!granted()) send(CameraEvent.PermissionRevoked) })
+    fun zoomDiagnostics(): String {
+        fun cadence(value: com.precisioncam.core.performance.CadenceSnapshot?) = if (value == null) org.json.JSONObject.NULL else
+            org.json.JSONObject().put("intervals", value.intervals).put("median_ms", value.medianNanos?.div(1_000_000.0) ?: org.json.JSONObject.NULL)
+                .put("p95_ms", value.p95Nanos?.div(1_000_000.0) ?: org.json.JSONObject.NULL).put("worst_ms", value.maxNanos?.div(1_000_000.0) ?: org.json.JSONObject.NULL)
+        val snapshot = previewResponsiveness()
+        return zoomController.diagnostics().put("ui_callback_gaps", cadence(snapshot?.uiCallbackGaps))
+            .put("preview_result_gaps", cadence(snapshot?.previewResultGaps)).toString()
+    }
+    fun requestedZoomRatio(): Float? = zoomController.requestedRatio()
     private val video by lazy { VideoFeatureController(app, main,
         changed = { if (!disposed) ui = ui.copy(recording = it) },
         event = ::videoEvent,
@@ -434,6 +448,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
             val descriptor = ZoomCapability(observed.minZoomRatio.toDouble(), observed.maxZoomRatio.toDouble())
             controls { it.copy(zoom = VerifiedControl(descriptor, evidence(token, "Bound CameraX zoom range and successful neutral zoom command"))) }
             ui = ui.copy(zoom = observed.zoomRatio)
+            zoomController.start(camera, token, ZoomRange(descriptor.minRatio, descriptor.maxRatio), observed.zoomRatio.toDouble())
         }
         val exposure = camera.cameraInfo.exposureState
         if (exposure.isExposureCompensationSupported && exposure.exposureCompensationStep.numerator > 0) {
@@ -496,6 +511,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         extensionDiscovery.invalidate()
         openVersion++; opening = false
         controlVersion++
+        zoomController.clear()
         binding = null; observation?.invalidate(); observation = null; configuredSession = null; surfaceSize = null
         streamObserver?.let { view?.previewStreamState?.removeObserver(it) }; streamObserver = null
         cameraObserver?.let { boundCamera?.cameraInfo?.cameraState?.removeObserver(it) }; cameraObserver = null
@@ -524,7 +540,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         if (state.mode != CameraMode.PHOTO || state.video.busy || ui.recording.storageBusy) return
         val camera = ui.capabilities ?: return
         val current = state.generation ?: return
-        if (ui.controlsBusy || ui.ioBusy || ui.captureInFlight || memoryPermit.availablePermits() == 0) return
+        if (ui.controlsBusy || zoomController.hasWork() || ui.ioBusy || ui.captureInFlight || memoryPermit.availablePermits() == 0) return
         val decision = PhotoPolicy.select(camera, current, granted(), StillOutput.JPEG, PhotoProfile.NATURAL,
             WorkloadBudget(0, 1, 0, ui.thermal, false)) as? PhotoDecision.Available ?: return
         scope.launch { capture(decision) {} }
@@ -533,7 +549,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         suspendCancellableCoroutine { continuation ->
             val current = state.generation
             val capture = imageCapture
-            if (current == null || !usable(current) || capture == null || ui.ioBusy || ui.captureInFlight || ui.controlsBusy ||
+            if (current == null || !usable(current) || capture == null || ui.ioBusy || ui.captureInFlight || ui.controlsBusy || zoomController.hasWork() ||
                 decision.pipeline != PhotoPipeline.BASELINE_JPEG || decision.requestedProfile != PhotoProfile.NATURAL ||
                 decision.plannedProfile != PhotoProfile.NATURAL || decision.recipe != null || ui.capabilities?.sessionFor(decision.session.configuration, current) == null) {
                 continuation.resume(CaptureOutcome.Failed(if (granted()) CameraError.BIND_FAILED else CameraError.PERMISSION_REVOKED)); return@suspendCancellableCoroutine
@@ -714,13 +730,11 @@ class CameraCoordinator(context: Context) : CaptureSession {
     fun privateVideoUri(token: String): Uri = video.privateUri(token)
     fun videoSavedComposition(requestNanos: Long) = video.savedComposition(requestNanos)
     fun setZoom(ratio: Float) {
-        val token = state.generation ?: return
-        val descriptor = ui.capabilities?.controls?.zoom?.availableFor(token) ?: return
-        if (!controlsAllowed()) return
-        control(boundCamera?.cameraControl?.setZoomRatio(ratio.coerceIn(descriptor.minRatio.toFloat(), descriptor.maxRatio.toFloat())), token) {
-            ui = ui.copy(zoom = boundCamera?.cameraInfo?.zoomState?.value?.zoomRatio ?: ui.zoom)
-        }
+        zoomController.request(ratio.toDouble(), ZoomInput.PINCH)
     }
+    fun setLinearZoom(linear: Float, accessibility: Boolean = false) =
+        zoomController.request(linear.toDouble(), if (accessibility) ZoomInput.ACCESSIBILITY else ZoomInput.LINEAR_SLIDER)
+    fun stepZoom(delta: Float) = zoomController.request(((zoomController.requestedRatio() ?: ui.zoom) + delta).toDouble(), ZoomInput.RATIO_ACTION)
     fun setExposure(index: Int) {
         val token = state.generation ?: return
         val descriptor = ui.capabilities?.controls?.exposureCompensation?.availableFor(token) ?: return

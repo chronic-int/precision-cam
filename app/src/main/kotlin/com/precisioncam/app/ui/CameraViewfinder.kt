@@ -113,7 +113,7 @@ private data class MeteringPointUi(val generation: com.precisioncam.core.device.
                     var pinchRatio = 1f
                     var multiTouch = false
                     val scale = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
-                        override fun onScaleBegin(detector: ScaleGestureDetector): Boolean { pinchRatio = latestModel.value.zoom; return latestZoomRange.value != null }
+                        override fun onScaleBegin(detector: ScaleGestureDetector): Boolean { pinchRatio = controller.requestedZoomRatio() ?: latestModel.value.zoom; return latestZoomRange.value != null }
                         override fun onScale(detector: ScaleGestureDetector): Boolean {
                             val range = latestZoomRange.value ?: return false
                             pinchRatio = (pinchRatio * detector.scaleFactor).coerceIn(range.minRatio.toFloat(), range.maxRatio.toFloat())

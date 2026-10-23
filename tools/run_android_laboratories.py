@@ -38,6 +38,7 @@ def controlled_thread_probe(raw):
 def summarize(output):
     cases, current, expected, failure_site, step, runtime = [], {}, 0, None, None, None
     binding_trace = None
+    zoom = None
     video_step, thread_probes, active_name = None, [], None
     for line in output.splitlines():
         if line.startswith('INSTRUMENTATION_STATUS: '):
@@ -47,6 +48,7 @@ def summarize(output):
             if key == 'p24_step' and re.fullmatch(r'(portrait|landscape):(layout|photo|settings|video_bind|recording|pause|resume|finalize|photo_return|catalog|planned_info)',value): step = value
             if key == 'p24_runtime': runtime = controlled_runtime(value)
             if key == 'p25_binding_trace': binding_trace = controlled_binding_trace(value)
+            if key == 'p25_zoom': zoom = controlled_zoom(value)
             if key == 'p25_video_step' and value in VIDEO_STEPS: video_step = value
             if key == 'p25_thread_probe':
                 probe=controlled_thread_probe(value)
@@ -62,12 +64,13 @@ def summarize(output):
                 if case['status'] == 'FAIL' and runtime is not None: case['runtime_at_failure'] = runtime
                 if runtime is not None and runtime['binding_issues']: case['binding_issues_observed'] = runtime['binding_issues']
                 if binding_trace is not None: case['binding_trace'] = binding_trace
+                if zoom is not None: case['zoom_diagnostics'] = zoom
                 if video_step is not None: case['last_video_step'] = video_step
                 if thread_probes: case['thread_probes'] = thread_probes
                 cases.append(case)
-                binding_trace = None
+                binding_trace = None; zoom = None
                 step = None; runtime = None
-            if code == 1: step = None; runtime = None; binding_trace = None; video_step = None; thread_probes = []; active_name = current.get('test')
+            if code == 1: step = None; runtime = None; binding_trace = None; zoom = None; video_step = None; thread_probes = []; active_name = current.get('test')
             current = {}; failure_site = None
         elif failure_site is None and 'stack' in current:
             # Keep only an allowlisted project source frame. Never export assertion
@@ -81,6 +84,27 @@ def summarize(output):
     return {'tests': cases, 'total': len(cases), 'declared': expected, 'complete': complete,
             'passed': sum(c['status'] == 'PASS' for c in cases), 'failed': failed,
             'not_run': sum(c['status'] == 'NOT RUN' for c in cases), 'status': 'PASS' if complete and not failed else 'FAIL'}
+
+
+def controlled_zoom(raw):
+    if not isinstance(raw,str) or len(raw)>4096:return None
+    try:value=json.loads(raw)
+    except ValueError:return None
+    counts={'input_events','coalesced_targets','submissions','superseded_completions','expected_cancellations','failures','observations'}
+    latencies={'input_to_command','command_to_zoom_state','command_to_repeating_ack'}
+    cadence={'ui_callback_gaps','preview_result_gaps'}
+    if not isinstance(value,dict) or set(value)!=(counts|latencies|cadence|{'schema','active'}) or type(value['schema']) is not int or value['schema']!=1 or value['active'] is not True:return None
+    if any(type(value[k]) is not int or not 0<=value[k]<=1_000_000_000 for k in counts):return None
+    for k in latencies|cadence:
+        v=value[k]
+        if k in cadence and v is None:continue
+        counter='samples' if k in latencies else 'intervals'
+        bound=64 if k in latencies else 240
+        if not isinstance(v,dict) or set(v)!={counter,'median_ms','p95_ms','worst_ms'} or type(v[counter]) is not int or not 0<=v[counter]<=bound:return None
+        for metric in ['median_ms','p95_ms','worst_ms']:
+            number=v[metric]
+            if number is not None and (type(number) not in {int,float} or not math.isfinite(number) or not 0<=number<=600_000):return None
+    return value
 
 
 def controlled_binding_trace(raw):

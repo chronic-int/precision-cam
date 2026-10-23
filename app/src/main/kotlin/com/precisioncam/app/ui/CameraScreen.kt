@@ -71,25 +71,23 @@ import kotlin.math.roundToInt
     var zoomOpen by remember { mutableStateOf(false) }
     var evOpen by remember { mutableStateOf(false) }
     var grid by rememberSaveable { mutableStateOf(false) }
-    var desiredZoom by remember(model.camera.generation) { mutableStateOf<Float?>(null) }
     var desiredEv by remember(model.camera.generation) { mutableStateOf<Int?>(null) }
     val current = model.camera.generation
     val ready = model.camera.preview == PreviewLifecycle.ACTIVE && model.permission == CameraPermission.GRANTED && !model.camera.thermalBlocked
     val controlInput = ready && !model.camera.photo.busy && !model.captureInFlight && !model.ioBusy && !model.recording.storageBusy &&
         model.camera.video.phase !in setOf(com.precisioncam.core.video.RecordingState.STARTING, com.precisioncam.core.video.RecordingState.FINALIZING)
     val canDispatch = controlInput && !model.controlsBusy
-    val interactive = canDispatch && desiredZoom == null && desiredEv == null
+    val interactive = canDispatch && desiredEv == null
     val zoom = current?.let { model.capabilities?.controls?.zoom?.availableFor(it) }
     val ev = current?.let { model.capabilities?.controls?.exposureCompensation?.availableFor(it) }
     val flash = model.camera.mode == CameraMode.PHOTO && current?.let { model.capabilities?.supports(Feature.FLASH, it) } == true
-    LaunchedEffect(desiredZoom, desiredEv, canDispatch) {
+    LaunchedEffect(desiredEv, canDispatch) {
         if (canDispatch) {
-            val exposure = desiredEv; val ratio = desiredZoom
+            val exposure = desiredEv
             if (exposure != null) { desiredEv = null; controller.setExposure(exposure) }
-            else if (ratio != null) { desiredZoom = null; controller.setZoom(ratio) }
         }
     }
-    LaunchedEffect(current, ready) { zoomOpen = false; evOpen = false; desiredZoom = null; desiredEv = null }
+    LaunchedEffect(current, ready) { zoomOpen = false; evOpen = false; desiredEv = null }
     LaunchedEffect(model.camera.video.busy) {
         if (model.camera.video.busy) { trayOpen = false; modesOpen = false; infoOpen = false; feedbackOpen = false; labOpen = false; videosOpen = false; retainedOpen = false }
     }
@@ -108,10 +106,16 @@ import kotlin.math.roundToInt
         val wideRail = maxHeight < 340.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.4f
         val sideBySideHeader = landscape && maxWidth >= 600.dp && !wideRail
         val stage: @Composable () -> Unit = {
+            Box(Modifier.fillMaxSize()) {
             CameraViewfinder(controller, owner, model, landscape, ready, interactive, grid, zoom, ev,
-                zoomRequest = { if (controlInput) desiredZoom = it }, evRequest = { if (controlInput) desiredEv = it },
+                zoomRequest = { if (controlInput) controller.setZoom(it) }, evRequest = { if (controlInput) desiredEv = it },
                 openSettings = { if (!model.camera.video.busy) trayOpen = true }) {
                 CameraRecovery(model, requestPermission, settings, controller::retry)
+            }
+            if (landscape && zoomOpen && zoom != null) Surface(color = CamColors.Base,
+                modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 400.dp).fillMaxWidth()) {
+                FluidZoomControl(model, zoom, controlInput, controller)
+            }
             }
         }
         val status: @Composable () -> Unit = {
@@ -139,14 +143,7 @@ import kotlin.math.roundToInt
                         Text(String.format(locale, "%+.1f EV", ev.evAt(model.ev)), style = CamTelemetry, color = if (model.ev == 0) CamColors.Secondary else CamColors.Amber)
                     }
                 }
-                if (zoomOpen && zoom != null) Column(Modifier.widthIn(max = 320.dp).padding(horizontal = 16.dp)) {
-                    Text(stringResource(R.string.zoom_truth), style = MaterialTheme.typography.bodySmall)
-                    Slider(value = (desiredZoom ?: model.zoom).coerceIn(zoom.minRatio.toFloat(), zoom.maxRatio.toFloat()),
-                        onValueChange = { desiredZoom = it }, enabled = controlInput, valueRange = zoom.minRatio.toFloat()..zoom.maxRatio.toFloat(),
-                        modifier = Modifier.clearAndSetSemantics { contentDescription = zoomLabel; stateDescription = zoomState
-                            progressBarRangeInfo = ProgressBarRangeInfo(model.zoom, zoom.minRatio.toFloat()..zoom.maxRatio.toFloat())
-                            setProgress { if (controlInput) desiredZoom = it.coerceIn(zoom.minRatio.toFloat(), zoom.maxRatio.toFloat()); controlInput } })
-                }
+                if (!landscape && zoomOpen && zoom != null) FluidZoomControl(model, zoom, controlInput, controller)
                 if (evOpen && ev != null) Column(Modifier.widthIn(max = 320.dp).padding(horizontal = 16.dp)) {
                     Slider(value = (desiredEv ?: model.ev).toFloat(), onValueChange = { desiredEv = it.roundToInt() }, enabled = controlInput,
                         valueRange = ev.minIndex.toFloat()..ev.maxIndex.toFloat(), steps = (ev.maxIndex - ev.minIndex - 1).coerceAtLeast(0),
@@ -158,7 +155,7 @@ import kotlin.math.roundToInt
             }
         }
         val deck: @Composable (Boolean) -> Unit = { vertical ->
-            if (model.camera.mode == CameraMode.VIDEO) VideoCaptureDeck(model, controller, owner, vertical, ready, { model.recording.lastPublished?.let(review) }, { videosOpen = true }) else CaptureDeck(vertical, interactive, model.camera.photo.busy || model.captureInFlight,
+            if (model.camera.mode == CameraMode.VIDEO) VideoCaptureDeck(model, controller, owner, vertical, ready, { model.recording.lastPublished?.let(review) }, { videosOpen = true }) else CaptureDeck(vertical, interactive && model.zoomControl?.pending != true, model.camera.photo.busy || model.captureInFlight,
                 model.camera.photo.saving == MediaSavingState.WRITING || model.ioBusy,
                 thumbnailUri != null || model.retained.isNotEmpty(), model.retained.isNotEmpty(), thumbnail, model.choices.size,
                 shutter = { haptic(); controller.takePhoto() },

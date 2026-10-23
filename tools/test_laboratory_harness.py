@@ -4,6 +4,16 @@ import json
 
 
 class LaboratoryHarnessTest(unittest.TestCase):
+    def test_zoom_diagnostics_only_retain_bounded_numeric_aggregates(self):
+        from run_android_laboratories import controlled_zoom
+        latency=dict(samples=2,median_ms=1.0,p95_ms=3.0,worst_ms=3.0)
+        value=dict(schema=1,active=True,input_events=301,coalesced_targets=300,submissions=1,superseded_completions=0,
+                   expected_cancellations=0,failures=0,observations=1,input_to_command=latency,
+                   command_to_zoom_state=latency,command_to_repeating_ack=latency,ui_callback_gaps=None,preview_result_gaps=dict(intervals=3,median_ms=33,p95_ms=40,worst_ms=40))
+        self.assertEqual(value,controlled_zoom(json.dumps(value)))
+        for bad in [dict(value,camera_id='private'),dict(value,schema=True),dict(value,input_events=-1),dict(value,input_to_command=dict(latency,samples=65)),dict(value,input_to_command=dict(latency,p95_ms=float('nan')))]:
+            self.assertIsNone(controlled_zoom(json.dumps(bad)))
+
     def test_partial_evidence_checkpoint_is_never_a_pass_and_retains_failed_cases(self):
         import tempfile
         from pathlib import Path
