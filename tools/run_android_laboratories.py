@@ -336,6 +336,7 @@ def main():
             summary=summarize(output)
         except subprocess.TimeoutExpired as failure:
             command('shell','am','force-stop',package)
+            command('shell','am','force-stop',package+'.test')
             summary=deadline_summary(failure.stdout, deadline)
         finally:
             diagnostic.terminate(); diagnostic.wait(timeout=10); collector.join(timeout=10)
@@ -375,6 +376,7 @@ def main():
                     result = stability_result(raw)
                 except subprocess.TimeoutExpired as failure:
                     command('shell','am','force-stop',package)
+                    command('shell','am','force-stop',package+'.test')
                     result = deadline_summary(failure.stdout, 240)
                 observation={'iteration':index+1,'result':result,'elapsed_ms':(time.monotonic()-started)*1000}
                 if args.capture_ui and result['status'] != 'PASS':
