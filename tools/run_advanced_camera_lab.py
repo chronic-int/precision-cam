@@ -65,9 +65,11 @@ def main():
         except subprocess.TimeoutExpired as error:result=deadline_summary(error.stdout,300)
     finally:collector.terminate();reader.join(timeout=3)
     required={'camera2ManualRequestsAreComparedWithRealResultsAndReturnToAuto'}
-    if args.include_raw: required.add('rawDngUsesMatchedSensorDataOrReportsUnsupported')
+    if args.include_raw: required |= {'rawDngUsesMatchedSensorDataOrReportsUnsupported','authoredByteFixtureSurvivesDngWriterFailureWithoutPublication'}
     present={test['test'] for test in result['tests']}
-    success=result['status']=='PASS' and required<=present and not invalid
+    manual_pass=any(case['test']=='camera2ManualRequestsAreComparedWithRealResultsAndReturnToAuto' and case['status']=='PASS' for case in result['tests'])
+    manual_observed=any(item['kind']=='MANUAL' and item['status'] in {'MATCHED','ADJUSTED'} and item.get('auto_restored') is True for item in lines)
+    success=result['status']=='PASS' and required<=present and not invalid and (not manual_pass or manual_observed)
     report={'schema':1,**source,'environment':'isolated Camera2 disposable emulator; NOT physical qualification','result':result,'observations':lines,'status':'PASS' if success else 'FAIL','apk_sha256':metadata['apk_sha256'],'test_apk_sha256':hashlib.sha256(tests.read_bytes()).hexdigest(),'certificate_sha256':metadata['certificate_sha256'],'diagnostic_schema_valid':not invalid,'public_mode_enabled':False,'physical_device_accessed':False}
     args.output.parent.mkdir(parents=True,exist_ok=True);args.output.write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
     print(json.dumps({'status':report['status'],'passed':result['passed'],'not_run':result['not_run'],'failed':result['failed']}))

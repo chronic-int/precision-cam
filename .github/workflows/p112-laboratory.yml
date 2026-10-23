@@ -93,6 +93,7 @@ jobs:
           "$adb" -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk
           laboratory_status=0
           python3 tools/run_android_laboratories.py --phase p2 --serial emulator-5554 --expected-avd precision_p112 --camera-source emulated --capture-ui --ui-stability-repetitions 3 --output .verification/p112-evidence/android-laboratories.json || laboratory_status=1
+          python3 tools/run_advanced_camera_lab.py --serial emulator-5554 --expected-avd precision_p112 --include-raw --output .verification/p112-evidence/advanced-camera-laboratory.json || laboratory_status=1
           python3 tools/run_denoise_laboratory.py --serial emulator-5554 --expected-avd precision_p112 --output .verification/p112-evidence/denoiser-laboratory.json || laboratory_status=1
           exit "$laboratory_status"
       - name: Retain private experimental APKs only after all relevant gates pass
