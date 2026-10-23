@@ -3,6 +3,7 @@ package com.precisioncam.app
 import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -24,7 +25,7 @@ import java.util.concurrent.atomic.AtomicInteger
 @RunWith(AndroidJUnit4::class)
 class VideoGalleryTest {
     @Test fun publishedAndPrivateRecoveryAreSeparateAccessibleActions() {
-        val context=advancedLabContext();val instrument=InstrumentationRegistry.getInstrumentation()
+        val context=advancedLabContext(grantCamera=false);val instrument=InstrumentationRegistry.getInstrumentation()
         val repository=VideoRepository(context);val outputs=List(2) {repository.prepare(false)}
         var published:android.net.Uri?=null
         try {
@@ -33,7 +34,7 @@ class VideoGalleryTest {
             published=android.net.Uri.parse(result.media.uri.value);repository.finish(outputs[1].token,RecordingError.LIFECYCLE_INTERRUPTED)
             val value=mutableStateOf(CameraUiState(recording=VideoUiState(lastPublished=published,retained=repository.retained())))
             val reviews=AtomicInteger();val recoveries=AtomicInteger()
-            ActivityScenario.launch(MainActivity::class.java).use {scenario->
+            ActivityScenario.launch(ComponentActivity::class.java).use {scenario->
                 scenario.onActivity {activity->activity.setContent {ObsidianTheme {Column(Modifier.fillMaxSize().safeDrawingPadding()) {VideoGallery(value.value,activity,{reviews.incrementAndGet()},{recoveries.incrementAndGet()})}}}}
                 fun node(label:String, enabled:Boolean?=null):AccessibilityNodeInfo {
                     val end=android.os.SystemClock.elapsedRealtime()+10_000

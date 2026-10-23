@@ -19,12 +19,12 @@ internal fun advancedLabLog(value:org.json.JSONObject) {
     check(token.matches(Regex("[0-9a-f]{16}")))
     android.util.Log.i("P25Advanced",value.put("run_token",token).toString())
 }
-internal fun advancedLabContext():android.content.Context {
+internal fun advancedLabContext(grantCamera:Boolean=true):android.content.Context {
     val i=InstrumentationRegistry.getInstrumentation();check(BuildConfig.EXPERIMENTAL_BUILD)
     val qemu=i.uiAutomation.executeShellCommand("getprop ro.kernel.qemu").use { fd -> java.io.FileInputStream(fd.fileDescriptor).use { it.readBytes().toString(Charsets.UTF_8).trim() } }
     check(qemu=="1") { "DISPOSABLE_EMULATOR_REQUIRED" }
     val context=i.targetContext
-    i.uiAutomation.executeShellCommand("pm grant ${context.packageName} ${Manifest.permission.CAMERA}").use { fd -> java.io.FileInputStream(fd.fileDescriptor).use { it.readBytes() } }
+    if(grantCamera) i.uiAutomation.executeShellCommand("pm grant ${context.packageName} ${Manifest.permission.CAMERA}").use { fd -> java.io.FileInputStream(fd.fileDescriptor).use { it.readBytes() } }
     return context
 }
 @RunWith(AndroidJUnit4::class)

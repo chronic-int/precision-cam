@@ -42,8 +42,11 @@ class VideoThumbnailTest {
             val result=repository.finish(output.token,null).result as RecordingResult.Published
             uri=android.net.Uri.parse(result.media.uri.value)
             assertEquals(1,context.contentResolver.delete(uri,null,null))
-            assertTrue(repository.ownsPublishedThumbnail(uri))
-            kotlinx.coroutines.withTimeout(5_000) {assertNull(VideoThumbnail.load(context,uri))}
+            val deleted=uri;uri=null // no second delete of an already removed row during cleanup
+            assertTrue(repository.ownsPublishedThumbnail(deleted))
+            val runtime=Runtime.getRuntime()
+            assertTrue("Fixture must reach FD opening rather than resource rejection",runtime.maxMemory()-(runtime.totalMemory()-runtime.freeMemory())>=32L*1024*1024)
+            kotlinx.coroutines.withTimeout(5_000) {assertNull(VideoThumbnail.load(context,deleted))}
         } finally {uri?.let {context.contentResolver.delete(it,null,null)};output.file.delete();java.io.File(context.filesDir,"video-journal/${output.token}.json").delete()}
     }
 }
