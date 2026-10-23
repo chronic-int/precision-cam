@@ -42,7 +42,7 @@ object VideoThumbnail {
                     check(w in 1..4096 && h in 1..4096 && w * h <= 2_100_000)
                     if (!continuation.isActive) return@submit
                     bitmap = if (Build.VERSION.SDK_INT >= 29) context.contentResolver.loadThumbnail(uri, Size(128,128), signal)
-                        else retriever.getScaledFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC,128,128)
+                        else if (Build.VERSION.SDK_INT >= 27) retriever.getScaledFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC,128,128) else null
                     check(bitmap != null && bitmap!!.width <= 128 && bitmap!!.height <= 128)
                     check(SystemClock.elapsedRealtime() - started <= 5_000 && continuation.isActive)
                 } catch (_: Exception) { bitmap?.recycle(); bitmap = null }

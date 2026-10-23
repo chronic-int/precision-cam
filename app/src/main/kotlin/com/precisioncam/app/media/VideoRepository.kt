@@ -26,6 +26,17 @@ import java.io.InputStream
 import java.security.MessageDigest
 import java.util.UUID
 
+/** Process-local ownership receipts; thumbnail IO must never open AtomicFile journals. */
+private object VideoPublishedReceipts {
+    private val values=linkedSetOf<Pair<String,String>>()
+    @Synchronized fun remember(appId:String,uri:String) {
+        if(uri.length>4096) return
+        val key=appId to uri;values.remove(key)
+        if(values.size==16) values.remove(values.first())
+        values.add(key)
+    }
+    @Synchronized fun contains(appId:String,uri:String)=appId to uri in values
+}
 private object VideoProcess { val nonce = UUID.randomUUID().toString() }
 
 data class VideoMeasurement(val width: Int, val height: Int, val rotation: Int, val durationMillis: Long,
@@ -53,7 +64,8 @@ class VideoRepository(context: Context) {
     }
     private fun write(entry: JSONObject) {
         val record = record(entry.getString("token")); val output = record.startWrite()
-        try { output.write(entry.toString().toByteArray(Charsets.UTF_8)); record.finishWrite(output) }
+        try { output.write(entry.toString().toByteArray(Charsets.UTF_8)); record.finishWrite(output)
+            entry.optString("published").takeIf {it.isNotEmpty()}?.let {VideoPublishedReceipts.remember(app.packageName,it)} }
         catch (error: Exception) { record.failWrite(output); throw error }
     }
     private fun tokens(): List<String> = journal.listFiles().orEmpty().map { it.name.removeSuffix(".bak").removeSuffix(".new").removeSuffix(".json") }
@@ -233,14 +245,10 @@ class VideoRepository(context: Context) {
             }
         }
     }
-    /** Receipt-only lookup, bounded to avoid a thumbnail scanning unlimited journal entries.
-     * It never enumerates Gallery or opens an original; a miss keeps the review icon. */
-    fun ownsPublishedThumbnail(uri: Uri): Boolean {
-        worker()
-        return tokens().take(256).any { token -> runCatching { read(token).optString("published") == uri.toString() }.getOrDefault(false) }
-    }
+    /** Memory-only ownership lookup: never races another worker's AtomicFile write. */
+    fun ownsPublishedThumbnail(uri: Uri): Boolean { worker(); return VideoPublishedReceipts.contains(app.packageName,uri.toString()) }
     fun lastPublished(): Uri? { worker(); return tokens().mapNotNull { token -> runCatching { read(token) }.getOrNull() }
-        .filter { it.has("published") }.maxByOrNull { it.optLong("created") }?.getString("published")?.toUri() }
+        .filter { it.has("published") }.maxByOrNull { it.optLong("created") }?.getString("published")?.toUri()?.also {VideoPublishedReceipts.remember(app.packageName,it.toString())} }
     fun privateViewUri(token: String): Uri = FileProvider.getUriForFile(app, "${app.packageName}.retained", file(token))
     private fun JSONObject.removeAndReturn(key: String): JSONObject { remove(key); return this }
 }

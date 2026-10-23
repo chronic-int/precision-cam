@@ -21,9 +21,13 @@ class VideoThumbnailTest {
             InstrumentationRegistry.getInstrumentation().context.assets.open("authored-gray-control.mp4").use { input -> output.file.outputStream().use { input.copyTo(it) } }
             val result = repository.finish(output.token, null).result as RecordingResult.Published
             uri = android.net.Uri.parse(result.media.uri.value)
+            val pendingJournal = java.io.File(context.filesDir,"video-journal/${output.token}.json.new")
+            pendingJournal.writeText("Authored pending-write sentinel; not a journal to read")
+            assertTrue(repository.ownsPublishedThumbnail(uri));assertTrue("Thumbnail ownership must not enter AtomicFile.openRead",pendingJournal.exists())
             val bitmap = VideoThumbnail.load(context, uri)
+            assertTrue(pendingJournal.exists());pendingJournal.delete()
             assertNotNull(bitmap); assertTrue(bitmap!!.width in 1..128 && bitmap.height in 1..128); bitmap.recycle()
-        } finally { uri?.let { context.contentResolver.delete(it,null,null) }; output.file.delete(); java.io.File(context.filesDir,"video-journal/${output.token}.json").delete() }
+        } finally { uri?.let { context.contentResolver.delete(it,null,null) }; output.file.delete(); java.io.File(context.filesDir,"video-journal/${output.token}.json").delete();java.io.File(context.filesDir,"video-journal/${output.token}.json.new").delete() }
     }
     @Test fun arbitraryGalleryAndFileLocatorsAreNeverThumbnailSources() = runBlocking {
         for (uri in listOf("file:///private.mp4","content://third.party/video/1","content://media/external/video/media/9223372036854775807","content://media/external/images/media/1"))

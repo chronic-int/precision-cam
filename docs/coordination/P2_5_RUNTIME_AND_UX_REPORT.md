@@ -41,3 +41,9 @@ Implemented generation/timestamp/row-stride/memory admission, bounded DNG header
 Checkpoint A CI39900669567/39900669576 at `9f4668f5be0b7c33138af7b7093dcbecfb75b485` passed:33 Camera cases plus1 legacy exclusion,5 CPU controls,3 Denoiser cases and3/3 additional Obsidian scenarios. This small passing sample does not establish the historical camera-service cause or close S-04. Private evidence artifact12479271889 ZIP SHA256250d75fc0f45d532be49d5d74e91898bff3a9028a1c50af4d4764e287a2005cc matched the authenticated download.
 
 The final advanced harness is predeclared once per eligible camera in each available environment: owned Windows API29 and the pinned Linux API29 CI fixture. API28 storage subset runs once. These are additional independent environments, not retries until green. Every failed/unsupported result is retained. Physical testing remains NOT RUN.
+
+## Final executable follow-up
+
+A code review found that the initial thumbnail ownership lookup opened AtomicFile journals from the decoder worker. That could race the serialized publication writer. Ownership now uses a bounded process-local receipt set, registered only after durable journal completion (or serialized last-publication restoration); decoding never opens a journal. An instrumentation regression keeps an authored journal .new sentinel intact during thumbnail lookup. Published review and retained recovery also have an independent production-component accessibility test.
+
+Session diagnostics now retain camera ordinal, original mode, selected preview/output sizes and actual native state; failed unbind is distinguished from successful return. RAW admission additionally bounds the acquired padded buffer. Local fresh216 JVM tests,59 Python tests, configuration/isolation, Debug/Lab/LabP23 and instrumentation compilation PASS. actionlint and git diff --check PASS. Final exact-source CI/native results remain pending.

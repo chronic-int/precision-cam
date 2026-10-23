@@ -18,7 +18,7 @@ object RawLabPolicy {
     fun acquiredFits(plan:RawLabPlan,rowStride:Int,height:Int,remaining:Int):Boolean {
         if(rowStride<=0 || height!=plan.size.height || rowStride.toLong()<plan.size.width.toLong()*2 || remaining<=0) return false
         val minimum=rowStride.toLong()*(height-1)+plan.size.width.toLong()*2
-        return minimum<=remaining && rowStride.toLong()<=(plan.budgetBytes-RESERVE)/2/height
+        return minimum<=remaining && remaining.toLong()<=(plan.budgetBytes-RESERVE)/2 && rowStride.toLong()<=(plan.budgetBytes-RESERVE)/2/height
     }
     fun matches(plan:RawLabPlan,current:SessionGeneration,imageGeneration:SessionGeneration,imageTime:Long,resultGeneration:SessionGeneration,resultTime:Long?,cancelled:Boolean):Boolean =
         !cancelled && current==plan.generation && imageGeneration==current && resultGeneration==current && imageTime>0 && resultTime==imageTime

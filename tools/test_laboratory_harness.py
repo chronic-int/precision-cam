@@ -6,9 +6,9 @@ import json
 class LaboratoryHarnessTest(unittest.TestCase):
     def test_binding_trace_is_bounded_typed_and_has_no_identifiers(self):
         from run_android_laboratories import controlled_binding_trace
-        item=dict(sequence=1,attempt=1,generation=2,point='UNBIND_RETURN',mode='PHOTO',code=None,width=1280,height=960,candidate=0,retry=False)
+        item=dict(sequence=1,attempt=1,generation=2,point='UNBIND_RETURN',mode='PHOTO',code=None,width=1280,height=960,candidate=0,retry=False,native_state='CLOSED',camera_ordinal=0)
         self.assertEqual([item],controlled_binding_trace(json.dumps([item])))
-        for bad in [[dict(item,camera_id='private')],[dict(item,point='private path')],[dict(item,generation=True)],[item]*65]:
+        for bad in [[dict(item,camera_id='private')],[dict(item,point='private path')],[dict(item,generation=True)],[dict(item,native_state=[])],[dict(item,point=[])],[item]*65]:
             self.assertIsNone(controlled_binding_trace(json.dumps(bad)))
 
     def test_legacy_uri_probe_never_exports_a_locator_or_exception(self):

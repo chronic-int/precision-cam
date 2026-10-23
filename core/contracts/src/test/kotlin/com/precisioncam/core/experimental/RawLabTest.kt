@@ -26,6 +26,7 @@ class RawLabTest {
         assertTrue(RawLabPolicy.acquiredFits(plan,8000,3000,24000000))
         assertFalse(RawLabPolicy.acquiredFits(plan,Int.MAX_VALUE,3000,Int.MAX_VALUE))
         assertFalse(RawLabPolicy.acquiredFits(plan,8000,3000,10))
+        assertFalse(RawLabPolicy.acquiredFits(plan,8000,3000,Int.MAX_VALUE))
     }
     private fun header(order:ByteOrder):ByteArray {
         val b=ByteBuffer.allocate(8+2+5*12+4).order(order)

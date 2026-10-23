@@ -37,8 +37,8 @@ private enum class ThumbnailState { EMPTY, LOADING, READY, FAILED }
     val context = LocalContext.current.applicationContext
     val busy = model.camera.video.busy || model.recording.storageBusy
     val uri = model.recording.lastPublished
-    var image by remember { mutableStateOf<Bitmap?>(null) }
-    var state by remember { mutableStateOf(ThumbnailState.EMPTY) }
+    var image by remember(uri, foreground, busy) { mutableStateOf<Bitmap?>(null) }
+    var state by remember(uri, foreground, busy) { mutableStateOf(ThumbnailState.EMPTY) }
     LaunchedEffect(uri, foreground, busy) {
         image = null; state = ThumbnailState.EMPTY
         if (uri != null && foreground && !busy) {
@@ -61,11 +61,11 @@ private enum class ThumbnailState { EMPTY, LOADING, READY, FAILED }
     Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(CamColors.Container)
             .border(1.dp, CamColors.Hairline, RoundedCornerShape(12.dp))
-            .clickable(enabled = uri != null && !busy, role = Role.Button, onClick = review)
+            .clickable(enabled = uri != null && !busy && foreground, role = Role.Button, onClick = review)
             .clearAndSetSemantics {
                 contentDescription = reviewLabel; stateDescription = description; role = Role.Button
-                if (uri == null || busy) disabled()
-                onClick { if (uri != null && !busy) { review(); true } else false }
+                if (uri == null || busy || !foreground) disabled()
+                onClick { if (uri != null && !busy && foreground) { review(); true } else false }
             }, contentAlignment = Alignment.Center) {
             val frame = image
             if (frame != null && !busy) Image(frame.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -73,6 +73,6 @@ private enum class ThumbnailState { EMPTY, LOADING, READY, FAILED }
             if (busy || state == ThumbnailState.LOADING) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = CamColors.Amber)
         }
         if (model.recording.retained.isNotEmpty()) CamIconButton(stringResource(R.string.video_recovery), CameraGlyph.ARCHIVE,
-            enabled = !busy, color = CamColors.Amber, action = recovery)
+            enabled = !busy && foreground, color = CamColors.Amber, action = recovery)
     }
 }

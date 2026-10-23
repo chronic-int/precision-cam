@@ -58,12 +58,13 @@ def summarize(output):
 def controlled_binding_trace(raw):
     try: events=json.loads(raw)
     except (ValueError,TypeError): return None
-    points={'BIND_BEGIN','REQUEST_STILL','REQUEST_VIDEO','CONFIGURED','CONFIGURE_FAILED','SESSION_CLOSED','DEVICE_OPENED','DEVICE_DISCONNECTED','DEVICE_ERROR','DEVICE_CLOSED','STALE_SURFACE','SURFACE_REQUEST','SURFACE_CANCELLED','BIND_RETURN','NATIVE_STATE','STALE_BIND_EXCEPTION','RELEASE_BEGIN','UNBIND_RETURN','FAILURE','NEGOTIATED_OUTPUT'}
-    keys={'sequence','attempt','generation','point','mode','code','width','height','candidate','retry'}
+    points={'BIND_BEGIN','REQUEST_STILL','REQUEST_VIDEO','CONFIGURED','CONFIGURE_FAILED','SESSION_CLOSED','DEVICE_OPENED','DEVICE_DISCONNECTED','DEVICE_ERROR','DEVICE_CLOSED','STALE_SURFACE','SURFACE_REQUEST','SURFACE_CANCELLED','BIND_RETURN','NATIVE_STATE','STALE_BIND_EXCEPTION','RELEASE_BEGIN','UNBIND_RETURN','FAILURE','NEGOTIATED_OUTPUT','REQUEST_PREVIEW','SELECTED_PREVIEW','SELECTED_OUTPUT','UNBIND_FAILED','NATIVE_CAUSE','BIND_CAUSE'}
+    keys={'sequence','attempt','generation','point','mode','code','width','height','candidate','retry','native_state','camera_ordinal'}
     if not isinstance(events,list) or len(events)>64:return None
     for e in events:
-        if not isinstance(e,dict) or set(e)!=keys or e['point'] not in points or e['mode'] not in {'PHOTO','VIDEO'}:return None
-        for k in ('sequence','attempt','generation','code','width','height','candidate'):
+        if not isinstance(e,dict) or set(e)!=keys or type(e['point']) is not str or e['point'] not in points or type(e['mode']) is not str or e['mode'] not in {'PHOTO','VIDEO'}:return None
+        if e['native_state'] is not None and (type(e['native_state']) is not str or e['native_state'] not in {'PENDING_OPEN','OPENING','OPEN','CLOSING','CLOSED'}):return None
+        for k in ('sequence','attempt','generation','code','width','height','candidate','camera_ordinal'):
             if e[k] is not None and (type(e[k]) is not int or not 0<=e[k]<=2**63-1):return None
         if e['retry'] is not None and type(e['retry']) is not bool:return None
     return events
@@ -281,7 +282,7 @@ def main():
             required |= {'immediateStopAndRepeatedTapsNeverStartAfterCancellation', 'silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions', 'lifecycleInterruptsRecordingAndPreservesRecoverableOutputWithoutFalseSuccess', 'deniedMicrophoneDoesNotActivateAudioOrStartRecording', 'zzExplicitAudioOptInRecordsAnActualAudioTrack', 'interruptedUnfinalizedBytesRemainPrivateAndNeverBecomePublished'}
             required |= {'carouselCapsuleRecordingAndSheetsStayTruthfulInBothOrientations', 'doubleFontScaleKeepsShutterAndSheetDismissAccessible', 'actualPerCameraQueriesStayDistinctFromSessionAndControlVerification'}
             required |= {'aPlayableHeaderCannotAuthorizeLiveWriterReviewPublishOrExport','validInterruptedOriginalCanRecoverWithExactBytesAfterRepositoryRestart','lostCommitResponseIsReacknowledgedWithoutDuplicateOrPrematureDeletion'}
-            required |= {'largeAuthoredContainerKeepsBothHashesAndOnePrivateInspection','changedPublishedRowCannotConsumeTheExactPrivateOriginal'}
+            required |= {'largeAuthoredContainerKeepsBothHashesAndOnePrivateInspection','changedPublishedRowCannotConsumeTheExactPrivateOriginal','ownPublishedAuthoredClipDecodesBoundedlyWithoutPublicationWorkerOrMain','arbitraryGalleryAndFileLocatorsAreNeverThumbnailSources','publishedAndPrivateRecoveryAreSeparateAccessibleActions'}
             required |= {'unsupportedExportCannotAcknowledgeOrConsumeAnyRetainedOriginal'}
         passed={c['test'] for c in summary['tests'] if c['status']=='PASS'}
         missing=sorted(required-passed)
