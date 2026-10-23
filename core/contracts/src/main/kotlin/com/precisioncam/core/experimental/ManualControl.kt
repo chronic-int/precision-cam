@@ -13,7 +13,7 @@ enum class ManualBlock { CLOSED, SESSION, GENERATION, UNTRUSTED, SENSOR, EXPOSUR
 data class ControlTicket(val sequence: Long, val request: ManualControlRequest)
 data class ObservedControls(val generation: SessionGeneration, val requestSequence: Long, val aeOff: Boolean?,
     val iso: Int?, val exposureNanos: Long?, val focusDiopters: Double?, val whiteBalance: WhiteBalancePreset?,
-    val aeLocked: Boolean?, val awbLocked: Boolean?)
+    val aeLocked: Boolean?, val awbLocked: Boolean?, val frameDurationNanos: Long? = null, val evCompensation: Int? = null)
 enum class ControlConfirmation { STALE, MISSING_RESULT, MATCHED, ADJUSTED }
 class ManualControlSession(private val inventory: ProfessionalCameraInventory, private val evidence: LabSessionEvidence,
     private val evRange: IntRange? = null) {
@@ -45,12 +45,17 @@ class ManualControlSession(private val inventory: ProfessionalCameraInventory, p
     }
     fun confirm(ticket: ControlTicket, observed: ObservedControls): ControlConfirmation {
         if (!active || latest != ticket || observed.generation != evidence.generation || observed.requestSequence != ticket.sequence) return ControlConfirmation.STALE
-        if (observed.aeOff == null) return ControlConfirmation.MISSING_RESULT
         val request = ticket.request; val manual = request.exposure
-        if (manual != null && (observed.iso == null || observed.exposureNanos == null)) return ControlConfirmation.MISSING_RESULT
-        val matches = observed.aeOff == (manual != null) && (manual == null || (observed.iso == manual.iso && observed.exposureNanos == manual.exposureNanos)) &&
+        if (observed.aeOff == null || observed.whiteBalance == null ||
+            (request.focusDiopters != null && observed.focusDiopters == null) ||
+            (inventory.aeLock && observed.aeLocked == null) || (inventory.awbLock && observed.awbLocked == null) ||
+            (request.evCompensation != null && observed.evCompensation == null)) return ControlConfirmation.MISSING_RESULT
+        if (manual != null && (observed.iso == null || observed.exposureNanos == null || observed.frameDurationNanos == null)) return ControlConfirmation.MISSING_RESULT
+        val matches = observed.aeOff == (manual != null) && (manual == null || (observed.iso == manual.iso && observed.exposureNanos == manual.exposureNanos && observed.frameDurationNanos == manual.frameDurationNanos)) &&
             (request.focusDiopters == null || observed.focusDiopters == request.focusDiopters) && observed.whiteBalance == request.whiteBalance &&
-            (!request.aeLock || observed.aeLocked == true) && (!request.awbLock || observed.awbLocked == true)
+            (observed.aeLocked?.let { it == request.aeLock } ?: !inventory.aeLock) &&
+            (observed.awbLocked?.let { it == request.awbLock } ?: !inventory.awbLock) &&
+            (request.evCompensation == null || request.evCompensation == observed.evCompensation)
         return if (matches) ControlConfirmation.MATCHED else ControlConfirmation.ADJUSTED
     }
 }

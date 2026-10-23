@@ -7,7 +7,7 @@ from apk_install_preflight import inspect
 
 
 def controlled_observation(value):
-    keys={'kind','camera_ordinal','status','requested_iso','observed_iso','requested_exposure_ns','observed_exposure_ns','focus_calibration','auto_restored','raw_size_count','raw_bytes','dng_bytes','width','height','header_matches','sensor_copy_sha_verified'}
+    keys={'kind','camera_ordinal','status','requested_iso','observed_iso','requested_exposure_ns','observed_exposure_ns','requested_frame_duration_ns','observed_frame_duration_ns','focus_calibration','auto_restored','raw_size_count','raw_bytes','dng_bytes','width','height','header_matches','sensor_copy_sha_verified'}
     if not isinstance(value,dict) or not set(value)<=keys or type(value.get('kind')) is not str or value.get('kind') not in {'MANUAL','RAW'}:raise ValueError('Unknown diagnostic schema')
     if type(value.get('status')) is not str or value.get('status') not in {'UNSUPPORTED','MATCHED','ADJUSTED','NO_SAFE_SIZE','PRIVATE_DNG_WRITTEN'}:raise ValueError('Unknown laboratory status')
     if type(value.get('camera_ordinal')) is not int or not 0<=value['camera_ordinal']<32:raise ValueError('Invalid ephemeral camera ordinal')

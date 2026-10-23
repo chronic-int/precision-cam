@@ -10,7 +10,7 @@ class ManualControlTest {
     private fun request() = ManualControlRequest(generation,ManualExposureProposal(200,100000,200000))
     @Test fun exactGenerationAndObservedResultsRequired() {
         val s=session();val ticket=s.prepare(request())!!
-        val result=ObservedControls(generation,ticket.sequence,true,200,100000,null,WhiteBalancePreset.AUTO,false,false)
+        val result=ObservedControls(generation,ticket.sequence,true,200,100000,null,WhiteBalancePreset.AUTO,false,false,frameDurationNanos=200000)
         assertEquals(ControlConfirmation.MATCHED,s.confirm(ticket,result))
         assertEquals(ControlConfirmation.ADJUSTED,s.confirm(ticket,result.copy(iso=201)))
         assertEquals(ControlConfirmation.MISSING_RESULT,s.confirm(ticket,result.copy(iso=null)))
@@ -33,7 +33,20 @@ class ManualControlTest {
         val s=session();val manual=s.prepare(request())!!;val auto=s.prepare(ManualControlRequest(generation,evCompensation=1))!!
         assertNull(auto.request.exposure)
         assertEquals(ControlConfirmation.STALE,s.confirm(manual,ObservedControls(generation,manual.sequence,true,200,100000,null,WhiteBalancePreset.AUTO,false,false)))
-        assertEquals(ControlConfirmation.MATCHED,s.confirm(auto,ObservedControls(generation,auto.sequence,false,600,500000,null,WhiteBalancePreset.AUTO,false,false)))
+        assertEquals(ControlConfirmation.MATCHED,s.confirm(auto,ObservedControls(generation,auto.sequence,false,600,500000,null,WhiteBalancePreset.AUTO,false,false,evCompensation=1)))
         assertNull(s.prepare(ManualControlRequest(generation,evCompensation=3)))
+    }
+    @Test fun missingMetadataCannotBecomeAnAdjustmentAndAutoUnlockMustBeObserved() {
+        val s=session();val ticket=s.prepare(request().copy(focusDiopters=1.0))!!
+        val value=ObservedControls(generation,ticket.sequence,true,200,100000,1.0,WhiteBalancePreset.AUTO,false,false,200000)
+        for (missing in listOf(value.copy(focusDiopters=null),value.copy(whiteBalance=null),value.copy(aeLocked=null),value.copy(awbLocked=null),value.copy(frameDurationNanos=null)))
+            assertEquals(ControlConfirmation.MISSING_RESULT,s.confirm(ticket,missing))
+        assertEquals(ControlConfirmation.ADJUSTED,s.confirm(ticket,value.copy(aeLocked=true)))
+        assertEquals(ControlConfirmation.ADJUSTED,s.confirm(ticket,value.copy(frameDurationNanos=200001)))
+        val auto=s.prepare(ManualControlRequest(generation,evCompensation=1))!!
+        val result=value.copy(requestSequence=auto.sequence,aeOff=false)
+        assertEquals(ControlConfirmation.MISSING_RESULT,s.confirm(auto,result))
+        assertEquals(ControlConfirmation.ADJUSTED,s.confirm(auto,result.copy(evCompensation=0)))
+        assertEquals(ControlConfirmation.MATCHED,s.confirm(auto,result.copy(evCompensation=1)))
     }
 }

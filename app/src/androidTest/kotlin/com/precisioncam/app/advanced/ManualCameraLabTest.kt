@@ -49,11 +49,12 @@ class ManualCameraLabTest {
                     builder.set(CaptureRequest.CONTROL_AE_MODE,if(request.exposure==null) CaptureRequest.CONTROL_AE_MODE_ON else CaptureRequest.CONTROL_AE_MODE_OFF)
                     request.exposure?.let { builder.set(CaptureRequest.SENSOR_SENSITIVITY,it.iso);builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME,it.exposureNanos);builder.set(CaptureRequest.SENSOR_FRAME_DURATION,it.frameDurationNanos) }
                     request.focusDiopters?.let { builder.set(CaptureRequest.CONTROL_AF_MODE,CaptureRequest.CONTROL_AF_MODE_OFF);builder.set(CaptureRequest.LENS_FOCUS_DISTANCE,it.toFloat()) }
+                    request.evCompensation?.let { builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION,it) }
                     builder.set(CaptureRequest.CONTROL_AWB_MODE,CaptureRequest.CONTROL_AWB_MODE_AUTO)
                     if(inventory.aeLock) builder.set(CaptureRequest.CONTROL_AE_LOCK,request.aeLock)
                     if(inventory.awbLock) builder.set(CaptureRequest.CONTROL_AWB_LOCK,request.awbLock)
                     val result=fixture.capture(builder);assertEquals(ticket.sequence,result.request.tag)
-                    val observed=ObservedControls(generation,ticket.sequence,result.get(CaptureResult.CONTROL_AE_MODE)?.let { it==CaptureResult.CONTROL_AE_MODE_OFF },result.get(CaptureResult.SENSOR_SENSITIVITY),result.get(CaptureResult.SENSOR_EXPOSURE_TIME),result.get(CaptureResult.LENS_FOCUS_DISTANCE)?.toDouble(),result.get(CaptureResult.CONTROL_AWB_MODE)?.let { WhiteBalancePreset.entries.getOrNull(it) },result.get(CaptureResult.CONTROL_AE_LOCK),result.get(CaptureResult.CONTROL_AWB_LOCK))
+                    val observed=ObservedControls(generation,ticket.sequence,result.get(CaptureResult.CONTROL_AE_MODE)?.let { it==CaptureResult.CONTROL_AE_MODE_OFF },result.get(CaptureResult.SENSOR_SENSITIVITY),result.get(CaptureResult.SENSOR_EXPOSURE_TIME),result.get(CaptureResult.LENS_FOCUS_DISTANCE)?.toDouble(),result.get(CaptureResult.CONTROL_AWB_MODE)?.let { WhiteBalancePreset.entries.getOrNull(it) },result.get(CaptureResult.CONTROL_AE_LOCK),result.get(CaptureResult.CONTROL_AWB_LOCK),result.get(CaptureResult.SENSOR_FRAME_DURATION),result.get(CaptureResult.CONTROL_AE_EXPOSURE_COMPENSATION))
                     return result to control.confirm(ticket,observed)
                 }
                 val auto=capture(ManualControlRequest(generation));assertEquals(CaptureResult.CONTROL_AE_MODE_ON,auto.first.get(CaptureResult.CONTROL_AE_MODE))
@@ -66,13 +67,17 @@ class ManualCameraLabTest {
                 assertEquals(CaptureResult.CONTROL_AE_MODE_OFF,manual.first.get(CaptureResult.CONTROL_AE_MODE))
                 val observedExposure=checkNotNull(manual.first.get(CaptureResult.SENSOR_EXPOSURE_TIME))
                 val observedIso=checkNotNull(manual.first.get(CaptureResult.SENSOR_SENSITIVITY))
+                val observedDuration=checkNotNull(manual.first.get(CaptureResult.SENSOR_FRAME_DURATION))
                 assertTrue(observedExposure in bounds.minExposureNanos..exposure)
+                assertTrue(observedDuration in observedExposure..checkNotNull(inventory.maximumFrameDurationNanos))
                 assertTrue(observedIso in bounds.minIso..bounds.maxIso)
                 assertTrue(manual.second in setOf(ControlConfirmation.MATCHED,ControlConfirmation.ADJUSTED))
                 val restored=capture(ManualControlRequest(generation));assertEquals(CaptureResult.CONTROL_AE_MODE_ON,restored.first.get(CaptureResult.CONTROL_AE_MODE))
+                assertEquals("Auto AE/WB and supported unlocks must be observed",ControlConfirmation.MATCHED,restored.second)
                 advancedLabLog(org.json.JSONObject().put("kind","MANUAL").put("camera_ordinal",ordinal).put("status",manual.second.name)
                     .put("requested_iso",request.exposure!!.iso).put("observed_iso",manual.first.get(CaptureResult.SENSOR_SENSITIVITY))
                     .put("requested_exposure_ns",exposure).put("observed_exposure_ns",manual.first.get(CaptureResult.SENSOR_EXPOSURE_TIME))
+                    .put("requested_frame_duration_ns",duration).put("observed_frame_duration_ns",observedDuration)
                     .put("focus_calibration",inventory.focusCalibration.name).put("auto_restored",true))
                 control.invalidate();assertNull(control.prepare(request));executed++
             }
