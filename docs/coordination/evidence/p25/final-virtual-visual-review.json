@@ -1,0 +1,25 @@
+{
+  "source_sha": "ecbe626804974621cb32f7538108371c5e927d03",
+  "artifact_id": 12535821132,
+  "scope": "private API29 virtual-scene screenshots only",
+  "all_image_hashes_verified": true,
+  "image_count": 13,
+  "visually_reviewed": [
+    "photo-portrait.png",
+    "video-recording-landscape.png",
+    "video-finalized-portrait.png"
+  ],
+  "observations": [
+    "Shutter, Stop and capsule visible in reviewed frames",
+    "REC only in recording frame; finalized frame labels VIDEO",
+    "Finalized virtual video has a decoded scene thumbnail"
+  ],
+  "not_qualified": [
+    "physical UI",
+    "Portuguese visual layout",
+    "full TalkBack",
+    "all screenshot frames manually reviewed"
+  ],
+  "images_committed": false,
+  "overall_lab_workflow": "FAIL: required repetition3 deadline"
+}

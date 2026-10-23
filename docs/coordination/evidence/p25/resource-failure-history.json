@@ -1,0 +1,26 @@
+{
+  "source_sha": "ec9e6cfaf780d81f984985764334eda196a248bc",
+  "local_lint_errors": {
+    "MissingTranslation": 78,
+    "UnusedResources": 6
+  },
+  "first_translation_correction": {
+    "MissingQuantity": 1
+  },
+  "native_ci": "NOT RUN: build/Lint gate failed",
+  "runs": [
+    {
+      "id": 39905296337,
+      "conclusion": "failure",
+      "artifact": 12480742147,
+      "artifact_zip_sha256": "9e0e6f946fb30b8b505242b291102fef0a15047fe4febebc7614ac2a368a6c23"
+    },
+    {
+      "id": 39905296310,
+      "conclusion": "failure",
+      "artifact": 12480866449,
+      "artifact_zip_sha256": "10d66d39b91046618ff57e5c884e2a8518e4392156352bfc82eb33eacc9ea1aa"
+    }
+  ],
+  "thresholds_or_assertions_weakened": false
+}

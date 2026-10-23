@@ -1,0 +1,13 @@
+{
+  "lab/neural/build/reports/lint-results-debug.txt": {
+    "no_issues": true
+  },
+  "lab/denoise/build/reports/lint-results-debug.txt": {
+    "no_issues": true
+  },
+  "app/build/reports/lint-results-lab.txt": {
+    "no_issues": true
+  },
+  "python_64_pass": true,
+  "source_sha": "ecbe626804974621cb32f7538108371c5e927d03"
+}

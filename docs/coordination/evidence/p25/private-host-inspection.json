@@ -1,0 +1,22 @@
+{
+  "source_sha": "75cd9965d4777c7714f72b35ea4ce7b849e39306",
+  "status": "PASS",
+  "variants": [
+    {
+      "variant": "debug",
+      "camera_free_host_present": false,
+      "host_exported": null
+    },
+    {
+      "variant": "lab",
+      "camera_free_host_present": true,
+      "host_exported": false
+    },
+    {
+      "variant": "labP23",
+      "camera_free_host_present": true,
+      "host_exported": false
+    }
+  ],
+  "initial_inspection_regex_failed_on_textual_false_not_a_manifest_defect": true
+}

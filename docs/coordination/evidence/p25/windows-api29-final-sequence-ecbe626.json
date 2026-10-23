@@ -1,0 +1,237 @@
+{
+  "guest_properties": {
+    "dalvik.vm.heapgrowthlimit": "",
+    "dalvik.vm.heapsize": "512m",
+    "ro.config.low_ram": ""
+  },
+  "configured_ram_mib": 2048,
+  "source_sha": "ecbe626804974621cb32f7538108371c5e927d03",
+  "source_dirty": false,
+  "environment": "Owned Windows API29 virtual camera; one predeclared Gallery-VideoRuntime-Thumbnail sequence, not pinned CI or physical qualification",
+  "apk_sha256": "2b1397b7900832694639bc45461d093fcda961d198db952d22ee6519a7370671",
+  "test_apk_sha256": "8b29564b70774c6a7846d72bf46b5830a806b35418fcb7c0c0a805eb5bf3253f",
+  "certificate_sha256": "80cbe446281e9e20c9b84c7881125994eefd49346888a08e8094940e65132d04",
+  "result": {
+    "tests": [
+      {
+        "class": "com.precisioncam.app.VideoGalleryTest",
+        "test": "publishedAndPrivateRecoveryAreSeparateAccessibleActions",
+        "status": "FAIL",
+        "failure_site": {
+          "class": "com.precisioncam.app.VideoGalleryTest",
+          "method": "publishedAndPrivateRecoveryAreSeparateAccessibleActions",
+          "source_file": "VideoGalleryTest.kt",
+          "line": 33
+        }
+      },
+      {
+        "class": "com.precisioncam.app.VideoRuntimeTest",
+        "test": "silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions",
+        "status": "FAIL",
+        "failure_site": {
+          "class": "com.precisioncam.app.VideoRuntimeTest",
+          "method": "await",
+          "source_file": "VideoRuntimeTest.kt",
+          "line": 69
+        },
+        "last_video_step": "PHOTO_BASELINE",
+        "thread_probes": [
+          {
+            "case": "silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions",
+            "phase": "ENTRY",
+            "threads": [
+              {
+                "role": "MAIN",
+                "state": "RUNNABLE",
+                "frames": [
+                  "android.graphics.HardwareRenderer#nSetStopped",
+                  "android.graphics.HardwareRenderer#setStopped",
+                  "android.view.ViewRootImpl#performDraw",
+                  "android.view.ViewRootImpl#performTraversals",
+                  "android.view.ViewRootImpl#doTraversal",
+                  "android.view.ViewRootImpl$TraversalRunnable#run",
+                  "android.view.Choreographer$CallbackRecord#run",
+                  "android.view.Choreographer#doCallbacks",
+                  "android.view.Choreographer#doFrame",
+                  "android.view.Choreographer$FrameDisplayEventReceiver#run",
+                  "android.os.Handler#handleCallback",
+                  "android.os.Handler#dispatchMessage"
+                ]
+              },
+              {
+                "role": "TEST",
+                "state": "WAITING",
+                "frames": [
+                  "java.lang.Object#wait",
+                  "java.lang.Object#wait",
+                  "java.lang.Object#wait",
+                  "android.app.Instrumentation#startActivitySync",
+                  "androidx.test.core.app.InstrumentationActivityInvoker#startActivity",
+                  "androidx.test.core.app.InstrumentationActivityInvoker#startActivity",
+                  "androidx.test.core.app.ActivityScenario#launchInternal",
+                  "androidx.test.core.app.ActivityScenario#launch",
+                  "com.precisioncam.app.VideoRuntimeTest#silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions",
+                  "java.lang.reflect.Method#invoke",
+                  "OTHER",
+                  "OTHER"
+                ]
+              }
+            ]
+          },
+          {
+            "case": "silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions",
+            "phase": "PHOTO_BASELINE",
+            "threads": [
+              {
+                "role": "MAIN",
+                "state": "RUNNABLE",
+                "frames": [
+                  "android.os.MessageQueue#nativePollOnce",
+                  "android.os.MessageQueue#next",
+                  "android.os.Looper#loop",
+                  "android.app.ActivityThread#main",
+                  "java.lang.reflect.Method#invoke",
+                  "OTHER",
+                  "OTHER"
+                ]
+              },
+              {
+                "role": "TEST",
+                "state": "TIMED_WAITING",
+                "frames": [
+                  "java.lang.Thread#sleep",
+                  "java.lang.Thread#sleep",
+                  "java.lang.Thread#sleep",
+                  "com.precisioncam.app.VideoRuntimeTest#await",
+                  "com.precisioncam.app.VideoRuntimeTest#silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions",
+                  "java.lang.reflect.Method#invoke",
+                  "OTHER",
+                  "OTHER",
+                  "OTHER",
+                  "OTHER",
+                  "OTHER",
+                  "OTHER"
+                ]
+              }
+            ]
+          },
+          {
+            "case": "silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions",
+            "phase": "PHOTO_BASELINE",
+            "threads": [
+              {
+                "role": "MAIN",
+                "state": "RUNNABLE",
+                "frames": [
+                  "android.os.MessageQueue#nativePollOnce",
+                  "android.os.MessageQueue#next",
+                  "android.os.Looper#loop",
+                  "android.app.ActivityThread#main",
+                  "java.lang.reflect.Method#invoke",
+                  "OTHER",
+                  "OTHER"
+                ]
+              },
+              {
+                "role": "TEST",
+                "state": "TIMED_WAITING",
+                "frames": [
+                  "java.lang.Thread#sleep",
+                  "java.lang.Thread#sleep",
+                  "java.lang.Thread#sleep",
+                  "com.precisioncam.app.VideoRuntimeTest#await",
+                  "com.precisioncam.app.VideoRuntimeTest#silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions",
+                  "java.lang.reflect.Method#invoke",
+                  "OTHER",
+                  "OTHER",
+                  "OTHER",
+                  "OTHER",
+                  "OTHER",
+                  "OTHER"
+                ]
+              }
+            ]
+          },
+          {
+            "case": "silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions",
+            "phase": "PHOTO_BASELINE",
+            "threads": [
+              {
+                "role": "MAIN",
+                "state": "RUNNABLE",
+                "frames": [
+                  "android.os.MessageQueue#nativePollOnce",
+                  "android.os.MessageQueue#next",
+                  "android.os.Looper#loop",
+                  "android.app.ActivityThread#main",
+                  "java.lang.reflect.Method#invoke",
+                  "OTHER",
+                  "OTHER"
+                ]
+              },
+              {
+                "role": "TEST",
+                "state": "TIMED_WAITING",
+                "frames": [
+                  "java.lang.Thread#sleep",
+                  "java.lang.Thread#sleep",
+                  "java.lang.Thread#sleep",
+                  "com.precisioncam.app.VideoRuntimeTest#await",
+                  "com.precisioncam.app.VideoRuntimeTest#silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions",
+                  "java.lang.reflect.Method#invoke",
+                  "OTHER",
+                  "OTHER",
+                  "OTHER",
+                  "OTHER",
+                  "OTHER",
+                  "OTHER"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "class": "com.precisioncam.app.VideoThumbnailTest",
+        "test": "ownPublishedAuthoredClipDecodesBoundedlyWithoutPublicationWorkerOrMain",
+        "status": "FAIL",
+        "failure_site": {
+          "class": "com.precisioncam.app.VideoThumbnailTest$ownPublishedAuthoredClipDecodesBoundedlyWithoutPublicationWorkerOrMain$1",
+          "method": "invokeSuspend",
+          "source_file": "VideoThumbnailTest.kt",
+          "line": 22
+        }
+      },
+      {
+        "class": "com.precisioncam.app.VideoThumbnailTest",
+        "test": "arbitraryGalleryAndFileLocatorsAreNeverThumbnailSources",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.VideoThumbnailTest",
+        "test": "deletedOwnedPublicationFailsClosedWithoutNativeUriFallback",
+        "status": "FAIL",
+        "failure_site": {
+          "class": "com.precisioncam.app.VideoThumbnailTest$deletedOwnedPublicationFailsClosedWithoutNativeUriFallback$1",
+          "method": "invokeSuspend",
+          "source_file": "VideoThumbnailTest.kt",
+          "line": 42
+        }
+      }
+    ],
+    "total": 5,
+    "declared": 5,
+    "complete": false,
+    "passed": 1,
+    "failed": 4,
+    "not_run": 0,
+    "status": "FAIL"
+  },
+  "elapsed_ms": 87219.54659999938,
+  "physical_device_accessed": false,
+  "resource_observation": {
+    "max_heap_bytes_at_video_failure": 16777216,
+    "used_heap_bytes_at_video_failure": 6994208,
+    "cause_established": false
+  }
+}

@@ -1,0 +1,1607 @@
+{
+  "id": 39906597289,
+  "name": "P2 camera and isolated CPU laboratories",
+  "head_sha": "08b439fd12b17f78ef95239f83531a336b5266ee",
+  "status": "completed",
+  "conclusion": "failure",
+  "html_url": "https://github.com/chronic-int/precision-cam/actions/runs/39906597289",
+  "artifacts": [
+    {
+      "id": 12482416122,
+      "name": "p23-lab-evidence-08b439fd12b17f78ef95239f83531a336b5266ee-39906597289-1",
+      "digest": "sha256:5af36873b551b7f77c9b7485f22daf7545f5000079e9ed7f74a97487186cea0a",
+      "expired": false
+    }
+  ],
+  "payloads": {
+    "advanced-camera-laboratory.json": {
+      "schema": 1,
+      "commit_sha": "08b439fd12b17f78ef95239f83531a336b5266ee",
+      "source_dirty": false,
+      "ref": "refs/heads/p1/codex-camera-runtime",
+      "run_id": "39906597289",
+      "run_attempt": "1",
+      "environment": "isolated Camera2 disposable emulator; NOT physical qualification",
+      "result": {
+        "tests": [
+          {
+            "class": "com.precisioncam.app.ManualCameraLabTest",
+            "test": "camera2ManualRequestsAreComparedWithRealResultsAndReturnToAuto",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.RawCameraLabTest",
+            "test": "rawDngUsesMatchedSensorDataOrReportsUnsupported",
+            "status": "NOT RUN"
+          },
+          {
+            "class": "com.precisioncam.app.RawCameraLabTest",
+            "test": "authoredByteFixtureSurvivesDngWriterFailureWithoutPublication",
+            "status": "PASS"
+          }
+        ],
+        "total": 3,
+        "declared": 3,
+        "complete": true,
+        "passed": 2,
+        "failed": 0,
+        "not_run": 1,
+        "status": "PASS"
+      },
+      "observations": [
+        {
+          "kind": "MANUAL",
+          "camera_ordinal": 0,
+          "status": "MATCHED",
+          "requested_iso": 100,
+          "observed_iso": 100,
+          "requested_exposure_ns": 1000000,
+          "observed_exposure_ns": 1000000,
+          "focus_calibration": "APPROXIMATE",
+          "auto_restored": true
+        },
+        {
+          "kind": "MANUAL",
+          "camera_ordinal": 1,
+          "status": "MATCHED",
+          "requested_iso": 100,
+          "observed_iso": 100,
+          "requested_exposure_ns": 1000000,
+          "observed_exposure_ns": 1000000,
+          "focus_calibration": "APPROXIMATE",
+          "auto_restored": true
+        },
+        {
+          "kind": "RAW",
+          "camera_ordinal": 0,
+          "status": "UNSUPPORTED",
+          "raw_size_count": 0
+        },
+        {
+          "kind": "RAW",
+          "camera_ordinal": 1,
+          "status": "UNSUPPORTED",
+          "raw_size_count": 0
+        }
+      ],
+      "status": "PASS",
+      "apk_sha256": "6d789b0087b08eb413d364ec27ce3a264c34ca28bfa298379f0c38366beaed26",
+      "test_apk_sha256": "bfb736c9ec2948e4a05251c02584ebf69d780c8b335dc7561a4728af7c3f2c45",
+      "certificate_sha256": "dea99721596af983be0465b4cd2694bfd95e8eb200e640975af524f45132f434",
+      "diagnostic_schema_valid": true,
+      "public_mode_enabled": false,
+      "physical_device_accessed": false
+    },
+    "android-laboratories.json": {
+      "schema": 1,
+      "commit_sha": "08b439fd12b17f78ef95239f83531a336b5266ee",
+      "source_dirty": false,
+      "ref": "refs/heads/p1/codex-camera-runtime",
+      "run_id": "39906597289",
+      "run_attempt": "1",
+      "environment": "isolated Android emulator; NOT physical camera/thermal qualification",
+      "android_api": 29,
+      "requested_camera_source": "emulated",
+      "storage_only": false,
+      "public_publication": false,
+      "runs": [
+        {
+          "kind": "lab",
+          "package": "com.precisioncam.app.lab",
+          "result": {
+            "tests": [
+              {
+                "class": "com.precisioncam.app.AdvancedDiscoveryTest",
+                "test": "actualPerCameraQueriesStayDistinctFromSessionAndControlVerification",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.CameraPremiumUiTest",
+                "test": "compactControlsAndSettingsRemainAccessibleInPortraitAndLandscape",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.CameraRuntimeTest",
+                "test": "liveBindingJpegPublicationSwitchAndLifecycleUseFreshEvidence",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.FeedbackReportTest",
+                "test": "recoveredPreviewDoesNotReportAFailedPhotoAsReady",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.FeedbackReportTest",
+                "test": "frameMatchingIsExactAndNeverCrossesGeneration",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.FeedbackReportTest",
+                "test": "automaticFieldsAreAllowlistedAndMeasurementsRequireOptIn",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.LabFileFirstTest",
+                "test": "largeOriginalIsStreamedDurablyAndPublishedAfterRestartWithoutRecompression",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.LabFileFirstTest",
+                "test": "packageProviderAndExperimentalGateAreVariantSpecific",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.LabFileFirstTest",
+                "test": "partialCancelledOriginalCanNeverBecomeCompleteOrPublished",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.LabFileFirstTest",
+                "test": "aTruncatedJpegWithAMatchingReceiptStillCannotRecoverAsComplete",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.LabFileFirstTest",
+                "test": "fileLimitsAndExpiredWorkNeverOpenTheSource",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.LaboratoryUiTest",
+                "test": "sessionOptInTelemetryAndBlockedCaptureRemainTruthfulInBothOrientations",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.ObsidianUiTest",
+                "test": "carouselCapsuleRecordingAndSheetsStayTruthfulInBothOrientations",
+                "status": "PASS",
+                "binding_trace": [
+                  {
+                    "sequence": 41,
+                    "attempt": 3,
+                    "generation": 4,
+                    "camera_ordinal": 0,
+                    "native_state": "CLOSED",
+                    "point": "NATIVE_STATE",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 42,
+                    "attempt": 2,
+                    "generation": 2,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "SESSION_CLOSED",
+                    "mode": "VIDEO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 43,
+                    "attempt": 3,
+                    "generation": 4,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "SURFACE_REQUEST",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": 640,
+                    "height": 480,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 44,
+                    "attempt": 3,
+                    "generation": 4,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "NEGOTIATED_OUTPUT",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": 640,
+                    "height": 480,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 45,
+                    "attempt": 3,
+                    "generation": 4,
+                    "camera_ordinal": 0,
+                    "native_state": "OPENING",
+                    "point": "NATIVE_STATE",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 46,
+                    "attempt": 3,
+                    "generation": 4,
+                    "camera_ordinal": 0,
+                    "native_state": "OPEN",
+                    "point": "NATIVE_STATE",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 47,
+                    "attempt": 3,
+                    "generation": 4,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "CONFIGURED",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 48,
+                    "attempt": 3,
+                    "generation": 4,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "NEGOTIATED_OUTPUT",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": 640,
+                    "height": 480,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 49,
+                    "attempt": 3,
+                    "generation": 4,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "NEGOTIATED_OUTPUT",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": 640,
+                    "height": 480,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 50,
+                    "attempt": 3,
+                    "generation": 4,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "RELEASE_BEGIN",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 51,
+                    "attempt": 3,
+                    "generation": 5,
+                    "camera_ordinal": null,
+                    "native_state": null,
+                    "point": "UNBIND_RETURN",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 52,
+                    "attempt": 3,
+                    "generation": 6,
+                    "camera_ordinal": null,
+                    "native_state": null,
+                    "point": "RELEASE_BEGIN",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 53,
+                    "attempt": 3,
+                    "generation": 6,
+                    "camera_ordinal": null,
+                    "native_state": null,
+                    "point": "UNBIND_RETURN",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 54,
+                    "attempt": 3,
+                    "generation": 4,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "SESSION_CLOSED",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 55,
+                    "attempt": 3,
+                    "generation": 4,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "DEVICE_CLOSED",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 56,
+                    "attempt": 4,
+                    "generation": 7,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "BIND_BEGIN",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 57,
+                    "attempt": 4,
+                    "generation": 7,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "REQUEST_PREVIEW",
+                    "mode": "PHOTO",
+                    "code": 34,
+                    "width": 1280,
+                    "height": 960,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 58,
+                    "attempt": 4,
+                    "generation": 7,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "REQUEST_STILL",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": 640,
+                    "height": 480,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 59,
+                    "attempt": 4,
+                    "generation": 7,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "BIND_RETURN",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 60,
+                    "attempt": 4,
+                    "generation": 7,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "SELECTED_PREVIEW",
+                    "mode": "PHOTO",
+                    "code": 34,
+                    "width": 640,
+                    "height": 480,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 61,
+                    "attempt": 4,
+                    "generation": 7,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "SELECTED_OUTPUT",
+                    "mode": "PHOTO",
+                    "code": 256,
+                    "width": 640,
+                    "height": 480,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 62,
+                    "attempt": 4,
+                    "generation": 7,
+                    "camera_ordinal": 0,
+                    "native_state": "CLOSED",
+                    "point": "NATIVE_STATE",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 63,
+                    "attempt": 4,
+                    "generation": 7,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "SURFACE_REQUEST",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": 640,
+                    "height": 480,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 64,
+                    "attempt": 4,
+                    "generation": 7,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "NEGOTIATED_OUTPUT",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": 640,
+                    "height": 480,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 65,
+                    "attempt": 4,
+                    "generation": 7,
+                    "camera_ordinal": 0,
+                    "native_state": "OPENING",
+                    "point": "NATIVE_STATE",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 66,
+                    "attempt": 4,
+                    "generation": 7,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "DEVICE_OPENED",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 67,
+                    "attempt": 4,
+                    "generation": 7,
+                    "camera_ordinal": 0,
+                    "native_state": "OPEN",
+                    "point": "NATIVE_STATE",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 68,
+                    "attempt": 4,
+                    "generation": 7,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "CONFIGURED",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 69,
+                    "attempt": 4,
+                    "generation": 7,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "NEGOTIATED_OUTPUT",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": 640,
+                    "height": 480,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 70,
+                    "attempt": 4,
+                    "generation": 7,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "NEGOTIATED_OUTPUT",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": 640,
+                    "height": 480,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 71,
+                    "attempt": 4,
+                    "generation": 7,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "RELEASE_BEGIN",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 72,
+                    "attempt": 4,
+                    "generation": 8,
+                    "camera_ordinal": null,
+                    "native_state": null,
+                    "point": "UNBIND_RETURN",
+                    "mode": "VIDEO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 73,
+                    "attempt": 5,
+                    "generation": 9,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "BIND_BEGIN",
+                    "mode": "VIDEO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 74,
+                    "attempt": 5,
+                    "generation": 9,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "REQUEST_PREVIEW",
+                    "mode": "VIDEO",
+                    "code": 34,
+                    "width": 1280,
+                    "height": 720,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 75,
+                    "attempt": 5,
+                    "generation": 9,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "REQUEST_VIDEO",
+                    "mode": "VIDEO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": 0,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 76,
+                    "attempt": 5,
+                    "generation": 9,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "BIND_RETURN",
+                    "mode": "VIDEO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 77,
+                    "attempt": 5,
+                    "generation": 9,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "SELECTED_PREVIEW",
+                    "mode": "VIDEO",
+                    "code": 34,
+                    "width": 1280,
+                    "height": 720,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 78,
+                    "attempt": 5,
+                    "generation": 9,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "SELECTED_OUTPUT",
+                    "mode": "VIDEO",
+                    "code": 34,
+                    "width": 1280,
+                    "height": 720,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 79,
+                    "attempt": 5,
+                    "generation": 9,
+                    "camera_ordinal": 0,
+                    "native_state": "CLOSED",
+                    "point": "NATIVE_STATE",
+                    "mode": "VIDEO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 80,
+                    "attempt": 5,
+                    "generation": 9,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "SURFACE_REQUEST",
+                    "mode": "VIDEO",
+                    "code": null,
+                    "width": 1280,
+                    "height": 720,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 81,
+                    "attempt": 5,
+                    "generation": 9,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "NEGOTIATED_OUTPUT",
+                    "mode": "VIDEO",
+                    "code": null,
+                    "width": 1280,
+                    "height": 720,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 82,
+                    "attempt": 4,
+                    "generation": 7,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "SESSION_CLOSED",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 83,
+                    "attempt": 5,
+                    "generation": 9,
+                    "camera_ordinal": 0,
+                    "native_state": "OPENING",
+                    "point": "NATIVE_STATE",
+                    "mode": "VIDEO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 84,
+                    "attempt": 5,
+                    "generation": 9,
+                    "camera_ordinal": 0,
+                    "native_state": "OPEN",
+                    "point": "NATIVE_STATE",
+                    "mode": "VIDEO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 85,
+                    "attempt": 5,
+                    "generation": 9,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "CONFIGURED",
+                    "mode": "VIDEO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 86,
+                    "attempt": 5,
+                    "generation": 9,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "NEGOTIATED_OUTPUT",
+                    "mode": "VIDEO",
+                    "code": null,
+                    "width": 1280,
+                    "height": 720,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 87,
+                    "attempt": 5,
+                    "generation": 9,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "NEGOTIATED_OUTPUT",
+                    "mode": "VIDEO",
+                    "code": null,
+                    "width": 1280,
+                    "height": 720,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 88,
+                    "attempt": 5,
+                    "generation": 9,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "RELEASE_BEGIN",
+                    "mode": "VIDEO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 89,
+                    "attempt": 5,
+                    "generation": 10,
+                    "camera_ordinal": null,
+                    "native_state": null,
+                    "point": "UNBIND_RETURN",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 90,
+                    "attempt": 5,
+                    "generation": 9,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "SESSION_CLOSED",
+                    "mode": "VIDEO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 91,
+                    "attempt": 6,
+                    "generation": 11,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "BIND_BEGIN",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 92,
+                    "attempt": 6,
+                    "generation": 11,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "REQUEST_PREVIEW",
+                    "mode": "PHOTO",
+                    "code": 34,
+                    "width": 1280,
+                    "height": 960,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 93,
+                    "attempt": 6,
+                    "generation": 11,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "REQUEST_STILL",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": 640,
+                    "height": 480,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 94,
+                    "attempt": 6,
+                    "generation": 11,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "BIND_RETURN",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 95,
+                    "attempt": 6,
+                    "generation": 11,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "SELECTED_PREVIEW",
+                    "mode": "PHOTO",
+                    "code": 34,
+                    "width": 640,
+                    "height": 480,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 96,
+                    "attempt": 6,
+                    "generation": 11,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "SELECTED_OUTPUT",
+                    "mode": "PHOTO",
+                    "code": 256,
+                    "width": 640,
+                    "height": 480,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 97,
+                    "attempt": 6,
+                    "generation": 11,
+                    "camera_ordinal": 0,
+                    "native_state": "CLOSED",
+                    "point": "NATIVE_STATE",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 98,
+                    "attempt": 6,
+                    "generation": 11,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "SURFACE_REQUEST",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": 640,
+                    "height": 480,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 99,
+                    "attempt": 6,
+                    "generation": 11,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "NEGOTIATED_OUTPUT",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": 640,
+                    "height": 480,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 100,
+                    "attempt": 6,
+                    "generation": 11,
+                    "camera_ordinal": 0,
+                    "native_state": "OPENING",
+                    "point": "NATIVE_STATE",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 101,
+                    "attempt": 6,
+                    "generation": 11,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "CONFIGURED",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 102,
+                    "attempt": 6,
+                    "generation": 11,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "NEGOTIATED_OUTPUT",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": 640,
+                    "height": 480,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 103,
+                    "attempt": 6,
+                    "generation": 11,
+                    "camera_ordinal": 0,
+                    "native_state": "OPEN",
+                    "point": "NATIVE_STATE",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": null,
+                    "height": null,
+                    "candidate": null,
+                    "retry": null
+                  },
+                  {
+                    "sequence": 104,
+                    "attempt": 6,
+                    "generation": 11,
+                    "camera_ordinal": 0,
+                    "native_state": null,
+                    "point": "NEGOTIATED_OUTPUT",
+                    "mode": "PHOTO",
+                    "code": null,
+                    "width": 640,
+                    "height": 480,
+                    "candidate": null,
+                    "retry": null
+                  }
+                ]
+              },
+              {
+                "class": "com.precisioncam.app.ObsidianUiTest",
+                "test": "doubleFontScaleKeepsShutterAndSheetDismissAccessible",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.PhotoRepositoryTest",
+                "test": "legacyPrivateRetentionThenExplicitGrantPublishes",
+                "status": "NOT RUN"
+              },
+              {
+                "class": "com.precisioncam.app.PhotoRepositoryTest",
+                "test": "retainedCopyRemovesKnownPrivateTagsAndPreservesExposureAndRotation",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.PhotoRepositoryTest",
+                "test": "restartDiscardsOnlyJournalOwnedPendingRowAndKeepsOriginal",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.PhotoRepositoryTest",
+                "test": "pendingRowIsCommittedBeforePublishedAndPrivateCopiesAreRemoved",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.PhotoRepositoryTest",
+                "test": "malformedJpegNeverAcknowledgesPublication",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.PhotoRepositoryTest",
+                "test": "truncatedOriginalCannotBeReclassifiedAsComplete",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.PhotoRepositoryTest",
+                "test": "interruptedSanitizationCanBeRebuiltFromExactOriginal",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.PreviewResponsivenessTest",
+                "test": "observePreviewWithoutTakingAPhotographOrWritingPerFrameComposeState",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.VideoGalleryTest",
+                "test": "publishedAndPrivateRecoveryAreSeparateAccessibleActions",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.VideoRepositoryTest",
+                "test": "interruptedUnfinalizedBytesRemainPrivateAndNeverBecomePublished",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.VideoRepositoryTest",
+                "test": "unsupportedExportCannotAcknowledgeOrConsumeAnyRetainedOriginal",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.VideoRepositoryTest",
+                "test": "validInterruptedOriginalCanRecoverWithExactBytesAfterRepositoryRestart",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.VideoRepositoryTest",
+                "test": "changedPublishedRowCannotConsumeTheExactPrivateOriginal",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.VideoRepositoryTest",
+                "test": "aPlayableHeaderCannotAuthorizeLiveWriterReviewPublishOrExport",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.VideoRepositoryTest",
+                "test": "lostCommitResponseIsReacknowledgedWithoutDuplicateOrPrematureDeletion",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.VideoRepositoryTest",
+                "test": "largeAuthoredContainerKeepsBothHashesAndOnePrivateInspection",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.VideoRuntimeTest",
+                "test": "deniedMicrophoneDoesNotActivateAudioOrStartRecording",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.VideoRuntimeTest",
+                "test": "immediateStopAndRepeatedTapsNeverStartAfterCancellation",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.app.VideoRuntimeTest",
+                "test": "lifecycleInterruptsRecordingAndPreservesRecoverableOutputWithoutFalseSuccess",
+                "status": "PASS"
+              }
+            ],
+            "total": 33,
+            "declared": 37,
+            "complete": false,
+            "passed": 32,
+            "failed": 0,
+            "not_run": 1,
+            "status": "BLOCKED",
+            "reason": "instrumentation deadline",
+            "deadline_seconds": 600,
+            "last_inflight": {
+              "class": "com.precisioncam.app.VideoRuntimeTest",
+              "test": "silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions"
+            },
+            "required_cases_not_passed": [
+              "arbitraryGalleryAndFileLocatorsAreNeverThumbnailSources",
+              "ownPublishedAuthoredClipDecodesBoundedlyWithoutPublicationWorkerOrMain",
+              "silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions",
+              "zzExplicitAudioOptInRecordsAnActualAudioTrack"
+            ]
+          },
+          "observations": [
+            {
+              "oem": {
+                "BOKEH": "UNSUPPORTED",
+                "NIGHT": "UNSUPPORTED",
+                "HDR": "UNSUPPORTED"
+              },
+              "manual_exposure_advertised": true,
+              "raw_size_count": 0
+            },
+            {
+              "oem": {
+                "BOKEH": "UNSUPPORTED",
+                "NIGHT": "UNSUPPORTED",
+                "HDR": "UNSUPPORTED"
+              },
+              "manual_exposure_advertised": true,
+              "raw_size_count": 0
+            },
+            {
+              "fixture": "generated 8x8 JPEG with APP15 padding; NOT a camera sample",
+              "source_bytes": 34080079,
+              "maximum_read_bytes": 65536,
+              "elapsed_ms": 4931,
+              "coded_jpeg_preserved": true,
+              "restart_and_publication": "PASS"
+            },
+            {
+              "ui_callback_cadence": {
+                "intervals": 55,
+                "rejected_timestamps": 0,
+                "median_gap_ms": 24.07157,
+                "p95_gap_ms": 100.88617,
+                "max_gap_ms": 129.78575
+              },
+              "preview_result_cadence": {
+                "intervals": 23,
+                "rejected_timestamps": 0,
+                "median_gap_ms": 71.66035,
+                "p95_gap_ms": 172.0424,
+                "max_gap_ms": 183.8853
+              },
+              "callback_delivery": {
+                "samples": 56,
+                "rejected": 0,
+                "p95_dispatch_lag_ms": 17.03848,
+                "max_callback_gap_ms": 129.78575,
+                "cpu_during_max_gap_ms": 0,
+                "dispatch_lag_at_max_gap_ms": 5.486309,
+                "max_gap_scope": "since_session_monitor_reset"
+              },
+              "phase": "preview-without-shutter"
+            },
+            {
+              "test": "heap_snapshot",
+              "max_heap_bytes": 536870912,
+              "used_heap_bytes": 11862104
+            },
+            {
+              "test": "authored_padded_publication",
+              "bytes": 16778409,
+              "publication_profile": {
+                "storage_queue_ms": null,
+                "repository_ms": null,
+                "retained_inventory_ms": null,
+                "main_delivery_ms": null,
+                "ack_to_composition_ms": null,
+                "repository_total_ms": 308.76966,
+                "durable_acknowledged": true,
+                "stages": {
+                  "PRIVATE_SYNC": {
+                    "calls": 1,
+                    "elapsed_ms": 21.94599
+                  },
+                  "PRIVATE_INSPECTION": {
+                    "calls": 1,
+                    "elapsed_ms": 29.59347
+                  },
+                  "SOURCE_HASH": {
+                    "calls": 1,
+                    "elapsed_ms": 55.09165
+                  },
+                  "COPY_AND_SYNC": {
+                    "calls": 1,
+                    "elapsed_ms": 37.54237
+                  },
+                  "READBACK_HASH": {
+                    "calls": 1,
+                    "elapsed_ms": 62.07535
+                  },
+                  "DESTINATION_INSPECTION": {
+                    "calls": 1,
+                    "elapsed_ms": 35.66753
+                  },
+                  "PROVIDER_COMMIT": {
+                    "calls": 1,
+                    "elapsed_ms": 43.87225
+                  },
+                  "JOURNAL_ACK": {
+                    "calls": 1,
+                    "elapsed_ms": 2.92662
+                  },
+                  "ORIGINAL_CLEANUP": {
+                    "calls": 1,
+                    "elapsed_ms": 3.8221
+                  }
+                }
+              }
+            }
+          ],
+          "instrumentation_deadline_seconds": 600,
+          "instrumentation_elapsed_ms": 601186.2235780001
+        },
+        {
+          "kind": "neuralLab",
+          "package": "com.precisioncam.neurallab",
+          "result": {
+            "tests": [
+              {
+                "class": "com.precisioncam.neurallab.CpuControlLabTest",
+                "test": "mainThreadNeverRunsInference",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.neurallab.CpuControlLabTest",
+                "test": "identityExecutesOnAndroidAndPreservesRegisteredPixels",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.neurallab.CpuControlLabTest",
+                "test": "gaussianExecutesAndMatchesReferenceButFailsTextureQualification",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.neurallab.CpuControlLabTest",
+                "test": "integrityMemorySizeDeadlineAndCancellationRejectSafely",
+                "status": "PASS"
+              },
+              {
+                "class": "com.precisioncam.neurallab.CpuLabUiTest",
+                "test": "launchDoesNotInferUntilExplicitSessionOptInAndRun",
+                "status": "PASS"
+              }
+            ],
+            "total": 5,
+            "declared": 5,
+            "complete": true,
+            "passed": 5,
+            "failed": 0,
+            "not_run": 0,
+            "status": "PASS"
+          },
+          "observations": [
+            {
+              "schema": 1,
+              "app_version": "0.2.1-cpu-lab-dev",
+              "android_api": 29,
+              "control": "identity",
+              "model_sha256": "c2ae61af8b9081ea1707608e8cd4bbffbd733cab4183f8b2e57c6dfaa6597c7a",
+              "backend": "LiteRT 2.3.0 CompiledModel CPU only, one thread",
+              "photographic_enhancement": false,
+              "physical_qualification": false,
+              "managed_before_bytes": 8966656,
+              "native_before_bytes": 4899688,
+              "initialization_ms": 106.036,
+              "iterations": [
+                {
+                  "invoke_ms": 0.94459,
+                  "iteration_with_transfers_ms": 13.00675
+                },
+                {
+                  "invoke_ms": 0.82115,
+                  "iteration_with_transfers_ms": 19.76313
+                },
+                {
+                  "invoke_ms": 0.54977,
+                  "iteration_with_transfers_ms": 10.90928
+                }
+              ],
+              "max_reference_error": 0,
+              "max_input_change": 0,
+              "tensor_io_bytes": 26160,
+              "declared_policy_bytes": 16854092,
+              "native_reserve_is_measurement": false,
+              "fixture": "authored checkerboard and RGB ramps 37x35",
+              "texture_qualification": "identity control only",
+              "cleanup_ms": 6.29698,
+              "total_ms": 329.79743,
+              "managed_after_bytes": 9473840,
+              "native_after_bytes": 5570344,
+              "memory_scope": "process snapshots, NOT peak or Android photographic qualification",
+              "status": "PASS_CONTROL"
+            },
+            {
+              "schema": 1,
+              "app_version": "0.2.1-cpu-lab-dev",
+              "android_api": 29,
+              "control": "blur_control",
+              "model_sha256": "c6b5543e0841fe5ee10f06fa59b1ed6b9594e335ea22ffe7e642a231fd30ce23",
+              "backend": "LiteRT 2.3.0 CompiledModel CPU only, one thread",
+              "photographic_enhancement": false,
+              "physical_qualification": false,
+              "managed_before_bytes": 9555808,
+              "native_before_bytes": 5011800,
+              "initialization_ms": 3.7988,
+              "iterations": [
+                {
+                  "invoke_ms": 0.29299,
+                  "iteration_with_transfers_ms": 0.81978
+                },
+                {
+                  "invoke_ms": 0.18252,
+                  "iteration_with_transfers_ms": 0.68769
+                },
+                {
+                  "invoke_ms": 0.18098,
+                  "iteration_with_transfers_ms": 0.66881
+                }
+              ],
+              "max_reference_error": 0,
+              "max_input_change": 0.5,
+              "tensor_io_bytes": 26160,
+              "declared_policy_bytes": 16856180,
+              "native_reserve_is_measurement": false,
+              "fixture": "authored checkerboard and RGB ramps 41x33",
+              "texture_qualification": "FAIL: blur destroys checker texture",
+              "cleanup_ms": 0.20523,
+              "total_ms": 67.20154,
+              "managed_after_bytes": 2117608,
+              "native_after_bytes": 5584888,
+              "memory_scope": "process snapshots, NOT peak or Android photographic qualification",
+              "status": "PASS_CONTROL"
+            }
+          ],
+          "instrumentation_deadline_seconds": 300,
+          "instrumentation_elapsed_ms": 7192.038590000038
+        }
+      ],
+      "ui_stability": {
+        "requested_repetitions": 3,
+        "executed_repetitions": 3,
+        "fixture": "precision_p112 API29 virtual camera",
+        "repetitions": [
+          {
+            "iteration": 1,
+            "result": {
+              "tests": [],
+              "total": 0,
+              "declared": 1,
+              "complete": false,
+              "passed": 0,
+              "failed": 0,
+              "not_run": 0,
+              "status": "BLOCKED",
+              "reason": "instrumentation deadline",
+              "deadline_seconds": 240,
+              "last_inflight": null
+            },
+            "elapsed_ms": 240971.0566430001,
+            "private_virtual_scene_image": "NOT AVAILABLE"
+          },
+          {
+            "iteration": 2,
+            "result": {
+              "tests": [],
+              "total": 0,
+              "declared": 1,
+              "complete": false,
+              "passed": 0,
+              "failed": 0,
+              "not_run": 0,
+              "status": "BLOCKED",
+              "reason": "instrumentation deadline",
+              "deadline_seconds": 240,
+              "last_inflight": null
+            },
+            "elapsed_ms": 240870.84175799988,
+            "private_virtual_scene_image": "NOT AVAILABLE"
+          },
+          {
+            "iteration": 3,
+            "result": {
+              "tests": [],
+              "total": 0,
+              "declared": 1,
+              "complete": false,
+              "passed": 0,
+              "failed": 0,
+              "not_run": 0,
+              "status": "BLOCKED",
+              "reason": "instrumentation deadline",
+              "deadline_seconds": 240,
+              "last_inflight": null
+            },
+            "elapsed_ms": 241155.47212799994,
+            "private_virtual_scene_image": "NOT AVAILABLE"
+          }
+        ],
+        "root_cause_resolved": false
+      },
+      "status": "FAIL"
+    },
+    "denoiser-laboratory.json": {
+      "schema": 1,
+      "commit_sha": "08b439fd12b17f78ef95239f83531a336b5266ee",
+      "source_dirty": false,
+      "environment": "isolated API29 emulator; not physical photographic qualification",
+      "app_package": "com.precisioncam.denoiselab",
+      "apk_sha256": "6b415815c68bd5be023c698b9416cd5b999a4d1a396a2f6385e57d0941c2d39a",
+      "test_apk_sha256": "145658ca656f28deac0ed5c30c3b56c77808a67e37e22d74a7773400baa06446",
+      "result": {
+        "tests": [
+          {
+            "class": "com.precisioncam.denoiselab.DenoiseLabTest",
+            "test": "sessionOptInAndCancelStayOutsideLongDiagnosticScroll",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.denoiselab.DenoiseLabTest",
+            "test": "trainedCpuMatchesIndependentReferenceAndRegisteredChartGates",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.denoiselab.DenoiseLabTest",
+            "test": "integrityCancellationDeadlineAndMemoryRejectBeforeInference",
+            "status": "PASS"
+          }
+        ],
+        "total": 3,
+        "declared": 3,
+        "complete": true,
+        "passed": 3,
+        "failed": 0,
+        "not_run": 0,
+        "status": "PASS"
+      },
+      "observations": [
+        {
+          "app_version": "0.2.3-denoise-lab-dev",
+          "initialization_ms": 1052.75602,
+          "memory_scope": "process snapshots; native mapped buffers/peak/thermal/energy NOT qualified",
+          "photographic_qualification": false,
+          "status": "PASS_REFERENCE",
+          "flat_patch_mean_shift": 0.0004391387531844093,
+          "quality_scope": "registered synthetic ground truth only; no universal or physical photographic quality claim",
+          "native_before_bytes": 17992488,
+          "android_api": 29,
+          "texture_contrast_ratio": 0.888427971936094,
+          "model": "DnCNN trained grayscale sigma25",
+          "reference_sha256": "710804c0a2c6beb965bf74ba5e7a990f3b5085744cd434967cef71eb063ad9da",
+          "native_after_cleanup_bytes": 17745128,
+          "managed_after_bytes": 5994536,
+          "inference_ms": 3906.13464,
+          "max_reference_error": 1.5497208e-06,
+          "schema": 1,
+          "native_after_inference_bytes": 152000168,
+          "total_ms": 6071.98781,
+          "input_psnr_db": 20.233606820572643,
+          "tensor_io_bytes": 524288,
+          "camera_pipeline_enabled": false,
+          "declared_reserve_bytes": 201326592,
+          "output_psnr_db": 30.1079445144262,
+          "backend": "LiteRT 2.3.0 CompiledModel CPU only; one thread",
+          "native_after_initialization_bytes": 20913288,
+          "model_sha256": "59bc280342afd08357282232784d135c29a4ec64cd61b5172921e4d3d881d9fd",
+          "chart_gates_passed": true,
+          "managed_before_bytes": 2922080,
+          "fixture": "registered authored synthetic 256x256 chart; NOT a photograph"
+        }
+      ],
+      "public_publication": false
+    }
+  },
+  "apks": [],
+  "trace_observations": {
+    "count": 1,
+    "native_error_events": {},
+    "release_provenance_mismatches": [
+      {
+        "trace_index": 0,
+        "begin_sequence": 50,
+        "end_sequence": 51,
+        "fields": [
+          "generation",
+          "camera_ordinal"
+        ]
+      },
+      {
+        "trace_index": 0,
+        "begin_sequence": 71,
+        "end_sequence": 72,
+        "fields": [
+          "generation",
+          "camera_ordinal",
+          "mode"
+        ]
+      },
+      {
+        "trace_index": 0,
+        "begin_sequence": 88,
+        "end_sequence": 89,
+        "fields": [
+          "generation",
+          "camera_ordinal",
+          "mode"
+        ]
+      }
+    ],
+    "root_cause_resolved": false
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "branch": "p1/codex-camera-runtime",
+  "executable_source_sha": "ecbe626804974621cb32f7538108371c5e927d03",
+  "repository_private": true,
+  "default_branch": "main",
+  "protected_heads": {
+    "main": "5030c2648eedda8e81121e0ebd9c9cfcb7878990",
+    "integration/p0": "cd289e99a07afb5b1033da25ce60b588ec0e98a4"
+  },
+  "protected_heads_unchanged_since_start": true,
+  "force_push_or_merge": false,
+  "physical_device_accessed": false,
+  "public_release_or_pages_deployment": false
+}
