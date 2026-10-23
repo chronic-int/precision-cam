@@ -16,6 +16,7 @@ from apk_bundle import BUILD_TOOLS, manifest_policy, payload_policy, run, source
 
 def summarize(output):
     cases, current, expected, failure_site, step, runtime = [], {}, 0, None, None, None
+    binding_trace = None
     for line in output.splitlines():
         if line.startswith('INSTRUMENTATION_STATUS: '):
             key, _, value = line.removeprefix('INSTRUMENTATION_STATUS: ').partition('=')
@@ -23,6 +24,7 @@ def summarize(output):
             if key == 'numtests': expected = int(value)
             if key == 'p24_step' and re.fullmatch(r'(portrait|landscape):(layout|photo|settings|video_bind|recording|pause|resume|finalize|photo_return|catalog|planned_info)',value): step = value
             if key == 'p24_runtime': runtime = controlled_runtime(value)
+            if key == 'p25_binding_trace': binding_trace = controlled_binding_trace(value)
         elif line.startswith('INSTRUMENTATION_STATUS_CODE: '):
             code = int(line.split(': ', 1)[1])
             if code != 1 and 'test' in current:
@@ -33,9 +35,11 @@ def summarize(output):
                 if case['status'] == 'FAIL' and step is not None: case['last_test_step'] = step
                 if case['status'] == 'FAIL' and runtime is not None: case['runtime_at_failure'] = runtime
                 if runtime is not None and runtime['binding_issues']: case['binding_issues_observed'] = runtime['binding_issues']
+                if binding_trace is not None: case['binding_trace'] = binding_trace
                 cases.append(case)
+                binding_trace = None
                 step = None; runtime = None
-            if code == 1: step = None; runtime = None
+            if code == 1: step = None; runtime = None; binding_trace = None
             current = {}; failure_site = None
         elif failure_site is None and 'stack' in current:
             # Keep only an allowlisted project source frame. Never export assertion
@@ -49,6 +53,20 @@ def summarize(output):
     return {'tests': cases, 'total': len(cases), 'declared': expected, 'complete': complete,
             'passed': sum(c['status'] == 'PASS' for c in cases), 'failed': failed,
             'not_run': sum(c['status'] == 'NOT RUN' for c in cases), 'status': 'PASS' if complete and not failed else 'FAIL'}
+
+
+def controlled_binding_trace(raw):
+    try: events=json.loads(raw)
+    except (ValueError,TypeError): return None
+    points={'BIND_BEGIN','REQUEST_STILL','REQUEST_VIDEO','CONFIGURED','CONFIGURE_FAILED','SESSION_CLOSED','DEVICE_OPENED','DEVICE_DISCONNECTED','DEVICE_ERROR','DEVICE_CLOSED','STALE_SURFACE','SURFACE_REQUEST','SURFACE_CANCELLED','BIND_RETURN','NATIVE_STATE','STALE_BIND_EXCEPTION','RELEASE_BEGIN','UNBIND_RETURN','FAILURE','NEGOTIATED_OUTPUT'}
+    keys={'sequence','attempt','generation','point','mode','code','width','height','candidate','retry'}
+    if not isinstance(events,list) or len(events)>64:return None
+    for e in events:
+        if not isinstance(e,dict) or set(e)!=keys or e['point'] not in points or e['mode'] not in {'PHOTO','VIDEO'}:return None
+        for k in ('sequence','attempt','generation','code','width','height','candidate'):
+            if e[k] is not None and (type(e[k]) is not int or not 0<=e[k]<=2**63-1):return None
+        if e['retry'] is not None and type(e['retry']) is not bool:return None
+    return events
 
 
 def controlled_runtime(raw):

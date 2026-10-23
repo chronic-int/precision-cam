@@ -26,6 +26,7 @@ class ObsidianUiTest {
         instrument.sendStatus(2, android.os.Bundle().apply { putString("p24_step", "$direction:$step") })
     }
     private fun failureState(value: CameraUiState, captureFailure: Boolean = true) {
+        activeScenario?.onActivity { activity -> instrument.sendStatus(2, android.os.Bundle().apply { putString("p25_binding_trace", camera(activity).bindingTrace()) }) }
         val issues = org.json.JSONArray()
         activeScenario?.onActivity { activity -> camera(activity).bindingDiagnostics().forEach { issue ->
             issues.put(org.json.JSONObject().put("point", issue.point.name).put("mode", issue.mode.name)

@@ -57,6 +57,7 @@ class VideoFeatureController(context: Context, private val main: Executor,
     private var durationLimitMillis = 0L
     private var timings: RecordingTimings? = null
     private var qualityCamera: String? = null
+    private var requestedQuality: String? = null
     private val rejectedQualities = mutableSetOf<String>()
     var ui = VideoUiState()
         private set
@@ -67,9 +68,9 @@ class VideoFeatureController(context: Context, private val main: Executor,
     }
     fun build(info: CameraInfo, rotation: Int, cameraId: String): VideoCapture<Recorder> {
         check(activeId == null)
-        val preferred = ui.selectedQuality.takeIf { qualityCamera == cameraId }
+        val preferred = requestedQuality.takeIf { qualityCamera == cameraId }
         val previousError = ui.error.takeIf { phase() == RecordingState.FAILED }
-        if (qualityCamera != cameraId) rejectedQualities.clear()
+        if (qualityCamera != cameraId) { rejectedQualities.clear(); requestedQuality = null }
         qualityCamera = cameraId
         update(ui.copy(qualities = emptyList(), eligibleQualities = emptyList(), selectedQuality = null, error = previousError, mediaNotice = VideoMediaNotice.NONE))
         val qualities = Recorder.getVideoCapabilities(info).getSupportedQualities(DynamicRange.SDR)
@@ -91,7 +92,7 @@ class VideoFeatureController(context: Context, private val main: Executor,
     }
     fun selectQuality(label: String): Boolean {
         if (activeId != null || ui.storageBusy || label !in ui.eligibleQualities || label == ui.selectedQuality) return false
-        update(ui.copy(selectedQuality = label)); return true
+        requestedQuality = label; update(ui.copy(selectedQuality = label)); return true
     }
     fun setAudio(requested: Boolean) {
         if (activeId != null || ui.storageBusy) return
@@ -237,6 +238,7 @@ class VideoFeatureController(context: Context, private val main: Executor,
         runCatching { active?.resume() }.onFailure { update(ui.copy(controlPending = false, error = RecordingError.CAMERA_UNAVAILABLE)) }
     }
     fun unbound() { check(activeId == null); useCase = null; recorder = null }
+    fun alternativeBindingCandidate() = ui.eligibleQualities.any { it != ui.selectedQuality && it !in rejectedQualities }
     fun bindingFailed(cameraId: String) {
         if (qualityCamera == cameraId && activeId == null) ui.selectedQuality?.let { rejectedQualities += it }
     }

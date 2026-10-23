@@ -94,6 +94,10 @@ data class CameraUiState(
 /** Camera commands/state/effects are serialized on main; JPEG and provider IO use separate bounded workers. */
 @androidx.annotation.OptIn(markerClass = [ExperimentalCamera2Interop::class])
 class CameraCoordinator(context: Context) : CaptureSession {
+    private val trace = BindingTrace()
+    fun bindingTrace(): String = trace.json()
+    private fun trace(point: String, token: SessionGeneration? = state.generation, code: Int? = null, width: Int? = null, height: Int? = null, candidate: Int? = null, retry: Boolean? = null) =
+        trace.add(point, token?.number, state.mode.name, code, width, height, candidate, retry)
     private val bindingIssues = java.util.ArrayDeque<BindingIssue>()
     fun bindingDiagnostics(): List<BindingIssue> = bindingIssues.toList()
     private fun noteBinding(point: BindingIssuePoint, nativeCode: Int? = null) {
@@ -263,6 +267,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         }
         if (selected == null) { fail(CameraError.NO_CAMERA, autoRetry = false); return }
         val token = state.generation ?: return
+        trace.begin(token.number); trace("BIND_BEGIN", token)
         try {
             check(selectedDescription?.capabilities?.generation == token)
             description = selectedDescription
@@ -281,21 +286,30 @@ class CameraCoordinator(context: Context) : CaptureSession {
             val previewBuilder = Preview.Builder().setDynamicRange(DynamicRange.SDR).setTargetRotation(rotation())
                 .setResolutionSelector(selector(if (state.mode == CameraMode.VIDEO) Size(1280, 720) else Size(1280, 960), state.mode == CameraMode.VIDEO))
             Camera2Interop.Extender(previewBuilder).setSessionCaptureCallback(measurementCallback(true))
+            Camera2Interop.Extender(previewBuilder).setDeviceStateCallback(object : android.hardware.camera2.CameraDevice.StateCallback() {
+                override fun onOpened(camera: android.hardware.camera2.CameraDevice) { main.execute { trace("DEVICE_OPENED", token) } }
+                override fun onDisconnected(camera: android.hardware.camera2.CameraDevice) { main.execute { trace("DEVICE_DISCONNECTED", token) } }
+                override fun onError(camera: android.hardware.camera2.CameraDevice, error: Int) { main.execute { trace("DEVICE_ERROR", token, error) } }
+                override fun onClosed(camera: android.hardware.camera2.CameraDevice) { main.execute { trace("DEVICE_CLOSED", token) } }
+            })
             Camera2Interop.Extender(previewBuilder).setSessionStateCallback(object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(session: CameraCaptureSession) { main.execute {
                     if (!usable(token)) return@execute
                     // Recorder can reactivate its encoder surface within the same CameraX binding.
                     // A mode/quality/surface rebind still creates a fresh generation.
                     if (configuredSession != null && configuredSession !== session && state.mode == CameraMode.PHOTO) { fail(CameraError.BIND_FAILED, point = BindingIssuePoint.SESSION_REPLACED); return@execute }
+                    trace("CONFIGURED", token)
                     configuredSession = session; observation?.configured(token); ready(token)
                 } }
-                override fun onConfigureFailed(session: CameraCaptureSession) { main.execute { if (usable(token)) fail(CameraError.BIND_FAILED, point = BindingIssuePoint.CONFIGURE_FAILED) } }
+                override fun onConfigureFailed(session: CameraCaptureSession) { main.execute { trace("CONFIGURE_FAILED", token); if (usable(token)) fail(CameraError.BIND_FAILED, point = BindingIssuePoint.CONFIGURE_FAILED) } }
+                override fun onClosed(session: CameraCaptureSession) { main.execute { trace("SESSION_CLOSED", token) } }
             })
             val preview = previewBuilder.build()
             val useCases = mutableListOf<androidx.camera.core.UseCase>(preview)
             if (state.mode == CameraMode.PHOTO) {
             val preferred = description!!.resolutions.ordinaryRequest(token)
                 ?: throw IllegalStateException("No bounded standard JPEG size")
+            trace("REQUEST_STILL", token, width = preferred.width, height = preferred.height)
             ui = ui.copy(resolutionInventory = description!!.resolutions, requestedPhotoDimensions = preferred)
             val captureBuilder = ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                 .setOutputFormat(ImageCapture.OUTPUT_FORMAT_JPEG).setJpegQuality(JpegCapturePolicy.JPEG_QUALITY)
@@ -310,14 +324,16 @@ class CameraCoordinator(context: Context) : CaptureSession {
             } else {
                 val info = provider.availableCameraInfos.first { Camera2CameraInfo.from(it).cameraId == selected.id }
                 useCases += video.build(info, rotation(), selected.id)
+                trace("REQUEST_VIDEO", token, candidate = video.ui.eligibleQualities.indexOf(video.ui.selectedQuality).takeIf { it >= 0 })
                 ui = ui.copy(resolutionInventory = description!!.resolutions, requestedPhotoDimensions = null)
             }
             this.preview = preview
             preview.setSurfaceProvider(main) { request ->
-                if (!usable(token)) { request.willNotProvideSurface(); return@setSurfaceProvider }
+                if (!usable(token)) { trace("STALE_SURFACE", token); request.willNotProvideSurface(); return@setSurfaceProvider }
+                trace("SURFACE_REQUEST", token, width = request.resolution.width, height = request.resolution.height)
                 if (surfaceSize != null && surfaceSize != request.resolution) { request.willNotProvideSurface(); fail(CameraError.BIND_FAILED, point = BindingIssuePoint.SURFACE_CHANGED); return@setSurfaceProvider }
                 surfaceSize = request.resolution
-                request.addRequestCancellationListener(main) { if (usable(token)) fail(CameraError.CAMERA_DISCONNECTED, point = BindingIssuePoint.SURFACE_CANCELLED) }
+                request.addRequestCancellationListener(main) { trace("SURFACE_CANCELLED", token); if (usable(token)) fail(CameraError.CAMERA_DISCONNECTED, point = BindingIssuePoint.SURFACE_CANCELLED) }
                 view.surfaceProvider.onSurfaceRequested(request)
                 ready(token)
             }
@@ -331,19 +347,29 @@ class CameraCoordinator(context: Context) : CaptureSession {
             }
             streamObserver = observer; view.previewStreamState.observe(owner, observer)
             val camera = provider.bindToLifecycle(owner, CameraSelector.Builder().addCameraFilter { infos -> infos.filter { Camera2CameraInfo.from(it).cameraId == selected.id } }.build(), *useCases.toTypedArray())
+            trace("BIND_RETURN", token)
+            if (!usable(token)) return
             boundCamera = camera
             val cameraStateObserver = Observer<androidx.camera.core.CameraState> { cameraState ->
+                trace("NATIVE_STATE", token, cameraState.error?.code)
                 if (!usable(token)) return@Observer
                 cameraState.error?.let { error ->
                     if (BindingErrorPolicy.awaitExistingDeadline(state.preview, error.type == androidx.camera.core.CameraState.ErrorType.RECOVERABLE))
                         noteBinding(BindingIssuePoint.NATIVE_RECOVERABLE_WAIT, error.code)
                     else fail(if (granted()) BindingErrorPolicy.failure(error.code == androidx.camera.core.CameraState.ERROR_STREAM_CONFIG) else CameraError.PERMISSION_REVOKED,
+                        autoRetry = BindingErrorPolicy.automaticRetry(error.type == androidx.camera.core.CameraState.ErrorType.CRITICAL,
+                            error.code == androidx.camera.core.CameraState.ERROR_STREAM_CONFIG, state.mode == CameraMode.VIDEO && video.alternativeBindingCandidate()),
                         point = BindingIssuePoint.NATIVE_ERROR, nativeCode = error.code)
                 }
             }
             cameraObserver = cameraStateObserver; camera.cameraInfo.cameraState.observe(owner, cameraStateObserver)
             handler.postDelayed({ if (usable(token) && state.preview == PreviewLifecycle.BINDING) fail(CameraError.BIND_FAILED, point = BindingIssuePoint.BIND_TIMEOUT) }, 12_000)
-        } catch (_: Exception) { fail(if (granted()) CameraError.BIND_FAILED else CameraError.PERMISSION_REVOKED, point = BindingIssuePoint.BIND_EXCEPTION) }
+        } catch (_: Exception) {
+            // A synchronous observer may have already failed/released this generation.
+            // Its enclosing bind exception must not fail or consume a retry of a newer one.
+            if (usable(token)) fail(if (granted()) CameraError.BIND_FAILED else CameraError.PERMISSION_REVOKED, point = BindingIssuePoint.BIND_EXCEPTION)
+            else trace("STALE_BIND_EXCEPTION", token)
+        }
     }
     private fun selector(size: Size, video: Boolean = false) = ResolutionSelector.Builder()
         .setAspectRatioStrategy(if (video) AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY else AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
@@ -353,6 +379,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         val previewSize = surfaceSize ?: return
         val output = if (state.mode == CameraMode.PHOTO) imageCapture?.resolutionInfo?.resolution else video.useCase?.resolutionInfo?.resolution
         output ?: return
+        trace("NEGOTIATED_OUTPUT", token, width = output.width, height = output.height)
         val configuration = SessionConfiguration(setOf(
             StreamSpec(OutputFormat.PRIVATE_PREVIEW, previewSize.width, previewSize.height, StreamRole.PREVIEW),
             if (state.mode == CameraMode.PHOTO) StreamSpec(OutputFormat.JPEG, output.width, output.height, StreamRole.STILL)
@@ -440,6 +467,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
     private fun fail(error: CameraError, autoRetry: Boolean = true, point: BindingIssuePoint = BindingIssuePoint.UNSPECIFIED, nativeCode: Int? = null) {
         if (disposed) return
         noteBinding(point, nativeCode)
+        trace("FAILURE", code = nativeCode, retry = autoRetry && state.retriesRemaining > 0)
         if (error == CameraError.BIND_FAILED && state.mode == CameraMode.VIDEO && !state.video.busy)
             ui.selected?.let(video::bindingFailed)
         if (state.generation == null) send(CameraEvent.Open(granted(), generation("unselected")))
@@ -451,6 +479,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         }
     }
     private fun release() {
+        trace("RELEASE_BEGIN", binding ?: state.generation)
         extensionDiscovery.invalidate()
         openVersion++; opening = false
         controlVersion++
@@ -460,6 +489,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         val oldPreview = preview; val oldCapture = imageCapture; val oldVideo = video.useCase
         preview = null; imageCapture = null; boundCamera = null
         runCatching { provider?.unbind(*listOfNotNull(oldPreview, oldCapture, oldVideo).toTypedArray()) }
+        trace("UNBIND_RETURN")
         video.unbound()
         frames.reset(null); responsiveness.stop()
         ui = ui.copy(capabilities = null, controlsBusy = false, flashOn = false, previewDimensions = null, photoDimensions = null, focusFeedback = FocusFeedback.IDLE, resolutionInventory = null, requestedPhotoDimensions = null, extensions = null, professional = null)
