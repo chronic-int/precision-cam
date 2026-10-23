@@ -18,6 +18,11 @@ import org.junit.runner.RunWith
 /** Actual Compose semantics, bounds, input and native Recorder; only the guarded test emulator. */
 @RunWith(AndroidJUnit4::class)
 class ObsidianUiTest {
+    private var probe: RuntimeThreadProbe? = null
+    @JvmField @org.junit.Rule val threadProbe = object : org.junit.rules.TestWatcher() {
+        override fun starting(description: org.junit.runner.Description) { probe = RuntimeThreadProbe(description.methodName) }
+        override fun finished(description: org.junit.runner.Description) { probe?.close(); probe = null }
+    }
     private var activeScenario: ActivityScenario<MainActivity>? = null
     private val instrument = InstrumentationRegistry.getInstrumentation()
     private val context = instrument.targetContext

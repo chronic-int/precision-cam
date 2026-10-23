@@ -23,6 +23,11 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class VideoRuntimeTest {
+    private var probe: RuntimeThreadProbe? = null
+    @JvmField @org.junit.Rule val threadProbe = object : org.junit.rules.TestWatcher() {
+        override fun starting(description: org.junit.runner.Description) { probe = RuntimeThreadProbe(description.methodName) }
+        override fun finished(description: org.junit.runner.Description) { probe?.close(); probe = null }
+    }
     @Test fun immediateStopAndRepeatedTapsNeverStartAfterCancellation() {
         permission(Manifest.permission.CAMERA, true)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -69,6 +74,7 @@ class VideoRuntimeTest {
         tokens.forEach { token -> listOf("videos/$token.mp4", "video-journal/$token.json").forEach { java.io.File(context.filesDir, it).delete() } }
     }
     @Test fun silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions() {
+        probe?.step("ENTRY")
         permission(Manifest.permission.CAMERA, true)
         assertEquals("Harness must reset microphone permission outside instrumentation", android.content.pm.PackageManager.PERMISSION_DENIED,
             androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO))
@@ -76,44 +82,54 @@ class VideoRuntimeTest {
         val uris = mutableSetOf<Uri>()
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                probe?.step("PHOTO_BASELINE")
                 val photo = await(scenario, "Photo baseline", ::ready)
+                probe?.step("VIDEO_BIND")
                 scenario.onActivity { controller(it).selectMode(CameraMode.VIDEO) }
                 val video = await(scenario, "Video binding") { ready(it) && it.camera.mode == CameraMode.VIDEO }
                 assertNotEquals(photo.camera.generation, video.camera.generation)
                 assertNull(video.capabilities!!.baselineStillSession(com.precisioncam.core.device.OutputFormat.JPEG, video.camera.generation!!))
                 assertTrue(video.capabilities.sessions.single().configuration.isBaselineVideo())
                 assertFalse(video.recording.audioRequested); assertTrue(video.recording.qualities.isNotEmpty())
+                probe?.step("START")
                 scenario.onActivity { controller(it).startVideo() }
                 await(scenario, "Actual Recorder start") { it.camera.video.phase == RecordingState.RECORDING && it.recording.elapsedNanos > 500_000_000 }
                 val generation = snapshot(scenario).camera.generation
                 val current = snapshot(scenario)
                 current.capabilities?.controls?.zoom?.availableFor(generation!!)?.let { range ->
+                    probe?.step("ZOOM")
                     val ratio = minOf(range.maxRatio, range.minRatio + 0.25).toFloat()
                     scenario.onActivity { controller(it).setZoom(ratio) }
                     val adjusted = await(scenario, "Zoom during recording") { !it.controlsBusy && kotlin.math.abs(it.zoom - ratio) < 0.02f }
                     assertEquals(RecordingState.RECORDING, adjusted.camera.video.phase)
                 }
                 if (current.capabilities?.controls?.focus?.availableFor(generation!!)?.let { it.supportsTapAf || it.supportsTapAe } == true) {
+                    probe?.step("FOCUS")
                     scenario.onActivity { controller(it).centerFocus() }
                     val metered = await(scenario, "Metering during recording") { !it.controlsBusy && it.focusFeedback != FocusFeedback.WORKING }
                     assertEquals(RecordingState.RECORDING, metered.camera.video.phase)
                 }
+                probe?.step("PAUSE")
                 scenario.onActivity { val c = controller(it); c.selectMode(CameraMode.PHOTO); c.switchCamera(); c.takePhoto(); c.pauseVideo() }
                 val paused = await(scenario, "Native Pause") { it.camera.video.phase == RecordingState.PAUSED }
                 assertEquals(CameraMode.VIDEO, paused.camera.mode); assertEquals(generation, paused.camera.generation)
                 assertNull(paused.camera.photo.id)
+                probe?.step("RESUME")
                 scenario.onActivity { controller(it).resumeVideo() }
                 await(scenario, "Native Resume") { it.camera.video.phase == RecordingState.RECORDING }
                 Thread.sleep(900)
+                probe?.step("STOP")
                 scenario.onActivity { controller(it).stopVideo() }
                 val final = await(scenario, "MP4 publication") { !it.camera.video.busy && !it.recording.storageBusy }
                 assertTrue(final.camera.video.result.toString(), final.camera.video.result is RecordingResult.Published)
                 val uri = (final.camera.video.result as RecordingResult.Published).media.uri.value.let(Uri::parse); uris += uri
+                probe?.step("INSPECT")
                 val measured = VideoRepository(context).inspect(uri)
                 assertFalse(measured.hasAudio); assertTrue(measured.durationMillis > 0); assertTrue(measured.bytes > 0)
                 assertNotNull(final.recording.timings!!.requestToStartMillis)
                 assertNotNull(final.recording.timings!!.stopToFinalizeMillis)
                 assertNotNull(final.recording.timings!!.requestToPublicationMillis)
+                probe?.step("COMPOSITION")
                 val profiled = await(scenario, "Saved result composition") { it.recording.timings?.savedCompositionNanos != null }
                 val stages = profiled.recording.storageProfile!!.stages
                 assertEquals(1, stages.getValue(VideoStorageStage.PRIVATE_INSPECTION).calls)
@@ -121,11 +137,13 @@ class VideoRuntimeTest {
                     VideoStorageStage.PROVIDER_COMMIT, VideoStorageStage.JOURNAL_ACK)) assertEquals(1, stages.getValue(stage).calls)
                 assertNotNull(profiled.recording.timings!!.storageQueueMillis)
                 assertNotNull(profiled.recording.timings!!.acknowledgementToCompositionMillis)
+                probe?.step("FRAME_DECODE")
                 val decoder = MediaMetadataRetriever()
                 try {
                     decoder.setDataSource(context, uri)
                     val frame = decoder.getFrameAtTime(0); assertNotNull("MP4 must actually decode", frame); frame?.recycle()
                 } finally { decoder.release() }
+                probe?.step("PENDING_QUERY")
                 context.contentResolver.query(uri, arrayOf(android.provider.MediaStore.Video.Media.IS_PENDING), null, null, null).use {
                     assertNotNull(it); assertTrue(it!!.moveToFirst()); assertEquals(0, it.getInt(0))
                 }
@@ -137,14 +155,17 @@ class VideoRuntimeTest {
                     .put("finalize_storage_ms", final.recording.timings!!.finalizeToStorageResultMillis)
                     .put("publication_profile", com.precisioncam.app.feedback.VideoDiagnostics.create(profiled.recording)).toString())
                 val recordedElapsed = final.recording.elapsedNanos
+                probe?.step("REOPEN")
                 scenario.recreate()
                 val reopened = await(scenario, "Recreated Video") { ready(it) && it.camera.mode == CameraMode.VIDEO }
                 assertEquals("Rebinding must not erase actual saved clip duration", recordedElapsed, reopened.recording.elapsedNanos)
+                probe?.step("PHOTO_RETURN")
                 scenario.onActivity { controller(it).selectMode(CameraMode.PHOTO) }
                 await(scenario, "Return Photo") { ready(it) && it.camera.mode == CameraMode.PHOTO }
                 scenario.onActivity { controller(it).takePhoto() }
                 val saved = await(scenario, "Natural JPEG regression") { !it.captureInFlight && it.camera.photo.saving == MediaSavingState.PUBLISHED }
                 saved.lastPublished?.let { uris += it }; assertTrue(saved.measurements!!.saved!!.encodedPayloadPreserved)
+                probe?.step("SECOND_VIDEO")
                 scenario.onActivity { controller(it).selectMode(CameraMode.VIDEO) }
                 val reentered = await(scenario, "Second Video entry") { ready(it) && it.camera.mode == CameraMode.VIDEO }
                 assertEquals(RecordingState.IDLE, reentered.camera.video.phase)

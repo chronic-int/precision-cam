@@ -4,6 +4,52 @@ import json
 
 
 class LaboratoryHarnessTest(unittest.TestCase):
+    def test_partial_evidence_checkpoint_is_never_a_pass_and_retains_failed_cases(self):
+        import tempfile
+        from pathlib import Path
+        from run_android_laboratories import checkpoint_report
+        report=dict(status='PASS',runs=[dict(result=dict(status='FAIL'))])
+        with tempfile.TemporaryDirectory() as temp:
+            path=Path(temp)/'report.json';checkpoint_report(report,path)
+            stored=json.loads(path.read_text());self.assertFalse(stored['complete']);self.assertEqual('INCOMPLETE',stored['status'])
+            self.assertEqual('FAIL',stored['runs'][0]['result']['status'])
+            report['status']='FAIL';checkpoint_report(report,path,final=True)
+            self.assertTrue(json.loads(path.read_text())['complete']);self.assertEqual('FAIL',json.loads(path.read_text())['status'])
+
+    def test_failed_suite_can_retain_partial_virtual_images_but_pass_still_requires_all(self):
+        import tempfile,struct
+        from pathlib import Path
+        from run_android_laboratories import collect_ui_images,SCREENSHOTS
+        def pull(*parts):
+            p=Path(parts[-1])
+            if p.stem!=SCREENSHOTS[0]:raise RuntimeError('Authored missing-image fixture')
+            # Header classifier fixture, not a real screenshot or decoded image.
+            p.write_bytes(b'\x89PNG\r\n\x1a\n'+b'\0'*8+struct.pack('>II',100,200))
+        with tempfile.TemporaryDirectory() as temp:
+            images,missing=collect_ui_images(pull,'fixture',Path(temp),False)
+            self.assertEqual(1,len(images));self.assertEqual(len(SCREENSHOTS)-1,len(missing))
+            with self.assertRaises(RuntimeError):collect_ui_images(pull,'fixture',Path(temp),True)
+
+    def test_thread_probe_has_fixed_roles_and_code_frames_without_runtime_identifiers(self):
+        from run_android_laboratories import controlled_thread_probe
+        probe=dict(case=STABILITY_CASE,phase='ENTRY',threads=[dict(role='MAIN',state='RUNNABLE',frames=['android.os.BinderProxy#transactNative','OTHER'])])
+        self.assertEqual(probe,controlled_thread_probe(json.dumps(probe)))
+        for bad in [dict(probe,serial='private'),dict(probe,case='private/path'),dict(probe,phase='private'),dict(probe,threads=probe['threads']*4),dict(probe,threads=[dict(role='MAIN',state='RUNNABLE',frames=['/private/video.mp4'])])]:
+            self.assertIsNone(controlled_thread_probe(json.dumps(bad)))
+
+    def test_progress_status_preserves_inflight_and_bounded_probe_at_deadline(self):
+        probe=dict(case=STABILITY_CASE,phase='ENTRY',threads=[dict(role='TEST',state='WAITING',frames=['android.app.Instrumentation#waitForIdleSync'])])
+        raw=f'INSTRUMENTATION_STATUS: numtests=1\nINSTRUMENTATION_STATUS: class=com.precisioncam.app.ObsidianUiTest\nINSTRUMENTATION_STATUS: test={STABILITY_CASE}\nINSTRUMENTATION_STATUS_CODE: 1\n'
+        raw+=f'INSTRUMENTATION_STATUS: class=com.precisioncam.app.ObsidianUiTest\nINSTRUMENTATION_STATUS: test={STABILITY_CASE}\nINSTRUMENTATION_STATUS: p24_step=portrait:video_bind\nINSTRUMENTATION_STATUS_CODE: 2\n'
+        raw+=(f'INSTRUMENTATION_STATUS: p25_thread_probe={json.dumps(probe)}\nINSTRUMENTATION_STATUS_CODE: 2\n')*8
+        result=deadline_summary(raw,240)
+        self.assertEqual(STABILITY_CASE,result['last_inflight']['test']);self.assertEqual('portrait:video_bind',result['last_test_step'])
+        self.assertEqual([probe]*4,result['thread_probes']);self.assertEqual('BLOCKED',result['status'])
+        self.assertEqual(0,result['total'])
+        wrong=dict(probe,case='silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions')
+        raw+=f'INSTRUMENTATION_STATUS: p25_thread_probe={json.dumps(wrong)}\nINSTRUMENTATION_STATUS_CODE: 2\n'
+        self.assertEqual([probe]*4,deadline_summary(raw,240)['thread_probes'])
+
     def test_binding_trace_is_bounded_typed_and_has_no_identifiers(self):
         from run_android_laboratories import controlled_binding_trace
         item=dict(sequence=1,attempt=1,generation=2,point='UNBIND_RETURN',mode='PHOTO',code=None,width=1280,height=960,candidate=0,retry=False,native_state='CLOSED',camera_ordinal=0)

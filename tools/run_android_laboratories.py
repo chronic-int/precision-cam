@@ -13,10 +13,32 @@ import threading
 import time
 from apk_bundle import BUILD_TOOLS, manifest_policy, payload_policy, run, source_context
 
+VIDEO_STEPS={'ENTRY','PHOTO_BASELINE','VIDEO_BIND','START','ZOOM','FOCUS','PAUSE','RESUME','STOP','INSPECT','COMPOSITION','FRAME_DECODE','PENDING_QUERY','SWITCH','REOPEN','PHOTO_RETURN','SECOND_VIDEO','CLEANUP'}
+PROBE_CASES={'immediateStopAndRepeatedTapsNeverStartAfterCancellation','silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions','lifecycleInterruptsRecordingAndPreservesRecoverableOutputWithoutFalseSuccess','deniedMicrophoneDoesNotActivateAudioOrStartRecording','zzExplicitAudioOptInRecordsAnActualAudioTrack','carouselCapsuleRecordingAndSheetsStayTruthfulInBothOrientations','doubleFontScaleKeepsShutterAndSheetDismissAccessible'}
+
+def controlled_thread_probe(raw):
+    if not isinstance(raw,str) or len(raw)>12000:return None
+    try:value=json.loads(raw)
+    except ValueError:return None
+    if not isinstance(value,dict) or set(value)!={'case','phase','threads'} or type(value['phase']) is not str or value['phase'] not in VIDEO_STEPS:return None
+    if type(value['case']) is not str or value['case'] not in PROBE_CASES:return None
+    threads=value['threads']
+    if not isinstance(threads,list) or not 1<=len(threads)<=3:return None
+    roles=set()
+    for t in threads:
+        if not isinstance(t,dict) or set(t)!={'role','state','frames'}:return None
+        if type(t['role']) is not str or t['role'] not in {'MAIN','TEST','THUMBNAIL'} or t['role'] in roles:return None
+        roles.add(t['role'])
+        if type(t['state']) is not str or t['state'] not in {'NEW','RUNNABLE','BLOCKED','WAITING','TIMED_WAITING','TERMINATED'}:return None
+        if not isinstance(t['frames'],list) or len(t['frames'])>12:return None
+        if any(type(f) is not str or len(f)>240 or (f!='OTHER' and not re.fullmatch(r'(?:android|androidx|com\.precisioncam|kotlin|kotlinx|java|dalvik)\.[A-Za-z0-9_.$]+#[A-Za-z0-9_$<>-]+',f)) for f in t['frames']):return None
+    return value
+
 
 def summarize(output):
     cases, current, expected, failure_site, step, runtime = [], {}, 0, None, None, None
     binding_trace = None
+    video_step, thread_probes, active_name = None, [], None
     for line in output.splitlines():
         if line.startswith('INSTRUMENTATION_STATUS: '):
             key, _, value = line.removeprefix('INSTRUMENTATION_STATUS: ').partition('=')
@@ -25,9 +47,13 @@ def summarize(output):
             if key == 'p24_step' and re.fullmatch(r'(portrait|landscape):(layout|photo|settings|video_bind|recording|pause|resume|finalize|photo_return|catalog|planned_info)',value): step = value
             if key == 'p24_runtime': runtime = controlled_runtime(value)
             if key == 'p25_binding_trace': binding_trace = controlled_binding_trace(value)
+            if key == 'p25_video_step' and value in VIDEO_STEPS: video_step = value
+            if key == 'p25_thread_probe':
+                probe=controlled_thread_probe(value)
+                if probe is not None and probe['case']==active_name: thread_probes=(thread_probes+[probe])[-4:]
         elif line.startswith('INSTRUMENTATION_STATUS_CODE: '):
             code = int(line.split(': ', 1)[1])
-            if code != 1 and 'test' in current:
+            if code not in {1, 2} and 'test' in current:
                 case = {'class': current.get('class'), 'test': current['test'],
                         'status': 'PASS' if code == 0 else ('NOT RUN' if code in {-3, -4} else 'FAIL')}
                 if case['status'] == 'FAIL' and failure_site is not None:
@@ -36,10 +62,12 @@ def summarize(output):
                 if case['status'] == 'FAIL' and runtime is not None: case['runtime_at_failure'] = runtime
                 if runtime is not None and runtime['binding_issues']: case['binding_issues_observed'] = runtime['binding_issues']
                 if binding_trace is not None: case['binding_trace'] = binding_trace
+                if video_step is not None: case['last_video_step'] = video_step
+                if thread_probes: case['thread_probes'] = thread_probes
                 cases.append(case)
                 binding_trace = None
                 step = None; runtime = None
-            if code == 1: step = None; runtime = None; binding_trace = None
+            if code == 1: step = None; runtime = None; binding_trace = None; video_step = None; thread_probes = []; active_name = current.get('test')
             current = {}; failure_site = None
         elif failure_site is None and 'stack' in current:
             # Keep only an allowlisted project source frame. Never export assertion
@@ -98,19 +126,34 @@ def deadline_summary(output, seconds):
     if isinstance(output, bytes): output = output.decode('utf-8', errors='replace')
     output = output or ''
     result = summarize(output)
-    current, active = {}, None
+    current, active, video_step, probes, step, runtime, trace = {}, None, None, [], None, None, None
     for line in output.splitlines():
         if line.startswith('INSTRUMENTATION_STATUS: '):
             key, _, value = line.removeprefix('INSTRUMENTATION_STATUS: ').partition('=')
             if key in {'class', 'test'}: current[key] = value
+            if key=='p25_video_step' and active and value in VIDEO_STEPS:video_step=value
+            if key=='p25_thread_probe':
+                probe=controlled_thread_probe(value)
+                if probe is not None and active and probe['case']==active['test']:probes=(probes+[probe])[-4:]
+            if active and key=='p24_step' and re.fullmatch(r'(portrait|landscape):(layout|photo|settings|video_bind|recording|pause|resume|finalize|photo_return|catalog|planned_info)',value):step=value
+            if active and key=='p24_runtime':runtime=controlled_runtime(value)
+            if active and key=='p25_binding_trace':trace=controlled_binding_trace(value)
         elif line.startswith('INSTRUMENTATION_STATUS_CODE: '):
             code = line.removeprefix('INSTRUMENTATION_STATUS_CODE: ')
             allowed = re.fullmatch(r'com\.precisioncam\.(?:app|neurallab)\.[A-Za-z0-9_$]+Test', current.get('class', '')) and re.fullmatch(r'[A-Za-z][A-Za-z0-9_]{0,159}', current.get('test', ''))
-            active = dict(current) if code == '1' and allowed else None
+            if code=='1':
+                active=dict(current) if allowed else None
+                video_step,probes,step,runtime,trace=None,[],None,None,None
+            elif code in {'0','-1','-2','-3','-4'} and allowed:active=None;video_step,probes,step,runtime,trace=None,[],None,None,None
             current = {}
     # Even an OK trailer cannot turn a timed-out ADB/instrumentation invocation into PASS.
     result.update(status='BLOCKED', complete=False, reason='instrumentation deadline',
                   deadline_seconds=seconds, last_inflight=active)
+    if video_step is not None:result['last_video_step']=video_step
+    if probes:result['thread_probes']=probes
+    if step is not None:result['last_test_step']=step
+    if runtime is not None:result['runtime_at_deadline']=runtime
+    if trace is not None:result['binding_trace_at_deadline']=trace
     return result
 
 
@@ -125,6 +168,31 @@ CADENCE_KEYS = {'intervals','rejected_timestamps','median_gap_ms','p95_gap_ms','
 SCREENSHOTS = ('photo-portrait','photo-landscape','video-recording-portrait','video-recording-landscape',
     'video-paused-portrait','video-paused-landscape','video-finalized-portrait','video-finalized-landscape',
     'mode-library-portrait','mode-library-landscape','settings-landscape-scrolled','mode-library-landscape-scrolled','video-lifecycle-recovery')
+
+def checkpoint_report(report, output, final=False):
+    report['complete']=final
+    if not final:report['status']='INCOMPLETE'
+    output.parent.mkdir(parents=True,exist_ok=True)
+    partial=output.with_name(output.name+'.partial')
+    partial.write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
+    partial.replace(output)
+
+def collect_ui_images(command, package, folder, strict):
+    folder.mkdir(parents=True,exist_ok=True);images=[];missing=[]
+    for name in SCREENSHOTS:
+        path=folder/(name+'.png')
+        try:
+            command('pull',f'/sdcard/Android/data/{package}/files/p23-screenshots/{name}.png',path)
+            if not 24<=path.stat().st_size<=16*1024*1024:raise ValueError('Unexpected screenshot size')
+            data=path.read_bytes()
+            if data[:8]!=b'\x89PNG\r\n\x1a\n':raise ValueError('Expected unedited PNG evidence')
+            width,height=struct.unpack('>II',data[16:24])
+            if not (1<=width<=8192 and 1<=height<=8192):raise ValueError('Unexpected screenshot dimensions')
+            images.append({'filename':path.name,'sha256':hashlib.sha256(data).hexdigest(),'width':width,'height':height})
+        except (RuntimeError,ValueError,OSError):
+            if strict:raise
+            missing.append(name)
+    return images,missing
 
 
 def ui_capture_allowed(ci, avd, source, phase, storage_only):
@@ -291,6 +359,7 @@ def main():
             summary['required_cases_not_passed']=missing
         report['runs'].append({'kind':kind,'package':package,'result':summary,'observations':samples,
                               'instrumentation_deadline_seconds':deadline, 'instrumentation_elapsed_ms':elapsed})
+        checkpoint_report(report,args.output)
         success &= summary['status']=='PASS'
         if kind == 'lab' and args.ui_stability_repetitions:
             repeats = []
@@ -320,28 +389,23 @@ def main():
                         observation['private_virtual_scene_image']={'filename':path.name,'sha256':hashlib.sha256(data).hexdigest(),'width':width,'height':height}
                     except (RuntimeError,ValueError,OSError): observation['private_virtual_scene_image']='NOT AVAILABLE'
                 repeats.append(observation)
+                report['ui_stability'] = {'requested_repetitions':args.ui_stability_repetitions,'executed_repetitions':len(repeats),
+                    'fixture':'precision_p112 API29 virtual camera','repetitions':repeats,'root_cause_resolved':False}
+                checkpoint_report(report,args.output)
                 print(json.dumps({'ui_stability_iteration':index+1,'status':result['status']}),flush=True)
                 success &= result['status']=='PASS'
             report['ui_stability'] = {'requested_repetitions':args.ui_stability_repetitions,
                 'executed_repetitions':len(repeats),'fixture':'precision_p112 API29 virtual camera',
                 'repetitions':repeats,'root_cause_resolved':False}
-        if kind == 'lab' and args.capture_ui and summary['status'] == 'PASS':
+        if kind == 'lab' and args.capture_ui:
             folder = args.output.parent / 'screenshots'; folder.mkdir(parents=True, exist_ok=True)
-            images = []
-            for name in SCREENSHOTS:
-                path = folder / (name + '.png')
-                command('pull',f'/sdcard/Android/data/{package}/files/p23-screenshots/{name}.png',path)
-                if not 24 <= path.stat().st_size <= 16 * 1024 * 1024: raise ValueError('Unexpected screenshot size')
-                data = path.read_bytes()
-                if data[:8] != b'\x89PNG\r\n\x1a\n': raise ValueError('Expected unedited PNG evidence')
-                width,height = struct.unpack('>II',data[16:24])
-                if not (1 <= width <= 8192 and 1 <= height <= 8192): raise ValueError('Unexpected screenshot dimensions')
-                images.append({'filename':path.name,'sha256':hashlib.sha256(data).hexdigest(),'width':width,'height':height})
+            images,missing=collect_ui_images(command,package,folder,summary['status']=='PASS')
             report['ui_evidence'] = {'scope':'fixed private CI virtual-scene emulator only; no physical/private photographs', 'commit_sha':provenance['commit_sha'],
-                'app_apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(), 'test_apk_sha256':hashlib.sha256(test_apk.read_bytes()).hexdigest(), 'images':images}
+                'app_apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(), 'test_apk_sha256':hashlib.sha256(test_apk.read_bytes()).hexdigest(), 'images':images,
+                'missing_images':missing,'full_suite_passed':summary['status']=='PASS'}
+            checkpoint_report(report,args.output)
     report['status']='PASS' if success else 'FAIL'
-    args.output.parent.mkdir(parents=True,exist_ok=True)
-    args.output.write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
+    checkpoint_report(report,args.output,final=True)
     print(json.dumps({'status':report['status'],'source_commit':provenance['commit_sha'],
         'source_dirty':provenance['source_dirty'],'results':[{r['kind']:r['result']['status']} for r in report['runs']]},indent=2))
     return 0 if success else 1
