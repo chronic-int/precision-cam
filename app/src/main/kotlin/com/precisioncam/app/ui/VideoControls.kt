@@ -23,8 +23,8 @@ import com.precisioncam.core.camera.*
 import com.precisioncam.core.video.*
 import java.util.Locale
 
-@Composable internal fun VideoCaptureDeck(model: CameraUiState, controller: CameraCoordinator, landscape: Boolean,
-    ready: Boolean, review: () -> Unit) {
+@Composable internal fun VideoCaptureDeck(model: CameraUiState, controller: CameraCoordinator, owner: androidx.lifecycle.LifecycleOwner, landscape: Boolean,
+    ready: Boolean, review: () -> Unit, recovery: () -> Unit) {
     val phase = model.camera.video.phase
     if (phase == RecordingState.FINALIZED && model.recording.timings?.savedCompositionNanos == null) {
         model.recording.timings?.requestNanos?.let { request -> SideEffect { controller.videoSavedComposition(request) } }
@@ -41,10 +41,7 @@ import java.util.Locale
                 enabled = !model.recording.controlPending) { if (phase == RecordingState.PAUSED) controller.resumeVideo() else controller.pauseVideo() }
         } else CamIconButton("Switch", CameraGlyph.SWITCH, enabled = start && model.choices.size > 1) { controller.switchCamera() }
     }
-    val gallery: @Composable () -> Unit = {
-        CamIconButton("Review video", CameraGlyph.GALLERY, enabled = !model.camera.video.busy && !model.recording.storageBusy &&
-            (model.recording.lastPublished != null || model.recording.retained.isNotEmpty()), action = review)
-    }
+    val gallery: @Composable () -> Unit = { VideoGallery(model, owner, review, recovery) }
     if (landscape) Column(Modifier.width(104.dp).fillMaxHeight().background(CamColors.Base).padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) { secondary(); button(); gallery() }
     else Row(Modifier.fillMaxWidth().height(112.dp).padding(horizontal = 16.dp).background(CamColors.Base),

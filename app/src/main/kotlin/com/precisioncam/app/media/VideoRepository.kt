@@ -233,6 +233,12 @@ class VideoRepository(context: Context) {
             }
         }
     }
+    /** Receipt-only lookup, bounded to avoid a thumbnail scanning unlimited journal entries.
+     * It never enumerates Gallery or opens an original; a miss keeps the review icon. */
+    fun ownsPublishedThumbnail(uri: Uri): Boolean {
+        worker()
+        return tokens().take(256).any { token -> runCatching { read(token).optString("published") == uri.toString() }.getOrDefault(false) }
+    }
     fun lastPublished(): Uri? { worker(); return tokens().mapNotNull { token -> runCatching { read(token) }.getOrNull() }
         .filter { it.has("published") }.maxByOrNull { it.optLong("created") }?.getString("published")?.toUri() }
     fun privateViewUri(token: String): Uri = FileProvider.getUriForFile(app, "${app.packageName}.retained", file(token))

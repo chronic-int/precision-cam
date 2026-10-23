@@ -45,32 +45,28 @@ internal fun navigationEnabled(model: CameraUiState) = !model.camera.photo.busy 
 
 @Composable internal fun TopInstrumentCapsule(model: CameraUiState, interactive: Boolean, flash: Boolean,
     toggleFlash: () -> Unit, settings: () -> Unit) {
-    if (model.camera.mode == CameraMode.VIDEO && model.camera.video.busy) { VideoRecordingHud(model); return }
+    if (model.camera.mode == CameraMode.VIDEO && model.camera.video.busy && model.camera.preview != PreviewLifecycle.ERROR) { VideoRecordingHud(model); return }
     val active = model.camera.preview == PreviewLifecycle.ACTIVE
+    val large = LocalDensity.current.fontScale > 1.4f
     val telemetry = when {
-        !active -> "${model.camera.preview.name.replace('_', ' ')}"
+        model.camera.preview == PreviewLifecycle.ERROR -> stringResource(R.string.session_error)
+        model.camera.preview == PreviewLifecycle.AWAITING_PERMISSION -> stringResource(R.string.session_permission)
+        model.camera.preview in setOf(PreviewLifecycle.BINDING, PreviewLifecycle.DISCOVERING) -> stringResource(R.string.session_connecting)
+        !active -> stringResource(R.string.session_not_ready)
         model.camera.mode == CameraMode.VIDEO -> "VIDEO · ${model.recording.selectedQuality ?: "SDR"}"
-        else -> model.photoDimensions?.let { String.format(Locale.ROOT, "NATURAL · JPEG · %.1f MP", it.pixels / 1_000_000.0) } ?: "NATURAL"
+        else -> model.photoDimensions?.let { String.format(Locale.ROOT, if (large) "NATURAL · %.1f MP" else "NATURAL · JPEG · %.1f MP", it.pixels / 1_000_000.0) } ?: "NATURAL"
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.Center) {
-        Row(Modifier.widthIn(max = 360.dp).heightIn(min = CamMetrics.TouchTarget)
-            .background(CamColors.Glass, RoundedCornerShape(CamMetrics.CapsuleRadius))
-            .border(1.dp, CamColors.Hairline, RoundedCornerShape(CamMetrics.CapsuleRadius)),
-            verticalAlignment = Alignment.CenterVertically) {
-            if (flash) CamIconButton(stringResource(if (model.flashOn) R.string.flash_on else R.string.flash_off),
-                if (model.flashOn) CameraGlyph.FLASH else CameraGlyph.FLASH_OFF, enabled = interactive,
-                color = if (model.flashOn) CamColors.Gold else CamColors.Ink, action = toggleFlash)
-            else Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                Text(if (BuildConfig.EXPERIMENTAL_BUILD) stringResource(R.string.lab_build_label) else "DEV", color = CamColors.Amber, style = CamTelemetry.copy(fontSize = 10.sp))
-            }
-            Column(Modifier.weight(1f, fill = false).padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(telemetry, style = CamTelemetry.copy(fontSize = 11.sp), color = CamColors.Ink,
-                    modifier = Modifier.semantics { contentDescription = if (active && model.camera.mode == CameraMode.PHOTO) "Bound JPEG $telemetry" else telemetry })
-                if (flash && BuildConfig.EXPERIMENTAL_BUILD) Text(stringResource(R.string.lab_build_label), color = CamColors.Amber, style = CamTelemetry.copy(fontSize = 8.sp))
-            }
-            CamIconButton(stringResource(R.string.quick_settings), CameraGlyph.CHEVRON,
-                enabled = !model.camera.video.busy && !model.captureInFlight, action = settings)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
+        .heightIn(min = CamMetrics.TouchTarget).background(CamColors.Glass, RoundedCornerShape(CamMetrics.CapsuleRadius))
+        .border(1.dp, CamColors.Hairline, RoundedCornerShape(CamMetrics.CapsuleRadius)), verticalAlignment = Alignment.CenterVertically) {
+        if (flash) CamIconButton(stringResource(if (model.flashOn) R.string.flash_on else R.string.flash_off),
+            if (model.flashOn) CameraGlyph.FLASH else CameraGlyph.FLASH_OFF, enabled = interactive, action = toggleFlash)
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(telemetry, style = CamTelemetry.copy(fontSize = 11.sp), color = CamColors.Ink)
+            Text(if (BuildConfig.EXPERIMENTAL_BUILD) stringResource(R.string.lab_build_label) else "DEV", color = CamColors.Amber, style = CamTelemetry.copy(fontSize = 10.sp))
         }
+        CamIconButton(stringResource(R.string.quick_settings), CameraGlyph.CHEVRON,
+            enabled = !model.camera.video.busy && !model.captureInFlight, action = settings)
     }
 }
 
@@ -221,22 +217,29 @@ internal fun modeTitle(mode: CameraMode) = when (mode) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 pair.forEach { descriptor ->
                     val active = descriptor.implementation == ModeImplementation.IMPLEMENTED
+                    val readiness = ModeReadinessPolicy.resolve(descriptor.identity, model.camera,
+                        model.controlsBusy || model.ioBusy || model.captureInFlight || model.recording.storageBusy)
+                    val readinessLabel = stringResource(when (readiness) {
+                        ModeReadiness.ACTIVE -> R.string.mode_active; ModeReadiness.BINDING -> R.string.mode_binding
+                        ModeReadiness.READY_TO_SWITCH -> R.string.mode_switch; ModeReadiness.BLOCKED -> R.string.mode_blocked
+                        ModeReadiness.UNAVAILABLE -> R.string.mode_unavailable; ModeReadiness.PLANNED -> R.string.mode_planned
+                    })
                     Column(Modifier.weight(1f).heightIn(min = 96.dp)
                         .background(CamColors.Container, RoundedCornerShape(CamMetrics.CardRadius))
                         .border(1.dp, CamColors.Hairline, RoundedCornerShape(CamMetrics.CardRadius))
                         .clickable(enabled = if (active) navigationEnabled(model) else true, role = Role.Button) {
                             if (active) { select(descriptor.identity); dismiss() } else explanation = descriptor.identity
-                        }.semantics { if (!active) contentDescription = "About ${modeTitle(descriptor.identity)} — Planned" }
+                        }.semantics { stateDescription = readinessLabel; if (!active) contentDescription = "About ${modeTitle(descriptor.identity)} — Planned" }
                         .padding(14.dp)) {
                         Text(modeTitle(descriptor.identity), fontWeight = FontWeight.SemiBold, color = if (active) CamColors.Ink else CamColors.Secondary)
                         Spacer(Modifier.height(6.dp))
-                        Text(if (active) "Session required" else "Planned · not active", style = MaterialTheme.typography.bodySmall,
+                        Text(readinessLabel, style = MaterialTheme.typography.bodySmall,
                             color = if (active) CamColors.Sage else CamColors.Secondary)
                         val kind = when (descriptor.identity) { CameraMode.PORTRAIT -> OemExtension.BOKEH; CameraMode.NIGHT -> OemExtension.NIGHT; else -> null }
                         if (kind != null) {
                             val availability = model.camera.generation?.let { model.extensions?.observation(kind, it)?.availability }
                             Text(when (availability) {
-                                ExtensionAvailability.UNSUPPORTED -> "OEM route unavailable on this camera"
+                                ExtensionAvailability.UNSUPPORTED -> stringResource(R.string.oem_absent_planned)
                                 ExtensionAvailability.ADVERTISED_BIND_REQUIRED -> "OEM reports support · capture not qualified"
                                 ExtensionAvailability.RUNTIME_UNAVAILABLE -> "OEM extension runtime unavailable"
                                 ExtensionAvailability.QUERY_FAILED -> "Capability query failed"
@@ -285,7 +288,15 @@ internal fun modeTitle(mode: CameraMode) = when (mode) {
                         enabled = enabled && quality in model.recording.eligibleQualities, label = { Text(quality) })
                 }
             }
-            Text("${model.recording.qualityReason?.name?.replace('_', ' ') ?: "Awaiting capabilities"}. Advertised profiles require a successful session; no FPS or stabilization guarantee.", style = MaterialTheme.typography.bodySmall, color = CamColors.Secondary)
+            Text(stringResource(when (model.recording.qualityReason) {
+                com.precisioncam.core.video.QualitySelectionReason.BALANCED_CANDIDATE -> R.string.video_quality_balanced
+                com.precisioncam.core.video.QualitySelectionReason.RESOURCE_FALLBACK -> R.string.video_quality_resource
+                com.precisioncam.core.video.QualitySelectionReason.EXPLICIT -> R.string.video_quality_requested
+                com.precisioncam.core.video.QualitySelectionReason.REQUEST_UNAVAILABLE -> R.string.video_quality_fallback
+                com.precisioncam.core.video.QualitySelectionReason.NO_SAFE_CANDIDATE -> R.string.video_quality_none
+                null -> R.string.video_quality_pending
+            }), style = MaterialTheme.typography.bodySmall, color = CamColors.Secondary)
+            Text(stringResource(R.string.video_quality_disclaimer), style = MaterialTheme.typography.bodySmall, color = CamColors.Secondary)
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Microphone", Modifier.weight(1f))
                 Switch(model.recording.audioRequested, { if (it) requestAudio() else controller.setVideoAudio(false) }, enabled = enabled,

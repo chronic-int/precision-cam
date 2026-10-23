@@ -19,3 +19,11 @@ Local: configuration/isolation,206 JVM tests,57 Python tests, Lab + instrumentat
 ## Checkpoints B/C/D
 
 Implementation and final source-bound evidence will be appended after the independently verified increments. All current P2.4 physical gaps remain unqualified.
+
+## Checkpoint B — Obsidian Optics2.1
+
+Implemented six refinements in production Compose: runtime-derived mode readiness, width-adaptive identity capsule, resource/localized video-quality provenance, rounded ratio-only zoom semantics, separate live/historical telemetry, and a lifecycle-aware published-video thumbnail with independent retained-media recovery. OEM extension absence does not declare computational modes impossible. Idle Video never says REC. The failed-camera capsule has priority over recording/loading decoration.
+
+Thumbnail work uses a dedicated single decoder with one pending slot,128px output,32MiB managed headroom admission, a2.1MP codec input ceiling and5s cooperative deadline. It requires an app-private publication receipt and never enumerates Gallery. There is no global/disk bitmap cache. API23–26 retains an honest review icon because bounded scaled frame extraction is unavailable. API27–28 native decode cannot be forcibly preempted; late results are discarded and another decoder cannot overlap. Current published and retained media expose separate actions.
+
+Local configuration/isolation,208 JVM tests,57 Python tests and all three camera APK variants plus instrumentation compilation PASS. The first UI compile failed on a mistaken icon helper name and was corrected. A local Lint invocation on a superseded working snapshot was deliberately interrupted after prolonged analysis under host memory pressure (less than400MiB physical RAM free); that invocation is NOT a PASS or proof of an application defect. Subsequent current-source compilation passed. Exact-source CI Lint and native layout/thumbnail gates remain pending; design completion is not qualification.

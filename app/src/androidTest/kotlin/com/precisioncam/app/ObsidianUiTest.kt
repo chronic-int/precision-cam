@@ -156,7 +156,8 @@ class ObsidianUiTest {
                     assertEquals("Decorative settings must not rebind", first.camera.generation, snapshot(scenario).camera.generation)
                     progress(direction, "video_bind")
                     modeAction("Switch to Video")
-                    await(scenario) { ready(it) && it.camera.mode == CameraMode.VIDEO }
+                    val videoReady = await(scenario) { ready(it) && it.camera.mode == CameraMode.VIDEO }
+                    assertNotEquals("An automatic rebind is not an explicit preference", QualitySelectionReason.EXPLICIT, videoReady.recording.qualityReason)
                     click("Record silent video")
                     progress(direction, "recording")
                     await(scenario) { it.camera.video.phase == RecordingState.RECORDING && it.recording.elapsedNanos > 500_000_000 }
@@ -184,7 +185,9 @@ class ObsidianUiTest {
                     target(context.getString(R.string.take_photo))
                     progress(direction, "catalog")
                     modeAction("Open camera modes")
-                    find("Camera modes"); find("Planned · not active")
+                    find("Camera modes"); find(context.getString(R.string.mode_planned))
+                    find(context.getString(R.string.mode_active)); find(context.getString(R.string.mode_switch))
+                    assertFalse("Route implementation is not session evidence", nodes().any { it.text?.toString() == "Session required" })
                     EmulatedUiEvidence.capture("mode-library-$direction")
                     progress(direction, "planned_info")
                     click("About Portrait — Planned")

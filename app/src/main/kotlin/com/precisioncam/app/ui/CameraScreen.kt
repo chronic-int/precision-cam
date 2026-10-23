@@ -1,5 +1,6 @@
 package com.precisioncam.app.ui
 
+import java.util.Locale
 import android.graphics.Bitmap
 import android.net.Uri
 import android.view.HapticFeedbackConstants
@@ -57,6 +58,7 @@ import kotlin.math.roundToInt
     val view = LocalView.current
     val zoomLabel = stringResource(R.string.zoom_control)
     val evLabel = stringResource(R.string.ev_control)
+    val zoomState = stringResource(R.string.zoom_ratio_state, String.format(locale, "%.1f", model.zoom))
     var retainedOpen by remember { mutableStateOf(false) }
     var trayOpen by remember { mutableStateOf(false) }
     var infoOpen by remember { mutableStateOf(false) }
@@ -129,7 +131,7 @@ import kotlin.math.roundToInt
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     if (zoom != null && zoom.maxRatio > zoom.minRatio) TextButton(onClick = { zoomOpen = !zoomOpen; evOpen = false }, enabled = controlInput,
-                        modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Zoom ${model.zoom}" }) {
+                        modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = zoomLabel; stateDescription = zoomState }) {
                         Text(String.format(locale, "%.1f×", model.zoom), style = CamTelemetry, color = CamColors.Gold)
                     }
                     if (ev != null) TextButton(onClick = { evOpen = !evOpen; zoomOpen = false }, enabled = controlInput,
@@ -141,7 +143,7 @@ import kotlin.math.roundToInt
                     Text(stringResource(R.string.zoom_truth), style = MaterialTheme.typography.bodySmall)
                     Slider(value = (desiredZoom ?: model.zoom).coerceIn(zoom.minRatio.toFloat(), zoom.maxRatio.toFloat()),
                         onValueChange = { desiredZoom = it }, enabled = controlInput, valueRange = zoom.minRatio.toFloat()..zoom.maxRatio.toFloat(),
-                        modifier = Modifier.clearAndSetSemantics { contentDescription = zoomLabel
+                        modifier = Modifier.clearAndSetSemantics { contentDescription = zoomLabel; stateDescription = zoomState
                             progressBarRangeInfo = ProgressBarRangeInfo(model.zoom, zoom.minRatio.toFloat()..zoom.maxRatio.toFloat())
                             setProgress { if (controlInput) desiredZoom = it.coerceIn(zoom.minRatio.toFloat(), zoom.maxRatio.toFloat()); controlInput } })
                 }
@@ -156,9 +158,7 @@ import kotlin.math.roundToInt
             }
         }
         val deck: @Composable (Boolean) -> Unit = { vertical ->
-            if (model.camera.mode == CameraMode.VIDEO) VideoCaptureDeck(model, controller, vertical, ready) {
-                if (model.recording.retained.isNotEmpty()) videosOpen = true else model.recording.lastPublished?.let(review)
-            } else CaptureDeck(vertical, interactive, model.camera.photo.busy || model.captureInFlight,
+            if (model.camera.mode == CameraMode.VIDEO) VideoCaptureDeck(model, controller, owner, vertical, ready, { model.recording.lastPublished?.let(review) }, { videosOpen = true }) else CaptureDeck(vertical, interactive, model.camera.photo.busy || model.captureInFlight,
                 model.camera.photo.saving == MediaSavingState.WRITING || model.ioBusy,
                 thumbnailUri != null || model.retained.isNotEmpty(), model.retained.isNotEmpty(), thumbnail, model.choices.size,
                 shutter = { haptic(); controller.takePhoto() },
@@ -209,43 +209,24 @@ import kotlin.math.roundToInt
 @Composable private fun TechnicalPanel(model: CameraUiState, responsiveness: PreviewResponsiveness?, dismiss: () -> Unit) {
     AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(R.string.technical_info)) }, text = {
         Column(Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("${stringResource(R.string.app_title)} ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-            Text(stringResource(R.string.alpha_notice), color = CamColors.Secondary)
-            Text(if (model.camera.mode == CameraMode.PHOTO) stringResource(R.string.natural_jpeg) else "VIDEO · CameraX Recorder · SDR", color = CamColors.Sage)
-            if (model.camera.mode == CameraMode.VIDEO) {
-                Text("Advertised qualities: ${model.recording.qualities.joinToString()}. Selected: ${model.recording.selectedQuality ?: "unknown"}. No frame rate or stabilization qualification.")
-                model.recording.measurement?.let { video -> Text("Last validated MP4: ${video.width} × ${video.height}; rotation ${video.rotation}°; ${video.durationMillis} ms; ${video.bytes} bytes; audio track ${video.hasAudio}; codec ${video.videoMime}.") }
-                model.recording.timings?.let { timing -> Text("Request → native start ${timing.requestToStartMillis ?: "unknown"} ms; stop → native finalize ${timing.stopToFinalizeMillis ?: "unknown"} ms; native finalize → storage result ${timing.finalizeToStorageResultMillis ?: "unknown"} ms. Preview cadence is measured independently.") }
-                model.recording.storageProfile?.let { Text(com.precisioncam.app.feedback.VideoDiagnostics.create(model.recording).toString(2), style = CamTelemetry.copy(fontSize = 11.sp)) }
-            }
-            Text("FIT_CENTER · no UI crop. Optical framing must be checked against the saved photo.")
-            Text("Preview ${model.previewDimensions?.let { "${it.width} × ${it.height}" } ?: "unknown"}; JPEG ${model.photoDimensions?.let { "${it.width} × ${it.height}" } ?: "unknown"}.")
-            Text("Ordinary JPEG request ${model.requestedPhotoDimensions?.let { "${it.width} × ${it.height}" } ?: "unknown"}; exploration ceiling 12.9 MP. Advertised high-resolution sizes are discovery only, not an enabled mode.")
-            Text("The front preview can be mirrored while the saved JPEG is unmirrored. Compare framing and orientation before relying on it.")
-            Text("Preview responsiveness snapshot (independent of shutter). UI callbacks and sensor results are separate proxies, not displayed frame rate.")
-            responsiveness?.let { Text(remember(it) { FeedbackReport.previewCadence(it).toString(2) }, style = CamTelemetry.copy(fontSize = 11.sp)) }
-            model.camera.generation?.let { current ->
-                Text(stringResource(when (model.capabilities?.facing) {
-                    com.precisioncam.core.device.Facing.FRONT -> R.string.front_camera
-                    com.precisioncam.core.device.Facing.BACK -> R.string.rear_camera
-                    else -> R.string.other_camera
-                }))
-                model.capabilities?.controls?.focus?.availableFor(current)?.let { Text("Focus: ${it.type}; minimum distance: ${it.minimumFocusDistanceDiopters ?: "unknown"} diopters. This is an advertised limit, not a measured subject distance.") }
-            }
-            Text("Last Photo capture (not a quality score)", style = MaterialTheme.typography.titleSmall)
-            model.extensions?.takeIf { it.generation == model.camera.generation }?.let { inventory ->
-                Text("OEM extension discovery — not capture qualification", color = CamColors.Sage)
-                inventory.observations.values.forEach { Text("${it.kind}: ${it.availability.name.replace('_', ' ')}", style = MaterialTheme.typography.bodySmall) }
-            }
+            Text("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            Text(stringResource(R.string.live_telemetry), color = CamColors.Sage, style = MaterialTheme.typography.titleSmall)
+            Text("${model.camera.mode} · ${model.camera.preview} · ${model.capabilities?.facing ?: "unknown"}")
+            Text("Preview ${model.previewDimensions ?: "unknown"}; bound still ${model.photoDimensions ?: "unknown"}. FIT_CENTER.")
+            Text("Thermal ${model.thermal}; applied zoom ${String.format(Locale.ROOT, "%.1f", model.zoom)}×. No verified optical lens routing.")
+            if (model.camera.mode == CameraMode.VIDEO) Text("Selected SDR candidate ${model.recording.selectedQuality ?: "unknown"}; no FPS/stabilization qualification.")
+            responsiveness?.let { Text(FeedbackReport.previewCadence(it).toString(2), style = CamTelemetry.copy(fontSize = 11.sp)) }
             model.professional?.takeIf { it.generation == model.camera.generation }?.let { pro ->
-                Text("Advertised professional controls — not applied settings", color = CamColors.Sage)
-                Text("Manual exposure ${pro.manualExposure?.let { "ISO ${it.minIso}–${it.maxIso}; ${it.minExposureNanos}–${it.maxExposureNanos} ns" } ?: "not reported"}; AE OFF ${pro.aeOff}; required request keys ${pro.manualSensorRequestKeys}.")
-                Text("Focus maximum ${pro.maximumFocusDiopters ?: "unknown"} diopters; calibration ${pro.focusCalibration}; AF OFF ${pro.afOff}. White balance presets ${pro.whiteBalancePresets.joinToString()}; AE/AWB locks ${pro.aeLock}/${pro.awbLock}.")
-                Text("RAW advertised ${pro.rawAdvertised}; ${pro.rawSizes.size} RAW_SENSOR output sizes. No DNG adapter or active Pro mode is claimed.")
+                Text("Advertised only, not applied: ISO ${pro.manualExposure?.minIso}–${pro.manualExposure?.maxIso}; AF OFF ${pro.afOff}; focus calibration ${pro.focusCalibration}; RAW sizes ${pro.rawSizes.size}.")
             }
+            HorizontalDivider(color = CamColors.Hairline)
+            Text(stringResource(R.string.capture_history), color = CamColors.Gold, style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.capture_history_notice), color = CamColors.Secondary)
             val value = model.measurements
-            if (value == null) Text("No measurements in this session.")
-            else Text(remember(value) { FeedbackReport.create(model, "", true, false).let { org.json.JSONObject(it).getJSONObject("last_capture_measurements").toString(2) } }, style = CamTelemetry.copy(fontSize = 11.sp))
+            if (value == null) Text(stringResource(R.string.capture_history_empty))
+            else Text(remember(value) { org.json.JSONObject(FeedbackReport.create(model, "", true, false)).getJSONObject("last_capture_measurements").toString(2) }, style = CamTelemetry.copy(fontSize = 11.sp))
+            model.recording.measurement?.let { video -> Text("Historical validated MP4: ${video.width} × ${video.height}; rotation ${video.rotation}°; ${video.durationMillis} ms; audio ${video.hasAudio}.") }
+            model.recording.timings?.let { Text("Historical request→start ${it.requestToStartMillis} ms; stop→finalize ${it.stopToFinalizeMillis} ms; finalize→storage ${it.finalizeToStorageResultMillis} ms.") }
         }
     }, confirmButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.close_panel)) } })
 }
