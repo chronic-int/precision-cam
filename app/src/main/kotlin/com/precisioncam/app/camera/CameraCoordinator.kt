@@ -491,7 +491,8 @@ class CameraCoordinator(context: Context) : CaptureSession {
         }
     }
     private fun release() {
-        trace("RELEASE_BEGIN", binding ?: state.generation)
+        val releasedGeneration = binding ?: state.generation
+        trace("RELEASE_BEGIN", releasedGeneration)
         extensionDiscovery.invalidate()
         openVersion++; opening = false
         controlVersion++
@@ -501,7 +502,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         val oldPreview = preview; val oldCapture = imageCapture; val oldVideo = video.useCase
         preview = null; imageCapture = null; boundCamera = null
         val unbound = runCatching { provider?.unbind(*listOfNotNull(oldPreview, oldCapture, oldVideo).toTypedArray()) }.isSuccess
-        trace(if (unbound) "UNBIND_RETURN" else "UNBIND_FAILED")
+        trace(if (unbound) "UNBIND_RETURN" else "UNBIND_FAILED", releasedGeneration)
         video.unbound()
         frames.reset(null); responsiveness.stop()
         ui = ui.copy(capabilities = null, controlsBusy = false, flashOn = false, previewDimensions = null, photoDimensions = null, focusFeedback = FocusFeedback.IDLE, resolutionInventory = null, requestedPhotoDimensions = null, extensions = null, professional = null)

@@ -25,6 +25,23 @@ class ObsidianUiTest {
         // Fixed test phases only. No UI labels, media locators or device identifiers.
         instrument.sendStatus(2, android.os.Bundle().apply { putString("p24_step", "$direction:$step") })
     }
+    private fun assertReleaseProvenance(raw: String) {
+        val trace = org.json.JSONArray(raw)
+        var release: org.json.JSONObject? = null
+        for (index in 0 until trace.length()) {
+            val event = trace.getJSONObject(index)
+            when (event.getString("point")) {
+                "RELEASE_BEGIN" -> release = event
+                "UNBIND_RETURN", "UNBIND_FAILED" -> {
+                    release?.let { begin ->
+                        for (field in listOf("generation", "attempt", "camera_ordinal", "mode"))
+                            assertEquals("Logical release must retain original $field", begin.get(field), event.get(field))
+                    }
+                    release = null
+                }
+            }
+        }
+    }
     private fun failureState(value: CameraUiState, captureFailure: Boolean = true) {
         activeScenario?.onActivity { activity -> instrument.sendStatus(2, android.os.Bundle().apply { putString("p25_binding_trace", camera(activity).bindingTrace()) }) }
         val issues = org.json.JSONArray()
@@ -197,6 +214,7 @@ class ObsidianUiTest {
                     assertEquals(CameraMode.PHOTO, snapshot(scenario).camera.mode)
                     click(context.getString(R.string.close_panel))
                 }
+                scenario.onActivity { assertReleaseProvenance(camera(it).bindingTrace()) }
                 failureState(snapshot(scenario), captureFailure = false)
             }
         } finally { generated.forEach { context.contentResolver.delete(it, null, null) } }
