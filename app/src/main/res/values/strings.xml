@@ -1,16 +1,10 @@
 <resources>
     <string name="app_name">Precision Cam Dev Preview</string>
-    <string name="app_title">Precision Cam</string>
-    <string name="alpha_notice">P2 · INTERNAL CAMERA ALPHA</string>
-    <string name="natural_jpeg">NATURAL · JPEG</string>
     <string name="photo_mode">PHOTO</string>
     <string name="take_photo">Take photo</string>
     <string name="capture_busy">Capture in progress; shutter unavailable</string>
     <string name="review_photo">Review</string>
     <string name="switch_camera">Switch</string>
-    <string name="front_camera">Front camera</string>
-    <string name="rear_camera">Rear camera</string>
-    <string name="other_camera">Selected camera</string>
     <string name="focus_center">Focus / meter center</string>
     <string name="meter_center">Meter center</string>
     <string name="flash_off">Flash off</string>

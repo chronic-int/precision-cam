@@ -20,6 +20,12 @@ Signer #1 certificate SHA-256 digest: """ + "ab" * 32 + "\n"
 
 
 class ApkPolicyTest(unittest.TestCase):
+    def test_localized_label_cannot_hide_the_coexistence_laboratory(self):
+        text = BADGING.replace('com.precisioncam.app', 'com.precisioncam.app.lab.p23').replace("versionCode='1'", "versionCode='8'").replace('0.0.1-p0-dev', '0.2.3-p2-lab-p23-dev').replace('Precision Cam Dev Preview', 'Precision Cam P2.3 Lab') + "uses-permission: name='android.permission.CAMERA'\n"
+        self.assertTrue(manifest_policy(text + "application-label-pt-PT:'Precision Cam P2.3 Lab'\n", '', 'labP23', 'p2')['localized_labels_verified'])
+        with self.assertRaises(ValueError):
+            manifest_policy(text + "application-label-pt-PT:'Precision Cam Dev Preview'\n", '', 'labP23', 'p2')
+
     def test_coexistence_manifest_identity_and_labelling_are_explicit(self):
         text = BADGING.replace('com.precisioncam.app', 'com.precisioncam.app.lab.p23').replace("versionCode='1'", "versionCode='8'").replace('0.0.1-p0-dev', '0.2.3-p2-lab-p23-dev').replace('Precision Cam Dev Preview', 'Precision Cam P2.3 Lab') + "uses-permission: name='android.permission.CAMERA'\n"
         self.assertEqual(manifest_policy(text, '', 'labP23', 'p2')['application_id'], 'com.precisioncam.app.lab.p23')

@@ -68,6 +68,9 @@ def manifest_policy(badging, xmltree, variant, phase="p0"):
     label = {"debug": "Precision Cam Dev Preview", "internalTesting": "Precision Cam Internal Preview",
              "lab": "Precision Cam Lab", "labP23": "Precision Cam P2.3 Lab", "neuralLab": "Precision CPU Control Lab", "denoiseLab": "Precision Denoiser Lab"}[variant]
     require(f"application-label:'{label}'" in badging.splitlines(), "Missing preview application label")
+    labels = re.findall(r"^application-label(?:-[^:]+)?:'([^']*)'$", badging, re.M)
+    if variant in {"lab", "labP23", "neuralLab", "denoiseLab"}:
+        require(all(value == label for value in labels), "Localized label hides laboratory identity")
     require(("application-debuggable" in badging.splitlines()) == debuggable, "Unexpected debuggable flag")
     test_only = re.search(r":testOnly\([^)]*\)=([^\s]+)", xmltree)
     require(test_only is None or test_only[1] in {"false", "0x00000000"}, "testOnly APK is unsuitable for ordinary installation")
@@ -93,7 +96,7 @@ def manifest_policy(badging, xmltree, variant, phase="p0"):
                     "Only Android's bounded implicit legacy read permission is allowed")
     abis = re.search(r"^native-code: (.+)$", badging, re.M)
     return {"application_id": app_id, "version_code": int(version_code), "version_name": version_name,
-            "min_sdk": min_sdk, "target_sdk": 37, "label": label, "debuggable": debuggable,
+            "min_sdk": min_sdk, "target_sdk": 37, "label": label, "localized_labels_verified": True, "debuggable": debuggable,
             "permissions": sorted(permissions), "native_abis": re.findall(r"'([^']+)'", abis[1]) if abis else []}
 
 
