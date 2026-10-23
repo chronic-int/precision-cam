@@ -353,6 +353,7 @@ def main():
             required |= {'aPlayableHeaderCannotAuthorizeLiveWriterReviewPublishOrExport','validInterruptedOriginalCanRecoverWithExactBytesAfterRepositoryRestart','lostCommitResponseIsReacknowledgedWithoutDuplicateOrPrematureDeletion'}
             required |= {'largeAuthoredContainerKeepsBothHashesAndOnePrivateInspection','changedPublishedRowCannotConsumeTheExactPrivateOriginal','ownPublishedAuthoredClipDecodesBoundedlyWithoutPublicationWorkerOrMain','arbitraryGalleryAndFileLocatorsAreNeverThumbnailSources','publishedAndPrivateRecoveryAreSeparateAccessibleActions'}
             required |= {'unsupportedExportCannotAcknowledgeOrConsumeAnyRetainedOriginal'}
+            required |= {'deletedOwnedPublicationFailsClosedWithoutNativeUriFallback'}
         passed={c['test'] for c in summary['tests'] if c['status']=='PASS'}
         missing=sorted(required-passed)
         if missing:

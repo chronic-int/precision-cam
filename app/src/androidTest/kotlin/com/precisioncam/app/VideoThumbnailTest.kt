@@ -33,4 +33,17 @@ class VideoThumbnailTest {
         for (uri in listOf("file:///private.mp4","content://third.party/video/1","content://media/external/video/media/9223372036854775807","content://media/external/images/media/1"))
             assertNull(VideoThumbnail.load(context, android.net.Uri.parse(uri)))
     }
+    @Test fun deletedOwnedPublicationFailsClosedWithoutNativeUriFallback() = runBlocking {
+        org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 29)
+        val repository=VideoRepository(context);val output=repository.prepare(false)
+        var uri:android.net.Uri?=null
+        try {
+            InstrumentationRegistry.getInstrumentation().context.assets.open("authored-gray-control.mp4").use {input->output.file.outputStream().use {input.copyTo(it)}}
+            val result=repository.finish(output.token,null).result as RecordingResult.Published
+            uri=android.net.Uri.parse(result.media.uri.value)
+            assertEquals(1,context.contentResolver.delete(uri,null,null))
+            assertTrue(repository.ownsPublishedThumbnail(uri))
+            kotlinx.coroutines.withTimeout(5_000) {assertNull(VideoThumbnail.load(context,uri))}
+        } finally {uri?.let {context.contentResolver.delete(it,null,null)};output.file.delete();java.io.File(context.filesDir,"video-journal/${output.token}.json").delete()}
+    }
 }
