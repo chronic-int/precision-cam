@@ -1,7 +1,76 @@
 <resources>
-    <string name="app_name">Precision Cam Dev Preview</string>
-    <string name="foundation_title">Precision Cam</string>
-    <string name="foundation_status">P0 · Development preview</string>
-    <string name="foundation_description">Camera preview, capture and processing are planned for a later milestone.</string>
-    <string name="foundation_notice">This foundation build does not access your camera, microphone or photos.</string>
+    <string name="app_name">Precision Cam</string>
+
+    <!-- Permission & Recovery -->
+    <string name="permission_camera_title">Camera Access Required</string>
+    <string name="permission_camera_rationale">Precision Cam needs camera access to display the optical viewfinder and capture photos or videos. All inspection, capture, and storage stay 100% on your device.</string>
+    <string name="permission_camera_permanently_denied">Camera access is turned off in Android Settings. Enable Camera permission to start the viewfinder.</string>
+    <string name="action_grant_camera">Grant Camera Access</string>
+    <string name="action_open_settings">Open App Settings</string>
+    <string name="privacy_assurance_badge">100% On-Device · No internet permission, no cloud uploads, no telemetry</string>
+
+    <string name="permission_audio_title">Microphone Access for Video</string>
+    <string name="permission_audio_rationale">Microphone access lets Precision Cam record an audio track alongside video. You can also record an acknowledged silent video without granting microphone permission.</string>
+    <string name="action_grant_audio">Grant Microphone</string>
+    <string name="action_record_silent">Record Silent Video</string>
+
+    <string name="state_discovering_camera">Inspecting verified camera capabilities…</string>
+    <string name="state_binding_session">Binding optical session…</string>
+    <string name="state_cooling_down_title">Thermal Protection Active</string>
+    <string name="state_cooling_down_body">Device temperature is critical. Camera capture is paused to protect your hardware and will resume automatically once cooled.</string>
+    <string name="state_no_camera_title">No Accessible Camera Detected</string>
+    <string name="state_no_camera_body">Android reported no accessible camera sensors on this device.</string>
+    <string name="state_error_camera_busy">Camera is currently in use by another app or system service.</string>
+    <string name="state_error_camera_disconnected">The active camera sensor was disconnected.</string>
+    <string name="state_error_bind_failed">No verified camera stream combination could be bound for this mode.</string>
+    <string name="state_error_storage_full">Device storage is full. Free space before capturing additional media.</string>
+    <string name="state_error_generic">Camera session encountered an unexpected hardware error.</string>
+    <string name="action_retry_camera">Try Again</string>
+    <string name="action_switch_primary">Switch to Primary Camera</string>
+
+    <!-- Modes & Deck Content Descriptions -->
+    <string name="mode_photo">PHOTO</string>
+    <string name="mode_video">VIDEO</string>
+    <string name="mode_pro">PRO</string>
+    <string name="mode_night">NIGHT</string>
+    <string name="mode_portrait">PORTRAIT</string>
+
+    <string name="cd_shutter_photo">Take photo</string>
+    <string name="cd_shutter_exposing">Capturing photo, hold steady</string>
+    <string name="cd_shutter_saving">Saving photo</string>
+    <string name="cd_shutter_disabled">Camera starting, shutter unavailable</string>
+    <string name="cd_record_start">Start video recording</string>
+    <string name="cd_record_starting">Starting video recording</string>
+    <string name="cd_record_stop">Stop video recording</string>
+    <string name="cd_record_finalizing">Finalizing video recording</string>
+    <string name="cd_switch_camera">Switch camera</string>
+    <string name="cd_open_gallery">Open recent captures and gallery</string>
+    <string name="cd_open_settings">Open camera settings and hardware diagnostics</string>
+    <string name="cd_flash_toggle">Cycle flash mode</string>
+    <string name="cd_timer_toggle">Cycle self-timer</string>
+    <string name="cd_profile_inspector">Inspect photo processing profile and fallback policy</string>
+    <string name="cd_quick_settings">Toggle quick settings tray</string>
+    <string name="cd_close_sheet">Close panel</string>
+    <string name="cd_zoom_in">Zoom in</string>
+    <string name="cd_zoom_out">Zoom out</string>
+    <string name="cd_reset_ev">Reset exposure compensation to zero</string>
+
+    <!-- Notifications & Status -->
+    <string name="status_photo_published">Photo saved to gallery</string>
+    <string name="status_photo_retained">Retained in private app storage (not yet in gallery)</string>
+    <string name="status_video_published">Video saved to gallery</string>
+    <string name="status_video_published_silent">Silent video saved to gallery</string>
+    <string name="status_video_finalizing">Finalizing video…</string>
+    <string name="status_af_ae_locked">AF/AE LOCKED</string>
+    <string name="status_recording_locked">VIDEO LOCKED</string>
+    <string name="status_thermal_severe">Warm · Baseline active</string>
+
+    <!-- Sheets -->
+    <string name="sheet_profile_title">Processing Profile &amp; Policy</string>
+    <string name="sheet_settings_title">Instrument Settings &amp; Diagnostics</string>
+    <string name="sheet_review_title">Session Captures &amp; Inspector</string>
+    <string name="action_export_saf">Export to Device Storage…</string>
+    <string name="action_open_photo_picker">Browse System Gallery</string>
+    <string name="action_share_media">Share</string>
+    <string name="action_export_diagnostics">Export Redacted v0.2 Report</string>
 </resources>

@@ -1,6 +1,6 @@
 {
-  "name": "Precision Cam Dev Preview",
-  "description": "Field-grade optical instrument Android camera architecture and P0 contract foundation preview.",
+  "name": "Precision Cam",
+  "description": "Field-grade optical instrument Android camera built on verified hardware capabilities, deterministic CameraReducer state machines, explicit PhotoPolicy profiles, Pro manual controls, and privacy-first local media pipelines.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
