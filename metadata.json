@@ -1,0 +1,6 @@
+{
+  "name": "Precision Cam Dev Preview",
+  "description": "Field-grade optical instrument Android camera architecture and P0 contract foundation preview.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

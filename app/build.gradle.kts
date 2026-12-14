@@ -23,8 +23,19 @@ android {
         versionCode = previewVersionCode
         versionName = previewVersionName
     }
+    signingConfigs {
+        create("debugConfig") {
+            storeFile = file("${rootDir}/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
     buildTypes {
-        getByName("debug") { versionNameSuffix = "-dev" }
+        getByName("debug") {
+            versionNameSuffix = "-dev"
+            signingConfig = signingConfigs.getByName("debugConfig")
+        }
         create("internalTesting") {
             initWith(getByName("release"))
             isDebuggable = false
