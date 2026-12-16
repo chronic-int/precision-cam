@@ -7,6 +7,7 @@ import androidx.camera.view.PreviewView
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.viewModelScope
+import com.precisioncam.app.R
 import com.precisioncam.app.media.MediaRepository
 import com.precisioncam.core.camera.AppliedProcessing
 import com.precisioncam.core.camera.CameraEffect
@@ -38,6 +39,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.lang.ref.WeakReference
 import java.util.UUID
 
 data class FocusReticleState(
@@ -86,6 +88,8 @@ data class CameraUiState(
     val recentCaptures: List<SessionCaptureItem> = emptyList(),
     val privateInventory: PrivateMediaInventory = PrivateMediaInventory(),
     val statusBannerText: String? = null,
+    val effectiveVideoHeight: Int? = null,
+    val capabilityNotice: CapabilityNotice? = null,
     val cameraPermissionPermanentlyDenied: Boolean = false,
     val noCameraHardware: Boolean = false,
 )
@@ -108,9 +112,10 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     )
     val uiState: StateFlow<CameraUiState> = _uiState.asStateFlow()
 
-    private var boundLifecycleOwner: LifecycleOwner? = null
-    private var boundPreviewView: PreviewView? = null
+    private var boundLifecycleOwnerRef: WeakReference<LifecycleOwner>? = null
+    private var boundPreviewViewRef: WeakReference<PreviewView>? = null
     private var generationCounter = 0L
+    private var sessionJob: Job? = null
     private var modeDebounceJob: Job? = null
     private var focusFadeJob: Job? = null
     private var timerJob: Job? = null
@@ -157,15 +162,38 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun attachPreviewHost(lifecycleOwner: LifecycleOwner, previewView: PreviewView) {
-        boundLifecycleOwner = lifecycleOwner
-        boundPreviewView = previewView
-        if (_uiState.value.cameraState.preview == PreviewLifecycle.BINDING) {
+        val prevView = boundPreviewViewRef?.get()
+        val prevOwner = boundLifecycleOwnerRef?.get()
+        boundLifecycleOwnerRef = WeakReference(lifecycleOwner)
+        boundPreviewViewRef = WeakReference(previewView)
+        if (_uiState.value.cameraState.preview == PreviewLifecycle.BINDING &&
+            (prevView !== previewView || prevOwner !== lifecycleOwner)
+        ) {
             bindCurrentSession()
         }
     }
 
+    fun detachPreviewHost(previewView: PreviewView) {
+        if (boundPreviewViewRef?.get() === previewView) {
+            boundPreviewViewRef = null
+            boundLifecycleOwnerRef = null
+        }
+    }
+
     fun onForeground(cameraPermissionGranted: Boolean) {
-        viewModelScope.launch {
+        val currentState = _uiState.value
+        val camState = currentState.cameraState
+        // Avoid duplicate opens when permission dialog closes and ON_RESUME fires immediately after
+        if (camState.foreground &&
+            camState.permissionGranted == cameraPermissionGranted &&
+            camState.preview in setOf(PreviewLifecycle.DISCOVERING, PreviewLifecycle.BINDING, PreviewLifecycle.ACTIVE) &&
+            currentState.discoveredCameras.isNotEmpty()
+        ) {
+            return
+        }
+
+        sessionJob?.cancel()
+        sessionJob = viewModelScope.launch {
             controller.ensureInitialized()
             val discovered = probe.discoverCameras()
             if (discovered.isEmpty()) {
@@ -185,14 +213,25 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
             }
 
             val nextGen = allocateNextGeneration(selectedId)
-            val transition = dispatchEvent(CameraEvent.Open(cameraPermissionGranted, nextGen))
-            if (transition is CameraTransition.Accepted && cameraPermissionGranted) {
-                runProbeAndBind(nextGen)
+            val events = CapabilityLogic.buildRecoveryEvents(
+                current = _uiState.value.cameraState,
+                permissionGranted = cameraPermissionGranted,
+                nextGeneration = nextGen,
+            )
+            var lastTransition: CameraTransition? = null
+            for (evt in events) {
+                lastTransition = dispatchEvent(evt)
+            }
+            if (lastTransition is CameraTransition.Accepted && cameraPermissionGranted) {
+                val activeGen = lastTransition.state.generation ?: nextGen
+                runProbeAndBind(activeGen)
             }
         }
     }
 
     fun onBackground() {
+        sessionJob?.cancel()
+        modeDebounceJob?.cancel()
         timerJob?.cancel()
         _uiState.update { it.copy(timerCountdownRemaining = 0) }
         dispatchEvent(CameraEvent.Backgrounded)
@@ -219,16 +258,27 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
 
     fun onRetryCamera() {
         val current = _uiState.value.cameraState
-        val cameraId = _uiState.value.activeCameraId ?: return
-        if (current.retriesRemaining > 0 && current.preview == PreviewLifecycle.ERROR) {
-            val transition = dispatchEvent(CameraEvent.Retry)
-            if (transition is CameraTransition.Accepted) {
-                val gen = transition.state.generation ?: allocateNextGeneration(cameraId)
-                viewModelScope.launch { runProbeAndBind(gen) }
-            }
-        } else {
-            // Re-open with a fresh generation on user-initiated recovery
+        val cameraId = _uiState.value.activeCameraId ?: run {
             onForeground(cameraPermissionGranted = current.permissionGranted)
+            return
+        }
+        sessionJob?.cancel()
+        sessionJob = viewModelScope.launch {
+            controller.ensureInitialized()
+            val nextGen = allocateNextGeneration(cameraId)
+            val events = CapabilityLogic.buildRecoveryEvents(
+                current = _uiState.value.cameraState,
+                permissionGranted = _uiState.value.cameraState.permissionGranted,
+                nextGeneration = nextGen,
+            )
+            var lastTransition: CameraTransition? = null
+            for (evt in events) {
+                lastTransition = dispatchEvent(evt)
+            }
+            if (lastTransition is CameraTransition.Accepted && lastTransition.state.permissionGranted) {
+                val activeGen = lastTransition.state.generation ?: nextGen
+                runProbeAndBind(activeGen)
+            }
         }
     }
 
@@ -283,6 +333,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                 proSettings = if (mode == CaptureMode.PRO) it.proSettings else ProManualSettings(),
             )
         }
+        refreshDerivedCapabilityState()
         modeDebounceJob?.cancel()
         modeDebounceJob = viewModelScope.launch {
             delay(120L)
@@ -394,7 +445,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                                     exifSummary = persistResult.exifSummary,
                                 ),
                             )
-                            showStatusBanner("Photo saved to gallery")
+                            showStatusBanner(getStringRes(R.string.status_photo_published))
                         }
                         is CaptureOutcome.Retained -> {
                             dispatchEvent(CameraEvent.MediaRetained(captureId, outcome.media))
@@ -409,7 +460,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                                     exifSummary = persistResult.exifSummary,
                                 ),
                             )
-                            showStatusBanner("Retained in private app storage — export required")
+                            showStatusBanner(getStringRes(R.string.status_photo_retained))
                         }
                         is CaptureOutcome.Failed -> {
                             dispatchEvent(CameraEvent.PhotoFailed(captureId, outcome.error))
@@ -429,10 +480,15 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         val state = _uiState.value
         val videoPhase = state.cameraState.video.phase
         if (videoPhase == RecordingState.RECORDING || videoPhase == RecordingState.STARTING) {
+            showStatusBanner(getStringRes(R.string.status_video_finalizing))
             dispatchEvent(CameraEvent.VideoStopRequested)
             return
         }
         if (state.cameraState.preview != PreviewLifecycle.ACTIVE || state.cameraState.video.busy || state.cameraState.photo.busy) {
+            return
+        }
+        if (state.capabilities?.videoProfiles.isNullOrEmpty()) {
+            showStatusBanner("Video recording unavailable: no supported encoder profiles on this camera")
             return
         }
         if (state.videoAudioEnabled && !hasAudioPermission) {
@@ -504,7 +560,13 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                                 hasAudio = result.hasAudio,
                             ),
                         )
-                        showStatusBanner(if (result.hasAudio) "Video saved to gallery" else "Silent video saved to gallery")
+                        showStatusBanner(
+                            if (result.hasAudio) {
+                                getStringRes(R.string.status_video_published)
+                            } else {
+                                getStringRes(R.string.status_video_published_silent)
+                            },
+                        )
                     }
                     is RecordingResult.Failed -> {
                         showStatusBanner("Recording ended: ${result.error.name}")
@@ -543,7 +605,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun onViewfinderTap(xPx: Float, yPx: Float, widthPx: Float, heightPx: Float, lockAfAe: Boolean) {
-        val pv = boundPreviewView ?: return
+        val pv = boundPreviewViewRef?.get() ?: return
         val caps = _uiState.value.capabilities
         val gen = _uiState.value.cameraState.generation ?: return
         val focusCap = caps?.controls?.focus?.availableFor(gen)
@@ -592,6 +654,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         val next = transform(prev)
         preferencesStore.save(next)
         _uiState.update { it.copy(preferences = next) }
+        refreshDerivedCapabilityState()
         val requiresRebind = prev.aspectRatio != next.aspectRatio ||
             prev.histogramEnabled != next.histogramEnabled ||
             prev.preferredVideoHeight != next.preferredVideoHeight
@@ -622,7 +685,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     fun buildDiagnosticJson(): String {
         val state = _uiState.value
         return mediaRepository.buildRedactedDiagnosticJson(
-            appVersion = "1.0.0",
+            appVersion = mediaRepository.resolveAppVersionName(),
             capabilities = state.capabilities,
             thermalState = state.thermalState,
             lastDecision = state.photoDecision,
@@ -630,21 +693,30 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun rebindWithFreshGeneration(cameraId: String) {
-        viewModelScope.launch {
-            if (_uiState.value.cameraState.preview !in setOf(PreviewLifecycle.CLOSED, PreviewLifecycle.SUSPENDED, PreviewLifecycle.AWAITING_PERMISSION)) {
-                dispatchEvent(CameraEvent.Backgrounded)
-            }
+        sessionJob?.cancel()
+        sessionJob = viewModelScope.launch {
             val nextGen = allocateNextGeneration(cameraId)
-            val openTransition = dispatchEvent(CameraEvent.Open(_uiState.value.cameraState.permissionGranted, nextGen))
-            if (openTransition is CameraTransition.Accepted && openTransition.state.permissionGranted) {
-                runProbeAndBind(nextGen)
+            val events = CapabilityLogic.buildRecoveryEvents(
+                current = _uiState.value.cameraState,
+                permissionGranted = _uiState.value.cameraState.permissionGranted,
+                nextGeneration = nextGen,
+            )
+            var lastTransition: CameraTransition? = null
+            for (evt in events) {
+                lastTransition = dispatchEvent(evt)
+            }
+            if (lastTransition is CameraTransition.Accepted && lastTransition.state.permissionGranted) {
+                val activeGen = lastTransition.state.generation ?: nextGen
+                runProbeAndBind(activeGen)
             }
         }
     }
 
     private suspend fun runProbeAndBind(generation: SessionGeneration) {
         val probed = probe.inspect(generation)
+        if (_uiState.value.cameraState.generation != generation) return
         _uiState.update { it.copy(capabilities = probed) }
+        refreshDerivedCapabilityState()
         val probeTransition = dispatchEvent(CameraEvent.ProbeCompleted(generation))
         if (probeTransition is CameraTransition.Accepted) {
             bindCurrentSession()
@@ -652,8 +724,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun bindCurrentSession() {
-        val owner = boundLifecycleOwner ?: return
-        val pv = boundPreviewView ?: return
+        val owner = boundLifecycleOwnerRef?.get() ?: return
+        val pv = boundPreviewViewRef?.get() ?: return
         val state = _uiState.value
         val gen = state.cameraState.generation ?: return
         val camId = state.activeCameraId ?: return
@@ -662,6 +734,12 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
             state.thermalState != ThermalState.SEVERE &&
             state.thermalState != ThermalState.CRITICAL
 
+        val effectiveHeight = CapabilityLogic.resolveEffectiveVideoHeight(
+            capabilities = state.capabilities,
+            preferredHeight = state.preferences.preferredVideoHeight,
+        )
+        val videoProfilesAvailable = effectiveHeight != null
+
         val ok = controller.bindSession(
             lifecycleOwner = owner,
             previewView = pv,
@@ -669,7 +747,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
             mode = state.captureMode,
             aspectRatio = state.preferences.aspectRatio,
             flashOption = state.flashOption,
-            preferredVideoHeight = state.preferences.preferredVideoHeight,
+            preferredVideoHeight = effectiveHeight ?: state.preferences.preferredVideoHeight,
+            videoProfilesAvailable = videoProfilesAvailable,
             enableHistogram = enableHistogram,
             targetRotation = currentSurfaceRotation,
             onHistogramBins = { bins -> _uiState.update { it.copy(histogramBins = bins) } },
@@ -715,21 +794,47 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun refreshPhotoDecision() {
         val state = _uiState.value
-        val caps = state.capabilities ?: return
-        val gen = state.cameraState.generation ?: return
-        val budget = thermalMonitor.buildWorkloadBudget(recordingActive = state.cameraState.video.busy)
-        val decision = PhotoPolicy.select(
-            camera = caps,
-            current = gen,
-            permissionGranted = state.cameraState.permissionGranted,
-            output = state.stillOutput,
-            profile = state.requestedProfile,
-            budget = budget,
-            recipes = emptyList(),
-            runtime = null,
-        )
-        _uiState.update { it.copy(photoDecision = decision) }
+        val caps = state.capabilities
+        val gen = state.cameraState.generation
+        if (caps != null && gen != null) {
+            val budget = thermalMonitor.buildWorkloadBudget(recordingActive = state.cameraState.video.busy)
+            val decision = PhotoPolicy.select(
+                camera = caps,
+                current = gen,
+                permissionGranted = state.cameraState.permissionGranted,
+                output = state.stillOutput,
+                profile = state.requestedProfile,
+                budget = budget,
+                recipes = emptyList(),
+                runtime = null,
+            )
+            _uiState.update { it.copy(photoDecision = decision) }
+        }
+        refreshDerivedCapabilityState()
     }
+
+    private fun refreshDerivedCapabilityState() {
+        val state = _uiState.value
+        val effectiveHeight = CapabilityLogic.resolveEffectiveVideoHeight(
+            capabilities = state.capabilities,
+            preferredHeight = state.preferences.preferredVideoHeight,
+        )
+        val notice = CapabilityLogic.resolveCapabilityNotice(
+            captureMode = state.captureMode,
+            stillOutput = state.stillOutput,
+            capabilities = state.capabilities,
+            generation = state.cameraState.generation,
+            photoDecision = state.photoDecision,
+        )
+        _uiState.update {
+            it.copy(
+                effectiveVideoHeight = effectiveHeight,
+                capabilityNotice = notice,
+            )
+        }
+    }
+
+    private fun getStringRes(resId: Int): String = getApplication<Application>().getString(resId)
 
     private fun dispatchEvent(event: CameraEvent): CameraTransition {
         val current = _uiState.value.cameraState

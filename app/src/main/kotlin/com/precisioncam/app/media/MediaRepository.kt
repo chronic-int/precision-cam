@@ -192,6 +192,38 @@ class MediaRepository(private val context: Context) {
         }
     }
 
+    fun loadRetainedThumbnailBitmap(token: String, targetSizePx: Int = 256): Bitmap? {
+        if (token.isBlank() || token.contains('/') || token.contains('\\')) return null
+        val file = File(retainedDir, "$token.jpg")
+        if (!file.exists() || file.length() == 0L) return null
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            val sample = computeSampleSize(bounds.outWidth, bounds.outHeight, targetSizePx)
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+            BitmapFactory.decodeFile(file.absolutePath, opts)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun resolveAppVersionName(): String {
+        return try {
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageInfo(
+                    context.packageName,
+                    PackageManager.PackageInfoFlags.of(0L),
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageInfo(context.packageName, 0)
+            }
+            info.versionName?.takeIf { it.isNotBlank() } ?: "0.0.1-p0"
+        } catch (_: Exception) {
+            "0.0.1-p0"
+        }
+    }
+
     fun buildRedactedDiagnosticJson(
         appVersion: String,
         capabilities: CameraCapabilities?,
@@ -303,7 +335,7 @@ class MediaRepository(private val context: Context) {
         }
     }
 
-    private fun retainInDurablePrivateStorage(sourceFile: File, kind: MediaKind): RecoverableMedia? {
+    internal fun retainInDurablePrivateStorage(sourceFile: File, kind: MediaKind): RecoverableMedia? {
         return try {
             val token = "pcam_${UUID.randomUUID().toString().replace("-", "").take(16)}"
             val destFile = File(retainedDir, "$token.jpg")
@@ -323,7 +355,7 @@ class MediaRepository(private val context: Context) {
         }
     }
 
-    private fun sanitizeExifAndExtractSummary(file: File): ExifSummary {
+    internal fun sanitizeExifAndExtractSummary(file: File): ExifSummary {
         return try {
             val exif = ExifInterface(file.absolutePath)
             // Location is off by default: strip any encoder-emitted GPS or owner/serial identifier tags
@@ -364,13 +396,29 @@ class MediaRepository(private val context: Context) {
         }
     }
 
-    private fun applyHorizontalMirrorPreservingExif(file: File) {
+    internal fun applyHorizontalMirrorPreservingExif(file: File) {
         try {
             val exifBefore = ExifInterface(file.absolutePath)
-            val orientation = exifBefore.getAttributeInt(
+            val tagsToPreserve = listOf(
                 ExifInterface.TAG_ORIENTATION,
-                ExifInterface.ORIENTATION_NORMAL,
+                ExifInterface.TAG_DATETIME,
+                ExifInterface.TAG_DATETIME_ORIGINAL,
+                ExifInterface.TAG_DATETIME_DIGITIZED,
+                ExifInterface.TAG_MAKE,
+                ExifInterface.TAG_MODEL,
+                ExifInterface.TAG_F_NUMBER,
+                ExifInterface.TAG_EXPOSURE_TIME,
+                ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY,
+                ExifInterface.TAG_FOCAL_LENGTH,
+                ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM,
+                ExifInterface.TAG_WHITE_BALANCE,
+                ExifInterface.TAG_FLASH,
+                ExifInterface.TAG_METERING_MODE,
+                ExifInterface.TAG_EXPOSURE_BIAS_VALUE,
             )
+            val savedTags = tagsToPreserve.mapNotNull { tag ->
+                exifBefore.getAttribute(tag)?.let { value -> tag to value }
+            }
             val bitmap = BitmapFactory.decodeFile(file.absolutePath) ?: return
             val matrix = Matrix().apply { postScale(-1f, 1f, bitmap.width / 2f, bitmap.height / 2f) }
             val mirrored = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
@@ -380,7 +428,9 @@ class MediaRepository(private val context: Context) {
             }
             mirrored.recycle()
             val exifAfter = ExifInterface(file.absolutePath)
-            exifAfter.setAttribute(ExifInterface.TAG_ORIENTATION, orientation.toString())
+            savedTags.forEach { (tag, value) ->
+                exifAfter.setAttribute(tag, value)
+            }
             exifAfter.saveAttributes()
         } catch (_: Exception) {
             // Keep unmirrored original if mirror fails

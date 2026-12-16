@@ -100,6 +100,7 @@ class PrecisionCameraController(
         aspectRatio: AspectRatioOption,
         flashOption: FlashOption,
         preferredVideoHeight: Int,
+        videoProfilesAvailable: Boolean,
         enableHistogram: Boolean,
         targetRotation: Int,
         onHistogramBins: (List<Float>) -> Unit,
@@ -132,24 +133,35 @@ class PrecisionCameraController(
             previewUseCase = preview
 
             val camera = if (mode == CaptureMode.VIDEO) {
-                val desiredQuality = when {
-                    preferredVideoHeight >= 2160 -> Quality.UHD
-                    preferredVideoHeight >= 1080 -> Quality.FHD
-                    preferredVideoHeight >= 720 -> Quality.HD
-                    else -> Quality.SD
+                if (!videoProfilesAvailable) {
+                    // Camera has no supported EncoderProfiles (e.g. emulator virtual camera): keep preview live cleanly without invoking CapabilitiesByQuality
+                    provider.bindToLifecycle(lifecycleOwner, effectiveSelector, preview)
+                } else {
+                    val desiredQuality = when {
+                        preferredVideoHeight >= 2160 -> Quality.UHD
+                        preferredVideoHeight >= 1080 -> Quality.FHD
+                        preferredVideoHeight >= 720 -> Quality.HD
+                        else -> Quality.SD
+                    }
+                    val qualitySelector = QualitySelector.fromOrderedList(
+                        listOf(desiredQuality, Quality.FHD, Quality.HD, Quality.SD),
+                        FallbackStrategy.lowerQualityOrHigherThan(Quality.SD),
+                    )
+                    val recorder = Recorder.Builder()
+                        .setQualitySelector(qualitySelector)
+                        .build()
+                    val videoCapture = VideoCapture.Builder(recorder)
+                        .setTargetRotation(targetRotation)
+                        .build()
+                    try {
+                        videoCaptureUseCase = videoCapture
+                        provider.bindToLifecycle(lifecycleOwner, effectiveSelector, preview, videoCapture)
+                    } catch (_: Exception) {
+                        videoCaptureUseCase = null
+                        provider.unbindAll()
+                        provider.bindToLifecycle(lifecycleOwner, effectiveSelector, preview)
+                    }
                 }
-                val qualitySelector = QualitySelector.fromOrderedList(
-                    listOf(desiredQuality, Quality.FHD, Quality.HD, Quality.SD),
-                    FallbackStrategy.lowerQualityOrHigherThan(Quality.SD),
-                )
-                val recorder = Recorder.Builder()
-                    .setQualitySelector(qualitySelector)
-                    .build()
-                val videoCapture = VideoCapture.Builder(recorder)
-                    .setTargetRotation(targetRotation)
-                    .build()
-                videoCaptureUseCase = videoCapture
-                provider.bindToLifecycle(lifecycleOwner, effectiveSelector, preview, videoCapture)
             } else {
                 val imageCapture = ImageCapture.Builder()
                     .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)

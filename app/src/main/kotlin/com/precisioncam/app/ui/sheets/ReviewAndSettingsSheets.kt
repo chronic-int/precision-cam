@@ -1,7 +1,6 @@
 package com.precisioncam.app.ui.sheets
 
 import android.graphics.Bitmap
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -44,9 +43,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.core.net.toUri
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,25 +82,30 @@ fun ReviewSheet(
 ) {
     BackHandler(onBack = onClose)
 
-    var selectedIndex by remember(uiState.recentCaptures.size) { mutableStateOf(0) }
+    var selectedIndex by remember(uiState.recentCaptures.size) { mutableIntStateOf(0) }
     val selected = uiState.recentCaptures.getOrNull(selectedIndex)
-    var previewBitmap by remember(selected?.mediaUri?.value) { mutableStateOf<Bitmap?>(null) }
+    var previewBitmap by remember(selected?.mediaUri?.value, selected?.retainedToken) { mutableStateOf<Bitmap?>(null) }
 
-    LaunchedEffect(selected?.mediaUri?.value) {
+    LaunchedEffect(selected?.mediaUri?.value, selected?.retainedToken) {
         val uriStr = selected?.mediaUri?.value
-        if (uriStr != null && selected.kind == MediaKind.PHOTO) {
-            previewBitmap = withContext(Dispatchers.IO) {
-                mediaRepository.loadThumbnailBitmap(Uri.parse(uriStr), 1080)
+        val retainedTok = selected?.retainedToken
+        previewBitmap = if (uriStr != null && selected.kind == MediaKind.PHOTO) {
+            withContext(Dispatchers.IO) {
+                mediaRepository.loadThumbnailBitmap(uriStr.toUri(), 1080)
+            }
+        } else if (retainedTok != null && selected.kind == MediaKind.PHOTO) {
+            withContext(Dispatchers.IO) {
+                mediaRepository.loadRetainedThumbnailBitmap(retainedTok, 1080)
             }
         } else {
-            previewBitmap = null
+            null
         }
     }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(PrecisionCamColors.SurfaceBase)
+            .background(PrecisionCamColors.PureBlack)
             .safeDrawingPadding()
             .navigationBarsPadding()
             .padding(16.dp)
@@ -117,7 +123,7 @@ fun ReviewSheet(
                 Text(
                     text = "LOCAL CAPTURE REVIEW",
                     style = PrecisionCamType.TelemetryLabel,
-                    color = PrecisionCamColors.AccentVerified,
+                    color = PrecisionCamColors.OpticalGold,
                 )
                 Text(
                     text = stringResource(R.string.sheet_review_title),
@@ -391,7 +397,7 @@ fun SettingsSheet(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(PrecisionCamColors.SurfaceBase)
+            .background(PrecisionCamColors.PureBlack)
             .safeDrawingPadding()
             .navigationBarsPadding()
             .padding(16.dp)
@@ -408,7 +414,7 @@ fun SettingsSheet(
                 Text(
                     text = "PRECISION CAM INSTRUMENT",
                     style = PrecisionCamType.TelemetryLabel,
-                    color = PrecisionCamColors.AccentVerified,
+                    color = PrecisionCamColors.OpticalGold,
                 )
                 Text(
                     text = stringResource(R.string.sheet_settings_title),
@@ -616,16 +622,23 @@ fun SettingsSheet(
                 style = PrecisionCamType.BodyCaption,
                 color = PrecisionCamColors.InkSecondary,
             )
+            var expandDiagnostics by remember { mutableStateOf(false) }
+            val previewJson = if (expandDiagnostics || diagnosticJson.length <= 900) {
+                diagnosticJson
+            } else {
+                diagnosticJson.take(900) + "\n… (tap to expand full report)"
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
                     .background(PrecisionCamColors.SurfaceBase)
                     .border(1.dp, PrecisionCamColors.BorderHairline, RoundedCornerShape(8.dp))
+                    .clickable { expandDiagnostics = !expandDiagnostics }
                     .padding(10.dp),
             ) {
                 Text(
-                    text = diagnosticJson.take(900),
+                    text = previewJson,
                     style = PrecisionCamType.TelemetryValue,
                     color = PrecisionCamColors.InkSecondary,
                 )
@@ -690,8 +703,8 @@ private fun SettingsToggleRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = PrecisionCamColors.SurfaceBase,
-                checkedTrackColor = PrecisionCamColors.AccentVerified,
+                checkedThumbColor = PrecisionCamColors.PureBlack,
+                checkedTrackColor = PrecisionCamColors.OpticalGold,
                 uncheckedThumbColor = PrecisionCamColors.InkSecondary,
                 uncheckedTrackColor = PrecisionCamColors.SurfaceContainer,
             ),

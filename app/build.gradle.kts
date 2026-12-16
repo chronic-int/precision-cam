@@ -53,6 +53,9 @@ android {
     }
     buildFeatures { compose = true }
     lint { warningsAsErrors = true }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 val verifyInternalTestingVersion = tasks.register("verifyInternalTestingVersion") {
@@ -85,4 +88,6 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.concurrent.futures.ktx)
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
 }

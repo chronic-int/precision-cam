@@ -59,20 +59,27 @@ fun ProfileInspectorSheet(
             .background(PrecisionCamColors.ScrimHeavy)
             .safeDrawingPadding()
             .navigationBarsPadding()
-            .padding(16.dp),
+            .padding(horizontal = 10.dp, vertical = 10.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(24.dp))
                 .background(PrecisionCamColors.SurfaceElevated)
-                .border(1.dp, PrecisionCamColors.BorderHairline, RoundedCornerShape(16.dp))
-                .padding(20.dp)
+                .border(0.75.dp, PrecisionCamColors.GlassBorder, RoundedCornerShape(24.dp))
+                .padding(horizontal = 20.dp, vertical = 14.dp)
                 .verticalScroll(rememberScrollState())
                 .testTag("profile_inspector_sheet"),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .size(width = 38.dp, height = 4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(PrecisionCamColors.GlassBorder),
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -82,7 +89,7 @@ fun ProfileInspectorSheet(
                     Text(
                         text = "CONTRACT v0.2 POLICY",
                         style = PrecisionCamType.TelemetryLabel,
-                        color = PrecisionCamColors.AccentVerified,
+                        color = PrecisionCamColors.OpticalGold,
                     )
                     Text(
                         text = stringResource(R.string.sheet_profile_title),

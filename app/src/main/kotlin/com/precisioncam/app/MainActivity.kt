@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -168,7 +169,7 @@ class MainActivity : ComponentActivity() {
                                     val mime = if (kind == MediaKind.VIDEO) "video/mp4" else "image/jpeg"
                                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                         type = mime
-                                        putExtra(Intent.EXTRA_STREAM, Uri.parse(uriString))
+                                        putExtra(Intent.EXTRA_STREAM, uriString.toUri())
                                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     }
                                     runCatching { startActivity(Intent.createChooser(shareIntent, "Share capture")) }

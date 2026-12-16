@@ -13,30 +13,35 @@ import androidx.compose.ui.unit.sp
 import com.precisioncam.app.R
 
 /**
- * Exact semantic design tokens from docs/ux/DESIGN_SYSTEM.md (v1.3).
- * Permanently dark-themed to preserve achromatic surround neutrality for white balance & skin tone judging.
+ * Ultra-refined dark optical instrument palette blending Precision Cam's achromatic neutrality
+ * with flagship iPhone Camera frosted dark glass and crisp optical gold accents.
  */
 object PrecisionCamColors {
-    // Surface & Scrim Tokens
-    val SurfaceBase = Color(0xFF0B0D0C)
-    val SurfaceElevated = Color(0xFF101412)
-    val SurfaceContainer = Color(0xFF1A201D)
-    val SurfaceHover = Color(0xFF222A26)
-    val ScrimTranslucent = Color(0xBF0B0D0C) // 75% alpha
-    val ScrimHeavy = Color(0xE60B0D0C) // 90% alpha
-    val BorderHairline = Color(0x33E4EAE6) // 20% alpha
-    val BorderStrong = Color(0x5CB4D6BE) // 36% alpha
+    // Pure Obsidian & Frosted Glass Surfaces
+    val PureBlack = Color(0xFF000000)
+    val SurfaceBase = Color(0xFF080A09)
+    val SurfaceElevated = Color(0xFF111413)
+    val SurfaceContainer = Color(0xFF1B201E)
+    val SurfaceHover = Color(0xFF252B28)
+    val GlassSurface = Color(0x88141716) // 53% translucent obsidian glass
+    val GlassSurfaceActive = Color(0xB8202623) // 72% elevated glass
+    val GlassBorder = Color(0x2EFFFFFF) // Subtle 18% specular hairline
+    val ScrimTranslucent = Color(0xA6000000) // 65% vignette scrim
+    val ScrimHeavy = Color(0xE6080A09) // 90% modal scrim
+    val BorderHairline = Color(0x28E8EEEA)
+    val BorderStrong = Color(0x66FFD60A)
 
-    // Content & Accent Tokens
-    val InkPrimary = Color(0xFFF2F5F3)
-    val InkSecondary = Color(0xFFB5C0BA)
-    val InkDisabled = Color(0xFF68736D)
-    val AccentVerified = Color(0xFFB4D6BE)
-    val AccentPrecision = Color(0xFF68B684)
-    val AccentOverride = Color(0xFFE5A93C)
-    val AccentRecording = Color(0xFFE05246)
-    val FocusActive = Color(0xFFF7D154)
-    val FocusKeyline = Color(0xCC000000)
+    // Content & Iconic Optical Accents
+    val InkPrimary = Color(0xFFF7F9F8)
+    val InkSecondary = Color(0xFFAAB4AE)
+    val InkDisabled = Color(0xFF5D6661)
+    val OpticalGold = Color(0xFFFFD60A) // Iconic active mode / focus / zoom accent
+    val AccentVerified = Color(0xFFB4D6BE) // Verified hardware & session proof
+    val AccentPrecision = Color(0xFF68B684) // Verified active / level aligned
+    val AccentOverride = Color(0xFFF5B041) // Manual override / fallback / retained media
+    val AccentRecording = Color(0xFFFF3B30) // Flagship crimson tally red
+    val FocusActive = Color(0xFFFFD60A)
+    val FocusKeyline = Color(0xB3000000)
 }
 
 val SpaceGroteskFontFamily = FontFamily(
@@ -57,25 +62,25 @@ object PrecisionCamType {
     val DisplayHero = TextStyle(
         fontFamily = SpaceGroteskFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 24.sp,
-        lineHeight = 30.sp,
-        letterSpacing = (-0.2).sp,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.3).sp,
     )
 
     val TitleMode = TextStyle(
         fontFamily = SpaceGroteskFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
-        letterSpacing = 1.2.sp,
+        fontSize = 12.5.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 1.4.sp,
     )
 
     val TelemetryValue = TextStyle(
         fontFamily = JetBrainsMonoFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
-        letterSpacing = 0.4.sp,
+        fontSize = 12.5.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.2.sp,
         fontFeatureSettings = "tnum",
     )
 
@@ -84,14 +89,14 @@ object PrecisionCamType {
         fontWeight = FontWeight.Bold,
         fontSize = 10.sp,
         lineHeight = 12.sp,
-        letterSpacing = 0.8.sp,
+        letterSpacing = 0.9.sp,
     )
 
     val BodyPrimary = TextStyle(
         fontFamily = SpaceGroteskFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
-        lineHeight = 22.sp,
+        fontSize = 14.5.sp,
+        lineHeight = 21.sp,
         letterSpacing = 0.sp,
     )
 
@@ -100,24 +105,24 @@ object PrecisionCamType {
         fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
         lineHeight = 16.sp,
-        letterSpacing = 0.2.sp,
+        letterSpacing = 0.1.sp,
     )
 }
 
 private val PrecisionDarkColorScheme = darkColorScheme(
-    primary = PrecisionCamColors.AccentVerified,
-    onPrimary = PrecisionCamColors.SurfaceBase,
+    primary = PrecisionCamColors.OpticalGold,
+    onPrimary = PrecisionCamColors.PureBlack,
     primaryContainer = PrecisionCamColors.SurfaceContainer,
-    onPrimaryContainer = PrecisionCamColors.AccentVerified,
-    secondary = PrecisionCamColors.AccentPrecision,
-    onSecondary = PrecisionCamColors.SurfaceBase,
+    onPrimaryContainer = PrecisionCamColors.OpticalGold,
+    secondary = PrecisionCamColors.AccentVerified,
+    onSecondary = PrecisionCamColors.PureBlack,
     secondaryContainer = PrecisionCamColors.SurfaceContainer,
     onSecondaryContainer = PrecisionCamColors.InkPrimary,
     tertiary = PrecisionCamColors.AccentOverride,
-    onTertiary = PrecisionCamColors.SurfaceBase,
+    onTertiary = PrecisionCamColors.PureBlack,
     error = PrecisionCamColors.AccentRecording,
     onError = PrecisionCamColors.InkPrimary,
-    background = PrecisionCamColors.SurfaceBase,
+    background = PrecisionCamColors.PureBlack,
     onBackground = PrecisionCamColors.InkPrimary,
     surface = PrecisionCamColors.SurfaceElevated,
     onSurface = PrecisionCamColors.InkPrimary,

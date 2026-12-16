@@ -5,6 +5,8 @@ import android.graphics.ImageFormat
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CameraMetadata
+import android.media.CamcorderProfile
+import android.media.MediaCodecList
 import android.os.Build
 import android.util.Size
 import androidx.annotation.OptIn
@@ -15,8 +17,6 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.extensions.ExtensionMode as CameraXExtensionMode
 import androidx.camera.extensions.ExtensionsManager
 import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.video.Quality
-import androidx.camera.video.Recorder
 import com.precisioncam.core.device.CameraCapabilities
 import com.precisioncam.core.device.CapabilityEvidence
 import com.precisioncam.core.device.CapabilityProbe
@@ -235,7 +235,7 @@ class AndroidCapabilityProbe(
         val zoomControl = probeZoom(chars, cameraInfo, verifiedEvidence("CameraInfo.zoomState"))
         val focusControl = probeFocus(chars, verifiedEvidence("CameraCharacteristics.AF_AE"))
         val evControl = probeExposureCompensation(chars, verifiedEvidence("CameraCharacteristics.AE_COMPENSATION"))
-        val manualExposureControl = if (hasManualSensor && isoRange != null && expRange != null) {
+        val manualExposureControl = if (hasManualSensor) {
             val desc = ManualExposure(
                 minIso = isoRange.lower,
                 maxIso = isoRange.upper,
@@ -283,7 +283,7 @@ class AndroidCapabilityProbe(
                 verification = SessionVerification(yuvConfig, advertisedEvidence("StreamConfigurationMap.YUV_420_888")),
             )
         }
-        val rawSize = if (hasRawCapability) pickBestStillSize(streamMap?.getOutputSizes(ImageFormat.RAW_SENSOR)) else null
+        val rawSize = if (hasRawCapability) pickBestStillSize(streamMap.getOutputSizes(ImageFormat.RAW_SENSOR)) else null
         if (rawSize != null) {
             val rawConfig = SessionConfiguration(
                 streams = setOf(
@@ -297,8 +297,8 @@ class AndroidCapabilityProbe(
             )
         }
 
-        // Video profiles via CameraX Recorder VideoCapabilities
-        val videoProfiles = probeVideoProfiles(cameraInfo, generation, hasStab)
+        // Video profiles via CamcorderProfile + MediaCodec verification (avoids CapabilitiesByQuality errors on emulators)
+        val videoProfiles = probeVideoProfiles(generation.cameraId, generation, hasStab)
 
         CameraCapabilities(
             cameraId = generation.cameraId,
@@ -482,48 +482,103 @@ class AndroidCapabilityProbe(
     }
 
     private fun probeVideoProfiles(
-        cameraInfo: CameraInfo?,
+        cameraId: String,
         generation: SessionGeneration,
         stabilizationAvailable: Boolean,
     ): List<VideoProfile> {
-        if (cameraInfo == null) return emptyList()
-        val videoCaps = runCatching { Recorder.getVideoCapabilities(cameraInfo) }.getOrNull() ?: return emptyList()
-        val qualities = runCatching {
-            videoCaps.getSupportedQualities(androidx.camera.core.DynamicRange.SDR)
+        val candidates = listOf(
+            CamcorderProfile.QUALITY_2160P to Size(3840, 2160),
+            CamcorderProfile.QUALITY_1080P to Size(1920, 1080),
+            CamcorderProfile.QUALITY_720P to Size(1280, 720),
+            CamcorderProfile.QUALITY_480P to Size(720, 480),
+        )
+
+        val encoderInfos = runCatching {
+            MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { it.isEncoder }
         }.getOrDefault(emptyList())
 
-        val candidates = listOf(
-            Quality.UHD to Size(3840, 2160),
-            Quality.FHD to Size(1920, 1080),
-            Quality.HD to Size(1280, 720),
-            Quality.SD to Size(720, 480),
-        )
-        return candidates.mapNotNull { (quality, size) ->
-            if (quality !in qualities) return@mapNotNull null
-            val config = SessionConfiguration(
-                streams = setOf(
-                    StreamSpec(OutputFormat.PRIVATE_PREVIEW, 1280, 720, StreamRole.PREVIEW),
-                    StreamSpec(OutputFormat.PRIVATE_ENCODER, size.width, size.height, StreamRole.VIDEO),
-                ),
-                settings = SessionSettings(
-                    dynamicRange = DynamicRange.SDR,
-                    stabilization = stabilizationAvailable,
-                ),
-            )
-            VideoProfile(
-                configuration = config,
-                framesPerSecond = 30,
-                mimeType = "video/avc",
-                verification = SessionVerification(
-                    configuration = config,
-                    evidence = CapabilityEvidence(
-                        support = Support.ADVERTISED,
-                        source = "Recorder.getVideoCapabilities(SDR)",
-                        origin = EvidenceOrigin.DEVICE_OBSERVATION,
-                        generation = generation,
+        fun isCodecSizeSupported(mimeType: String, width: Int, height: Int): Boolean {
+            return encoderInfos.any { codec ->
+                if (!codec.supportedTypes.any { it.equals(mimeType, ignoreCase = true) }) return@any false
+                runCatching {
+                    codec.getCapabilitiesForType(mimeType)?.videoCapabilities?.isSizeSupported(width, height) == true
+                }.getOrDefault(false)
+            }
+        }
+
+        val camIdInt = cameraId.toIntOrNull()
+        return candidates.mapNotNull { (quality, fallbackSize) ->
+            // Check hasProfile() first so native MediaProfiles does not log ALOGE for unsupported qualities.
+            if (camIdInt != null && !runCatching { CamcorderProfile.hasProfile(camIdInt, quality) }.getOrDefault(false)) {
+                return@mapNotNull null
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val allProfiles = runCatching { CamcorderProfile.getAll(cameraId, quality) }.getOrNull()
+                    ?: return@mapNotNull null
+                val vp = allProfiles.videoProfiles.firstOrNull { profile ->
+                    profile != null &&
+                        profile.width > 0 &&
+                        profile.height > 0 &&
+                        profile.frameRate > 0 &&
+                        isCodecSizeSupported(profile.mediaType, profile.width, profile.height)
+                } ?: return@mapNotNull null
+
+                val config = SessionConfiguration(
+                    streams = setOf(
+                        StreamSpec(OutputFormat.PRIVATE_PREVIEW, 1280, 720, StreamRole.PREVIEW),
+                        StreamSpec(OutputFormat.PRIVATE_ENCODER, vp.width, vp.height, StreamRole.VIDEO),
                     ),
-                ),
-            )
+                    settings = SessionSettings(
+                        dynamicRange = DynamicRange.SDR,
+                        stabilization = stabilizationAvailable,
+                    ),
+                )
+                VideoProfile(
+                    configuration = config,
+                    framesPerSecond = vp.frameRate,
+                    mimeType = vp.mediaType,
+                    verification = SessionVerification(
+                        configuration = config,
+                        evidence = CapabilityEvidence(
+                            support = Support.ADVERTISED,
+                            source = "CamcorderProfile.getAll+MediaCodec",
+                            origin = EvidenceOrigin.DEVICE_OBSERVATION,
+                            generation = generation,
+                        ),
+                    ),
+                )
+            } else {
+                if (camIdInt == null || !runCatching { CamcorderProfile.hasProfile(camIdInt, quality) }.getOrDefault(false)) {
+                    return@mapNotNull null
+                }
+                if (!isCodecSizeSupported("video/avc", fallbackSize.width, fallbackSize.height)) {
+                    return@mapNotNull null
+                }
+                val config = SessionConfiguration(
+                    streams = setOf(
+                        StreamSpec(OutputFormat.PRIVATE_PREVIEW, 1280, 720, StreamRole.PREVIEW),
+                        StreamSpec(OutputFormat.PRIVATE_ENCODER, fallbackSize.width, fallbackSize.height, StreamRole.VIDEO),
+                    ),
+                    settings = SessionSettings(
+                        dynamicRange = DynamicRange.SDR,
+                        stabilization = stabilizationAvailable,
+                    ),
+                )
+                VideoProfile(
+                    configuration = config,
+                    framesPerSecond = 30,
+                    mimeType = "video/avc",
+                    verification = SessionVerification(
+                        configuration = config,
+                        evidence = CapabilityEvidence(
+                            support = Support.ADVERTISED,
+                            source = "CamcorderProfile.hasProfile+MediaCodec",
+                            origin = EvidenceOrigin.DEVICE_OBSERVATION,
+                            generation = generation,
+                        ),
+                    ),
+                )
+            }
         }
     }
 
