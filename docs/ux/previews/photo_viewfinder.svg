@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 412 915" width="412" height="915">
+  <defs>
+    <!-- Background & Shading Gradients -->
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#040605" />
+      <stop offset="100%" stop-color="#0A0D0B" />
+    </linearGradient>
+    <linearGradient id="viewfinderGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#141A17" />
+      <stop offset="50%" stop-color="#1D2622" />
+      <stop offset="100%" stop-color="#0F1412" />
+    </linearGradient>
+    <radialGradient id="lensHighlight" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#B4D6BE" stop-opacity="0.15" />
+      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <!-- Device Screen Frame -->
+  <rect width="412" height="915" fill="url(#bgGrad)" />
+
+  <!-- 3:4 Portrait Viewfinder Stage (Sensor 4:3 held in portrait -> 3:4 aspect, y: 88 to 637) -->
+  <rect x="0" y="88" width="412" height="549" fill="url(#viewfinderGrad)" />
+  <circle cx="206" cy="362" r="220" fill="url(#lensHighlight)" />
+
+  <!-- Composition Rule of Thirds Grid (Muted Hairline) -->
+  <line x1="137" y1="88" x2="137" y2="637" stroke="#FFFFFF" stroke-opacity="0.08" stroke-dasharray="4,4" />
+  <line x1="275" y1="88" x2="275" y2="637" stroke="#FFFFFF" stroke-opacity="0.08" stroke-dasharray="4,4" />
+  <line x1="0" y1="271" x2="412" y2="271" stroke="#FFFFFF" stroke-opacity="0.08" stroke-dasharray="4,4" />
+  <line x1="0" y1="454" x2="412" y2="454" stroke="#FFFFFF" stroke-opacity="0.08" stroke-dasharray="4,4" />
+
+  <!-- Center Optical Reticle (Focus / Metering Target) -->
+  <g transform="translate(182, 338)">
+    <path d="M 0,12 L 0,0 L 12,0" stroke="#B4D6BE" stroke-width="2" fill="none" stroke-linecap="round" />
+    <path d="M 36,0 L 48,0 L 48,12" stroke="#B4D6BE" stroke-width="2" fill="none" stroke-linecap="round" />
+    <path d="M 48,36 L 48,48 L 36,48" stroke="#B4D6BE" stroke-width="2" fill="none" stroke-linecap="round" />
+    <path d="M 12,48 L 0,48 L 0,36" stroke="#B4D6BE" stroke-width="2" fill="none" stroke-linecap="round" />
+    <circle cx="24" cy="24" r="2" fill="#B4D6BE" />
+  </g>
+
+  <!-- TOP BAR: Status & Instrument Capsule (y: 28 to 76) -->
+  <!-- Flash Icon Left -->
+  <g transform="translate(24, 38)">
+    <circle cx="16" cy="16" r="16" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.12" />
+    <path d="M 17,7 L 10,17 L 15,17 L 14,25 L 22,14 L 17,14 Z" stroke="#F5CA38" stroke-width="1.6" fill="none" stroke-linejoin="round" />
+  </g>
+
+  <!-- Top Instrument Capsule (Center) - Accurate Sensor Resolution Telemetry -->
+  <g transform="translate(96, 34)">
+    <rect width="220" height="40" rx="20" fill="#0A0D0B" fill-opacity="0.9" stroke="#FFFFFF" stroke-opacity="0.12" />
+    <text x="110" y="24" font-family="monospace" font-size="11" font-weight="600" fill="#F5F7F6" text-anchor="middle" letter-spacing="0.5">
+      NATURAL · JPEG · 8.0 MP
+    </text>
+    <path d="M 194,18 L 198,22 L 202,18" stroke="#9EAAA3" stroke-width="1.6" fill="none" stroke-linecap="round" />
+  </g>
+
+  <!-- Settings Icon Right -->
+  <g transform="translate(356, 38)">
+    <circle cx="16" cy="16" r="16" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.12" />
+    <circle cx="16" cy="16" r="5" stroke="#F5F7F6" stroke-width="1.6" fill="none" />
+    <path d="M 16,8 L 16,6 M 16,26 L 16,24 M 8,16 L 6,16 M 26,16 L 24,16" stroke="#F5F7F6" stroke-width="1.6" stroke-linecap="round" />
+  </g>
+
+  <!-- LOWER CONTROL ZONE: Starts at y: 645 -->
+  <!-- 1. Honest Zoom Hub: 1x Physical Base + 2x Digital Crop identified honestly -->
+  <g transform="translate(136, 650)">
+    <rect width="140" height="34" rx="17" fill="#0A0D0B" fill-opacity="0.85" stroke="#FFFFFF" stroke-opacity="0.12" />
+    <!-- 1.0x Physical Lens (Active Pill with Gold Ring) -->
+    <rect x="14" y="3" width="50" height="28" rx="14" fill="#181E1A" stroke="#F5CA38" stroke-width="1" />
+    <text x="39" y="21" font-family="monospace" font-size="11" font-weight="700" fill="#F5CA38" text-anchor="middle">1× WIDE</text>
+    <!-- 2.0x Digital Crop Presets -->
+    <text x="100" y="21" font-family="sans-serif" font-size="11" font-weight="500" fill="#9EAAA3" text-anchor="middle">2× CROP</text>
+  </g>
+
+  <!-- 2. Primary Mode Carousel (Centered at y: 720) -->
+  <!-- Truthful status: PHOTO & VIDEO implemented; others in More library -->
+  <g transform="translate(0, 715)">
+    <!-- Active Anchor Mode: PHOTO in Sage with Under-Pip -->
+    <text x="140" y="14" font-family="sans-serif" font-size="13" font-weight="700" fill="#B4D6BE" text-anchor="middle" letter-spacing="0.5">PHOTO</text>
+    <circle cx="140" cy="22" r="2" fill="#F5CA38" />
+    <!-- Implemented VIDEO Mode -->
+    <text x="216" y="14" font-family="sans-serif" font-size="12" font-weight="500" fill="#9EAAA3" text-anchor="middle">VIDEO</text>
+    <!-- MODES Drawer Entry -->
+    <text x="286" y="14" font-family="sans-serif" font-size="12" font-weight="500" fill="#9EAAA3" fill-opacity="0.6" text-anchor="middle">MODES</text>
+  </g>
+
+  <!-- 3. Primary Shutter Deck (y: 760 to 860) -->
+  <!-- Left Wing: Media Review Portal -->
+  <g transform="translate(36, 776)">
+    <rect width="52" height="52" rx="14" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.15" />
+    <rect x="4" y="4" width="44" height="44" rx="10" fill="#243029" />
+    <circle cx="26" cy="22" r="7" fill="#B4D6BE" fill-opacity="0.4" />
+    <path d="M 10,42 L 20,30 L 32,42 Z" fill="#B4D6BE" fill-opacity="0.25" />
+  </g>
+
+  <!-- Center Wing: The Kinetic Shutter Trigger -->
+  <g transform="translate(166, 762)">
+    <circle cx="40" cy="40" r="38.5" fill="none" stroke="#F5F7F6" stroke-width="3" />
+    <circle cx="40" cy="40" r="33" fill="#F5F7F6" />
+  </g>
+
+  <!-- Right Wing: Camera Flip Trigger -->
+  <g transform="translate(324, 776)">
+    <circle cx="26" cy="26" r="26" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.15" />
+    <path d="M 18,20 A 9,9 0 0,1 34,20 M 34,32 A 9,9 0 0,1 18,32" stroke="#F5F7F6" stroke-width="1.8" fill="none" stroke-linecap="round" />
+    <path d="M 31,17 L 34,20 L 31,23 M 21,29 L 18,32 L 21,35" stroke="#F5F7F6" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+
+  <!-- Bottom Android Navigation Bar Pill (y: 896) -->
+  <rect x="166" y="896" width="80" height="4" rx="2" fill="#FFFFFF" fill-opacity="0.3" />
+</svg>

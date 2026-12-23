@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 412 915" width="412" height="915">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#040605" />
+      <stop offset="100%" stop-color="#0A0D0B" />
+    </linearGradient>
+    <linearGradient id="cinemaGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#141C18" />
+      <stop offset="50%" stop-color="#1B2620" />
+      <stop offset="100%" stop-color="#0F1612" />
+    </linearGradient>
+    <filter id="recGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="4" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+  </defs>
+
+  <!-- Device Screen Frame (412 x 915 Portrait Viewport) -->
+  <rect width="412" height="915" fill="url(#bgGrad)" />
+
+  <!-- 9:16 Portrait Video Viewfinder Stage (y: 68 to 800, width: 412, height: 732) -->
+  <rect x="0" y="68" width="412" height="732" fill="url(#cinemaGrad)" />
+  <!-- 1.5dp Pulsing Recording Border -->
+  <rect x="1" y="69" width="410" height="730" fill="none" stroke="#E02E2E" stroke-width="2" stroke-opacity="0.85" />
+
+  <!-- TOP RECORDING HUD (y: 20 to 62) -->
+  <!-- 1. Left: Blinking Red Dot & Actual Elapsed Time (%02d:%02d) -->
+  <g transform="translate(16, 28)">
+    <circle cx="8" cy="12" r="6" fill="#E02E2E" filter="url(#recGlow)" />
+    <!-- Elapsed Time in CamTelemetry.Large (Real Codex format: 00:14) -->
+    <text x="24" y="17" font-family="monospace" font-size="16" font-weight="700" fill="#F5F7F6" letter-spacing="0.5">
+      REC 00:14
+    </text>
+  </g>
+
+  <!-- 2. Center: Truthful Audio Feedback (Audio Requested / Mic Active) -->
+  <!-- Note: No fake stereo VU meters. Shows exact microphone state from VideoFeatureController -->
+  <g transform="translate(150, 26)">
+    <rect width="130" height="26" rx="13" fill="#0A0D0B" fill-opacity="0.9" stroke="#B4D6BE" stroke-width="1" />
+    <!-- Mic Icon -->
+    <path d="M 16,8 A 3,3 0 0,1 22,8 L 22,14 A 3,3 0 0,1 16,14 Z M 13,12 A 6,6 0 0,0 25,12" stroke="#B4D6BE" stroke-width="1.2" fill="none" />
+    <text x="74" y="17" font-family="sans-serif" font-size="10" font-weight="600" fill="#B4D6BE" text-anchor="middle">
+      MIC ACTIVE · SDR
+    </text>
+  </g>
+
+  <!-- 3. Right: Storage / Quality Telemetry (Discovered Quality: FHD) -->
+  <g transform="translate(294, 26)">
+    <rect width="102" height="26" rx="13" fill="#0A0D0B" fill-opacity="0.9" stroke="#FFFFFF" stroke-opacity="0.12" />
+    <text x="51" y="17" font-family="monospace" font-size="10" font-weight="600" fill="#9EAAA3" text-anchor="middle">
+      FHD · STORAGE OK
+    </text>
+  </g>
+
+  <!-- CENTER VIEWFINDER PROMPT (Non-occluding, minimal) -->
+  <g transform="translate(136, 110)">
+    <rect width="140" height="24" rx="12" fill="#0A0D0B" fill-opacity="0.8" stroke="#FFFFFF" stroke-opacity="0.1" />
+    <text x="70" y="16" font-family="sans-serif" font-size="10" font-weight="500" fill="#9EAAA3" text-anchor="middle">
+      9:16 Video · Fit Center
+    </text>
+  </g>
+
+  <!-- LOWER CONTROL ZONE: Sits within Lower Thumb Arc (y: 720 to 880) -->
+  <!-- Mode Carousel (y: 728) -->
+  <g transform="translate(0, 728)">
+    <text x="140" y="14" font-family="sans-serif" font-size="12" font-weight="500" fill="#9EAAA3" fill-opacity="0.5" text-anchor="middle">PHOTO</text>
+    <!-- Active VIDEO Mode in Sage with Gold Pip (Blocked from switching during record) -->
+    <text x="206" y="14" font-family="sans-serif" font-size="13" font-weight="700" fill="#B4D6BE" text-anchor="middle" letter-spacing="0.5">VIDEO</text>
+    <circle cx="206" cy="22" r="2" fill="#F5CA38" />
+    <text x="272" y="14" font-family="sans-serif" font-size="12" font-weight="500" fill="#9EAAA3" fill-opacity="0.3" text-anchor="middle">MODES</text>
+  </g>
+
+  <!-- DEDICATED RECORDING SHUTTER DECK (y: 760 to 860) -->
+  <!-- Note: No still snapshot button! Still capture is rejected during video recording -->
+
+  <!-- Left Wing: Media Review (Disabled during recording) -->
+  <g transform="translate(46, 782)">
+    <circle cx="20" cy="20" r="20" fill="#141816" stroke="#FFFFFF" stroke-opacity="0.08" />
+    <!-- Gallery glyph muted -->
+    <rect x="12" y="12" width="16" height="16" rx="3" stroke="#5A6660" stroke-width="1.2" fill="none" />
+  </g>
+
+  <!-- Center Wing: The Active Stop Recording Button -->
+  <g transform="translate(166, 762)">
+    <!-- Pulsing Outer Red Ring (80dp) -->
+    <circle cx="40" cy="40" r="38.5" fill="none" stroke="#E02E2E" stroke-width="3" filter="url(#recGlow)" />
+    <!-- Morphed Inner Core: 32dp Rounded Square in RecordingRed -->
+    <rect x="24" y="24" width="32" height="32" rx="6" fill="#E02E2E" />
+  </g>
+
+  <!-- Right Wing: Pause / Resume Button (Active during recording) -->
+  <g transform="translate(326, 782)">
+    <circle cx="20" cy="20" r="20" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.25" />
+    <!-- Pause Bars -->
+    <rect x="14" y="12" width="4" height="16" rx="1.5" fill="#F5F7F6" />
+    <rect x="22" y="12" width="4" height="16" rx="1.5" fill="#F5F7F6" />
+  </g>
+
+  <!-- Android Navigation Bar Pill (y: 896) -->
+  <rect x="166" y="896" width="80" height="4" rx="2" fill="#FFFFFF" fill-opacity="0.3" />
+</svg>

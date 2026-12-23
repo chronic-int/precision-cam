@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 500" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#080B09" />
+      <stop offset="100%" stop-color="#111613" />
+    </linearGradient>
+  </defs>
+
+  <rect width="840" height="500" fill="url(#bgGrad)" />
+
+  <!-- Document Header -->
+  <g transform="translate(40, 40)">
+    <text x="0" y="0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="18" font-weight="700" fill="#F4F7F5" letter-spacing="0.5">PRECISION CAM — DECOUPLED MEDIA RECOVERY ARCHITECTURE</text>
+    <text x="0" y="24" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="400" fill="#8C9992">P2.5 Correction 7: Retained unfinalized recordings remain accessible even after publishing a new video</text>
+  </g>
+
+  <!-- COMPARISON: PREVIOUS FLAWED OVERLOAD vs P2.5 DECOUPLED ARCHITECTURE -->
+
+  <!-- PANEL 1: PREVIOUS FLAW (OVERLOADED SINGLE SLOT) -->
+  <g transform="translate(40, 95)">
+    <rect width="360" height="230" rx="12" fill="#111613" stroke="#EF4444" stroke-opacity="0.3" stroke-width="1" />
+    <text x="20" y="28" font-family="sans-serif" font-size="11" font-weight="700" fill="#EF4444" letter-spacing="0.5">PREVIOUS FLAW (OVERLOADED SINGLE SLOT)</text>
+    <text x="20" y="44" font-family="sans-serif" font-size="10" font-weight="400" fill="#8C9992">`if (lastPublished != null) review() else openRetained()`</text>
+
+    <!-- Slot Demonstration -->
+    <g transform="translate(156, 75)">
+      <!-- Published Thumbnail Slot -->
+      <rect width="48" height="48" rx="12" fill="#243028" stroke="#FFFFFF" stroke-opacity="0.18" />
+      <polygon points="26,20 26,28 32,24" fill="#F4F7F5" />
+    </g>
+
+    <!-- Explanatory Bug Callout -->
+    <g transform="translate(20, 145)">
+      <rect width="320" height="65" rx="8" fill="#181414" stroke="#EF4444" stroke-opacity="0.2" />
+      <text x="12" y="24" font-family="sans-serif" font-size="10" font-weight="600" fill="#EF4444">CRITICAL UX DEFECT:</text>
+      <text x="12" y="42" font-family="sans-serif" font-size="9" font-weight="400" fill="#8C9992">Publishing a new 5s video hid unfinalized crash files.</text>
+      <text x="12" y="55" font-family="sans-serif" font-size="9" font-weight="400" fill="#8C9992">User was locked out of private video recovery!</text>
+    </g>
+  </g>
+
+  <!-- PANEL 2: P2.5 DECOUPLED ARCHITECTURE (INDEPENDENT SLOTS) -->
+  <g transform="translate(440, 95)">
+    <rect width="360" height="230" rx="12" fill="#111613" stroke="#96C4A6" stroke-width="1.5" />
+    <text x="20" y="28" font-family="sans-serif" font-size="11" font-weight="700" fill="#96C4A6" letter-spacing="0.5">P2.5 DECOUPLED ARCHITECTURE (CORRECTION 7)</text>
+    <text x="20" y="44" font-family="sans-serif" font-size="10" font-weight="400" fill="#8C9992">Independent published thumbnail and persistent recovery pill</text>
+
+    <!-- Decoupled Deck Demonstration -->
+    <g transform="translate(60, 75)">
+      <!-- 1. Published Media Slot -->
+      <g transform="translate(0, 0)">
+        <rect width="48" height="48" rx="12" fill="#243028" stroke="#FFFFFF" stroke-opacity="0.18" />
+        <polygon points="26,20 26,28 32,24" fill="#F4F7F5" />
+        <text x="24" y="62" font-family="sans-serif" font-size="8" font-weight="600" fill="#96C4A6" text-anchor="middle">PUBLISHED</text>
+      </g>
+
+      <!-- 2. Independent Recovery Badge -->
+      <g transform="translate(68, 6)">
+        <rect width="160" height="36" rx="18" fill="#F59E0B" fill-opacity="0.15" stroke="#F59E0B" stroke-width="1.5" />
+        <circle cx="20" cy="18" r="4" fill="#F59E0B" />
+        <text x="32" y="22" font-family="monospace" font-size="10" font-weight="700" fill="#F59E0B">[!] 1 RECOVERABLE</text>
+        <text x="80" y="56" font-family="sans-serif" font-size="8" font-weight="600" fill="#F59E0B" text-anchor="middle">RECOVERY READY</text>
+      </g>
+    </g>
+
+    <!-- Solution Callout -->
+    <g transform="translate(20, 145)">
+      <rect width="320" height="65" rx="8" fill="#141E18" stroke="#96C4A6" stroke-opacity="0.2" />
+      <text x="12" y="24" font-family="sans-serif" font-size="10" font-weight="600" fill="#96C4A6">AUTHORITATIVE RESOLUTION:</text>
+      <text x="12" y="42" font-family="sans-serif" font-size="9" font-weight="400" fill="#8C9992">Recovery pill remains visible whenever retained files exist.</text>
+      <text x="12" y="55" font-family="sans-serif" font-size="9" font-weight="400" fill="#8C9992">Tapping pill directly opens Retained Video Sheet.</text>
+    </g>
+  </g>
+
+  <!-- ============================================== -->
+  <!-- BOTTOM THREADING & WORKER ISOLATION BANNER     -->
+  <!-- ============================================== -->
+  <g transform="translate(40, 350)">
+    <rect width="760" height="110" rx="12" fill="#111613" stroke="#FFFFFF" stroke-opacity="0.08" />
+    <text x="24" y="28" font-family="sans-serif" font-size="11" font-weight="700" fill="#F4F7F5">WORKER THREADING ISOLATION (PROTECTING PUBLICATION PIPELINE)</text>
+    <text x="24" y="52" font-family="sans-serif" font-size="10" font-weight="400" fill="#8C9992">
+      • <tspan fill="#F4F7F5" font-weight="600">Zero Storage Queue Contention:</tspan> Thumbnail extraction runs strictly on a low-priority <tspan font-family="monospace">MediaWorkers.thumbnail</tspan> thread.
+    </text>
+    <text x="24" y="72" font-family="sans-serif" font-size="10" font-weight="400" fill="#8C9992">
+      • <tspan fill="#F4F7F5" font-weight="600">Publication Immunity:</tspan> The critical MediaStore publication queue (<tspan font-family="monospace">VideoWorkers.storage</tspan>) is never blocked by UI image decoding.
+    </text>
+    <text x="24" y="92" font-family="sans-serif" font-size="10" font-weight="400" fill="#96C4A6">
+      ✓ Bounded memory: Thumbnails downsampled to maximum 96×96 px (≤ 36 KiB RAM), eliminating memory pressure.
+    </text>
+  </g>
+</svg>

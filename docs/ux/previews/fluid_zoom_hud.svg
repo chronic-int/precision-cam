@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 560" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#080B09" />
+      <stop offset="100%" stop-color="#111613" />
+    </linearGradient>
+  </defs>
+
+  <rect width="840" height="560" fill="url(#bgGrad)" />
+
+  <!-- Document Header -->
+  <g transform="translate(40, 40)">
+    <text x="0" y="0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="18" font-weight="700" fill="#F4F7F5" letter-spacing="0.5">PRECISION CAM — FLUID ZOOM INTERACTION &amp; HUD</text>
+    <text x="0" y="24" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="400" fill="#8C9992">P2.5 Mission A: Continuous vernier dial with optical truth badges, magnetic 1.0× detent, and pinch HUD</text>
+  </g>
+
+  <!-- ============================================== -->
+  <!-- PANEL 1: VIEWPORT PINCH HUD OVERLAY            -->
+  <!-- ============================================== -->
+  <g transform="translate(40, 95)">
+    <rect width="360" height="240" rx="12" fill="#111613" stroke="#FFFFFF" stroke-opacity="0.08" />
+    <text x="20" y="28" font-family="sans-serif" font-size="11" font-weight="700" fill="#96C4A6">1. DIRECT PINCH HUD OVERLAY</text>
+    <text x="20" y="44" font-family="sans-serif" font-size="10" font-weight="400" fill="#8C9992">Two-finger pinch summons floating HUD</text>
+
+    <!-- Simulated Viewfinder Background -->
+    <g transform="translate(20, 65)">
+      <rect width="320" height="155" rx="8" fill="#1A221E" />
+      
+      <!-- Pinch Distance Vector Indicators -->
+      <circle cx="100" cy="78" r="16" fill="none" stroke="#FFFFFF" stroke-opacity="0.3" stroke-width="1.5" stroke-dasharray="4 2" />
+      <circle cx="220" cy="78" r="16" fill="none" stroke="#FFFFFF" stroke-opacity="0.3" stroke-width="1.5" stroke-dasharray="4 2" />
+      <line x1="116" y1="78" x2="204" y2="78" stroke="#FFFFFF" stroke-opacity="0.2" stroke-width="1" stroke-dasharray="2 2" />
+
+      <!-- Floating HUD Pill -->
+      <g transform="translate(100, 25)">
+        <rect width="120" height="34" rx="17" fill="#080B09" fill-opacity="0.85" stroke="#E5B869" stroke-width="1.2" />
+        <text x="45" y="21" font-family="monospace" font-size="13" font-weight="700" fill="#E5B869">2.0×</text>
+        <rect x="76" y="9" width="36" height="16" rx="4" fill="#181E1A" />
+        <text x="94" y="21" font-family="sans-serif" font-size="8" font-weight="700" fill="#8C9992" text-anchor="middle">CROP</text>
+      </g>
+    </g>
+  </g>
+
+  <!-- ============================================== -->
+  <!-- PANEL 2: HORIZONTAL VERNIER SCALE DIAL         -->
+  <!-- ============================================== -->
+  <g transform="translate(440, 95)">
+    <rect width="360" height="240" rx="12" fill="#111613" stroke="#FFFFFF" stroke-opacity="0.08" />
+    <text x="20" y="28" font-family="sans-serif" font-size="11" font-weight="700" fill="#E5B869">2. CONTINUOUS VERNIER DIAL</text>
+    <text x="20" y="44" font-family="sans-serif" font-size="10" font-weight="400" fill="#8C9992">Expanded thumb arc with 1.0× magnetic snap</text>
+
+    <!-- Vernier Container -->
+    <g transform="translate(20, 75)">
+      <rect width="320" height="70" rx="10" fill="#080B09" stroke="#FFFFFF" stroke-opacity="0.1" />
+
+      <!-- Tick Marks -->
+      <line x1="40" y1="35" x2="40" y2="55" stroke="#96C4A6" stroke-width="2" />
+      <text x="40" y="25" font-family="monospace" font-size="10" font-weight="700" fill="#96C4A6" text-anchor="middle">1.0×</text>
+
+      <line x1="75" y1="42" x2="75" y2="52" stroke="#5A6660" stroke-width="1" />
+      <line x1="110" y1="42" x2="110" y2="52" stroke="#5A6660" stroke-width="1" />
+      <line x1="145" y1="42" x2="145" y2="52" stroke="#5A6660" stroke-width="1" />
+
+      <!-- Center Cursor (2.0x Active Detent) -->
+      <line x1="180" y1="30" x2="180" y2="60" stroke="#E5B869" stroke-width="2.5" />
+      <text x="180" y="22" font-family="monospace" font-size="12" font-weight="700" fill="#E5B869" text-anchor="middle">2.0×</text>
+
+      <line x1="215" y1="42" x2="215" y2="52" stroke="#5A6660" stroke-width="1" />
+      <line x1="250" y1="42" x2="250" y2="52" stroke="#5A6660" stroke-width="1" />
+
+      <line x1="285" y1="35" x2="285" y2="55" stroke="#8C9992" stroke-width="1.5" />
+      <text x="285" y="25" font-family="monospace" font-size="10" font-weight="600" fill="#8C9992" text-anchor="middle">4.0×</text>
+    </g>
+
+    <!-- Magnetic Snap Indicator -->
+    <g transform="translate(20, 165)">
+      <rect width="320" height="50" rx="6" fill="#141E18" stroke="#96C4A6" stroke-opacity="0.3" />
+      <text x="12" y="22" font-family="sans-serif" font-size="10" font-weight="600" fill="#96C4A6">MAGNETIC 1.0× DETENT:</text>
+      <text x="12" y="38" font-family="sans-serif" font-size="9" font-weight="400" fill="#8C9992">Scrubbing near 1.0× snaps to optical base with light haptic tick.</text>
+    </g>
+  </g>
+
+  <!-- ============================================== -->
+  <!-- BOTTOM OPTICAL TRUTH ARCHITECTURE BANNER       -->
+  <!-- ============================================== -->
+  <g transform="translate(40, 360)">
+    <rect width="760" height="160" rx="12" fill="#111613" stroke="#FFFFFF" stroke-opacity="0.08" />
+    <text x="24" y="32" font-family="sans-serif" font-size="12" font-weight="700" fill="#F4F7F5">RIGOROUS OPTICAL TRUTH STANDARDS (P2.5 CORRECTION 2)</text>
+    
+    <text x="24" y="60" font-family="sans-serif" font-size="11" font-weight="400" fill="#8C9992">
+      • <tspan fill="#F4F7F5" font-weight="600">No Ratio Assumption:</tspan> Eliminated the false heuristic equating &lt;= 1.05x with optical zoom.
+    </text>
+    <text x="24" y="85" font-family="sans-serif" font-size="11" font-weight="400" fill="#8C9992">
+      • <tspan fill="#F4F7F5" font-weight="600">Hardware-Verified Lens Route:</tspan> The badge <tspan fill="#96C4A6" font-family="monospace">OPTICAL</tspan> is surfaced strictly when Camera2 multi-camera physical routing is confirmed.
+    </text>
+    <text x="24" y="110" font-family="sans-serif" font-size="11" font-weight="400" fill="#8C9992">
+      • <tspan fill="#F4F7F5" font-weight="600">Single-Lens Transparency:</tspan> On single-camera hardware, zoom above 1.0× is honestly labeled <tspan fill="#E5B869" font-family="monospace">CROP</tspan>.
+    </text>
+    <text x="24" y="135" font-family="sans-serif" font-size="11" font-weight="400" fill="#96C4A6">
+      ✓ TalkBack accessibility output is cleanly rounded: "Zoom 2.0 times, digital sensor crop" (zero IEEE float leaks).
+    </text>
+  </g>
+</svg>

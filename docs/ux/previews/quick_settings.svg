@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 412 915" width="412" height="915">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#040605" />
+      <stop offset="100%" stop-color="#0A0D0B" />
+    </linearGradient>
+    <linearGradient id="panelBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#121614" />
+      <stop offset="100%" stop-color="#0E1210" />
+    </linearGradient>
+    <filter id="panelShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000000" flood-opacity="0.9" />
+    </filter>
+  </defs>
+
+  <!-- Root Background -->
+  <rect width="412" height="915" fill="url(#bgGrad)" />
+
+  <!-- Dimmed 4:3 Viewfinder Stage in Background (y: 88 to 637) -->
+  <rect x="0" y="88" width="412" height="549" fill="#141A17" opacity="0.4" />
+
+  <!-- EXPANDED QUICK SETTINGS TACTICAL SHEET (y: 0 to 440) -->
+  <g filter="url(#panelShadow)">
+    <rect width="412" height="440" rx="28" fill="url(#panelBg)" stroke="#FFFFFF" stroke-opacity="0.12" />
+
+    <!-- Top Status Bar & Capsule Collapse Trigger -->
+    <g transform="translate(96, 34)">
+      <rect width="220" height="40" rx="20" fill="#0A0D0B" stroke="#B4D6BE" stroke-width="1.2" />
+      <text x="110" y="24" font-family="monospace" font-size="12" font-weight="600" fill="#B4D6BE" text-anchor="middle" letter-spacing="0.5">
+        QUICK SETTINGS
+      </text>
+      <!-- Upward rotated chevron -->
+      <path d="M 194,22 L 198,18 L 202,22" stroke="#B4D6BE" stroke-width="1.8" fill="none" stroke-linecap="round" />
+    </g>
+
+    <!-- SECTION 1: Aspect Ratio Selector (y: 96) -->
+    <g transform="translate(24, 94)">
+      <text x="0" y="16" font-family="sans-serif" font-size="12" font-weight="600" fill="#9EAAA3">ASPECT RATIO</text>
+      <g transform="translate(0, 26)">
+        <!-- 4:3 (Active) -->
+        <rect x="0" y="0" width="112" height="36" rx="10" fill="#181E1A" stroke="#F5CA38" stroke-width="1.2" />
+        <text x="56" y="22" font-family="monospace" font-size="12" font-weight="700" fill="#F5CA38" text-anchor="middle">4:3 SENSOR</text>
+        <!-- 16:9 -->
+        <rect x="124" y="0" width="112" height="36" rx="10" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.08" />
+        <text x="180" y="22" font-family="monospace" font-size="12" font-weight="500" fill="#9EAAA3" text-anchor="middle">16:9 CROP</text>
+        <!-- 1:1 -->
+        <rect x="248" y="0" width="112" height="36" rx="10" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.08" />
+        <text x="304" y="22" font-family="monospace" font-size="12" font-weight="500" fill="#9EAAA3" text-anchor="middle">1:1 SQUARE</text>
+      </g>
+    </g>
+
+    <!-- SECTION 2: Self-Timer (y: 180) -->
+    <g transform="translate(24, 180)">
+      <text x="0" y="16" font-family="sans-serif" font-size="12" font-weight="600" fill="#9EAAA3">SELF-TIMER</text>
+      <g transform="translate(0, 26)">
+        <!-- OFF (Active) -->
+        <rect x="0" y="0" width="112" height="36" rx="10" fill="#181E1A" stroke="#B4D6BE" stroke-width="1.2" />
+        <text x="56" y="22" font-family="sans-serif" font-size="12" font-weight="700" fill="#B4D6BE" text-anchor="middle">OFF</text>
+        <!-- 3 SEC -->
+        <rect x="124" y="0" width="112" height="36" rx="10" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.08" />
+        <text x="180" y="22" font-family="sans-serif" font-size="12" font-weight="500" fill="#9EAAA3" text-anchor="middle">3 SEC</text>
+        <!-- 10 SEC -->
+        <rect x="248" y="0" width="112" height="36" rx="10" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.08" />
+        <text x="304" y="22" font-family="sans-serif" font-size="12" font-weight="500" fill="#9EAAA3" text-anchor="middle">10 SEC</text>
+      </g>
+    </g>
+
+    <!-- SECTION 3: Flash Mode (y: 264) -->
+    <g transform="translate(24, 264)">
+      <text x="0" y="16" font-family="sans-serif" font-size="12" font-weight="600" fill="#9EAAA3">FLASH MODE</text>
+      <g transform="translate(0, 26)">
+        <!-- OFF -->
+        <rect x="0" y="0" width="82" height="36" rx="10" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.08" />
+        <text x="41" y="22" font-family="sans-serif" font-size="11" font-weight="500" fill="#9EAAA3" text-anchor="middle">OFF</text>
+        <!-- AUTO (Active) -->
+        <rect x="94" y="0" width="82" height="36" rx="10" fill="#181E1A" stroke="#F5CA38" stroke-width="1.2" />
+        <text x="135" y="22" font-family="sans-serif" font-size="11" font-weight="700" fill="#F5CA38" text-anchor="middle">AUTO</text>
+        <!-- ON -->
+        <rect x="188" y="0" width="82" height="36" rx="10" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.08" />
+        <text x="229" y="22" font-family="sans-serif" font-size="11" font-weight="500" fill="#9EAAA3" text-anchor="middle">ON</text>
+        <!-- TORCH -->
+        <rect x="282" y="0" width="82" height="36" rx="10" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.08" />
+        <text x="323" y="22" font-family="sans-serif" font-size="11" font-weight="500" fill="#9EAAA3" text-anchor="middle">TORCH</text>
+      </g>
+    </g>
+
+    <!-- SECTION 4: Grid & Horizon Toggles (y: 350) -->
+    <g transform="translate(24, 350)">
+      <rect width="176" height="42" rx="12" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.1" />
+      <text x="16" y="26" font-family="sans-serif" font-size="12" fill="#F5F7F6">3×3 Grid Lines</text>
+      <!-- Switch Toggle ON -->
+      <rect x="124" y="11" width="36" height="20" rx="10" fill="#B4D6BE" />
+      <circle cx="148" cy="21" r="8" fill="#0A0D0B" />
+
+      <g transform="translate(188, 0)">
+        <rect width="176" height="42" rx="12" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.1" />
+        <text x="16" y="26" font-family="sans-serif" font-size="12" fill="#F5F7F6">Horizon Level</text>
+        <!-- Switch Toggle ON -->
+        <rect x="124" y="11" width="36" height="20" rx="10" fill="#B4D6BE" />
+        <circle cx="148" cy="21" r="8" fill="#0A0D0B" />
+      </g>
+    </g>
+
+    <!-- Bottom Grab Strip -->
+    <rect x="186" y="424" width="40" height="4" rx="2" fill="#5A6660" />
+  </g>
+
+  <!-- LOWER CONTROL ZONE (Preserved Below) -->
+  <g transform="translate(0, 715)">
+    <text x="206" y="14" font-family="sans-serif" font-size="13" font-weight="700" fill="#B4D6BE" text-anchor="middle">PHOTO</text>
+  </g>
+  <g transform="translate(166, 762)">
+    <circle cx="40" cy="40" r="38.5" fill="none" stroke="#F5F7F6" stroke-width="3" />
+    <circle cx="40" cy="40" r="33" fill="#F5F7F6" />
+  </g>
+
+  <!-- Android Navigation Bar (y: 896) -->
+  <rect x="166" y="896" width="80" height="4" rx="2" fill="#FFFFFF" fill-opacity="0.3" />
+</svg>
