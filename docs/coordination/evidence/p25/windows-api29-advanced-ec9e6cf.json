@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "commit_sha": "ec9e6cfaf780d81f984985764334eda196a248bc",
+  "source_dirty": false,
+  "ref": null,
+  "run_id": null,
+  "run_attempt": null,
+  "environment": "isolated Camera2 disposable emulator; NOT physical qualification",
+  "result": {
+    "tests": [
+      {
+        "class": "com.precisioncam.app.ManualCameraLabTest",
+        "test": "camera2ManualRequestsAreComparedWithRealResultsAndReturnToAuto",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.RawCameraLabTest",
+        "test": "rawDngUsesMatchedSensorDataOrReportsUnsupported",
+        "status": "NOT RUN"
+      },
+      {
+        "class": "com.precisioncam.app.RawCameraLabTest",
+        "test": "authoredByteFixtureSurvivesDngWriterFailureWithoutPublication",
+        "status": "PASS"
+      }
+    ],
+    "total": 3,
+    "declared": 3,
+    "complete": true,
+    "passed": 2,
+    "failed": 0,
+    "not_run": 1,
+    "status": "PASS"
+  },
+  "observations": [
+    {
+      "kind": "MANUAL",
+      "camera_ordinal": 0,
+      "status": "MATCHED",
+      "requested_iso": 100,
+      "observed_iso": 100,
+      "requested_exposure_ns": 1000000,
+      "observed_exposure_ns": 1000000,
+      "focus_calibration": "APPROXIMATE",
+      "auto_restored": true
+    },
+    {
+      "kind": "MANUAL",
+      "camera_ordinal": 1,
+      "status": "MATCHED",
+      "requested_iso": 100,
+      "observed_iso": 100,
+      "requested_exposure_ns": 1000000,
+      "observed_exposure_ns": 1000000,
+      "focus_calibration": "APPROXIMATE",
+      "auto_restored": true
+    },
+    {
+      "kind": "RAW",
+      "camera_ordinal": 0,
+      "status": "UNSUPPORTED",
+      "raw_size_count": 0
+    },
+    {
+      "kind": "RAW",
+      "camera_ordinal": 1,
+      "status": "UNSUPPORTED",
+      "raw_size_count": 0
+    }
+  ],
+  "status": "PASS",
+  "apk_sha256": "6d5b3ea65f6d0d8f9885e22e97bbbfcb59b7a60450546fae63d50d5d702ca74b",
+  "test_apk_sha256": "659caad6916ab8f6589a03f9a875c89dc06f95b654d38b84e5ec87e1d4dd2da3",
+  "certificate_sha256": "80cbe446281e9e20c9b84c7881125994eefd49346888a08e8094940e65132d04",
+  "diagnostic_schema_valid": true,
+  "public_mode_enabled": false,
+  "physical_device_accessed": false
+}

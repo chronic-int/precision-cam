@@ -1,0 +1,88 @@
+package com.precisioncam.app
+
+import android.Manifest
+import android.content.pm.ActivityInfo
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.precisioncam.core.camera.PreviewLifecycle
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class LaboratoryUiTest {
+    @Test fun sessionOptInTelemetryAndBlockedCaptureRemainTruthfulInBothOrientations() {
+        assumeTrue(BuildConfig.EXPERIMENTAL_BUILD)
+        val instrument = InstrumentationRegistry.getInstrumentation(); val context = instrument.targetContext
+        instrument.uiAutomation.executeShellCommand("pm grant ${context.packageName} ${Manifest.permission.CAMERA}").use {
+            java.io.FileInputStream(it.fileDescriptor).use { input -> input.readBytes() }
+        }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            fun nodes(): List<AccessibilityNodeInfo> {
+                val queue = java.util.ArrayDeque<AccessibilityNodeInfo>(); val result = mutableListOf<AccessibilityNodeInfo>()
+                instrument.uiAutomation.rootInActiveWindow?.let(queue::add)
+                while (queue.isNotEmpty()) { val node = queue.removeFirst(); if (!node.refresh()) continue; result += node; repeat(node.childCount) { node.getChild(it)?.let(queue::add) } }
+                return result
+            }
+            fun awaitNode(label: String, scroll: Boolean = false): AccessibilityNodeInfo {
+                val end = android.os.SystemClock.elapsedRealtime() + 10_000
+                while (android.os.SystemClock.elapsedRealtime() < end) {
+                    val all = nodes()
+                    all.firstOrNull { it.isVisibleToUser && (it.contentDescription?.toString() == label || it.text?.toString() == label || it.text?.toString()?.startsWith(label) == true) }?.let { return it }
+                    if (scroll) all.lastOrNull { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+                    Thread.sleep(150)
+                }
+                var state: com.precisioncam.app.camera.CameraUiState? = null
+                scenario.onActivity { state = ViewModelProvider(it)[CameraViewModel::class.java].camera.ui }
+                val visible = nodes().filter { it.isVisibleToUser && it.packageName?.toString() == context.packageName }.mapNotNull { (it.contentDescription ?: it.text)?.toString() }.take(25)
+                throw AssertionError("Missing lab UI state: $label; mode=${state?.camera?.mode}; preview=${state?.camera?.preview}; error=${state?.camera?.recoveryError}; visible=$visible")
+            }
+            fun click(label: String, scroll: Boolean = false) {
+                var node: AccessibilityNodeInfo? = awaitNode(label, scroll)
+                repeat(3) {
+                    node?.let { current ->
+                        if (current.isEnabled && current.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }) {
+                            assertTrue(current.performAction(AccessibilityNodeInfo.ACTION_CLICK)); instrument.waitForIdleSync(); return
+                        }
+                        node = current.parent
+                    }
+                }
+                fail("Lab control has no action: $label")
+            }
+            for (orientation in listOf(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)) {
+                var previous: com.precisioncam.core.device.SessionGeneration? = null
+                var oldOrientation = 0
+                scenario.onActivity { previous = ViewModelProvider(it)[CameraViewModel::class.java].camera.ui.camera.generation; oldOrientation = it.resources.configuration.orientation; it.requestedOrientation = orientation }
+                val end = android.os.SystemClock.elapsedRealtime() + 35_000
+                var ready = false
+                while (!ready && android.os.SystemClock.elapsedRealtime() < end) {
+                    scenario.onActivity {
+                        val state = ViewModelProvider(it)[CameraViewModel::class.java].camera.ui
+                        val expected = if (orientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) android.content.res.Configuration.ORIENTATION_PORTRAIT else android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                        ready = it.resources.configuration.orientation == expected && state.camera.preview == PreviewLifecycle.ACTIVE && !state.controlsBusy &&
+                            (oldOrientation == expected || previous == null || state.camera.generation != previous)
+                    }
+                    if (!ready) Thread.sleep(100)
+                }
+                assertTrue("Lab preview ready in selected orientation", ready)
+                awaitNode(context.getString(R.string.lab_build_label))
+                click(context.getString(R.string.quick_settings))
+                click(context.getString(R.string.lab_settings), scroll = true)
+                awaitNode(context.getString(R.string.lab_disclosure))
+                assertFalse(nodes().any { it.isVisibleToUser && it.text?.toString() == context.getString(R.string.lab_open_cpu) })
+                click(context.getString(R.string.lab_enable))
+                click(context.getString(R.string.lab_telemetry))
+                awaitNode(context.getString(R.string.lab_high_resolution_blocked), scroll = true)
+                val shutter = awaitNode(context.getString(R.string.lab_high_resolution_capture), scroll = true)
+                assertTrue("The high-resolution action itself must be disabled", generateSequence(shutter) { it.parent }.take(3).any { !it.isEnabled })
+                click(context.getString(R.string.close_panel))
+                awaitNode("Bound JPEG")
+                android.util.Log.i("P112Layout", "Lab opt-in, bound telemetry and disabled high-resolution control verified; orientation=$orientation")
+            }
+        }
+    }
+}

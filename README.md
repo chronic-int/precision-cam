@@ -3,18 +3,30 @@
 A native Android camera foundation focused on reliable capture, truthful image
 processing, runtime feature detection and offline privacy.
 
-**Current stage: P0 foundation and contract hardening.** The app is an explicitly labelled
-Compose shell. It does not open a camera, capture media, record video, run a
-model or simulate those features. Antigravity's supporting work is preserved in
-`integration/p0`; final supporting alignment, independent review and owner approval
-remain pending. The technical alignment branch is `p0/final-codex-sync`, based on
-reviewed staging commit `d42c19d80ebc751bf5dabdc9f828fa64e653eaf6`.
-P1 has not been authorized.
+**Current stage: P2.2 Photo/Video hardening and Obsidian Optics 2; P2.3 isolated foundations.**
+Natural JPEG remains independent. Real CameraX Recorder MP4 capture, optional audio,
+pause/resume, generation-safe mode changes and durable private recovery are tested
+on disposable API 29 emulators. The new interface is checked in both orientations
+and at 200% text. This revision has **no physical-device validation**.
+
+Photo and Video are the only executable camera modes. The other 11 remain Planned
+in the 13-mode library and preserved in the full roadmap. OEM/Pro capability
+inventory does not enable Portrait, Night, manual controls or RAW. A separately
+buildable trained DnCNN CPU laboratory uses a registered synthetic chart; no neural
+model/runtime enters the camera APK and no enhanced Photo profile is enabled.
+
+Work remains on `p1/codex-camera-runtime`, without release or protected-branch
+promotion. Read the [Compose/hardening report](docs/coordination/P2_2_COMPOSE_IMPLEMENTATION_REPORT.md),
+[advanced-mode report](docs/coordination/P2_3_ADVANCED_MODES_REPORT.md) and exact
+[private physical-test candidate](docs/coordination/P2_PHYSICAL_TEST_CANDIDATE.md).
+The [P2.1 report](docs/coordination/P2_1_MODE_AND_VIDEO_REPORT.md) is historical.
 
 ## Repository
 
 ```text
-app/                          Android entry point and foundation screen
+app/                          Native Compose camera UI and Android adapters
+  .../camera/                 CameraX coordinator, Camera2 probe, thermal monitor
+  .../media/                  Separate durable JPEG/MP4 journals, publication and SAF
 core/contracts/               Pure Kotlin capability/policy and interface module
   .../device/                 Per-camera support and session evidence
   .../camera/                 Capture and photo admission contracts
@@ -26,13 +38,13 @@ core/contracts/               Pure Kotlin capability/policy and interface module
 gradle/                       Version catalog and pinned wrapper
 docs/product/                 Scope and experience requirements
 docs/architecture/            System, capability, engine, ADRs, research and gates
-docs/roadmap/                 Sequenced P1 proposal
+docs/roadmap/                 P1 implementation and preserved full product vision
 docs/coordination/            Ownership, results, file list and reproducible handoff
 ```
 
 Antigravity exclusively owns docs/ux/, docs/modes/, docs/qa/ and distribution/site/.
 Their documents and gated static website are present in this staging-derived tree.
-feature/camera-ui is reserved and intentionally uncreated.
+Production Compose implementation belongs to Codex under the current engineering assignment.
 
 ## Build and test
 
@@ -69,12 +81,41 @@ The standalone APK command is:
 
 On Windows use `.\gradlew.bat :app:assembleDebug`. This produces the development
 preview at `app/build/outputs/apk/debug/app-debug.apk`, application ID
-`com.precisioncam.app`, version `0.0.1-p0-dev` / code `1`, minimum Android 6.0
+`com.precisioncam.app`, version `0.2.3-p2-dev` / code `8`, minimum Android 6.0
 (API 23). These are manifest/build properties, not evidence of device installation.
 See [APK build, internal artifacts and installation](docs/coordination/APK_BUILD_AND_INSTALL.md)
 and [signing and proposed release architecture](docs/architecture/APK_DISTRIBUTION.md).
 Controlled testing uses a separately signed, non-debuggable `internalTesting`
 candidate; persistent signing is blocked until the owner supplies an approved key.
+
+For an independently installable experiment, use `./gradlew :app:assembleLab`:
+`app/build/outputs/apk/lab/app-lab.apk`, `com.precisioncam.app.lab`, version
+`0.2.3-p2-lab-dev` / code `8`. It has separate private storage and does not migrate
+the normal app's photographs. Do not install the normal debug APK over the owner's
+app or uninstall an existing Lab to bypass a certificate mismatch. Compare the
+installed and candidate certificates first. Audio is off initially; microphone
+permission and Record are separate explicit actions. API 23–28 Video uses private
+retention and user-chosen export; runtime compatibility there remains unverified.
+
+P2 verification adds:
+
+```powershell
+python -m unittest discover -s tools -p 'test_*.py'
+.\gradlew.bat -PincludeNeuralLab=true -PincludeDenoiseLab=true -PcameraTestBuildType=lab verifyFoundationConfiguration verifyExperimentalIsolation :core:contracts:test :app:assembleLab :app:lintLab :app:assembleLabAndroidTest :lab:neural:assembleDebug :lab:neural:lintDebug :lab:neural:assembleDebugAndroidTest :lab:denoise:assembleDebug :lab:denoise:lintDebug :lab:denoise:assembleDebugAndroidTest --no-daemon --console=plain --max-workers=2
+```
+
+The guarded native harness `tools/run_android_laboratories.py --phase p2` requires
+an explicitly selected, allowlisted disposable emulator. It must never target an
+owner's phone. The private laboratory workflow retains source-bound APKs only after
+the native suites pass; artifact IDs, SHA-256 and signing identities are in the report.
+
+Optional CPU applications are separate from the camera APK: `com.precisioncam.neurallab`
+(identity/Gaussian controls, minSdk24) and `com.precisioncam.denoiselab` (trained,
+fixed-size grayscale DnCNN chart experiment, minSdk24). Neither is AI-enhanced
+photography. See the [model review](experiments/denoise/MODEL_REVIEW.md).
+Before any authorized Lab update, run the read-only
+[installation preflight](docs/coordination/LAB_INSTALL_PREFLIGHT.md). Do not uninstall
+an existing Lab or clear its media to resolve a certificate mismatch.
 
 Core contracts can be tested without an Android SDK:
 
@@ -88,22 +129,41 @@ the default settings without coreOnly. Test report: core/contracts/build/reports
 tests/test/index.html. Debug APK: app/build/outputs/apk/debug/app-debug.apk.
 
 Observed results and NOT RUN device checks are recorded in
-[BUILD_AND_TEST_RESULTS.md](docs/coordination/BUILD_AND_TEST_RESULTS.md). All physical
-camera/quality/latency/thermal claims remain unverified until device testing.
-Current canonical APIs and supporting corrections are in the
+[BUILD_AND_TEST_RESULTS.md](docs/coordination/BUILD_AND_TEST_RESULTS.md). Physical
+camera/quality/latency/thermal claims require evidence for the tested revision.
+P0 canonical APIs and historical supporting corrections are in the
 [technical truth ledger](docs/coordination/P0_TECHNICAL_TRUTH_LEDGER.md); fresh
 alignment evidence and review triage are in the
 [final technical handoff](docs/coordination/P0_CODEX_FINAL_HANDOFF.md).
 [P0_HARDENING_REPORT.md](docs/coordination/P0_HARDENING_REPORT.md) records the earlier
-assignment. GitHub Actions
-validates JVM contracts and Android compile/lint in separate jobs; this is not
-an emulator or real-camera run. Source/CI changes trigger it; docs-only pushes do not.
-The workflow verifies pushes to p0/codex-foundation, integration/p0 and future main
+assignment. Historical P1 implementation and test evidence are in the
+[P1 implementation report](docs/coordination/P1_CODEX_IMPLEMENTATION_REPORT.md)
+and [Android runtime contract](docs/architecture/P1_ANDROID_RUNTIME.md).
+The earlier P1.9 follow-up introduced the modular Obsidian UI and bounded photographic
+resolution/measurement improvements. Read the [P1.9 redesign report](docs/coordination/P1_PREMIUM_REDESIGN_REPORT.md),
+[quality investigation and physical comparison protocol](docs/coordination/P1_IMAGE_QUALITY_INVESTIGATION.md),
+and [legacy status](docs/coordination/P1_LEGACY_COMPATIBILITY_STATUS.md).
+P1.10 raises ordinary JPEG exploration to 12.9 MP, records resolution sources and
+separate performance stages, and keeps the 32 MiB payload gate. P1.11 adds planning
+contracts and an isolated host CPU control experiment; no neural enhancement is active
+in the camera APK. Read the [resolution/performance report](docs/coordination/P1_10_RESOLUTION_PERFORMANCE_REPORT.md)
+and [neural feasibility report](docs/coordination/P1_11_NEURAL_FEASIBILITY_REPORT.md).
+P1.12 adds separately installable camera/CPU laboratories and bounded file ingress,
+with high-resolution capture disabled pending qualification. Read the
+[experimental sprint report](docs/coordination/P1_12_EXPERIMENTAL_SPRINT_REPORT.md)
+and [laboratory guide](docs/coordination/P1_12_LABORATORY_GUIDE.md).
+The late UX/QA handoff is reconciled in the [technical alignment](docs/coordination/P1_10_ANTIGRAVITY_TECHNICAL_ALIGNMENT.md).
+Earlier physical results do not validate this build. Default identity is 0.2.3-p2-dev,
+versionCode 8; controlled candidates require an explicitly allocated code above 8.
+GitHub Actions validates JVM contracts and Android compile/lint in separate jobs.
+An optional manual `emulator_tests` input also runs permission UI, CameraX and
+storage instrumentation on an isolated API 29 emulator. This remains separate
+from physical camera validation. Source/CI changes trigger builds; docs-only pushes do not.
+The workflow verifies pushes to p0/codex-foundation, p1/codex-camera-runtime, integration/p0 and main
 when that workflow revision is present on each branch. Validated private branch
 builds retain an APK/checksum/metadata artifact for 14 days; PRs retain reports
 but do not upload an installable APK. This does not create or update other branches.
-`p0/final-codex-sync` is outside the automatic push filter; use `workflow_dispatch`
-with that exact branch and confirm the resulting run's `head_sha` before citing it.
+Confirm the resulting run's `head_sha` before citing any artifact or test result.
 
 ## Architecture and workflow
 
@@ -111,21 +171,26 @@ Start with [product scope](docs/product/PRODUCT_REQUIREMENTS.md),
 [system architecture](docs/architecture/SYSTEM_ARCHITECTURE.md),
 [capability contract](docs/architecture/CAPABILITY_CONTRACT.md), and
 [Precision Engine contract](docs/architecture/PRECISION_ENGINE_CONTRACT.md).
-Core has no Android or app dependency. App assembles adapters in future milestones.
-CameraX 1.6.2 is the planned mainstream stack, with narrowly justified Camera2 use.
-No runtime camera probe, Android lifecycle coordinator, media adapter or image
-processor exists in this shell. A pure, tested state reducer and qualification
-policies now exist. Examples/tests are simulations, never hardware results.
+Core has no Android or app dependency. App implements CameraX 1.6.2 adapters;
+Camera2 supplies advertised ranges and observes actual session configuration.
+Readiness requires a current configured session and visible preview stream.
+Natural JPEG uses the device pipeline; no custom image processor is registered.
+Contract tests and synthetic storage fixtures grant no hardware capability proof.
+Video has a separate verified Preview/encoder session, admission policy, feature
+controller and media journal; it does not pass through PhotoPolicy. Read the
+[mode/Video architecture](docs/architecture/P2_MODE_AND_VIDEO_ARCHITECTURE.md) and
+[Antigravity/runtime alignment](docs/coordination/P2_DESIGN_RUNTIME_ALIGNMENT.md).
 
-Use p0/final-codex-sync for this final technical alignment. Earlier lead and
-supporting heads remain preserved in integration/p0. Never let two agents
+Use p1/codex-camera-runtime for this assignment. Protected main and integration/p0
+are not modified by this checkpoint. Never let two agents
 edit/commit the same working tree or silently change ownership. Review the
 [coordination contract](docs/coordination/P0_CONTRACT.md) before contributing.
 Commit related units; include commands and observed results. No force pushes,
-protected/default branch integration or P1 transition without owner approval.
+protected/default branch integration without owner approval.
 
-No accounts, telemetry SDKs, INTERNET permission, model downloads, proprietary
-SDKs, signing keys or production release are part of P0. Package/application ID
-remains com.precisioncam.app; changing its update identity requires owner review.
+The normal camera has no accounts, telemetry SDKs, INTERNET permission, model downloads
+or neural runtime. Its application ID remains com.precisioncam.app. Optional P1.12
+laboratories use separate IDs and private storage; see the [laboratory guide](docs/coordination/P1_12_LABORATORY_GUIDE.md).
+They are internal experiments, not a release or qualified photographic enhancement.
 SDKs, build caches, local paths and verification artifacts are
 ignored. Do not commit secrets, personal device identifiers or private images.

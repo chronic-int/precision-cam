@@ -1,0 +1,48 @@
+{
+  "application_id": "com.precisioncam.neurallab",
+  "version_code": 1,
+  "version_name": "0.1.12-cpu-lab-dev",
+  "min_sdk": 24,
+  "target_sdk": 37,
+  "label": "Precision CPU Control Lab",
+  "debuggable": true,
+  "permissions": [],
+  "native_abis": [
+    "arm64-v8a",
+    "armeabi-v7a",
+    "x86_64"
+  ],
+  "commit_sha": "437200c4e9f8ac8923cd3e3e3ff46e7d46030576",
+  "source_dirty": false,
+  "ref": "refs/heads/p1/codex-camera-runtime",
+  "run_id": "39469496437",
+  "run_attempt": "1",
+  "model_assets": [
+    "assets/controls/blur_control.tflite",
+    "assets/controls/identity.tflite"
+  ],
+  "inference_runtime_present": true,
+  "photographic_enhancement_qualified": false,
+  "schema": 1,
+  "variant": "neuralLab",
+  "filename": "precision-cam-0.1.12-cpu-lab-dev-vc1-437200c4e9f8ac8923cd3e3e3ff46e7d46030576-neuralLab.apk",
+  "apk_sha256": "a92f78c5f6bb3b6b502c32f301e72e61944b8231a1f09f95ecd52dd0b7089246",
+  "build_tools": "36.0.0",
+  "signature": {
+    "certificate_sha256": "0fc0c53de3af1804e94cb36d3fc242e6ed1d82cb11fc0a7e18f531c7237325c2",
+    "schemes": {
+      "v1": true,
+      "v2": true,
+      "v3": false,
+      "v3.1": false,
+      "v4": false
+    }
+  },
+  "alignment_verified": true,
+  "signing_warning_count": 14,
+  "phase": "p1",
+  "camera_functionality": "none; isolated authored CPU controls only",
+  "experimental_only": true,
+  "physical_installation": "not tested",
+  "publication_approved": false
+}

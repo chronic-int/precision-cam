@@ -1,0 +1,17 @@
+[
+  {
+    "variant": "debug",
+    "test_provider_absent": true,
+    "test_fixture_absent": true
+  },
+  {
+    "variant": "lab",
+    "test_provider_absent": true,
+    "test_fixture_absent": true
+  },
+  {
+    "variant": "labP23",
+    "test_provider_absent": true,
+    "test_fixture_absent": true
+  }
+]

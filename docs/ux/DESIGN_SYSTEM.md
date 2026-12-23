@@ -1,10 +1,10 @@
 # Precision Cam — Design System Specification
 
-**Document status:** P0 Supporting Deliverable — Final Contract v0.2 Alignment (Agent B — Antigravity)
-**Version:** 1.3 — 2026-10-19
+**Document status:** P0/P1 Design System Foundation — Evolved for P1 Real Camera UI (Agent B — Antigravity)
+**Version:** 1.4 — 2026-10-19 (Approved P0 Baseline `5030c2648eedda8e81121e0ebd9c9cfcb7878990`)
 **Owner:** Antigravity (UX, QA & Website Lead)
-**Target implementation module:** `feature:camera-ui` (reserved until P1 Task 7 assignment; only `:app` and `:core:contracts` exist in P0)
-**Aligned contracts:** [EXPERIENCE_REQUIREMENTS.md](../product/EXPERIENCE_REQUIREMENTS.md), [CAPABILITY_CONTRACT.md](../architecture/CAPABILITY_CONTRACT.md), [MEDIA_AND_PRIVACY_CONTRACT.md](../architecture/MEDIA_AND_PRIVACY_CONTRACT.md), `docs/coordination/P0_TECHNICAL_TRUTH_LEDGER.md`, `:core:contracts` (`CameraState`, `CameraReducer`, `PhotoPolicy`, `StillOutput`, `PhotoProfile`, `PhotoDecision`, `Support`, `EvidenceOrigin`, `ThermalState`)
+**Target implementation module:** `feature:camera-ui` (reserved until P1 Task 7 assignment; only `:app` and `:core:contracts` exist at P1 start)
+**Aligned contracts:** [P1_12_VISUAL_POLISH_HANDOFF.md](P1_12_VISUAL_POLISH_HANDOFF.md), [P1_10_PREMIUM_POLISH.md](P1_10_PREMIUM_POLISH.md), [HIGH_RESOLUTION_CAMERA_UX.md](HIGH_RESOLUTION_CAMERA_UX.md), [ADAPTIVE_QUALITY_EXPERIENCE.md](ADAPTIVE_QUALITY_EXPERIENCE.md), [P1_PREMIUM_REDESIGN.md](P1_PREMIUM_REDESIGN.md), [P1_CAMERA_LAYOUT_SPECIFICATION.md](P1_CAMERA_LAYOUT_SPECIFICATION.md), [P1_INTERACTION_AND_MOTION_SPEC.md](P1_INTERACTION_AND_MOTION_SPEC.md), [P1_CAMERA_EXPERIENCE.md](P1_CAMERA_EXPERIENCE.md), [P1_CAMERA_STATES_AND_INTERACTIONS.md](P1_CAMERA_STATES_AND_INTERACTIONS.md), [EXPERIENCE_REQUIREMENTS.md](../product/EXPERIENCE_REQUIREMENTS.md), [CAPABILITY_CONTRACT.md](../architecture/CAPABILITY_CONTRACT.md), [MEDIA_AND_PRIVACY_CONTRACT.md](../architecture/MEDIA_AND_PRIVACY_CONTRACT.md), `docs/coordination/P0_TECHNICAL_TRUTH_LEDGER.md`, `:core:contracts` (`CameraState`, `CameraReducer`, `PhotoPolicy`, `StillOutput`, `PhotoProfile`, `PhotoDecision`, `Support`, `EvidenceOrigin`, `ThermalState`)
 
 ---
 
@@ -13,7 +13,7 @@
 Precision Cam's visual identity is inspired by dedicated optical field instruments (spot meters, cinema rangefinders, machined anodized aluminum barrels, and high-contrast OLED viewfinders) rather than consumer phone-manufacturer skins or playful social filter apps.
 
 > [!NOTE]
-> **P0 Specification Status:** This document defines the proposed design system and layout architecture for P1+ implementation. Only the static P0 foundation shell ([MainActivity.kt](../../app/src/main/kotlin/com/precisioncam/app/MainActivity.kt), which is unlocked in [AndroidManifest.xml](../../app/src/main/AndroidManifest.xml) per `ADR 0003`) exists in code today; **no camera viewfinder layout, haptic feedback, or foldable posture has yet been executed or validated on physical devices (`NOT RUN` in P0).**
+> **P0/P1 Specification Status:** This document defines the multi-milestone design system (`P1` through `1.0`), while [P1_CAMERA_EXPERIENCE.md](P1_CAMERA_EXPERIENCE.md) delivers the complete P1-scoped Jetpack Compose token, control, animation, and responsive layout specification for the real P1 Photo camera. Physical-device validation remains `NOT RUN` until P1 runtime execution.
 
 ### Core Design Principles
 1. **Achromatic Surround Neutrality:** The UI frame around the viewfinder must be chromatically neutral (deep obsidian/carbon) so ambient UI color never biases the photographer's perception of white balance, skin tones, or shadow detail in the live preview.

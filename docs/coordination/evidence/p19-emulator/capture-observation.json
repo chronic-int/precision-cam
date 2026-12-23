@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "source_commit": "e33f123d1c651594b347edcc2b7d3d23e16fb5a9",
+  "origin": "isolated Windows API29 emulator; environment camera; virtual test scene; manually opted in to local draft; no share performed",
+  "physical_camera_quality_evidence": false,
+  "report": {
+    "schema": 1,
+    "app_version": "0.1.9-p1-dev",
+    "version_code": 3,
+    "android_api": 29,
+    "device_category": "handheld",
+    "stage": "controls",
+    "status_code": "METERED",
+    "description": "",
+    "last_capture_measurements": {
+      "requested_jpeg_quality": 95,
+      "facing": "BACK",
+      "capture_mode": "MINIMIZE_LATENCY",
+      "negotiated_dimensions": "1280x960",
+      "acquired_dimensions": "1280x960",
+      "rotation_degrees": 90,
+      "shutter_to_callback_ms": 1468.096619,
+      "shutter_to_exposure_ms": null,
+      "shutter_to_storage_result_ms": 4252.11469,
+      "capture_result_match": "exact_sensor_timestamp_and_generation",
+      "af_state": "INACTIVE",
+      "ae_state": "CONVERGED",
+      "sensor_exposure_ns": 10000000,
+      "sensor_iso": 100,
+      "saved_dimensions": "1280x960",
+      "saved_bytes": 214016,
+      "exif_exposure_seconds": 0.01,
+      "exif_iso": 100,
+      "exif_orientation": 6,
+      "encoded_jpeg_preserved": true
+    }
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "commit_sha": "bcf9f4e8d766e2bb022ec37f9b6a9ac8f7f32025",
+  "source_dirty": false,
+  "environment": "isolated API29 emulator; not physical photographic qualification",
+  "app_package": "com.precisioncam.denoiselab",
+  "apk_sha256": "b2cd7fdb84600ad6e4ff06c1914c677d15fbc1118a543579c5fc5fc085f9012b",
+  "test_apk_sha256": "889bed29a3fda89aeb420561a464164a1f4f12ae3486dc24eaa19e687117c7f1",
+  "result": {
+    "tests": [
+      {
+        "class": "com.precisioncam.denoiselab.DenoiseLabTest",
+        "test": "sessionOptInAndCancelStayOutsideLongDiagnosticScroll",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.denoiselab.DenoiseLabTest",
+        "test": "trainedCpuMatchesIndependentReferenceAndRegisteredChartGates",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.denoiselab.DenoiseLabTest",
+        "test": "integrityCancellationDeadlineAndMemoryRejectBeforeInference",
+        "status": "PASS"
+      }
+    ],
+    "total": 3,
+    "declared": 3,
+    "complete": true,
+    "passed": 3,
+    "failed": 0,
+    "not_run": 0,
+    "status": "PASS"
+  },
+  "observations": [
+    {
+      "model": "DnCNN trained grayscale sigma25",
+      "initialization_ms": 56.606922,
+      "managed_after_bytes": 6559600,
+      "camera_pipeline_enabled": false,
+      "fixture": "registered authored synthetic 256x256 chart; NOT a photograph",
+      "total_ms": 4513.953558,
+      "model_sha256": "59bc280342afd08357282232784d135c29a4ec64cd61b5172921e4d3d881d9fd",
+      "backend": "LiteRT 2.3.0 CompiledModel CPU only; one thread",
+      "app_version": "0.2.3-denoise-lab-dev",
+      "reference_sha256": "710804c0a2c6beb965bf74ba5e7a990f3b5085744cd434967cef71eb063ad9da",
+      "android_api": 29,
+      "tensor_io_bytes": 524288,
+      "status": "PASS_REFERENCE",
+      "native_before_bytes": 18177448,
+      "native_after_cleanup_bytes": 17861008,
+      "texture_contrast_ratio": 0.888427971936094,
+      "quality_scope": "registered synthetic ground truth only; no universal or physical photographic quality claim",
+      "flat_patch_mean_shift": 0.0004391387531844093,
+      "max_reference_error": 1.5497208e-06,
+      "input_psnr_db": 20.233606820572643,
+      "declared_reserve_bytes": 201326592,
+      "native_after_inference_bytes": 152116048,
+      "native_after_initialization_bytes": 21398408,
+      "chart_gates_passed": true,
+      "memory_scope": "process snapshots; native mapped buffers/peak/thermal/energy NOT qualified",
+      "inference_ms": 4071.87661,
+      "schema": 1,
+      "output_psnr_db": 30.1079445144262,
+      "managed_before_bytes": 2890520,
+      "photographic_qualification": false
+    }
+  ],
+  "public_publication": false
+}

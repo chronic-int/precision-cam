@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "commit_sha": "8480bf61aa8a192fb6479ba839a779f5eda1e9f0",
+  "source_dirty": false,
+  "environment": "isolated API29 emulator; not physical photographic qualification",
+  "app_package": "com.precisioncam.denoiselab",
+  "apk_sha256": "4ef5c56d66dc939e27479f0a54a01bbc1291addecb8912ef96ffc633016959ae",
+  "test_apk_sha256": "15ed0b6a2c62f99e9b47262a19c68b09ad65309c7bf6462673ad6b596cc59654",
+  "result": {
+    "tests": [
+      {
+        "class": "com.precisioncam.denoiselab.DenoiseLabTest",
+        "test": "sessionOptInAndCancelStayOutsideLongDiagnosticScroll",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.denoiselab.DenoiseLabTest",
+        "test": "trainedCpuMatchesIndependentReferenceAndRegisteredChartGates",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.denoiselab.DenoiseLabTest",
+        "test": "integrityCancellationDeadlineAndMemoryRejectBeforeInference",
+        "status": "PASS"
+      }
+    ],
+    "total": 3,
+    "declared": 3,
+    "complete": true,
+    "passed": 3,
+    "failed": 0,
+    "not_run": 0,
+    "status": "PASS"
+  },
+  "observations": [
+    {
+      "flat_patch_mean_shift": 0.0004391387531844093,
+      "output_psnr_db": 30.1079445144262,
+      "chart_gates_passed": true,
+      "native_after_inference_bytes": 151959384,
+      "total_ms": 3957.92813,
+      "initialization_ms": 312.79355,
+      "model_sha256": "59bc280342afd08357282232784d135c29a4ec64cd61b5172921e4d3d881d9fd",
+      "declared_reserve_bytes": 201326592,
+      "texture_contrast_ratio": 0.888427971936094,
+      "android_api": 29,
+      "model": "DnCNN trained grayscale sigma25",
+      "memory_scope": "process snapshots; native mapped buffers/peak/thermal/energy NOT qualified",
+      "native_after_cleanup_bytes": 17704856,
+      "backend": "LiteRT 2.3.0 CompiledModel CPU only; one thread",
+      "fixture": "registered authored synthetic 256x256 chart; NOT a photograph",
+      "native_before_bytes": 18047888,
+      "managed_after_bytes": 5416584,
+      "managed_before_bytes": 2907424,
+      "input_psnr_db": 20.233606820572643,
+      "quality_scope": "registered synthetic ground truth only; no universal or physical photographic quality claim",
+      "native_after_initialization_bytes": 21140888,
+      "camera_pipeline_enabled": false,
+      "tensor_io_bytes": 524288,
+      "schema": 1,
+      "reference_sha256": "710804c0a2c6beb965bf74ba5e7a990f3b5085744cd434967cef71eb063ad9da",
+      "app_version": "0.2.3-denoise-lab-dev",
+      "status": "PASS_REFERENCE",
+      "photographic_qualification": false,
+      "inference_ms": 3174.62312,
+      "max_reference_error": 1.5497208e-06
+    }
+  ],
+  "public_publication": false
+}

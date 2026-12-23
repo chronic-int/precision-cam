@@ -1,0 +1,293 @@
+{
+  "schema": 1,
+  "source_sha": "f1f359984f9d0eb07f1e6c035a1407d16505c815",
+  "source_dirty_at_execution": false,
+  "environment": "Windows host; isolated API29 x86_64 emulator; no owner device accessed",
+  "jvm": {
+    "tests": 185,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "python_policy": {
+    "passed": 32,
+    "failed": 0
+  },
+  "gradle": {
+    "status": "PASS",
+    "duration_seconds": 194,
+    "tasks_executed": 41,
+    "tasks_up_to_date": 175,
+    "fresh_jvm_execution": ":core:contracts:cleanTest :core:contracts:test",
+    "tasks": [
+      "verifyFoundationConfiguration",
+      "verifyExperimentalIsolation",
+      ":app:assembleDebug",
+      ":app:assembleLab",
+      ":app:assembleLabAndroidTest",
+      ":app:lintDebug",
+      ":app:lintLab",
+      ":lab:neural:assembleDebug",
+      ":lab:neural:assembleDebugAndroidTest",
+      ":lab:neural:lintDebug"
+    ]
+  },
+  "lint": {
+    "camera_debug": {
+      "status": "PASS",
+      "issues": 0
+    },
+    "camera_lab": {
+      "status": "PASS",
+      "issues": 0
+    },
+    "cpu_lab": {
+      "status": "PASS",
+      "issues": 0
+    }
+  },
+  "artifacts": [
+    {
+      "origin": "ci_camera",
+      "metadata": {
+        "application_id": "com.precisioncam.app.lab",
+        "version_code": 6,
+        "version_name": "0.2.1-p2-lab-dev",
+        "min_sdk": 23,
+        "target_sdk": 37,
+        "label": "Precision Cam Lab",
+        "debuggable": true,
+        "permissions": [
+          "android.permission.CAMERA",
+          "android.permission.READ_EXTERNAL_STORAGE",
+          "android.permission.RECORD_AUDIO",
+          "android.permission.WRITE_EXTERNAL_STORAGE",
+          "com.precisioncam.app.lab.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+        ],
+        "native_abis": [
+          "arm64-v8a",
+          "armeabi-v7a",
+          "x86",
+          "x86_64"
+        ],
+        "commit_sha": "f1f359984f9d0eb07f1e6c035a1407d16505c815",
+        "source_dirty": false,
+        "ref": "refs/heads/p1/codex-camera-runtime",
+        "run_id": "39574395736",
+        "run_attempt": "1",
+        "model_assets": [],
+        "inference_runtime_present": false,
+        "photographic_enhancement_qualified": false,
+        "schema": 1,
+        "variant": "lab",
+        "filename": "precision-cam-0.2.1-p2-lab-dev-vc6-f1f359984f9d0eb07f1e6c035a1407d16505c815-lab.apk",
+        "apk_sha256": "de7ab1c2dc8b297563a011419cca444bd4a109f31eac5b11813198b7320a88d7",
+        "build_tools": "36.0.0",
+        "signature": {
+          "certificate_sha256": "8b848af9e4f847f17ce696d06e78d43dacdc3c325f60e08b7c7262d7b3d510a2",
+          "schemes": {
+            "v1": true,
+            "v2": true,
+            "v3": false,
+            "v3.1": false,
+            "v4": false
+          }
+        },
+        "alignment_verified": true,
+        "signing_warning_count": 83,
+        "phase": "p2",
+        "camera_functionality": "CameraX JPEG + Recorder implemented; physical validation not implied",
+        "experimental_only": true,
+        "physical_installation": "not tested",
+        "publication_approved": false
+      },
+      "downloaded_bytes_reverified": true
+    },
+    {
+      "origin": "ci_cpu",
+      "metadata": {
+        "application_id": "com.precisioncam.neurallab",
+        "version_code": 2,
+        "version_name": "0.2.1-cpu-lab-dev",
+        "min_sdk": 24,
+        "target_sdk": 37,
+        "label": "Precision CPU Control Lab",
+        "debuggable": true,
+        "permissions": [],
+        "native_abis": [
+          "arm64-v8a",
+          "armeabi-v7a",
+          "x86_64"
+        ],
+        "commit_sha": "f1f359984f9d0eb07f1e6c035a1407d16505c815",
+        "source_dirty": false,
+        "ref": "refs/heads/p1/codex-camera-runtime",
+        "run_id": "39574395736",
+        "run_attempt": "1",
+        "model_assets": [
+          "assets/controls/blur_control.tflite",
+          "assets/controls/identity.tflite"
+        ],
+        "inference_runtime_present": true,
+        "photographic_enhancement_qualified": false,
+        "schema": 1,
+        "variant": "neuralLab",
+        "filename": "precision-cam-0.2.1-cpu-lab-dev-vc2-f1f359984f9d0eb07f1e6c035a1407d16505c815-neuralLab.apk",
+        "apk_sha256": "f5ee85e812151ac027512062012d18be7a412cec72305e343b07a206fafc4100",
+        "build_tools": "36.0.0",
+        "signature": {
+          "certificate_sha256": "8b848af9e4f847f17ce696d06e78d43dacdc3c325f60e08b7c7262d7b3d510a2",
+          "schemes": {
+            "v1": true,
+            "v2": true,
+            "v3": false,
+            "v3.1": false,
+            "v4": false
+          }
+        },
+        "alignment_verified": true,
+        "signing_warning_count": 14,
+        "phase": "p2",
+        "camera_functionality": "none; isolated authored CPU controls only",
+        "experimental_only": true,
+        "physical_installation": "not tested",
+        "publication_approved": false
+      },
+      "downloaded_bytes_reverified": true
+    },
+    {
+      "origin": "local_camera",
+      "metadata": {
+        "application_id": "com.precisioncam.app.lab",
+        "version_code": 6,
+        "version_name": "0.2.1-p2-lab-dev",
+        "min_sdk": 23,
+        "target_sdk": 37,
+        "label": "Precision Cam Lab",
+        "debuggable": true,
+        "permissions": [
+          "android.permission.CAMERA",
+          "android.permission.READ_EXTERNAL_STORAGE",
+          "android.permission.RECORD_AUDIO",
+          "android.permission.WRITE_EXTERNAL_STORAGE",
+          "com.precisioncam.app.lab.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+        ],
+        "native_abis": [
+          "arm64-v8a",
+          "armeabi-v7a",
+          "x86",
+          "x86_64"
+        ],
+        "commit_sha": "f1f359984f9d0eb07f1e6c035a1407d16505c815",
+        "source_dirty": false,
+        "ref": null,
+        "run_id": null,
+        "run_attempt": null,
+        "model_assets": [],
+        "inference_runtime_present": false,
+        "photographic_enhancement_qualified": false,
+        "schema": 1,
+        "variant": "lab",
+        "filename": "precision-cam-0.2.1-p2-lab-dev-vc6-f1f359984f9d0eb07f1e6c035a1407d16505c815-lab.apk",
+        "apk_sha256": "5f88a1cd6429e3b5f2193813f8c9db11d571aae7309b592e120a9417737772e0",
+        "build_tools": "36.0.0",
+        "signature": {
+          "certificate_sha256": "80cbe446281e9e20c9b84c7881125994eefd49346888a08e8094940e65132d04",
+          "schemes": {
+            "v1": true,
+            "v2": true,
+            "v3": false,
+            "v3.1": false,
+            "v4": false
+          }
+        },
+        "alignment_verified": true,
+        "signing_warning_count": 83,
+        "phase": "p2",
+        "camera_functionality": "CameraX JPEG + Recorder implemented; physical validation not implied",
+        "experimental_only": true,
+        "physical_installation": "not tested",
+        "publication_approved": false
+      },
+      "downloaded_bytes_reverified": false
+    },
+    {
+      "origin": "local_cpu",
+      "metadata": {
+        "application_id": "com.precisioncam.neurallab",
+        "version_code": 2,
+        "version_name": "0.2.1-cpu-lab-dev",
+        "min_sdk": 24,
+        "target_sdk": 37,
+        "label": "Precision CPU Control Lab",
+        "debuggable": true,
+        "permissions": [],
+        "native_abis": [
+          "arm64-v8a",
+          "armeabi-v7a",
+          "x86_64"
+        ],
+        "commit_sha": "f1f359984f9d0eb07f1e6c035a1407d16505c815",
+        "source_dirty": false,
+        "ref": null,
+        "run_id": null,
+        "run_attempt": null,
+        "model_assets": [
+          "assets/controls/blur_control.tflite",
+          "assets/controls/identity.tflite"
+        ],
+        "inference_runtime_present": true,
+        "photographic_enhancement_qualified": false,
+        "schema": 1,
+        "variant": "neuralLab",
+        "filename": "precision-cam-0.2.1-cpu-lab-dev-vc2-f1f359984f9d0eb07f1e6c035a1407d16505c815-neuralLab.apk",
+        "apk_sha256": "3c2d485cc34b23a93e2a2c5098285334a6382513320256cb276b5fbbad142510",
+        "build_tools": "36.0.0",
+        "signature": {
+          "certificate_sha256": "80cbe446281e9e20c9b84c7881125994eefd49346888a08e8094940e65132d04",
+          "schemes": {
+            "v1": true,
+            "v2": true,
+            "v3": false,
+            "v3.1": false,
+            "v4": false
+          }
+        },
+        "alignment_verified": true,
+        "signing_warning_count": 14,
+        "phase": "p2",
+        "camera_functionality": "none; isolated authored CPU controls only",
+        "experimental_only": true,
+        "physical_installation": "not tested",
+        "publication_approved": false
+      },
+      "downloaded_bytes_reverified": false
+    }
+  ],
+  "manual_ui": {
+    "p21-video-recording-portrait.png": {
+      "sha256": "5df0f1d30c75953298bbd9dd90937a59c33e225ee1c56f62897a0a0ae2508a40",
+      "source": "ADB screenshot of isolated API29 emulated camera scene; no physical/private photograph",
+      "source_sha": "f1f359984f9d0eb07f1e6c035a1407d16505c815"
+    },
+    "p21-video-recording-landscape.png": {
+      "sha256": "b76f20b73eaab14eab670561ec081182b452224691c71a92f733596b2defaccb",
+      "source": "ADB screenshot of isolated API29 emulated camera scene; no physical/private photograph",
+      "source_sha": "f1f359984f9d0eb07f1e6c035a1407d16505c815"
+    },
+    "p21-video-review-emulator.png": {
+      "sha256": "a3883172a3ab40b17a88081b07eb721aac833da10b5182882398a15bc260f053",
+      "source": "ADB screenshot of isolated API29 emulated camera scene; no physical/private photograph",
+      "source_sha": "f1f359984f9d0eb07f1e6c035a1407d16505c815"
+    },
+    "results": {
+      "portrait_record_stop_saved": "PASS",
+      "landscape_record_stop_saved": "PASS",
+      "external_review_activity": "com.android.gallery3d/.app.MovieActivity",
+      "external_review_emulated_clip_visible": "PASS",
+      "phone": "NOT RUN"
+    }
+  },
+  "physical_p2": "NOT RUN",
+  "legacy_video_api23_28": "NOT RUN"
+}

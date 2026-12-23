@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "commit_sha": "cb897779e0372fa3757e34d9405129e7b31182ea",
+  "source_dirty": false,
+  "environment": "isolated API29 emulator; not physical photographic qualification",
+  "app_package": "com.precisioncam.denoiselab",
+  "apk_sha256": "de124d0556bc6de6057086b0cbd253f655b578e86c5df066b55aea0942bca117",
+  "test_apk_sha256": "5a6fcc570da6b14e97780a21a5a64e08d1a6dc883715f272e62d826d1a6126ba",
+  "result": {
+    "tests": [
+      {
+        "class": "com.precisioncam.denoiselab.DenoiseLabTest",
+        "test": "sessionOptInAndCancelStayOutsideLongDiagnosticScroll",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.denoiselab.DenoiseLabTest",
+        "test": "trainedCpuMatchesIndependentReferenceAndRegisteredChartGates",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.denoiselab.DenoiseLabTest",
+        "test": "integrityCancellationDeadlineAndMemoryRejectBeforeInference",
+        "status": "PASS"
+      }
+    ],
+    "total": 3,
+    "declared": 3,
+    "complete": true,
+    "passed": 3,
+    "failed": 0,
+    "not_run": 0,
+    "status": "PASS"
+  },
+  "observations": [
+    {
+      "tensor_io_bytes": 524288,
+      "input_psnr_db": 20.233606820572643,
+      "output_psnr_db": 30.1079445144262,
+      "android_api": 29,
+      "managed_before_bytes": 2905656,
+      "model": "DnCNN trained grayscale sigma25",
+      "initialization_ms": 399.44062,
+      "native_after_initialization_bytes": 21045160,
+      "native_after_cleanup_bytes": 17809032,
+      "managed_after_bytes": 7108040,
+      "schema": 1,
+      "chart_gates_passed": true,
+      "app_version": "0.2.3-denoise-lab-dev",
+      "max_reference_error": 1.5497208e-06,
+      "memory_scope": "process snapshots; native mapped buffers/peak/thermal/energy NOT qualified",
+      "native_after_inference_bytes": 152063560,
+      "inference_ms": 2774.33352,
+      "flat_patch_mean_shift": 0.0004391387531844093,
+      "photographic_qualification": false,
+      "camera_pipeline_enabled": false,
+      "backend": "LiteRT 2.3.0 CompiledModel CPU only; one thread",
+      "native_before_bytes": 17995984,
+      "total_ms": 3848.23388,
+      "fixture": "registered authored synthetic 256x256 chart; NOT a photograph",
+      "status": "PASS_REFERENCE",
+      "declared_reserve_bytes": 201326592,
+      "texture_contrast_ratio": 0.888427971936094,
+      "model_sha256": "59bc280342afd08357282232784d135c29a4ec64cd61b5172921e4d3d881d9fd",
+      "quality_scope": "registered synthetic ground truth only; no universal or physical photographic quality claim",
+      "reference_sha256": "710804c0a2c6beb965bf74ba5e7a990f3b5085744cd434967cef71eb063ad9da"
+    }
+  ],
+  "public_publication": false
+}

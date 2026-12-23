@@ -1,0 +1,132 @@
+package com.precisioncam.app.ui
+
+import android.graphics.Bitmap
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.precisioncam.app.R
+
+enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_OFF, CHEVRON, ARCHIVE, INFO, SUN, CLOSE, PAUSE, PLAY }
+
+/** Small vector strokes, no icon font or bitmap assets. Labels live on the accessible parent. */
+@Composable fun CamIcon(glyph: CameraGlyph, modifier: Modifier = Modifier, color: Color = CamColors.Ink) {
+    Canvas(modifier.size(24.dp)) {
+        val unit = size.minDimension / 24
+        fun point(x: Float, y: Float) = Offset(x * unit, y * unit)
+        fun line(x: Float, y: Float, x2: Float, y2: Float) = drawLine(color, point(x, y), point(x2, y2), 1.8f * unit)
+        when (glyph) {
+            CameraGlyph.SWITCH -> {
+                drawArc(color, 205f, 140f, false, point(4f, 4f), Size(16 * unit, 16 * unit), style = Stroke(1.8f * unit))
+                drawArc(color, 25f, 140f, false, point(4f, 4f), Size(16 * unit, 16 * unit), style = Stroke(1.8f * unit))
+                line(19f, 4f, 19f, 9f); line(19f, 9f, 14f, 9f)
+                line(5f, 20f, 5f, 15f); line(5f, 15f, 10f, 15f)
+            }
+            CameraGlyph.GALLERY -> {
+                drawRoundRect(color, point(3f, 3f), Size(18 * unit, 18 * unit), androidx.compose.ui.geometry.CornerRadius(3 * unit), style = Stroke(1.8f * unit))
+                line(4f, 18f, 10f, 11f); line(10f, 11f, 16f, 18f); line(14f, 15f, 18f, 11f); line(18f, 11f, 21f, 15f)
+                drawCircle(color, 1.5f * unit, point(8f, 8f))
+            }
+            CameraGlyph.FLASH, CameraGlyph.FLASH_OFF -> {
+                val path = Path().apply { moveTo(14 * unit, 2 * unit); lineTo(5 * unit, 14 * unit); lineTo(11 * unit, 14 * unit); lineTo(10 * unit, 22 * unit); lineTo(19 * unit, 10 * unit); lineTo(13 * unit, 10 * unit); close() }
+                drawPath(path, color, style = Stroke(1.6f * unit))
+                if (glyph == CameraGlyph.FLASH_OFF) line(3f, 3f, 21f, 21f)
+            }
+            CameraGlyph.CHEVRON -> { line(6f, 9f, 12f, 15f); line(12f, 15f, 18f, 9f) }
+            CameraGlyph.ARCHIVE -> { line(3f, 5f, 21f, 5f); line(4f, 5f, 4f, 20f); line(4f, 20f, 20f, 20f); line(20f, 20f, 20f, 5f); line(9f, 10f, 15f, 10f) }
+            CameraGlyph.INFO -> { drawCircle(color, 9 * unit, style = Stroke(1.8f * unit)); line(12f, 10f, 12f, 17f); drawCircle(color, unit, point(12f, 7f)) }
+            CameraGlyph.SUN -> {
+                drawCircle(color, 4 * unit, style = Stroke(1.6f * unit))
+                for (i in 0..7) { val angle = i * Math.PI / 4; drawLine(color, center + Offset(kotlin.math.cos(angle).toFloat(), kotlin.math.sin(angle).toFloat()) * (7 * unit), center + Offset(kotlin.math.cos(angle).toFloat(), kotlin.math.sin(angle).toFloat()) * (10 * unit), 1.5f * unit) }
+            }
+            CameraGlyph.CLOSE -> { line(6f, 6f, 18f, 18f); line(6f, 18f, 18f, 6f) }
+            CameraGlyph.PAUSE -> { line(8f, 5f, 8f, 19f); line(16f, 5f, 16f, 19f) }
+            CameraGlyph.PLAY -> {
+                val path = Path().apply { moveTo(8 * unit, 4 * unit); lineTo(20 * unit, 12 * unit); lineTo(8 * unit, 20 * unit); close() }
+                drawPath(path, color, style = Stroke(1.8f * unit))
+            }
+        }
+    }
+}
+
+@Composable fun CamIconButton(label: String, glyph: CameraGlyph, modifier: Modifier = Modifier,
+    enabled: Boolean = true, color: Color = CamColors.Ink, action: () -> Unit) {
+    Box(modifier.size(48.dp).clip(CircleShape).background(CamColors.Glass)
+        .clickable(enabled = enabled, role = Role.Button, onClick = action)
+        .semantics { contentDescription = label; if (!enabled) disabled() }, contentAlignment = Alignment.Center) {
+        CamIcon(glyph, color = color.copy(alpha = if (enabled) 1f else 0.4f))
+    }
+}
+
+@Composable fun CaptureDeck(landscape: Boolean, interactive: Boolean, busy: Boolean, saving: Boolean,
+    hasMedia: Boolean, retained: Boolean, thumbnail: Bitmap?, cameras: Int,
+    shutter: () -> Unit, review: () -> Unit, switch: () -> Unit) {
+    var turns by remember { mutableIntStateOf(0) }
+    val angle by animateFloatAsState(turns * 180f, label = "Camera switch")
+    val gallery: @Composable () -> Unit = {
+        val galleryLabel = stringResource(if (hasMedia) R.string.review_photo else R.string.no_photos)
+        Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(CamColors.Container)
+            .border(1.dp, CamColors.Hairline, RoundedCornerShape(12.dp))
+            .clickable(enabled = hasMedia, role = Role.Button, onClick = review)
+            .semantics { contentDescription = galleryLabel; if (!hasMedia) disabled() }, contentAlignment = Alignment.Center) {
+            if (thumbnail != null) Image(thumbnail.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else CamIcon(CameraGlyph.GALLERY, color = CamColors.Secondary)
+            if (saving) CircularProgressIndicator(Modifier.size(44.dp), color = CamColors.Sage, strokeWidth = 2.dp)
+            if (retained) Text("!", color = CamColors.Amber, modifier = Modifier.align(Alignment.TopEnd).background(CamColors.Base, CircleShape).padding(horizontal = 4.dp), fontWeight = FontWeight.Bold)
+        }
+    }
+    val swap: @Composable () -> Unit = {
+        if (cameras > 1) CamIconButton(stringResource(R.string.switch_camera), CameraGlyph.SWITCH,
+            modifier = Modifier.rotate(angle), enabled = interactive) { turns++; switch() }
+        else Spacer(Modifier.size(48.dp))
+    }
+    if (landscape) Column(Modifier.width(104.dp).fillMaxHeight().background(CamColors.Base).padding(vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
+        swap(); Shutter(interactive, busy, shutter); gallery()
+    } else Column(Modifier.fillMaxWidth().background(CamColors.Base), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxWidth().height(88.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween) { gallery(); Shutter(interactive, busy, shutter); swap() }
+    }
+}
+
+@Composable private fun Shutter(enabled: Boolean, busy: Boolean, capture: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val coreScale by animateFloatAsState(if (pressed) 0.88f else 1f, spring(), label = "Shutter press")
+    val label = stringResource(if (busy) R.string.capture_busy else R.string.take_photo)
+    Box(Modifier.size(CamMetrics.Shutter).clip(CircleShape)
+        .clickable(enabled = enabled, interactionSource = interaction, indication = null, role = Role.Button, onClick = capture)
+        .semantics { contentDescription = label; if (!enabled) disabled() }, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) { drawCircle(CamColors.Ink.copy(alpha = if (enabled) 1f else 0.4f), radius = size.minDimension / 2 - 2.dp.toPx(), style = Stroke(3.5.dp.toPx())) }
+        Box(Modifier.size(66.dp).scale(coreScale).background(CamColors.Ink.copy(alpha = if (enabled) 1f else 0.35f), CircleShape))
+        if (busy) CircularProgressIndicator(Modifier.size(42.dp), color = CamColors.Base, strokeWidth = 2.dp)
+    }
+}

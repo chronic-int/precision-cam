@@ -1,0 +1,37 @@
+{
+  "source_sha": "5e479f42b5d8196383041fd61582e35144f91457",
+  "source_dirty": false,
+  "environment": "Owned Windows-host API29 disposable emulator; three new video UI/thumbnail fixtures only, not the pinned CI stability matrix or a physical phone",
+  "apk_sha256": "ec7dc5b7623c8d394edc90f3e2c12cd92d7ff9ae48761c3e03af129025f3306f",
+  "test_apk_sha256": "dc1e042dde6fb6d9f137dc1baad64a82608d5cdbc28d729c71f8c9974744399d",
+  "certificate_sha256": "80cbe446281e9e20c9b84c7881125994eefd49346888a08e8094940e65132d04",
+  "result": {
+    "tests": [
+      {
+        "class": "com.precisioncam.app.VideoThumbnailTest",
+        "test": "ownPublishedAuthoredClipDecodesBoundedlyWithoutPublicationWorkerOrMain",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.VideoThumbnailTest",
+        "test": "arbitraryGalleryAndFileLocatorsAreNeverThumbnailSources",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.VideoGalleryTest",
+        "test": "publishedAndPrivateRecoveryAreSeparateAccessibleActions",
+        "status": "PASS"
+      }
+    ],
+    "total": 3,
+    "declared": 3,
+    "complete": true,
+    "passed": 3,
+    "failed": 0,
+    "not_run": 0,
+    "status": "PASS"
+  },
+  "observations": [],
+  "elapsed_ms": 5399.1600999142975,
+  "physical_device_accessed": false
+}

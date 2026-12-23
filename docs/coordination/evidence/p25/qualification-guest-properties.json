@@ -1,0 +1,9 @@
+{
+  "environment": "owned API29 emulator,2048MiB configured RAM",
+  "properties": {
+    "dalvik.vm.heapgrowthlimit": "",
+    "dalvik.vm.heapsize": "512m",
+    "ro.config.low_ram": ""
+  },
+  "physical_device_accessed": false
+}

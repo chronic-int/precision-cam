@@ -1,0 +1,33 @@
+{
+  "fixture_bytes": 1179677,
+  "pairs": 10,
+  "previous_ns": [
+    38347300,
+    37570200,
+    36181600,
+    36197200,
+    33648400,
+    37131700,
+    34434600,
+    37996000,
+    34448600,
+    35169400
+  ],
+  "streaming_ns": [
+    777000,
+    566000,
+    361500,
+    394400,
+    626800,
+    617900,
+    614100,
+    398300,
+    534500,
+    683200
+  ],
+  "synthetic": true,
+  "source_commit": "aa1728df27762aa8076489faefafdf4c231776dd",
+  "scope": "structural synthetic metadata-heavy JPEG, host JVM; not normal capture latency",
+  "previous_median_ms": 36.1894,
+  "streaming_median_ms": 0.59005
+}

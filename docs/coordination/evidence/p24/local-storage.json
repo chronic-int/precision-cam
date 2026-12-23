@@ -1,0 +1,124 @@
+{
+  "source_sha": "bcf9f4e8d766e2bb022ec37f9b6a9ac8f7f32025",
+  "source_dirty": false,
+  "environment": "Owned Windows-host API29 disposable emulator; storage fixtures only, not the pinned CI camera or a physical phone",
+  "apk_sha256": "e02955115f011a4493e997f63a4fc69837a67dff357cb48db6cee80d5cb447a1",
+  "test_apk_sha256": "b356bd43c2befd770f1e476b9680adc6f01a09e6e540cc21c6f6be4c9fe7266f",
+  "certificate_sha256": "80cbe446281e9e20c9b84c7881125994eefd49346888a08e8094940e65132d04",
+  "result": {
+    "tests": [
+      {
+        "class": "com.precisioncam.app.VideoRepositoryTest",
+        "test": "interruptedUnfinalizedBytesRemainPrivateAndNeverBecomePublished",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.VideoRepositoryTest",
+        "test": "unsupportedExportCannotAcknowledgeOrConsumeAnyRetainedOriginal",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.VideoRepositoryTest",
+        "test": "validInterruptedOriginalCanRecoverWithExactBytesAfterRepositoryRestart",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.VideoRepositoryTest",
+        "test": "changedPublishedRowCannotConsumeTheExactPrivateOriginal",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.VideoRepositoryTest",
+        "test": "aPlayableHeaderCannotAuthorizeLiveWriterReviewPublishOrExport",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.VideoRepositoryTest",
+        "test": "lostCommitResponseIsReacknowledgedWithoutDuplicateOrPrematureDeletion",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.VideoRepositoryTest",
+        "test": "largeAuthoredContainerKeepsBothHashesAndOnePrivateInspection",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.FeedbackReportTest",
+        "test": "recoveredPreviewDoesNotReportAFailedPhotoAsReady",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.FeedbackReportTest",
+        "test": "frameMatchingIsExactAndNeverCrossesGeneration",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.FeedbackReportTest",
+        "test": "automaticFieldsAreAllowlistedAndMeasurementsRequireOptIn",
+        "status": "PASS"
+      }
+    ],
+    "total": 10,
+    "declared": 10,
+    "complete": true,
+    "passed": 10,
+    "failed": 0,
+    "not_run": 0,
+    "status": "PASS"
+  },
+  "observations": [
+    {
+      "test": "authored_padded_publication",
+      "bytes": 16778409,
+      "publication_profile": {
+        "storage_queue_ms": null,
+        "repository_ms": null,
+        "retained_inventory_ms": null,
+        "main_delivery_ms": null,
+        "ack_to_composition_ms": null,
+        "repository_total_ms": 215.516763,
+        "durable_acknowledged": true,
+        "stages": {
+          "PRIVATE_SYNC": {
+            "calls": 1,
+            "elapsed_ms": 43.744032
+          },
+          "PRIVATE_INSPECTION": {
+            "calls": 1,
+            "elapsed_ms": 12.226534
+          },
+          "SOURCE_HASH": {
+            "calls": 1,
+            "elapsed_ms": 37.193621
+          },
+          "COPY_AND_SYNC": {
+            "calls": 1,
+            "elapsed_ms": 37.036017
+          },
+          "READBACK_HASH": {
+            "calls": 1,
+            "elapsed_ms": 41.853541
+          },
+          "DESTINATION_INSPECTION": {
+            "calls": 1,
+            "elapsed_ms": 13.521218
+          },
+          "PROVIDER_COMMIT": {
+            "calls": 1,
+            "elapsed_ms": 16.349559
+          },
+          "JOURNAL_ACK": {
+            "calls": 1,
+            "elapsed_ms": 1.804925
+          },
+          "ORIGINAL_CLEANUP": {
+            "calls": 1,
+            "elapsed_ms": 1.243492
+          }
+        }
+      }
+    }
+  ],
+  "elapsed_ms": 3430.813500075601,
+  "physical_device_accessed": false
+}

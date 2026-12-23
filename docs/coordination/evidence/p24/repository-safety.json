@@ -1,0 +1,18 @@
+{
+  "repository": "chronic-int/precision-cam",
+  "private": true,
+  "default_branch": "main",
+  "refs": {
+    "p1/codex-camera-runtime": "bcf9f4e8d766e2bb022ec37f9b6a9ac8f7f32025",
+    "main": "5030c2648eedda8e81121e0ebd9c9cfcb7878990",
+    "integration/p0": "cd289e99a07afb5b1033da25ce60b588ec0e98a4",
+    "p1/antigravity-camera-ux": "b43054bb936966aa5ab90f56b7e538d8f1a0a914"
+  },
+  "protected_main_unchanged": true,
+  "integration_unchanged": true,
+  "antigravity_advanced_independently": true,
+  "only_pushed_branch": "p1/codex-camera-runtime",
+  "physical_device_accessed": false,
+  "new_signing_credentials_created": false,
+  "public_publication": false
+}

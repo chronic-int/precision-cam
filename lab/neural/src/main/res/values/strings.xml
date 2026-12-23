@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="disclosure">Precision CPU Control Lab %1$s\n\nExperiments disabled. Authored identity and Gaussian controls, not trained AI enhancement. No photographs are accessed. CPU only; no GPU/NPU. This independent package does not change Precision Cam.</string>
+    <string name="enable_controls">Enable local CPU controls</string>
+    <string name="enabled_disclosure">Controls enabled for this session. Choose a control. Gaussian blur is expected to fail photographic texture preservation.</string>
+    <string name="run_identity">Run identity control</string>
+    <string name="run_gaussian">Run Gaussian control</string>
+    <string name="running">Running CPU control on a dedicated worker. Cancellation is checked between native calls.</string>
+    <string name="cancel_control">Cancel control</string>
+</resources>
