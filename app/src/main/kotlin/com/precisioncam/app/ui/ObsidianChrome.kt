@@ -40,7 +40,7 @@ import java.util.Locale
 import kotlin.math.abs
 
 internal fun navigationEnabled(model: CameraUiState) = !model.camera.photo.busy && !model.camera.video.busy &&
-    !model.captureInFlight && !model.ioBusy && !model.recording.storageBusy && !model.controlsBusy &&
+    model.countdown == null && !model.captureInFlight && !model.ioBusy && !model.recording.storageBusy && !model.controlsBusy &&
     model.camera.preview in setOf(PreviewLifecycle.ACTIVE, PreviewLifecycle.ERROR) && model.camera.foreground && model.camera.permissionGranted && !model.camera.thermalBlocked
 
 @Composable internal fun TopInstrumentCapsule(model: CameraUiState, interactive: Boolean, flash: Boolean,
@@ -66,7 +66,7 @@ internal fun navigationEnabled(model: CameraUiState) = !model.camera.photo.busy 
             Text(if (BuildConfig.EXPERIMENTAL_BUILD) stringResource(R.string.lab_build_label) else "DEV", color = CamColors.Amber, style = CamTelemetry.copy(fontSize = 10.sp))
         }
         CamIconButton(stringResource(R.string.quick_settings), CameraGlyph.CHEVRON,
-            enabled = !model.camera.video.busy && !model.captureInFlight, action = settings)
+            enabled = !model.camera.video.busy && !model.captureInFlight && model.countdown == null, action = settings)
     }
 }
 
@@ -118,7 +118,7 @@ internal fun modeTitle(mode: CameraMode) = when (mode) {
 /** Three primary actions from the latest P2.2 handoff. Overflow rails snap; all 13 modes remain in the sheet. */
 @Composable internal fun ModeCarousel(model: CameraUiState, select: (CameraMode) -> Unit, library: () -> Unit) {
     val enabled = navigationEnabled(model)
-    val libraryEnabled = !model.camera.video.busy && !model.camera.photo.busy && !model.captureInFlight && !model.ioBusy && !model.recording.storageBusy
+    val libraryEnabled = model.countdown == null && !model.camera.video.busy && !model.camera.photo.busy && !model.captureInFlight && !model.ioBusy && !model.recording.storageBusy
     val state = rememberLazyListState()
     val view = LocalView.current
     val selectLatest by rememberUpdatedState(select)
@@ -257,25 +257,39 @@ internal fun modeTitle(mode: CameraMode) = when (mode) {
         confirmButton = { TextButton(onClick = { explanation = null }) { Text("Back to catalog") } }) }
 }
 
+@Composable private fun SettingSwitch(label: String, checked: Boolean, enabled: Boolean = true, change: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(enabled = enabled) { change(!checked) }.clearAndSetSemantics {
+        contentDescription = label; role = Role.Switch; toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
+        if (enabled) onClick { change(!checked); true } else disabled()
+    }, verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        Switch(checked, null, enabled = enabled)
+    }
+}
+
 @Composable internal fun UnifiedSettingsSheet(model: CameraUiState, controller: CameraCoordinator,
-    grid: Boolean, setGrid: (Boolean) -> Unit, openEv: (() -> Unit)?, requestAudio: () -> Unit,
+    grid: Boolean, setGrid: (Boolean) -> Unit, level: Boolean, setLevel: ((Boolean) -> Unit)?, openEv: (() -> Unit)?, requestAudio: () -> Unit,
     info: () -> Unit, feedback: () -> Unit, laboratory: () -> Unit, retained: () -> Unit, dismiss: () -> Unit) {
     val enabled = navigationEnabled(model) && model.camera.preview == PreviewLifecycle.ACTIVE
     val gridLabel = stringResource(R.string.grid_label)
     TacticalSheet(stringResource(R.string.quick_settings), dismiss) {
         Text(if (model.camera.mode == CameraMode.PHOTO) "PHOTO · Natural JPEG" else "VIDEO · SDR", color = CamColors.Sage, style = CamTelemetry)
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { setGrid(!grid) }.clearAndSetSemantics {
-            contentDescription = gridLabel; role = Role.Switch; toggleableState = if (grid) ToggleableState.On else ToggleableState.Off
-            onClick { setGrid(!grid); true }
-        }, verticalAlignment = Alignment.CenterVertically) {
-            Text(gridLabel, Modifier.weight(1f))
-            Switch(grid, null)
-        }
+        SettingSwitch(gridLabel, grid, change = setGrid)
+        if (setLevel != null) SettingSwitch(stringResource(R.string.level_label), level, change = setLevel)
+        if (torchAvailable(model)) SettingSwitch(stringResource(R.string.torch_label), model.torchOn, enabled) { controller.toggleTorch() }
         if (model.camera.mode == CameraMode.PHOTO) {
             if (model.camera.generation?.let { model.capabilities?.supports(Feature.FLASH, it) } == true) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Flash", Modifier.weight(1f)); Switch(model.flashOn, { controller.toggleFlash() }, enabled = enabled,
+                    Text("Flash", Modifier.weight(1f)); Switch(model.flashOn, { controller.toggleFlash() }, enabled = enabled && !model.torchOn,
                         modifier = Modifier.semantics { contentDescription = "Photo flash" })
+                }
+            }
+            Text(stringResource(R.string.timer_label), style = MaterialTheme.typography.titleMedium)
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SelfTimer.entries.forEach { option ->
+                    FilterChip(option == model.selfTimer, { controller.setSelfTimer(option) }, label = {
+                        Text(if (option == SelfTimer.OFF) stringResource(R.string.timer_off) else stringResource(R.string.timer_seconds, option.seconds))
+                    })
                 }
             }
             Text("Camera-negotiated framing · FIT_CENTER", color = CamColors.Secondary)

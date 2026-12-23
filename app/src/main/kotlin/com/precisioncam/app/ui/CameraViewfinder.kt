@@ -42,7 +42,7 @@ import kotlin.math.roundToInt
 private data class MeteringPointUi(val generation: com.precisioncam.core.device.SessionGeneration?, val offset: Offset)
 
 @Composable fun CameraViewfinder(controller: CameraCoordinator, owner: LifecycleOwner, model: CameraUiState,
-    landscape: Boolean, ready: Boolean, interactive: Boolean, grid: Boolean, zoom: ZoomCapability?,
+    landscape: Boolean, ready: Boolean, interactive: Boolean, grid: Boolean, level: Boolean, zoom: ZoomCapability?,
     ev: ExposureCompensation?, zoomRequest: (Float) -> Unit, evRequest: (Int) -> Unit,
     openSettings: () -> Unit,
     recovery: @Composable () -> Unit) {
@@ -181,6 +181,8 @@ private data class MeteringPointUi(val generation: com.precisioncam.core.device.
                     drawCircle(color, 1.5.dp.toPx(), Offset(x, y))
                 }
             }
+            if (level && ready) HorizonLevelOverlay(owner, Modifier.align(Alignment.Center))
+            model.countdown?.let { CountdownOverlay(it, Modifier.align(Alignment.Center)) }
             if (reticleVisible && point != null && ev != null && ready) {
                 val x = with(density) { point.x.toDp() + 32.dp }.coerceIn(0.dp, maxOf(0.dp, stageWidth - 56.dp))
                 val y = with(density) { point.y.toDp() - 42.dp }.coerceIn(0.dp, maxOf(0.dp, stageHeight - 110.dp))

@@ -67,7 +67,7 @@ private object PhotoWorkers {
     val memory = Semaphore(1)
 }
 
-enum class CameraNotice { STARTING, READY, SAVED, RETAINED, STORAGE_FULL, SAVE_FAILED, EXPORTED, PERMISSION, NO_CAMERA, CAMERA_FAILED, COOLING, CONTROL_FAILED, FOCUSED, FOCUS_NOT_LOCKED, METERED }
+enum class CameraNotice { STARTING, READY, SAVED, RETAINED, STORAGE_FULL, SAVE_FAILED, EXPORTED, PERMISSION, NO_CAMERA, CAMERA_FAILED, COOLING, CONTROL_FAILED, FOCUSED, FOCUS_NOT_LOCKED, METERED, TIMER_MISSED }
 data class CameraChoice(val id: String, val facing: Facing, val logical: Boolean)
 enum class BindingIssuePoint { UNSPECIFIED, PROVIDER_TIMEOUT, PROVIDER_ERROR, BIND_EXCEPTION, BIND_TIMEOUT, CONFIGURE_FAILED,
     SESSION_REPLACED, SURFACE_CHANGED, SURFACE_CANCELLED, PREVIEW_IDLE, NATIVE_ERROR, NATIVE_RECOVERABLE_WAIT }
@@ -77,6 +77,7 @@ data class CameraUiState(
     val choices: List<CameraChoice> = emptyList(), val selected: String? = null,
     val capabilities: CameraCapabilities? = null, val zoom: Float = 1f, val ev: Int = 0,
     val zoomControl: ZoomControlState? = null,
+    val torchOn: Boolean = false, val selfTimer: SelfTimer = SelfTimer.OFF, val countdown: Int? = null,
     val flashOn: Boolean = false, val controlsBusy: Boolean = false, val ioBusy: Boolean = false,
     val captureInFlight: Boolean = false, val retained: List<RetainedPhoto> = emptyList(),
     val lastPublished: Uri? = null, val thermal: ThermalState = ThermalState.UNKNOWN,
@@ -138,6 +139,8 @@ class CameraCoordinator(context: Context) : CaptureSession {
     private var surfaceSize: Size? = null
     private var streamObserver: Observer<PreviewView.StreamState>? = null
     private var cameraObserver: Observer<androidx.camera.core.CameraState>? = null
+    private var torchObserver: Observer<Int>? = null
+    private var countdownJob: Job? = null
     private var opening = false
     private var openVersion = 0L
     private var controlVersion = 0L
@@ -278,7 +281,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         val choices = descriptions.map { CameraChoice(it.capabilities.cameraId, it.capabilities.facing, it.logical) }
         val selected = choices.firstOrNull { it.id == ui.selected } ?: choices.firstOrNull { it.facing == Facing.BACK } ?: choices.firstOrNull()
         val selectedDescription = descriptions.firstOrNull { it.capabilities.cameraId == selected?.id }
-        ui = ui.copy(choices = choices, selected = selected?.id, controlsBusy = true, zoom = 1f, ev = 0, flashOn = false, focusFeedback = FocusFeedback.IDLE)
+        ui = ui.copy(choices = choices, selected = selected?.id, controlsBusy = true, zoom = 1f, ev = 0, flashOn = false, torchOn = false, focusFeedback = FocusFeedback.IDLE)
         val id = selected?.id ?: "unselected"
         if (state.preview != PreviewLifecycle.DISCOVERING || state.generation?.cameraId != id) {
             if (state.preview !in setOf(PreviewLifecycle.CLOSED, PreviewLifecycle.SUSPENDED, PreviewLifecycle.AWAITING_PERMISSION)) send(CameraEvent.SessionInvalidated(InvalidationReason.CONFIGURATION_CHANGED))
@@ -388,6 +391,9 @@ class CameraCoordinator(context: Context) : CaptureSession {
                 }
             }
             cameraObserver = cameraStateObserver; camera.cameraInfo.cameraState.observe(owner, cameraStateObserver)
+            // Only an acknowledged command turns the indicator on; the system may turn the light off by itself.
+            val lightObserver = Observer<Int> { value -> if (usable(token) && value == TorchState.OFF && ui.torchOn) ui = ui.copy(torchOn = false) }
+            torchObserver = lightObserver; camera.cameraInfo.torchState.observe(owner, lightObserver)
             handler.postDelayed({ if (usable(token) && state.preview == PreviewLifecycle.BINDING) fail(CameraError.BIND_FAILED, point = BindingIssuePoint.BIND_TIMEOUT) }, 12_000)
         } catch (error: Exception) {
             traceCause("BIND_CAUSE", token, error)
@@ -509,19 +515,21 @@ class CameraCoordinator(context: Context) : CaptureSession {
         val releasedGeneration = binding ?: state.generation
         trace("RELEASE_BEGIN", releasedGeneration)
         extensionDiscovery.invalidate()
+        cancelCountdown()
         openVersion++; opening = false
         controlVersion++
         zoomController.clear()
         binding = null; observation?.invalidate(); observation = null; configuredSession = null; surfaceSize = null
         streamObserver?.let { view?.previewStreamState?.removeObserver(it) }; streamObserver = null
         cameraObserver?.let { boundCamera?.cameraInfo?.cameraState?.removeObserver(it) }; cameraObserver = null
+        torchObserver?.let { boundCamera?.cameraInfo?.torchState?.removeObserver(it) }; torchObserver = null
         val oldPreview = preview; val oldCapture = imageCapture; val oldVideo = video.useCase
         preview = null; imageCapture = null; boundCamera = null
         val unbound = runCatching { provider?.unbind(*listOfNotNull(oldPreview, oldCapture, oldVideo).toTypedArray()) }.isSuccess
         trace(if (unbound) "UNBIND_RETURN" else "UNBIND_FAILED", releasedGeneration)
         video.unbound()
         frames.reset(null); responsiveness.stop()
-        ui = ui.copy(capabilities = null, controlsBusy = false, flashOn = false, previewDimensions = null, photoDimensions = null, focusFeedback = FocusFeedback.IDLE, resolutionInventory = null, requestedPhotoDimensions = null, extensions = null, professional = null)
+        ui = ui.copy(capabilities = null, controlsBusy = false, flashOn = false, torchOn = false, previewDimensions = null, photoDimensions = null, focusFeedback = FocusFeedback.IDLE, resolutionInventory = null, requestedPhotoDimensions = null, extensions = null, professional = null)
     }
     private fun send(event: CameraEvent): Boolean {
         val transition = CameraReducer.reduce(state, event) as? CameraTransition.Accepted ?: return false
@@ -536,14 +544,35 @@ class CameraCoordinator(context: Context) : CaptureSession {
         if (CameraEffect.RELEASE_CAMERA in transition.effects) release()
         return true
     }
-    fun takePhoto() {
-        if (state.mode != CameraMode.PHOTO || state.video.busy || ui.recording.storageBusy) return
-        val camera = ui.capabilities ?: return
-        val current = state.generation ?: return
-        if (ui.controlsBusy || zoomController.hasWork() || ui.ioBusy || ui.captureInFlight || memoryPermit.availablePermits() == 0) return
+    fun setSelfTimer(value: SelfTimer) { if (ui.countdown == null) ui = ui.copy(selfTimer = value) }
+    /** Shutter action: exposes now, starts the countdown, or cancels a running one. */
+    fun pressShutter() {
+        if (ui.countdown != null) { cancelCountdown(); return }
+        if (ui.selfTimer == SelfTimer.OFF) { takePhoto(); return }
+        val token = state.generation ?: return
+        if (state.mode != CameraMode.PHOTO || !controlsAllowed() || zoomController.hasWork()) return
+        val seconds = ui.selfTimer.seconds
+        ui = ui.copy(countdown = seconds)
+        countdownJob = scope.launch {
+            for (left in seconds downTo 1) { ui = ui.copy(countdown = left); delay(1_000) }
+            countdownJob = null; ui = ui.copy(countdown = null)
+            if (state.generation != token || !takePhoto()) ui = ui.copy(notice = CameraNotice.TIMER_MISSED)
+        }
+    }
+    fun cancelCountdown() {
+        countdownJob?.cancel(); countdownJob = null
+        if (ui.countdown != null) ui = ui.copy(countdown = null)
+    }
+    /** False means that no exposure was requested. */
+    fun takePhoto(): Boolean {
+        if (state.mode != CameraMode.PHOTO || state.video.busy || ui.recording.storageBusy || ui.countdown != null) return false
+        val camera = ui.capabilities ?: return false
+        val current = state.generation ?: return false
+        if (ui.controlsBusy || zoomController.hasWork() || ui.ioBusy || ui.captureInFlight || memoryPermit.availablePermits() == 0) return false
         val decision = PhotoPolicy.select(camera, current, granted(), StillOutput.JPEG, PhotoProfile.NATURAL,
-            WorkloadBudget(0, 1, 0, ui.thermal, false)) as? PhotoDecision.Available ?: return
+            WorkloadBudget(0, 1, 0, ui.thermal, false)) as? PhotoDecision.Available ?: return false
         scope.launch { capture(decision) {} }
+        return true
     }
     override suspend fun capture(decision: PhotoDecision.Available, onEvent: (CameraEvent) -> Unit): CaptureOutcome = withContext(Dispatchers.Main.immediate) {
         suspendCancellableCoroutine { continuation ->
@@ -673,7 +702,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
     fun retrySave(token: String) = io(false) { repository.retry(token) }
     fun export(token: String, uri: Uri) = io(true) { repository.export(token, uri) }
     private fun io(exported: Boolean, action: () -> PhotoWriteResult) {
-        if (ui.ioBusy || ui.captureInFlight || state.video.busy || ui.recording.storageBusy) return
+        if (ui.ioBusy || ui.captureInFlight || ui.countdown != null || state.video.busy || ui.recording.storageBusy) return
         ui = ui.copy(ioBusy = true)
         mediaExecutor.execute {
             val result = runCatching(action).getOrElse { PhotoWriteResult(CaptureOutcome.Failed(CameraError.SAVE_FAILED)) }
@@ -744,10 +773,18 @@ class CameraCoordinator(context: Context) : CaptureSession {
     fun toggleFlash() {
         if (state.mode != CameraMode.PHOTO) return
         val token = state.generation ?: return
-        if (!controlsAllowed() || ui.capabilities?.supports(Feature.FLASH, token) != true) return
+        if (ui.torchOn || !controlsAllowed() || ui.capabilities?.supports(Feature.FLASH, token) != true) return
         val enabled = !ui.flashOn
         imageCapture?.flashMode = if (enabled) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
         ui = ui.copy(flashOn = enabled)
+    }
+    fun toggleTorch() {
+        val token = state.generation ?: return
+        val camera = boundCamera ?: return
+        if (!controlsAllowed() || ui.capabilities?.supports(Feature.FLASH, token) != true) return
+        val enabled = !ui.torchOn
+        if (enabled) { imageCapture?.flashMode = ImageCapture.FLASH_MODE_OFF; ui = ui.copy(flashOn = false) }
+        control(camera.cameraControl.enableTorch(enabled), token) { ui = ui.copy(torchOn = camera.cameraInfo.torchState.value == TorchState.ON) }
     }
     fun focus(x: Float, y: Float): Boolean {
         val token = state.generation ?: return false
@@ -767,7 +804,8 @@ class CameraCoordinator(context: Context) : CaptureSession {
         return true
     }
     fun centerFocus() { view?.let { focus(it.width / 2f, it.height / 2f) } }
-    private fun controlsAllowed() = foreground && granted() && !state.thermalBlocked && state.preview == PreviewLifecycle.ACTIVE && !state.photo.busy && !ui.controlsBusy && !ui.ioBusy && !ui.captureInFlight &&
+    /** A running countdown freezes the composition, so the exposure cannot meet a pending command. */
+    private fun controlsAllowed() = ui.countdown == null && foreground && granted() && !state.thermalBlocked && state.preview == PreviewLifecycle.ACTIVE && !state.photo.busy && !ui.controlsBusy && !ui.ioBusy && !ui.captureInFlight &&
         !ui.recording.storageBusy && state.video.phase !in setOf(RecordingState.STARTING, RecordingState.FINALIZING)
     private fun <T> control(future: ListenableFuture<T>?, token: SessionGeneration, success: (T) -> Unit) {
         if (future == null) return

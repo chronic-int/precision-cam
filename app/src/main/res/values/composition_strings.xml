@@ -1,0 +1,13 @@
+<resources>
+    <string name="level_label">Horizon level</string>
+    <string name="torch_label">Torch</string>
+    <string name="torch_turn_on">Turn torch on</string>
+    <string name="torch_turn_off">Turn torch off</string>
+    <string name="timer_label">Self-timer</string>
+    <string name="timer_off">Off</string>
+    <string name="timer_seconds">%1$d s</string>
+    <string name="timer_cancel">Cancel self-timer</string>
+    <string name="timer_missed_status">Self-timer photo was not taken</string>
+    <plurals name="timer_remaining"><item quantity="one">%1$d second until the photo</item><item quantity="other">%1$d seconds until the photo</item></plurals>
+    <plurals name="timer_active"><item quantity="one">Self-timer: %1$d second</item><item quantity="other">Self-timer: %1$d seconds</item></plurals>
+</resources>

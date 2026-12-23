@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -70,11 +69,14 @@ import kotlin.math.roundToInt
     var labTelemetry by remember { mutableStateOf(false) }
     var zoomOpen by remember { mutableStateOf(false) }
     var evOpen by remember { mutableStateOf(false) }
-    var grid by rememberSaveable { mutableStateOf(false) }
+    val composition = remember(context) { CompositionPreferences(context) }
+    var grid by remember { mutableStateOf(composition.read(CompositionPreferences.GRID)) }
+    val levelAvailable = remember(context) { gravitySensor(context) != null }
+    var level by remember { mutableStateOf(composition.read(CompositionPreferences.LEVEL)) }
     var desiredEv by remember(model.camera.generation) { mutableStateOf<Int?>(null) }
     val current = model.camera.generation
     val ready = model.camera.preview == PreviewLifecycle.ACTIVE && model.permission == CameraPermission.GRANTED && !model.camera.thermalBlocked
-    val controlInput = ready && !model.camera.photo.busy && !model.captureInFlight && !model.ioBusy && !model.recording.storageBusy &&
+    val controlInput = ready && model.countdown == null && !model.camera.photo.busy && !model.captureInFlight && !model.ioBusy && !model.recording.storageBusy &&
         model.camera.video.phase !in setOf(com.precisioncam.core.video.RecordingState.STARTING, com.precisioncam.core.video.RecordingState.FINALIZING)
     val canDispatch = controlInput && !model.controlsBusy
     val interactive = canDispatch && desiredEv == null
@@ -98,6 +100,7 @@ import kotlin.math.roundToInt
         if (thumbnailUri != null) thumbnail = withContext(Dispatchers.IO) { PhotoThumbnail.load(context.applicationContext, thumbnailUri) }
     }
     BackHandler(zoomOpen || evOpen) { zoomOpen = false; evOpen = false }
+    BackHandler(model.countdown != null) { controller.cancelCountdown() }
     BackHandler(model.camera.video.busy && !zoomOpen && !evOpen) { controller.stopVideo() }
     val haptic = { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); Unit }
     val recoverMedia = { if (model.camera.mode == CameraMode.VIDEO) videosOpen = true else retainedOpen = true }
@@ -107,11 +110,12 @@ import kotlin.math.roundToInt
         val sideBySideHeader = landscape && maxWidth >= 600.dp && !wideRail
         val stage: @Composable () -> Unit = {
             Box(Modifier.fillMaxSize()) {
-            CameraViewfinder(controller, owner, model, landscape, ready, interactive, grid, zoom, ev,
+            CameraViewfinder(controller, owner, model, landscape, ready, interactive, grid, level && levelAvailable, zoom, ev,
                 zoomRequest = { if (controlInput) controller.setZoom(it) }, evRequest = { if (controlInput) desiredEv = it },
                 openSettings = { if (!model.camera.video.busy) trayOpen = true }) {
                 CameraRecovery(model, requestPermission, settings, controller::retry)
             }
+            if (ready) ViewfinderTools(model, canDispatch, { haptic(); controller.toggleTorch() }, Modifier.align(Alignment.TopEnd))
             if (landscape && zoomOpen && zoom != null) Surface(color = CamColors.Base,
                 modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 400.dp).fillMaxWidth()) {
                 FluidZoomControl(model, zoom, controlInput, controller)
@@ -157,14 +161,14 @@ import kotlin.math.roundToInt
         val deck: @Composable (Boolean) -> Unit = { vertical ->
             if (model.camera.mode == CameraMode.VIDEO) VideoCaptureDeck(model, controller, owner, vertical, ready, { model.recording.lastPublished?.let(review) }, { videosOpen = true }) else CaptureDeck(vertical, interactive && model.zoomControl?.pending != true, model.camera.photo.busy || model.captureInFlight,
                 model.camera.photo.saving == MediaSavingState.WRITING || model.ioBusy,
-                thumbnailUri != null || model.retained.isNotEmpty(), model.retained.isNotEmpty(), thumbnail, model.choices.size,
-                shutter = { haptic(); controller.takePhoto() },
+                thumbnailUri != null || model.retained.isNotEmpty(), model.retained.isNotEmpty(), thumbnail, model.choices.size, model.countdown != null,
+                shutter = { haptic(); controller.pressShutter() },
                 review = { if (model.retained.isNotEmpty()) retainedOpen = true else thumbnailUri?.let(review) },
                 switch = { haptic(); controller.switchCamera() })
         }
         Column(Modifier.fillMaxSize()) {
             val capsule: @Composable () -> Unit = {
-                TopInstrumentCapsule(model, interactive, flash, { haptic(); controller.toggleFlash() }, { trayOpen = true; zoomOpen = false; evOpen = false })
+                TopInstrumentCapsule(model, interactive, flash && !model.torchOn, { haptic(); controller.toggleFlash() }, { trayOpen = true; zoomOpen = false; evOpen = false })
             }
             val modes: @Composable () -> Unit = { ModeCarousel(model, controller::selectMode) { modesOpen = true } }
             // A 128dp grip cannot expose three primary modes. Give navigation its
@@ -192,7 +196,8 @@ import kotlin.math.roundToInt
             }
         }
     }
-    if (trayOpen) UnifiedSettingsSheet(model, controller, grid, { grid = it }, if (ev == null) null else ({ evOpen = true; zoomOpen = false }),
+    if (trayOpen) UnifiedSettingsSheet(model, controller, grid, { grid = it; composition.write(CompositionPreferences.GRID, it) },
+        level, if (levelAvailable) ({ level = it; composition.write(CompositionPreferences.LEVEL, it) }) else null, if (ev == null) null else ({ evOpen = true; zoomOpen = false }),
         requestAudioPermission, { infoOpen = true }, { feedbackOpen = true }, { labOpen = true }, recoverMedia, { trayOpen = false })
     if (retainedOpen) RetainedMediaPanel(controller, model, review, save, export) { retainedOpen = false }
     if (modesOpen) ModeLibrarySheet(model, controller::selectMode) { modesOpen = false }
