@@ -86,7 +86,9 @@ A stall surfaced as CameraX error 3, 4 or 6, as a 12s bind timeout, and once as 
 
 The Video regression test `failedVideoBindsNeverLeaveVideoPermanentlyUnavailable` failed with the old policy restored and passed on all four runners with the fix. Critical camera errors still receive no automatic retry, by design.
 
-The laboratory passed at `210c072`, `b0a3308` and [`ff80cac`](https://github.com/chronic-int/precision-cam/actions/runs/51489787909), and failed at [`098e3b2`](https://github.com/chronic-int/precision-cam/actions/runs/51486612954) because of one stall. It now prints a sanitized reason and the native fault counts for each repetition. A stall can still fail the gate. Nothing here qualifies a physical phone.
+The laboratory passed at `210c072`, `b0a3308` and [`ff80cac`](https://github.com/chronic-int/precision-cam/actions/runs/51489787909), and failed at [`098e3b2`](https://github.com/chronic-int/precision-cam/actions/runs/51486612954) because of one stall. It now prints a sanitized reason and the native fault counts for each repetition. Nothing here qualifies a physical phone.
+
+**Replacement rule (owner decision, 24 December 2026).** A failed repetition in which the emulator camera stall was recorded is run once more. The original failure stays in the report and the replacement is final. Any other failure, including a deadline without a recorded stall, still fails the gate. A replacement can hide an intermittent application fault that coincides with a stall, so replaced repetitions must be read, not only counted. The full suite has no replacement.
 
 ## Obsidian Optics2.1 implementation
 

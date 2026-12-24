@@ -4,6 +4,28 @@ import json
 
 
 class LaboratoryHarnessTest(unittest.TestCase):
+    @staticmethod
+    def repetition(iteration,status,stalls=0,replacement=False):
+        value={'iteration':iteration,'result':{'status':status},'native_faults':{'emulator_sensor_sync_timeouts':stalls,'hal_request_rejections':stalls}}
+        return {**value,'replaces_iteration':iteration} if replacement else value
+
+    def test_only_a_failure_with_a_recorded_emulator_stall_gets_one_replacement(self):
+        from run_android_laboratories import replacement_allowed
+        r=self.repetition
+        self.assertTrue(replacement_allowed(r(1,'FAIL',1))); self.assertTrue(replacement_allowed(r(1,'BLOCKED',1)))
+        for kept in [r(1,'PASS'),r(1,'PASS',1),r(1,'FAIL'),r(1,'BLOCKED'),r(1,'FAIL',1,replacement=True)]:
+            self.assertFalse(replacement_allowed(kept))
+
+    def test_replacement_decides_only_its_own_repetition(self):
+        from run_android_laboratories import repetitions_passed
+        r=self.repetition; ok=[r(2,'PASS'),r(3,'PASS')]
+        self.assertTrue(repetitions_passed([r(1,'PASS')]+ok,3))
+        self.assertTrue(repetitions_passed([r(1,'FAIL',1),r(1,'PASS',replacement=True)]+ok,3))
+        self.assertFalse(repetitions_passed([r(1,'FAIL',1),r(1,'FAIL',1,replacement=True)]+ok,3))
+        self.assertFalse(repetitions_passed([r(1,'FAIL',1)]+ok,3))
+        self.assertFalse(repetitions_passed([r(1,'FAIL'),r(1,'PASS',replacement=True)]+ok,3))
+        self.assertFalse(repetitions_passed(ok,3))
+
     def test_native_faults_are_counted_without_retaining_log_text(self):
         from run_android_laboratories import native_faults
         log=("E/EmulatedCamera_FakeCamera3( 1697): processCaptureRequest: Request 151: Sensor sync timed out after 10000 ms\n"

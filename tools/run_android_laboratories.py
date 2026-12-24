@@ -239,6 +239,21 @@ def native_faults(log):
     return {name: sum(bool(pattern.search(line)) for line in log.splitlines()) for name, pattern in NATIVE_FAULTS.items()}
 
 
+def replacement_allowed(observation):
+    """Owner decision, 24 December 2026: one replacement, only for a failed repetition in which the
+    emulator's own camera stall was recorded. The failure stays in the report; a replacement is final."""
+    return (observation['result']['status'] != 'PASS' and 'replaces_iteration' not in observation
+            and observation['native_faults']['emulator_sensor_sync_timeouts'] > 0)
+
+
+def repetitions_passed(repeats, requested):
+    """Every requested repetition must end in a pass: its own, or that of its single allowed replacement."""
+    replaced = {o['replaces_iteration']: o for o in repeats if 'replaces_iteration' in o}
+    originals = [o for o in repeats if 'replaces_iteration' not in o]
+    return len(originals) == requested and all(
+        (replaced.get(o['iteration'], o) if replacement_allowed(o) else o)['result']['status'] == 'PASS' for o in originals)
+
+
 def failure_digest(result):
     """Already-controlled fields for the job log, so a failure is readable without the artifact."""
     cases = [c for c in result.get('tests', []) if c.get('status') == 'FAIL']
@@ -413,7 +428,9 @@ def main():
         if summary['status']!='PASS': print(json.dumps({'suite':kind,'status':summary['status'],'failed_or_missing':sorted({c['test'] for c in summary['tests'] if c['status']=='FAIL'}|set(missing)),'failure':failure_digest(summary)}),flush=True)
         if kind == 'lab' and args.ui_stability_repetitions:
             repeats = []
-            for index in range(args.ui_stability_repetitions):
+            pending = [(index, False) for index in range(args.ui_stability_repetitions)]
+            while pending:
+                index, replacement = pending.pop(0)
                 if args.capture_ui:
                     # Remove only the prior generated fixture on the already verified disposable emulator.
                     command('shell','rm','-f',f'/sdcard/Android/data/{package}/files/p23-screenshots/stability-failure.png')
@@ -430,9 +447,10 @@ def main():
                     result = deadline_summary(failure.stdout, 240)
                 observation={'iteration':index+1,'result':result,'elapsed_ms':(time.monotonic()-started)*1000}
                 observation['native_faults']=native_faults(command('logcat','-d','-s','EmulatedCamera_FakeCamera3:E','Camera3-Device:E'))
+                if replacement: observation['replaces_iteration']=index+1
                 if args.capture_ui and result['status'] != 'PASS':
                     folder=args.output.parent/'screenshots';folder.mkdir(parents=True,exist_ok=True)
-                    path=folder/f'stability-failure-{index+1}.png'
+                    path=folder/f'stability-failure-{index+1}{"-replacement" if replacement else ""}.png'
                     try:
                         command('pull',f'/sdcard/Android/data/{package}/files/p23-screenshots/stability-failure.png',path)
                         data=path.read_bytes()
@@ -442,16 +460,20 @@ def main():
                         observation['private_virtual_scene_image']={'filename':path.name,'sha256':hashlib.sha256(data).hexdigest(),'width':width,'height':height}
                     except (RuntimeError,ValueError,OSError): observation['private_virtual_scene_image']='NOT AVAILABLE'
                 repeats.append(observation)
-                report['ui_stability'] = {'requested_repetitions':args.ui_stability_repetitions,'executed_repetitions':len(repeats),
+                if replacement_allowed(observation): pending.insert(0, (index, True))
+                report['ui_stability'] = {'requested_repetitions':args.ui_stability_repetitions,'executed_repetitions':len(repeats),'replacements':sum('replaces_iteration' in o for o in repeats),
                     'fixture':'precision_p112 API29 virtual camera','repetitions':repeats,'root_cause_resolved':False}
                 checkpoint_report(report,args.output)
                 line={'ui_stability_iteration':index+1,'status':result['status'],'seconds':round(observation['elapsed_ms']/1000),'native_faults':observation['native_faults']}
+                if replacement: line['replaces_iteration']=index+1
                 if result['status']!='PASS': line['failure']=failure_digest(result)
                 print(json.dumps(line),flush=True)
-                success &= result['status']=='PASS'
             report['ui_stability'] = {'requested_repetitions':args.ui_stability_repetitions,
-                'executed_repetitions':len(repeats),'fixture':'precision_p112 API29 virtual camera',
+                'executed_repetitions':len(repeats),'replacements':sum('replaces_iteration' in o for o in repeats),'fixture':'precision_p112 API29 virtual camera',
                 'repetitions':repeats,'root_cause_resolved':False}
+            report['ui_stability']['passed']=repetitions_passed(repeats,args.ui_stability_repetitions)
+            success &= report['ui_stability']['passed']
+            print(json.dumps({'ui_stability_passed':report['ui_stability']['passed'],'replacements':report['ui_stability']['replacements']}),flush=True)
         if kind == 'lab' and args.capture_ui:
             folder = args.output.parent / 'screenshots'; folder.mkdir(parents=True, exist_ok=True)
             images,missing=collect_ui_images(command,package,folder,summary['status']=='PASS')
