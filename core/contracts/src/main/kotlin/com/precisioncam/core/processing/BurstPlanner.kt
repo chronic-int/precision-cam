@@ -14,6 +14,13 @@ object BurstPlanner {
     const val MAX_FRAMES = 12
     /** Longest work after a Maximum photo. It runs in the background, but the next burst waits for it. */
     const val MAXIMUM_MILLIS = 8_000L
+    /** Frames that Maximum still takes on a slow phone, up to three times its budget, because the work no longer holds the camera. */
+    private const val LEAST = 3
+    /**
+     * New stored speed after one burst took [measured]. A faster result counts at once. A slower one counts only in part:
+     * the first run of freshly installed code or a busy moment says little about the phone.
+     */
+    fun learned(stored: Double, measured: Double): Double = if (measured <= stored) measured else stored * 0.7 + minOf(measured, stored * 4) * 0.3
     /** All live arrays: frames, weights, pyramids, softened copies, 16-bit luma, the output, and a larger rebuilt picture. */
     fun peakBytes(pixels: Long, frames: Int, rebuiltPixels: Long = 0): Long = pixels * (7L * frames + 28) / 4 + rebuiltPixels * 7 / 2
 
@@ -33,7 +40,8 @@ object BurstPlanner {
         val wanted = if (maximum) 4 else 3
         fun candidate(size: PhotoDimensions): BurstPlan? {
             var frames = if (maximum) minOf(most, MAX_FRAMES) else 8
-            while (frames >= 2 && (peakBytes(size.pixels, frames, rebuiltPixels) > memory || estimate(device, size, frames) > millis)) frames--
+            fun allowed(count: Int) = if (maximum && count <= LEAST) millis * 3 else millis
+            while (frames >= 2 && (peakBytes(size.pixels, frames, rebuiltPixels) > memory || estimate(device, size, frames) > allowed(frames))) frames--
             return if (frames < 2) null else BurstPlan(size, frames, threads(device), estimate(device, size, frames).toLong(), peakBytes(size.pixels, frames, rebuiltPixels))
         }
         val candidates = available.distinct().sortedByDescending { it.pixels }.mapNotNull(::candidate)

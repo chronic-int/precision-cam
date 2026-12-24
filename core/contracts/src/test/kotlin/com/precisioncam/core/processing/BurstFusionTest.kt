@@ -152,4 +152,12 @@ class BurstFusionTest {
         BurstFusion(4).use { engine -> repeat(2) { val r = engine.fuse(frames, FinishSettings.NONE) as BurstOutcome.Fused; println("speed fuse ${r.report}") }
             val r = engine.fuse(frames, FinishSettings.NONE, Reconstruction(0, 0, w, h, 3264, 2448)) as BurstOutcome.Fused; println("speed rebuild ${r.report}") }
     }
+    @Test fun oneSlowBurstDoesNotTakeMaximumAwayFromAPhone() {
+        val size = listOf(com.precisioncam.core.camera.PhotoDimensions(4000, 3000))
+        // Cold code: twenty times slower than the phone really is.
+        val speed = BurstPlanner.learned(100.0, 2_000.0)
+        val plan = BurstPlanner.plan(BurstDevice(8, 900_000_000, speed, com.precisioncam.core.performance.ThermalState.NOMINAL), PhotoProfile.MAXIMUM_QUALITY, size)
+        assertTrue("Still a burst: $plan", plan != null && plan.frames >= 3)
+        assertEquals("A faster run counts at once", 90.0, BurstPlanner.learned(speed, 90.0), 0.0)
+    }
 }

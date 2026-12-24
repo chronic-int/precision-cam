@@ -849,13 +849,19 @@ class CameraCoordinator(context: Context) : CaptureSession {
         }
     }
     /** A taken photo is never abandoned, but it waits while a recording needs the processor. */
-    private fun giveWay(): Boolean { while (!improvementCancelled && ui.camera.video.busy) Thread.sleep(200); return false }
+    private fun giveWay(): Boolean { while (!improvementCancelled && ui.camera.video.busy) { waited = true; Thread.sleep(200) }; return false }
+    /** The last merge stood still for a recording, so its duration says nothing about the engine. */
+    @Volatile private var waited = false
     private fun finishBurst(work: BurstWork, burst: SensorBurst, mirrored: Boolean): PhotoWriteResult? {
         val plan = work.plan
         fun shown(value: Float) = main.execute { ui = ui.copy(processing = ui.processing?.copy(progress = value)) }
+        waited = false
         val merged = merge(work, burst)
         // Rebuilding is planned for separately, so only plain merging measures the speed.
-        merged.report?.takeIf { work.area == null }?.let { report -> capturePreferences.edit { putFloat(ENGINE_SPEED, (report.millis * 1_000_000.0 / (plan.size.pixels * report.frames)).toFloat()) } }
+        merged.report?.takeIf { work.area == null && !waited }?.let { report ->
+            val stored = capturePreferences.getFloat(ENGINE_SPEED, 200f).toDouble()
+            capturePreferences.edit { putFloat(ENGINE_SPEED, BurstPlanner.learned(stored, report.millis * 1_000_000.0 / (plan.size.pixels * report.frames)).toFloat()) }
+        }
         shown(0.5f)
         // The untouched photo is safe before the longer finishing starts.
         fun saveOriginal() = repository.save(BurstImages.withMetadata(BurstImages.jpeg(checkNotNull(merged.original)), burst.metadata, app.cacheDir), burst.rotation, mirrored = mirrored, tag = "single")
