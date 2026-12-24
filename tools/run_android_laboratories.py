@@ -16,6 +16,11 @@ from apk_bundle import BUILD_TOOLS, manifest_policy, payload_policy, run, source
 VIDEO_STEPS={'ENTRY','PHOTO_BASELINE','VIDEO_BIND','START','ZOOM','FOCUS','PAUSE','RESUME','STOP','INSPECT','COMPOSITION','FRAME_DECODE','PENDING_QUERY','SWITCH','REOPEN','PHOTO_RETURN','SECOND_VIDEO','CLEANUP'}
 PROBE_CASES={'immediateStopAndRepeatedTapsNeverStartAfterCancellation','silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions','lifecycleInterruptsRecordingAndPreservesRecoverableOutputWithoutFalseSuccess','deniedMicrophoneDoesNotActivateAudioOrStartRecording','zzExplicitAudioOptInRecordsAnActualAudioTrack','carouselCapsuleRecordingAndSheetsStayTruthfulInBothOrientations','doubleFontScaleKeepsShutterAndSheetDismissAccessible'}
 
+# Fixed vocabulary: test progress only, never screen text.
+UI_STEP = re.compile(r'(portrait|landscape):(layout|photo|settings|video_bind|recording|pause|resume|finalize|photo_return|catalog|planned_info'
+                     r'|lab_open|lab_enable|lab_telemetry|lab_blocked|lab_overlay)')
+
+
 def controlled_thread_probe(raw):
     if not isinstance(raw,str) or len(raw)>12000:return None
     try:value=json.loads(raw)
@@ -45,7 +50,7 @@ def summarize(output):
             key, _, value = line.removeprefix('INSTRUMENTATION_STATUS: ').partition('=')
             current[key] = value
             if key == 'numtests': expected = int(value)
-            if key == 'p24_step' and re.fullmatch(r'(portrait|landscape):(layout|photo|settings|video_bind|recording|pause|resume|finalize|photo_return|catalog|planned_info)',value): step = value
+            if key == 'p24_step' and UI_STEP.fullmatch(value): step = value
             if key == 'p24_runtime': runtime = controlled_runtime(value)
             if key == 'p25_binding_trace': binding_trace = controlled_binding_trace(value)
             if key == 'p25_zoom': zoom = controlled_zoom(value)
@@ -159,7 +164,7 @@ def deadline_summary(output, seconds):
             if key=='p25_thread_probe':
                 probe=controlled_thread_probe(value)
                 if probe is not None and active and probe['case']==active['test']:probes=(probes+[probe])[-4:]
-            if active and key=='p24_step' and re.fullmatch(r'(portrait|landscape):(layout|photo|settings|video_bind|recording|pause|resume|finalize|photo_return|catalog|planned_info)',value):step=value
+            if active and key=='p24_step' and UI_STEP.fullmatch(value):step=value
             if active and key=='p24_runtime':runtime=controlled_runtime(value)
             if active and key=='p25_binding_trace':trace=controlled_binding_trace(value)
         elif line.startswith('INSTRUMENTATION_STATUS_CODE: '):

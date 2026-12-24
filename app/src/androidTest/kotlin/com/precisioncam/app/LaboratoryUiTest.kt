@@ -48,6 +48,9 @@ class LaboratoryUiTest {
                 fail("Lab control has no action: $label")
             }
             for (orientation in listOf(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)) {
+                val direction = if (orientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) "portrait" else "landscape"
+                fun step(name: String) = instrument.sendStatus(2, android.os.Bundle().apply { putString("p24_step", "$direction:$name") })
+                step("layout")
                 var previous: com.precisioncam.core.device.SessionGeneration? = null
                 var oldOrientation = 0
                 scenario.onActivity { previous = ViewModelProvider(it)[CameraViewModel::class.java].camera.ui.camera.generation; oldOrientation = it.resources.configuration.orientation; it.requestedOrientation = orientation }
@@ -64,16 +67,21 @@ class LaboratoryUiTest {
                 }
                 assertTrue("Lab preview ready in selected orientation", ready)
                 awaitNode(context.getString(R.string.lab_build_label))
+                step("settings")
                 click(context.getString(R.string.quick_settings))
                 click(context.getString(R.string.lab_settings), scroll = true)
+                step("lab_open")
                 awaitNode(context.getString(R.string.lab_disclosure))
                 assertFalse(nodes().any { it.isVisibleToUser && it.text?.toString() == context.getString(R.string.lab_open_cpu) })
-                click(context.getString(R.string.lab_enable))
-                click(context.getString(R.string.lab_telemetry))
+                // The dialog body scrolls; in landscape these switches may start below its short viewport.
+                step("lab_enable"); click(context.getString(R.string.lab_enable), scroll = true)
+                step("lab_telemetry"); click(context.getString(R.string.lab_telemetry), scroll = true)
+                step("lab_blocked")
                 awaitNode(context.getString(R.string.lab_high_resolution_blocked), scroll = true)
                 val shutter = awaitNode(context.getString(R.string.lab_high_resolution_capture), scroll = true)
                 assertTrue("The high-resolution action itself must be disabled", generateSequence(shutter) { it.parent }.take(3).any { !it.isEnabled })
                 click(context.getString(R.string.close_panel))
+                step("lab_overlay")
                 awaitNode("Bound JPEG")
                 android.util.Log.i("P112Layout", "Lab opt-in, bound telemetry and disabled high-resolution control verified; orientation=$orientation")
             }

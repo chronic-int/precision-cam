@@ -45,6 +45,11 @@ class LaboratoryHarnessTest(unittest.TestCase):
         self.assertEqual(('x',None,None,'slow'),(digest['case'],digest['inflight'],blocked['case'],blocked['inflight']))
         self.assertEqual(('instrumentation deadline','landscape:resume','ACTIVE'),(blocked['reason'],blocked['last_test_step'],blocked['preview']))
 
+    def test_ui_steps_are_a_fixed_vocabulary(self):
+        from run_android_laboratories import UI_STEP
+        for good in ['portrait:layout','landscape:lab_enable','landscape:lab_overlay']: self.assertTrue(UI_STEP.fullmatch(good))
+        for bad in ['lab_enable','landscape:lab_enable\n','portrait:private text','portrait:lab']: self.assertIsNone(UI_STEP.fullmatch(bad))
+
     def test_zoom_diagnostics_only_retain_bounded_numeric_aggregates(self):
         from run_android_laboratories import controlled_zoom
         latency=dict(samples=2,median_ms=1.0,p95_ms=3.0,worst_ms=3.0)
