@@ -1,0 +1,23 @@
+{
+  "source_commit": "ff2c6097ac9b518e6e43acc15bee8e83c676193f",
+  "apk_sha256": "322a91b3dc572684879c89e4d030c80ff35f2a2226c6ce1210e24d613a2abe6c",
+  "apk_bytes": 16637816,
+  "metadata_checksum_manifest_signature_and_alignment": "PASS",
+  "model_assets_found": [],
+  "native_libraries_identical_to_p19_baseline": true,
+  "native_library_count": 12,
+  "no_litert_dependency": true,
+  "min_sdk": 23,
+  "production_neural_runtime": false,
+  "signature": {
+    "certificate_sha256": "782cb714e38f5daa5ca1f457cba17ec753dbf49a2132e8b8446b2c057a236665",
+    "schemes": {
+      "v1": true,
+      "v2": true,
+      "v3": false,
+      "v3.1": false,
+      "v4": false
+    }
+  },
+  "publication_approved": false
+}

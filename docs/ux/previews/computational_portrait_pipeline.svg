@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 560" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#080B09" />
+      <stop offset="100%" stop-color="#111613" />
+    </linearGradient>
+    <linearGradient id="blurFalloff" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1A2420" />
+      <stop offset="100%" stop-color="#0A0E0B" />
+    </linearGradient>
+  </defs>
+
+  <rect width="840" height="560" fill="url(#bgGrad)" />
+
+  <!-- Document Header -->
+  <g transform="translate(40, 40)">
+    <text x="0" y="0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="18" font-weight="700" fill="#F4F7F5" letter-spacing="0.5">PRECISION CAM — COMPUTATIONAL PORTRAIT ARCHITECTURE</text>
+    <text x="0" y="24" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="400" fill="#8C9992">P2.5 Correction 1: Independent on-device neural depth and bokeh pipeline operating without vendor OEM extensions</text>
+  </g>
+
+  <!-- PIPELINE FLOW DIAGRAM (4 Stages) -->
+
+  <!-- STAGE 1: NEURAL SEGMENTATION -->
+  <g transform="translate(40, 95)">
+    <rect width="175" height="230" rx="12" fill="#111613" stroke="#FFFFFF" stroke-opacity="0.08" />
+    <text x="16" y="28" font-family="sans-serif" font-size="11" font-weight="700" fill="#96C4A6">1. SEGMENTATION</text>
+    <text x="16" y="44" font-family="sans-serif" font-size="9" font-weight="400" fill="#8C9992">Neural person / pet model</text>
+
+    <!-- Visual Subject Silhouette -->
+    <g transform="translate(48, 70)">
+      <circle cx="40" cy="30" r="22" fill="#243028" stroke="#96C4A6" stroke-width="1.5" />
+      <path d="M15 90 C15 60 65 60 65 90 Z" fill="#243028" stroke="#96C4A6" stroke-width="1.5" />
+    </g>
+
+    <text x="88" y="185" font-family="monospace" font-size="10" font-weight="700" fill="#96C4A6" text-anchor="middle">CONFIDENCE: 94%</text>
+    <text x="88" y="205" font-family="sans-serif" font-size="9" font-weight="400" fill="#8C9992" text-anchor="middle">Edge-aware guided mask</text>
+  </g>
+
+  <!-- ARROW 1 -->
+  <path d="M225 210 L245 210" stroke="#8C9992" stroke-width="2" stroke-linecap="round" />
+  <polygon points="245,206 253,210 245,214" fill="#8C9992" />
+
+  <!-- STAGE 2: PROGRESSIVE DEPTH MAP -->
+  <g transform="translate(260, 95)">
+    <rect width="175" height="230" rx="12" fill="#111613" stroke="#FFFFFF" stroke-opacity="0.08" />
+    <text x="16" y="28" font-family="sans-serif" font-size="11" font-weight="700" fill="#E5B869">2. DEPTH FALLOFF</text>
+    <text x="16" y="44" font-family="sans-serif" font-size="9" font-weight="400" fill="#8C9992">Gradient distance field</text>
+
+    <!-- Depth Map Simulation -->
+    <g transform="translate(20, 65)">
+      <rect width="135" height="95" rx="8" fill="url(#blurFalloff)" stroke="#FFFFFF" stroke-opacity="0.1" />
+      <circle cx="68" cy="40" r="20" fill="#FFFFFF" fill-opacity="0.9" />
+      <path d="M45 90 C45 65 90 65 90 90 Z" fill="#FFFFFF" fill-opacity="0.9" />
+    </g>
+
+    <text x="88" y="185" font-family="monospace" font-size="10" font-weight="700" fill="#E5B869" text-anchor="middle">GRADIENT DEFOCUS</text>
+    <text x="88" y="205" font-family="sans-serif" font-size="9" font-weight="400" fill="#8C9992" text-anchor="middle">Smooth distance falloff</text>
+  </g>
+
+  <!-- ARROW 2 -->
+  <path d="M445 210 L465 210" stroke="#8C9992" stroke-width="2" stroke-linecap="round" />
+  <polygon points="465,206 473,210 465,214" fill="#8C9992" />
+
+  <!-- STAGE 3: BLUR STRENGTH CONTROL -->
+  <g transform="translate(480, 95)">
+    <rect width="175" height="230" rx="12" fill="#111613" stroke="#FFFFFF" stroke-opacity="0.08" />
+    <text x="16" y="28" font-family="sans-serif" font-size="11" font-weight="700" fill="#F4F7F5">3. USER CONTROL</text>
+    <text x="16" y="44" font-family="sans-serif" font-size="9" font-weight="400" fill="#8C9992">Honest 0–100% vernier</text>
+
+    <!-- Slider Track Simulation -->
+    <g transform="translate(18, 90)">
+      <rect width="139" height="6" rx="3" fill="#181E1A" />
+      <rect width="70" height="6" rx="3" fill="#96C4A6" />
+      <circle cx="70" cy="3" r="10" fill="#F4F7F5" stroke="#111613" stroke-width="2" />
+    </g>
+
+    <text x="88" y="145" font-family="monospace" font-size="13" font-weight="700" fill="#F4F7F5" text-anchor="middle">BLUR 50%</text>
+    <text x="88" y="185" font-family="monospace" font-size="10" font-weight="700" fill="#8C9992" text-anchor="middle">NO FAKE F-STOPS</text>
+    <text x="88" y="205" font-family="sans-serif" font-size="9" font-weight="400" fill="#8C9992" text-anchor="middle">Rejects fake f/1.4 numbers</text>
+  </g>
+
+  <!-- ARROW 3 -->
+  <path d="M665 210 L685 210" stroke="#8C9992" stroke-width="2" stroke-linecap="round" />
+  <polygon points="685,206 693,210 685,214" fill="#8C9992" />
+
+  <!-- STAGE 4: DUAL BUFFER OUTPUT -->
+  <g transform="translate(700, 95)">
+    <rect width="100" height="230" rx="12" fill="#111613" stroke="#FFFFFF" stroke-opacity="0.08" />
+    <text x="12" y="28" font-family="sans-serif" font-size="10" font-weight="700" fill="#96C4A6">4. SAVED</text>
+    
+    <!-- Buffer 1: Bokeh Portrait -->
+    <g transform="translate(16, 50)">
+      <rect width="68" height="60" rx="6" fill="#181E1A" stroke="#96C4A6" stroke-width="1.2" />
+      <text x="34" y="34" font-family="monospace" font-size="8" font-weight="700" fill="#96C4A6" text-anchor="middle">PORTRAIT</text>
+    </g>
+
+    <!-- Buffer 2: Unblurred Original -->
+    <g transform="translate(16, 125)">
+      <rect width="68" height="60" rx="6" fill="#181E1A" stroke="#E5B869" stroke-width="1.2" />
+      <text x="34" y="34" font-family="monospace" font-size="8" font-weight="700" fill="#E5B869" text-anchor="middle">ORIGINAL</text>
+    </g>
+
+    <text x="50" y="210" font-family="sans-serif" font-size="8" font-weight="400" fill="#8C9992" text-anchor="middle">Preserves Base</text>
+  </g>
+
+  <!-- ============================================== -->
+  <!-- BOTTOM EXPLANATORY ARCHITECTURE BANNER         -->
+  <!-- ============================================== -->
+  <g transform="translate(40, 350)">
+    <rect width="760" height="160" rx="12" fill="#111613" stroke="#FFFFFF" stroke-opacity="0.08" />
+    <text x="24" y="32" font-family="sans-serif" font-size="12" font-weight="700" fill="#F4F7F5">INDEPENDENT COMPUTATIONAL RESILIENCE</text>
+    
+    <text x="24" y="60" font-family="sans-serif" font-size="11" font-weight="400" fill="#8C9992">
+      • <tspan fill="#F4F7F5" font-weight="600">Graceful Degradation:</tspan> If neural segmentation confidence falls below 60%, app saves clean Natural JPEG without blotches.
+    </text>
+    <text x="24" y="85" font-family="sans-serif" font-size="11" font-weight="400" fill="#8C9992">
+      • <tspan fill="#F4F7F5" font-weight="600">Dual-Buffer Preservation:</tspan> Both the computational portrait and the sharp sensor original are retained in private storage.
+    </text>
+    <text x="24" y="110" font-family="sans-serif" font-size="11" font-weight="400" fill="#8C9992">
+      • <tspan fill="#F4F7F5" font-weight="600">Zero Hardware Pretense:</tspan> Software blur is clearly identified as computational synthesis, maintaining strict technical truth.
+    </text>
+    <text x="24" y="135" font-family="sans-serif" font-size="11" font-weight="400" fill="#96C4A6">
+      ✓ Ready for independent mobile neural segmentation model integration on CPU/GPU thread without OEM lock-in.
+    </text>
+  </g>
+</svg>

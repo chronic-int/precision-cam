@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 560" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#080B09" />
+      <stop offset="100%" stop-color="#111613" />
+    </linearGradient>
+  </defs>
+
+  <rect width="840" height="560" fill="url(#bgGrad)" />
+
+  <!-- Document Header -->
+  <g transform="translate(40, 40)">
+    <text x="0" y="0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="18" font-weight="700" fill="#F4F7F5" letter-spacing="0.5">PRECISION CAM — VIDEO MEDIA PREVIEW & RECOVERY LIFECYCLE</text>
+    <text x="0" y="24" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="400" fill="#8C9992">P2.4 Resolution of UX-05: Authoritative 6-state media slot architecture ensuring zero premature publication claims</text>
+  </g>
+
+  <!-- GRID OF 6 STATES (2 rows x 3 columns) -->
+
+  <!-- STATE 1: EMPTY / NO MEDIA -->
+  <g transform="translate(40, 90)">
+    <rect width="235" height="195" rx="12" fill="#111613" stroke="#FFFFFF" stroke-opacity="0.08" />
+    <text x="16" y="28" font-family="sans-serif" font-size="11" font-weight="700" fill="#8C9992" letter-spacing="0.5">1. EMPTY / NO MEDIA</text>
+    <text x="16" y="44" font-family="sans-serif" font-size="10" font-weight="400" fill="#5A6660">Fresh launch · No previous recordings</text>
+
+    <!-- Slot Component (48x48) -->
+    <g transform="translate(93, 70)">
+      <rect width="48" height="48" rx="12" fill="#0D110F" stroke="#FFFFFF" stroke-opacity="0.08" />
+      <!-- Muted Gallery Glyph -->
+      <rect x="15" y="15" width="18" height="18" rx="3" stroke="#5A6660" stroke-width="1.2" stroke-opacity="0.4" fill="none" />
+      <circle cx="20" cy="20" r="2" fill="#5A6660" fill-opacity="0.4" />
+    </g>
+
+    <text x="117" y="145" font-family="monospace" font-size="10" font-weight="500" fill="#8C9992" text-anchor="middle">Slot Disabled</text>
+    <text x="117" y="165" font-family="sans-serif" font-size="9" font-weight="400" fill="#5A6660" text-anchor="middle">TalkBack: "No recorded videos"</text>
+  </g>
+
+  <!-- STATE 2: FINALIZING / STORAGE BUSY -->
+  <g transform="translate(302, 90)">
+    <rect width="235" height="195" rx="12" fill="#111613" stroke="#FFFFFF" stroke-opacity="0.08" />
+    <text x="16" y="28" font-family="sans-serif" font-size="11" font-weight="700" fill="#F59E0B" letter-spacing="0.5">2. FINALIZING (BUSY)</text>
+    <text x="16" y="44" font-family="sans-serif" font-size="10" font-weight="400" fill="#8C9992">Encoding / MediaStore commit</text>
+
+    <!-- Slot Component (48x48) with Spinner -->
+    <g transform="translate(93, 70)">
+      <rect width="48" height="48" rx="12" fill="#181E1A" stroke="#F59E0B" stroke-opacity="0.6" stroke-width="1.5" />
+      <!-- Rotating Spinner simulation -->
+      <circle cx="24" cy="24" r="12" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="2.5" fill="none" />
+      <path d="M24 12 A12 12 0 0 1 36 24" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round" fill="none" />
+    </g>
+
+    <text x="117" y="145" font-family="monospace" font-size="10" font-weight="700" fill="#F59E0B" text-anchor="middle">NOT YET SAVED</text>
+    <text x="117" y="165" font-family="sans-serif" font-size="9" font-weight="400" fill="#8C9992" text-anchor="middle">Never shows incomplete media</text>
+  </g>
+
+  <!-- STATE 3: PUBLISHED VIDEO -->
+  <g transform="translate(565, 90)">
+    <rect width="235" height="195" rx="12" fill="#111613" stroke="#FFFFFF" stroke-opacity="0.08" />
+    <text x="16" y="28" font-family="sans-serif" font-size="11" font-weight="700" fill="#96C4A6" letter-spacing="0.5">3. PUBLISHED VIDEO</text>
+    <text x="16" y="44" font-family="sans-serif" font-size="10" font-weight="400" fill="#8C9992">Async decoded frame + video pip</text>
+
+    <!-- Slot Component (48x48) with Thumbnail -->
+    <g transform="translate(93, 70)">
+      <clipPath id="thumbClip">
+        <rect width="48" height="48" rx="12" />
+      </clipPath>
+      <!-- Simulated Video Frame Thumbnail -->
+      <rect width="48" height="48" rx="12" fill="#243028" stroke="#FFFFFF" stroke-opacity="0.18" />
+      <g clip-path="url(#thumbClip)">
+        <path d="M0 30 Q24 10 48 25 L48 48 L0 48 Z" fill="#2E3F35" />
+      </g>
+      <!-- Mini Play Badge Overlay in Bottom-Right -->
+      <rect x="28" y="28" width="16" height="16" rx="8" fill="#080B09" fill-opacity="0.8" />
+      <polygon points="34,32 34,40 40,36" fill="#F4F7F5" />
+    </g>
+
+    <text x="117" y="145" font-family="monospace" font-size="10" font-weight="700" fill="#96C4A6" text-anchor="middle">READY TO REVIEW</text>
+    <text x="117" y="165" font-family="sans-serif" font-size="9" font-weight="400" fill="#8C9992" text-anchor="middle">Opens Android system viewer</text>
+  </g>
+
+  <!-- ROW 2: EDGE & RECOVERY STATES -->
+
+  <!-- STATE 4: THUMBNAIL LOADING -->
+  <g transform="translate(40, 310)">
+    <rect width="235" height="195" rx="12" fill="#111613" stroke="#FFFFFF" stroke-opacity="0.08" />
+    <text x="16" y="28" font-family="sans-serif" font-size="11" font-weight="700" fill="#8C9992" letter-spacing="0.5">4. DECODING IN FLIGHT</text>
+    <text x="16" y="44" font-family="sans-serif" font-size="10" font-weight="400" fill="#5A6660">Background extraction worker</text>
+
+    <!-- Slot Component (48x48) with Shimmer -->
+    <g transform="translate(93, 70)">
+      <rect width="48" height="48" rx="12" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.08" />
+      <!-- Subtle Pulse Skeleton -->
+      <rect x="8" y="8" width="32" height="32" rx="6" fill="#FFFFFF" fill-opacity="0.04" />
+      <polygon points="22,20 22,28 28,24" fill="#FFFFFF" fill-opacity="0.1" />
+    </g>
+
+    <text x="117" y="145" font-family="monospace" font-size="10" font-weight="500" fill="#8C9992" text-anchor="middle">EXTRACTING FRAME</text>
+    <text x="117" y="165" font-family="sans-serif" font-size="9" font-weight="400" fill="#5A6660" text-anchor="middle">Non-blocking background thread</text>
+  </g>
+
+  <!-- STATE 5: DECODE FAILED -->
+  <g transform="translate(302, 310)">
+    <rect width="235" height="195" rx="12" fill="#111613" stroke="#FFFFFF" stroke-opacity="0.08" />
+    <text x="16" y="28" font-family="sans-serif" font-size="11" font-weight="700" fill="#8C9992" letter-spacing="0.5">5. DECODE FAILED</text>
+    <text x="16" y="44" font-family="sans-serif" font-size="10" font-weight="400" fill="#5A6660">Codec failure / corrupt header</text>
+
+    <!-- Slot Component (48x48) -->
+    <g transform="translate(93, 70)">
+      <rect width="48" height="48" rx="12" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.08" />
+      <!-- Filmstrip Icon -->
+      <rect x="14" y="14" width="20" height="20" rx="3" stroke="#8C9992" stroke-width="1.2" fill="none" />
+      <line x1="14" y1="20" x2="34" y2="20" stroke="#8C9992" stroke-width="1" />
+      <line x1="14" y1="28" x2="34" y2="28" stroke="#8C9992" stroke-width="1" />
+      <!-- Warning Pip -->
+      <circle cx="38" cy="10" r="3" fill="#F59E0B" />
+    </g>
+
+    <text x="117" y="145" font-family="monospace" font-size="10" font-weight="500" fill="#8C9992" text-anchor="middle">PREVIEW UNAVAILABLE</text>
+    <text x="117" y="165" font-family="sans-serif" font-size="9" font-weight="400" fill="#5A6660" text-anchor="middle">Still reviewable via SAF URI</text>
+  </g>
+
+  <!-- STATE 6: PRIVATE RETAINED MEDIA -->
+  <g transform="translate(565, 310)">
+    <rect width="235" height="195" rx="12" fill="#111613" stroke="#FFFFFF" stroke-opacity="0.08" />
+    <text x="16" y="28" font-family="sans-serif" font-size="11" font-weight="700" fill="#F59E0B" letter-spacing="0.5">6. PRIVATE RETAINED</text>
+    <text x="16" y="44" font-family="sans-serif" font-size="10" font-weight="400" fill="#8C9992">Interrupted recording pending recovery</text>
+
+    <!-- Slot Component (48x48) with Recovery Badge -->
+    <g transform="translate(93, 70)">
+      <rect width="48" height="48" rx="12" fill="#181E1A" stroke="#F59E0B" stroke-width="1.5" />
+      <!-- Document / Warning Recovery Glyph -->
+      <path d="M18 14 L26 14 L30 18 L30 34 L18 34 Z" stroke="#F59E0B" stroke-width="1.2" fill="none" />
+      <line x1="22" y1="22" x2="26" y2="22" stroke="#F59E0B" stroke-width="1" />
+      <line x1="22" y1="26" x2="26" y2="26" stroke="#F59E0B" stroke-width="1" />
+      <!-- Counter Badge (1) -->
+      <circle cx="38" cy="10" r="6" fill="#F59E0B" />
+      <text x="38" y="13" font-family="sans-serif" font-size="8" font-weight="700" fill="#080B09" text-anchor="middle">1</text>
+    </g>
+
+    <text x="117" y="145" font-family="monospace" font-size="10" font-weight="700" fill="#F59E0B" text-anchor="middle">RECOVERY READY</text>
+    <text x="117" y="165" font-family="sans-serif" font-size="9" font-weight="400" fill="#8C9992" text-anchor="middle">Opens Retained Video Panel</text>
+  </g>
+</svg>

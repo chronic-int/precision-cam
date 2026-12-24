@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 412 915" width="412" height="915">
+  <defs>
+    <linearGradient id="sheetBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#121614" />
+      <stop offset="100%" stop-color="#0A0D0B" />
+    </linearGradient>
+    <filter id="sheetShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="-8" stdDeviation="16" flood-color="#000000" flood-opacity="0.8" />
+    </filter>
+  </defs>
+
+  <!-- Dark Dimmed Root App Canvas -->
+  <rect width="412" height="915" fill="#040605" />
+
+  <!-- Dimmed Viewfinder Silhouette behind Sheet -->
+  <rect x="0" y="88" width="412" height="549" fill="#141A17" opacity="0.3" />
+
+  <!-- SLIDING TACTICAL MODE LIBRARY SHEET (y: 220 to 915) -->
+  <g transform="translate(0, 210)" filter="url(#sheetShadow)">
+    <rect width="412" height="705" rx="28" fill="url(#sheetBg)" stroke="#FFFFFF" stroke-opacity="0.12" />
+
+    <!-- Sheet Grab Handle (Centered) -->
+    <rect x="186" y="12" width="40" height="4" rx="2" fill="#5A6660" />
+
+    <!-- Sheet Header with Strict Truthful Disclosure -->
+    <g transform="translate(24, 34)">
+      <text x="0" y="18" font-family="sans-serif" font-size="17" font-weight="700" fill="#F5F7F6" letter-spacing="0.5">
+        CAMERA MODE CATALOG
+      </text>
+      <text x="0" y="34" font-family="sans-serif" font-size="11" fill="#9EAAA3">
+        Photo &amp; Video Active · 11 Canonical Modes Planned in P2 Roadmap
+      </text>
+      <!-- Close Button Right -->
+      <g transform="translate(332, 0)">
+        <circle cx="16" cy="16" r="16" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.1" />
+        <path d="M 11,11 L 21,21 M 21,11 L 11,21" stroke="#F5F7F6" stroke-width="1.8" stroke-linecap="round" />
+      </g>
+    </g>
+
+    <!-- 2-COLUMN TACTICAL CARD GRID (Starts at y: 84) -->
+    <!-- Row 1: Portrait & Night (OEM Extension Routes - Planned) -->
+    <g transform="translate(20, 84)">
+      <rect width="178" height="82" rx="14" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.1" />
+      <circle cx="28" cy="26" r="13" fill="#0A0D0B" />
+      <circle cx="28" cy="26" r="6" stroke="#9EAAA3" stroke-width="1.4" fill="none" />
+      <text x="50" y="30" font-family="sans-serif" font-size="12" font-weight="700" fill="#F5F7F6">PORTRAIT</text>
+      <text x="16" y="52" font-family="sans-serif" font-size="10" fill="#9EAAA3">OEM Bokeh extension</text>
+      <rect x="14" y="58" width="86" height="15" rx="7.5" fill="#0A0D0B" stroke="#5A6660" stroke-width="0.8" />
+      <text x="57" y="69" font-family="sans-serif" font-size="8" font-weight="700" fill="#9EAAA3" text-anchor="middle">PLANNED P2.3</text>
+    </g>
+
+    <g transform="translate(214, 84)">
+      <rect width="178" height="82" rx="14" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.1" />
+      <circle cx="28" cy="26" r="13" fill="#0A0D0B" />
+      <path d="M 32,22 A 6,6 0 1,1 26,20 A 4,4 0 0,0 32,22 Z" fill="#9EAAA3" />
+      <text x="50" y="30" font-family="sans-serif" font-size="12" font-weight="700" fill="#F5F7F6">NIGHT</text>
+      <text x="16" y="52" font-family="sans-serif" font-size="10" fill="#9EAAA3">OEM Low-light burst</text>
+      <rect x="14" y="58" width="86" height="15" rx="7.5" fill="#0A0D0B" stroke="#5A6660" stroke-width="0.8" />
+      <text x="57" y="69" font-family="sans-serif" font-size="8" font-weight="700" fill="#9EAAA3" text-anchor="middle">PLANNED P2.3</text>
+    </g>
+
+    <!-- Row 2: Pro Photo & Pro Video (Manual Controls - Planned) -->
+    <g transform="translate(20, 176)">
+      <rect width="178" height="82" rx="14" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.1" />
+      <circle cx="28" cy="26" r="13" fill="#0A0D0B" />
+      <text x="28" y="30" font-family="sans-serif" font-size="9" font-weight="700" fill="#9EAAA3" text-anchor="middle">PRO</text>
+      <text x="50" y="30" font-family="sans-serif" font-size="12" font-weight="700" fill="#F5F7F6">PRO PHOTO</text>
+      <text x="16" y="52" font-family="sans-serif" font-size="10" fill="#9EAAA3">Manual ISO / Shutter</text>
+      <rect x="14" y="58" width="86" height="15" rx="7.5" fill="#0A0D0B" stroke="#5A6660" stroke-width="0.8" />
+      <text x="57" y="69" font-family="sans-serif" font-size="8" font-weight="700" fill="#9EAAA3" text-anchor="middle">PLANNED P2.4</text>
+    </g>
+
+    <g transform="translate(214, 176)">
+      <rect width="178" height="82" rx="14" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.1" />
+      <circle cx="28" cy="26" r="13" fill="#0A0D0B" />
+      <path d="M 24,21 L 34,26 L 24,31 Z" fill="#9EAAA3" />
+      <text x="50" y="30" font-family="sans-serif" font-size="12" font-weight="700" fill="#F5F7F6">PRO VIDEO</text>
+      <text x="16" y="52" font-family="sans-serif" font-size="10" fill="#9EAAA3">Cinema manual controls</text>
+      <rect x="14" y="58" width="86" height="15" rx="7.5" fill="#0A0D0B" stroke="#5A6660" stroke-width="0.8" />
+      <text x="57" y="69" font-family="sans-serif" font-size="8" font-weight="700" fill="#9EAAA3" text-anchor="middle">PLANNED P2.4</text>
+    </g>
+
+    <!-- Row 3: RAW / DNG & Document (Planned) -->
+    <g transform="translate(20, 268)">
+      <rect width="178" height="82" rx="14" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.1" />
+      <circle cx="28" cy="26" r="13" fill="#0A0D0B" />
+      <rect x="22" y="20" width="12" height="12" rx="2" stroke="#9EAAA3" stroke-width="1.3" fill="none" />
+      <text x="50" y="30" font-family="sans-serif" font-size="12" font-weight="700" fill="#F5F7F6">RAW / DNG</text>
+      <text x="16" y="52" font-family="sans-serif" font-size="10" fill="#9EAAA3">Direct Bayer buffer</text>
+      <rect x="14" y="58" width="86" height="15" rx="7.5" fill="#0A0D0B" stroke="#5A6660" stroke-width="0.8" />
+      <text x="57" y="69" font-family="sans-serif" font-size="8" font-weight="700" fill="#9EAAA3" text-anchor="middle">PLANNED P2.4</text>
+    </g>
+
+    <g transform="translate(214, 268)">
+      <rect width="178" height="82" rx="14" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.1" />
+      <circle cx="28" cy="26" r="13" fill="#0A0D0B" />
+      <rect x="22" y="19" width="12" height="14" rx="1" stroke="#9EAAA3" stroke-width="1.3" fill="none" />
+      <text x="50" y="30" font-family="sans-serif" font-size="12" font-weight="700" fill="#F5F7F6">DOCUMENT</text>
+      <text x="16" y="52" font-family="sans-serif" font-size="10" fill="#9EAAA3">Scanned image PDF</text>
+      <rect x="14" y="58" width="86" height="15" rx="7.5" fill="#0A0D0B" stroke="#5A6660" stroke-width="0.8" />
+      <text x="57" y="69" font-family="sans-serif" font-size="8" font-weight="700" fill="#9EAAA3" text-anchor="middle">PLANNED P2.4</text>
+    </g>
+
+    <!-- Row 4: High-Res & Slow Motion (Hardware Gated / Planned) -->
+    <g transform="translate(20, 360)">
+      <rect width="178" height="82" rx="14" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.1" />
+      <circle cx="28" cy="26" r="13" fill="#0A0D0B" />
+      <polygon points="28,19 35,26 28,33 21,26" stroke="#9EAAA3" stroke-width="1.3" fill="none" />
+      <text x="50" y="30" font-family="sans-serif" font-size="12" font-weight="700" fill="#F5F7F6">HIGH-RES</text>
+      <text x="16" y="52" font-family="sans-serif" font-size="10" fill="#9EAAA3">Max sensor resolution</text>
+      <rect x="14" y="58" width="102" height="15" rx="7.5" fill="#0A0D0B" stroke="#5A6660" stroke-width="0.8" />
+      <text x="65" y="69" font-family="sans-serif" font-size="8" font-weight="700" fill="#9EAAA3" text-anchor="middle">QUALIFICATION REQ</text>
+    </g>
+
+    <g transform="translate(214, 360)">
+      <rect width="178" height="82" rx="14" fill="#141816" stroke="#FFFFFF" stroke-opacity="0.05" />
+      <circle cx="28" cy="26" r="13" fill="#0A0D0B" />
+      <path d="M 30,19 L 24,26 L 30,26 L 26,33" stroke="#5A6660" stroke-width="1.3" fill="none" />
+      <text x="50" y="30" font-family="sans-serif" font-size="12" font-weight="700" fill="#9EAAA3">SLOW MOTION</text>
+      <text x="16" y="52" font-family="sans-serif" font-size="10" fill="#5A6660">120/240fps buffer</text>
+      <rect x="14" y="58" width="102" height="15" rx="7.5" fill="#0A0D0B" stroke="#E05246" stroke-width="0.8" />
+      <text x="65" y="69" font-family="sans-serif" font-size="8" font-weight="700" fill="#E05246" text-anchor="middle">HARDWARE LOCKED</text>
+    </g>
+
+    <!-- Bottom Notice -->
+    <g transform="translate(20, 460)">
+      <rect width="372" height="42" rx="12" fill="#0A0D0B" stroke="#FFFFFF" stroke-opacity="0.1" />
+      <text x="186" y="26" font-family="sans-serif" font-size="11" fill="#9EAAA3" text-anchor="middle">
+        Photo &amp; Video are executable. Other 11 modes preserve master roadmap.
+      </text>
+    </g>
+  </g>
+
+  <!-- Android Navigation Bar (y: 896) -->
+  <rect x="166" y="896" width="80" height="4" rx="2" fill="#FFFFFF" fill-opacity="0.3" />
+</svg>

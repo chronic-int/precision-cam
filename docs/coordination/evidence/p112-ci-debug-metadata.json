@@ -1,0 +1,51 @@
+{
+  "application_id": "com.precisioncam.app",
+  "version_code": 5,
+  "version_name": "0.1.12-p1-dev",
+  "min_sdk": 23,
+  "target_sdk": 37,
+  "label": "Precision Cam Dev Preview",
+  "debuggable": true,
+  "permissions": [
+    "android.permission.CAMERA",
+    "android.permission.READ_EXTERNAL_STORAGE",
+    "android.permission.WRITE_EXTERNAL_STORAGE",
+    "com.precisioncam.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+  ],
+  "native_abis": [
+    "arm64-v8a",
+    "armeabi-v7a",
+    "x86",
+    "x86_64"
+  ],
+  "commit_sha": "437200c4e9f8ac8923cd3e3e3ff46e7d46030576",
+  "source_dirty": false,
+  "ref": "refs/heads/p1/codex-camera-runtime",
+  "run_id": "39469498724",
+  "run_attempt": "1",
+  "model_assets": [],
+  "inference_runtime_present": false,
+  "photographic_enhancement_qualified": false,
+  "schema": 1,
+  "variant": "debug",
+  "filename": "precision-cam-0.1.12-p1-dev-vc5-437200c4e9f8ac8923cd3e3e3ff46e7d46030576-debug.apk",
+  "apk_sha256": "eab6324e45f0fbdf60bbb48b7751c19b82f645dcff3e69681d9a7f4e176872da",
+  "build_tools": "36.0.0",
+  "signature": {
+    "certificate_sha256": "df56698049653226a6fd99d873db1f062fb41cf29303eb4bdb692d03b9f5f62c",
+    "schemes": {
+      "v1": true,
+      "v2": true,
+      "v3": false,
+      "v3.1": false,
+      "v4": false
+    }
+  },
+  "alignment_verified": true,
+  "signing_warning_count": 83,
+  "phase": "p1",
+  "camera_functionality": "CameraX JPEG runtime implemented; physical validation not implied",
+  "experimental_only": false,
+  "physical_installation": "not tested",
+  "publication_approved": false
+}

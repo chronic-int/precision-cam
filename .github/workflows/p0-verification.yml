@@ -1,12 +1,17 @@
-name: P0 verification
+name: Android foundation verification
 
 on:
   push:
-    branches: [p0/codex-foundation, integration/p0, main]
+    branches: [p0/codex-foundation, p1/codex-camera-runtime, integration/p0, main]
     paths-ignore: ['docs/**', 'README.md']
   pull_request:
     paths-ignore: ['docs/**', 'README.md']
   workflow_dispatch:
+    inputs:
+      emulator_tests:
+        description: Run isolated API 29 emulator permission, CameraX and storage tests
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -53,7 +58,7 @@ jobs:
   android:
     needs: contracts
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -68,6 +73,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # This job uses its own pinned SDK. Reclaim only the unused, stock
+          # Android SDK on the disposable hosted runner for the opt-in AVD.
+          if [ "${{ github.event_name }}" = workflow_dispatch ] && [ "${{ inputs.emulator_tests }}" = true ]; then
+            test "$ANDROID_HOME" = /usr/local/lib/android/sdk
+            test "$(realpath "$ANDROID_HOME")" = /usr/local/lib/android/sdk
+            sudo rm -rf -- /usr/local/lib/android/sdk
+            df -h "$RUNNER_TEMP"
+          fi
           tools_zip="$RUNNER_TEMP/precision-tools.zip"
           sdk="$RUNNER_TEMP/precision-android-sdk"
           curl --fail --location --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-16111833_latest.zip --output "$tools_zip"
@@ -81,12 +94,13 @@ jobs:
           "$android_cli" --no-metrics --sdk "$sdk" sdk install 'platform-tools'
           printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
       - name: Check configuration, compile debug APK and run Lint
-        run: ./gradlew verifyFoundationConfiguration :app:assembleDebug :app:lintDebug --no-daemon --console=plain --max-workers=2
+        run: ./gradlew verifyFoundationConfiguration verifyExperimentalIsolation :app:assembleDebug :app:lintDebug :app:assembleLabP23 :app:lintLabP23 --no-daemon --console=plain --max-workers=2
       - name: Verify APK identity, permissions, signature and alignment
         run: |
-          python3 tools/apk_bundle.py --apk app/build/outputs/apk/debug/app-debug.apk --variant debug --commit "$GITHUB_SHA" --output-dir app/build/distributions/debug
-          printf 'Development preview only; camera functionality is not implemented.\n\nVerified source commit: `%s`\n\nThe debug certificate is runner-local; in-place updates across runs are not guaranteed. APK, SHA256SUMS and build-metadata.json are retained as a private artifact.\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
-      - name: Retain verified APK for private installation testing
+          python3 tools/apk_bundle.py --apk app/build/outputs/apk/debug/app-debug.apk --variant debug --phase p2 --commit "$GITHUB_SHA" --output-dir app/build/distributions/debug
+          python3 tools/apk_bundle.py --apk app/build/outputs/apk/labP23/app-labP23.apk --variant labP23 --phase p2 --commit "$GITHUB_SHA" --output-dir app/build/distributions/labP23
+          printf 'P2 internal multi-mode camera; physical-camera validation is separate from this build.\n\nVerified source commit: `%s`\n\nThe debug certificate is runner-local; in-place updates across runs are not guaranteed. APK, SHA256SUMS and build-metadata.json are retained as a private artifact.\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain build-verified APK for private testing
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: github.event_name != 'pull_request' && github.repository == 'chronic-int/precision-cam' && github.event.repository.private == true
         with:
@@ -94,10 +108,79 @@ jobs:
           path: app/build/distributions/debug/
           if-no-files-found: error
           retention-days: 14
+      - name: Retain separate coexistence Lab for owner-approved private installation
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: github.event_name != 'pull_request' && github.repository == 'chronic-int/precision-cam' && github.event.repository.private == true
+        with:
+          name: precision-cam-lab-p23-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: app/build/distributions/labP23/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Run opt-in API 29 Android runtime tests
+        if: github.event_name == 'workflow_dispatch' && inputs.emulator_tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/android" --no-metrics --sdk "$ANDROID_HOME" sdk install 'emulator' 'system-images/android-29/default/x86_64'
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/precision-avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name precision_p1 --path "$ANDROID_AVD_HOME/precision_p1.avd" --package 'system-images;android-29;default;x86_64' --device pixel_2
+          # The device template defaults to 10G, exceeding available hosted-runner disk.
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          config = Path(os.environ['ANDROID_AVD_HOME']) / 'precision_p1.avd/config.ini'
+          text, count = re.subn(r'^disk.dataPartition.size=.*$', 'disk.dataPartition.size=2G', config.read_text(), flags=re.M)
+          assert count == 1, 'Expected one AVD data partition setting'
+          config.write_text(text)
+          PY
+          mkdir -p app/build/reports/emulator
+          printf 'commit_sha=%s\nrun_id=%s\nrun_attempt=%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > app/build/reports/emulator/provenance.txt
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          "$ANDROID_HOME/emulator/emulator" -avd precision_p1 -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -accel on -gpu swiftshader -feature -Vulkan -memory 2048 -cores 2 -camera-back emulated -camera-front emulated -no-metrics > app/build/reports/emulator/boot.log 2>&1 &
+          emulator_pid=$!
+          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          export ANDROID_SERIAL=emulator-5554
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          booted=false
+          for attempt in $(seq 1 120); do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then break; fi
+            if [ "$(timeout 5s adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then booted=true; break; fi
+            sleep 2
+          done
+          if [ "$booted" != true ]; then
+            python3 tools/emulator_startup_diagnostics.py --log app/build/reports/emulator/boot.log --output app/build/reports/emulator/startup.json
+            exit 1
+          fi
+          adb shell input keyevent 82
+          ./gradlew :app:assembleDebugAndroidTest --no-daemon --console=plain --max-workers=2
+          adb install -r app/build/outputs/apk/debug/app-debug.apk
+          python3 tools/android_permission_smoke.py --serial "$ANDROID_SERIAL" --report app/build/reports/emulator/permission-results.json
+          ./gradlew :app:connectedDebugAndroidTest --no-daemon --console=plain --max-workers=2
+      - name: Summarize Android tests without raw diagnostic logs
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.emulator_tests
+        run: python3 tools/summarize_android_tests.py --results app/build/outputs/androidTest-results --output app/build/reports/emulator/test-results.json
+      - name: Retain private emulator evidence
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.emulator_tests && github.repository == 'chronic-int/precision-cam' && github.event.repository.private == true
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: android-runtime-reports-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            app/build/reports/emulator/provenance.txt
+            app/build/reports/emulator/permission-results.json
+            app/build/reports/emulator/permission-ui.png
+            app/build/reports/emulator/startup.json
+            app/build/reports/emulator/test-results.json
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always() && github.repository == 'chronic-int/precision-cam' && github.event.repository.private == true
         with:
           name: android-lint-reports-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: app/build/reports/lint-results-debug.*
+          path: |
+            app/build/reports/lint-results-debug.*
+            app/build/reports/lint-results-labP23.*
           if-no-files-found: ignore
           retention-days: 14

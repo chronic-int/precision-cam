@@ -1,0 +1,79 @@
+{
+  "source_sha": "ec9e6cfaf780d81f984985764334eda196a248bc",
+  "source_dirty": false,
+  "environment": "Owned Windows-host API28 disposable emulator; storage fixtures only, not the pinned CI camera or a physical phone",
+  "apk_sha256": "6d5b3ea65f6d0d8f9885e22e97bbbfcb59b7a60450546fae63d50d5d702ca74b",
+  "test_apk_sha256": "659caad6916ab8f6589a03f9a875c89dc06f95b654d38b84e5ec87e1d4dd2da3",
+  "certificate_sha256": "80cbe446281e9e20c9b84c7881125994eefd49346888a08e8094940e65132d04",
+  "result": {
+    "tests": [
+      {
+        "class": "com.precisioncam.app.VideoRepositoryTest",
+        "test": "interruptedUnfinalizedBytesRemainPrivateAndNeverBecomePublished",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.VideoRepositoryTest",
+        "test": "unsupportedExportCannotAcknowledgeOrConsumeAnyRetainedOriginal",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.VideoRepositoryTest",
+        "test": "validInterruptedOriginalCanRecoverWithExactBytesAfterRepositoryRestart",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.VideoRepositoryTest",
+        "test": "changedPublishedRowCannotConsumeTheExactPrivateOriginal",
+        "status": "NOT RUN"
+      },
+      {
+        "class": "com.precisioncam.app.VideoRepositoryTest",
+        "test": "aPlayableHeaderCannotAuthorizeLiveWriterReviewPublishOrExport",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.VideoRepositoryTest",
+        "test": "lostCommitResponseIsReacknowledgedWithoutDuplicateOrPrematureDeletion",
+        "status": "NOT RUN"
+      },
+      {
+        "class": "com.precisioncam.app.VideoRepositoryTest",
+        "test": "largeAuthoredContainerKeepsBothHashesAndOnePrivateInspection",
+        "status": "NOT RUN"
+      },
+      {
+        "class": "com.precisioncam.app.FeedbackReportTest",
+        "test": "recoveredPreviewDoesNotReportAFailedPhotoAsReady",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.FeedbackReportTest",
+        "test": "frameMatchingIsExactAndNeverCrossesGeneration",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.FeedbackReportTest",
+        "test": "automaticFieldsAreAllowlistedAndMeasurementsRequireOptIn",
+        "status": "PASS"
+      }
+    ],
+    "total": 10,
+    "declared": 10,
+    "complete": true,
+    "passed": 7,
+    "failed": 0,
+    "not_run": 3,
+    "status": "PASS"
+  },
+  "observations": [
+    {
+      "test": "legacy_file_uri_probe",
+      "probe_stage": "COMPLETE",
+      "copied_bytes_equal": true,
+      "metadata_equal": true
+    }
+  ],
+  "elapsed_ms": 3667.786099947989,
+  "physical_device_accessed": false
+}

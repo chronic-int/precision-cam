@@ -1,0 +1,86 @@
+{
+  "source_sha": "0b8b52308f28986af6564d51c99b903c2925b8fa",
+  "source_dirty": false,
+  "environment": "Owned Windows API29 virtual camera; single predeclared blocked VideoRuntime case, not pinned CI or physical qualification",
+  "apk_sha256": "ec7dc5b7623c8d394edc90f3e2c12cd92d7ff9ae48761c3e03af129025f3306f",
+  "test_apk_sha256": "605c6f2e6b2ea3df0278bc5fdbace136a8437ddb77dce625addecc901a066f93",
+  "certificate_sha256": "80cbe446281e9e20c9b84c7881125994eefd49346888a08e8094940e65132d04",
+  "result": {
+    "tests": [
+      {
+        "class": "com.precisioncam.app.VideoRuntimeTest",
+        "test": "silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions",
+        "status": "PASS",
+        "last_video_step": "SECOND_VIDEO",
+        "thread_probes": [
+          {
+            "case": "silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions",
+            "phase": "INSPECT",
+            "threads": [
+              {
+                "role": "MAIN",
+                "state": "RUNNABLE",
+                "frames": [
+                  "android.graphics.BaseRecordingCanvas#nDrawText",
+                  "android.graphics.BaseRecordingCanvas#drawText",
+                  "androidx.compose.ui.text.android.TextAndroidCanvas#drawText",
+                  "android.text.BoringLayout#draw",
+                  "android.text.Layout#draw",
+                  "androidx.compose.ui.text.android.TextLayout#paint",
+                  "androidx.compose.ui.text.AndroidParagraph#paint",
+                  "androidx.compose.ui.text.AndroidParagraph#access$paint",
+                  "androidx.compose.ui.text.AndroidParagraph$paint$4#invoke",
+                  "androidx.compose.ui.text.AndroidParagraph$paint$4#invoke",
+                  "androidx.compose.ui.text.AndroidParagraph#withTranslationRun",
+                  "androidx.compose.ui.text.AndroidParagraph#paint-LG529CI"
+                ]
+              },
+              {
+                "role": "TEST",
+                "state": "RUNNABLE",
+                "frames": [
+                  "android.media.MediaExtractor#setDataSource",
+                  "android.media.MediaExtractor#setDataSource",
+                  "com.precisioncam.app.media.VideoRepository#inspect",
+                  "com.precisioncam.app.VideoRuntimeTest#silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions",
+                  "java.lang.reflect.Method#invoke",
+                  "OTHER",
+                  "OTHER",
+                  "OTHER",
+                  "OTHER",
+                  "OTHER",
+                  "OTHER",
+                  "OTHER"
+                ]
+              },
+              {
+                "role": "THUMBNAIL",
+                "state": "RUNNABLE",
+                "frames": [
+                  "android.media.MediaMetadataRetriever#setDataSource",
+                  "android.media.MediaMetadataRetriever#setDataSource",
+                  "android.media.MediaMetadataRetriever#setDataSource",
+                  "com.precisioncam.app.media.VideoThumbnail$load$2$task$1#run",
+                  "java.util.concurrent.Executors$RunnableAdapter#call",
+                  "java.util.concurrent.FutureTask#run",
+                  "java.util.concurrent.ThreadPoolExecutor#runWorker",
+                  "java.util.concurrent.ThreadPoolExecutor$Worker#run",
+                  "java.lang.Thread#run"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "total": 1,
+    "declared": 1,
+    "complete": true,
+    "passed": 1,
+    "failed": 0,
+    "not_run": 0,
+    "status": "PASS"
+  },
+  "elapsed_ms": 24254.734799964353,
+  "physical_device_accessed": false
+}

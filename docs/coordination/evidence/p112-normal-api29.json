@@ -1,0 +1,115 @@
+{
+  "schema": 1,
+  "commit_sha": "437200c4e9f8ac8923cd3e3e3ff46e7d46030576",
+  "source_dirty": false,
+  "ref": null,
+  "run_id": null,
+  "run_attempt": null,
+  "environment": "isolated API29 emulator, requested emulated camera; NOT physical qualification",
+  "result": {
+    "tests": [
+      {
+        "class": "com.precisioncam.app.CameraPremiumUiTest",
+        "test": "compactControlsAndSettingsRemainAccessibleInPortraitAndLandscape",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.CameraRuntimeTest",
+        "test": "liveBindingJpegPublicationSwitchAndLifecycleUseFreshEvidence",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.FeedbackReportTest",
+        "test": "recoveredPreviewDoesNotReportAFailedPhotoAsReady",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.FeedbackReportTest",
+        "test": "frameMatchingIsExactAndNeverCrossesGeneration",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.FeedbackReportTest",
+        "test": "automaticFieldsAreAllowlistedAndMeasurementsRequireOptIn",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.LabFileFirstTest",
+        "test": "largeOriginalIsStreamedDurablyAndPublishedAfterRestartWithoutRecompression",
+        "status": "NOT RUN"
+      },
+      {
+        "class": "com.precisioncam.app.LabFileFirstTest",
+        "test": "packageProviderAndExperimentalGateAreVariantSpecific",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.LabFileFirstTest",
+        "test": "partialCancelledOriginalCanNeverBecomeCompleteOrPublished",
+        "status": "NOT RUN"
+      },
+      {
+        "class": "com.precisioncam.app.LabFileFirstTest",
+        "test": "aTruncatedJpegWithAMatchingReceiptStillCannotRecoverAsComplete",
+        "status": "NOT RUN"
+      },
+      {
+        "class": "com.precisioncam.app.LabFileFirstTest",
+        "test": "fileLimitsAndExpiredWorkNeverOpenTheSource",
+        "status": "NOT RUN"
+      },
+      {
+        "class": "com.precisioncam.app.LaboratoryUiTest",
+        "test": "sessionOptInTelemetryAndBlockedCaptureRemainTruthfulInBothOrientations",
+        "status": "NOT RUN"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "legacyPrivateRetentionThenExplicitGrantPublishes",
+        "status": "NOT RUN"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "retainedCopyRemovesKnownPrivateTagsAndPreservesExposureAndRotation",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "restartDiscardsOnlyJournalOwnedPendingRowAndKeepsOriginal",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "pendingRowIsCommittedBeforePublishedAndPrivateCopiesAreRemoved",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "malformedJpegNeverAcknowledgesPublication",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "truncatedOriginalCannotBeReclassifiedAsComplete",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "interruptedSanitizationCanBeRebuiltFromExactOriginal",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PreviewResponsivenessTest",
+        "test": "observePreviewWithoutTakingAPhotographOrWritingPerFrameComposeState",
+        "status": "PASS"
+      }
+    ],
+    "total": 19,
+    "declared": 19,
+    "complete": true,
+    "passed": 13,
+    "failed": 0,
+    "not_run": 6,
+    "status": "PASS"
+  }
+}

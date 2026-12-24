@@ -1,0 +1,222 @@
+{
+  "schema": 1,
+  "source_sha": "1a2f4bff47bc9481afb4f0f9c7f1078ed0c678bb",
+  "source_dirty": false,
+  "environment": "GitHub Actions Ubuntu API29 x86_64 emulator; fixed virtual cameras; NOT phone/thermal qualification",
+  "origin_run_id": 39638340073,
+  "app_apk_sha256": "79c76c1952de0b6c18fb935cee3973e52888e143e5eecd5b88c0e871cf00dc6c",
+  "tests": {
+    "tests": [
+      {
+        "class": "com.precisioncam.app.AdvancedDiscoveryTest",
+        "test": "actualPerCameraQueriesStayDistinctFromSessionAndControlVerification",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.CameraPremiumUiTest",
+        "test": "compactControlsAndSettingsRemainAccessibleInPortraitAndLandscape",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.CameraRuntimeTest",
+        "test": "liveBindingJpegPublicationSwitchAndLifecycleUseFreshEvidence",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.FeedbackReportTest",
+        "test": "recoveredPreviewDoesNotReportAFailedPhotoAsReady",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.FeedbackReportTest",
+        "test": "frameMatchingIsExactAndNeverCrossesGeneration",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.FeedbackReportTest",
+        "test": "automaticFieldsAreAllowlistedAndMeasurementsRequireOptIn",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.LabFileFirstTest",
+        "test": "largeOriginalIsStreamedDurablyAndPublishedAfterRestartWithoutRecompression",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.LabFileFirstTest",
+        "test": "packageProviderAndExperimentalGateAreVariantSpecific",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.LabFileFirstTest",
+        "test": "partialCancelledOriginalCanNeverBecomeCompleteOrPublished",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.LabFileFirstTest",
+        "test": "aTruncatedJpegWithAMatchingReceiptStillCannotRecoverAsComplete",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.LabFileFirstTest",
+        "test": "fileLimitsAndExpiredWorkNeverOpenTheSource",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.LaboratoryUiTest",
+        "test": "sessionOptInTelemetryAndBlockedCaptureRemainTruthfulInBothOrientations",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.ObsidianUiTest",
+        "test": "carouselCapsuleRecordingAndSheetsStayTruthfulInBothOrientations",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.ObsidianUiTest",
+        "test": "doubleFontScaleKeepsShutterAndSheetDismissAccessible",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "legacyPrivateRetentionThenExplicitGrantPublishes",
+        "status": "NOT RUN"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "retainedCopyRemovesKnownPrivateTagsAndPreservesExposureAndRotation",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "restartDiscardsOnlyJournalOwnedPendingRowAndKeepsOriginal",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "pendingRowIsCommittedBeforePublishedAndPrivateCopiesAreRemoved",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "malformedJpegNeverAcknowledgesPublication",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "truncatedOriginalCannotBeReclassifiedAsComplete",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "interruptedSanitizationCanBeRebuiltFromExactOriginal",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PreviewResponsivenessTest",
+        "test": "observePreviewWithoutTakingAPhotographOrWritingPerFrameComposeState",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.VideoRepositoryTest",
+        "test": "interruptedUnfinalizedBytesRemainPrivateAndNeverBecomePublished",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.VideoRuntimeTest",
+        "test": "deniedMicrophoneDoesNotActivateAudioOrStartRecording",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.VideoRuntimeTest",
+        "test": "immediateStopAndRepeatedTapsNeverStartAfterCancellation",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.VideoRuntimeTest",
+        "test": "lifecycleInterruptsRecordingAndPreservesRecoverableOutputWithoutFalseSuccess",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.VideoRuntimeTest",
+        "test": "silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.VideoRuntimeTest",
+        "test": "zzExplicitAudioOptInRecordsAnActualAudioTrack",
+        "status": "PASS"
+      }
+    ],
+    "total": 28,
+    "declared": 28,
+    "complete": true,
+    "passed": 27,
+    "failed": 0,
+    "not_run": 1,
+    "status": "PASS"
+  },
+  "observations": [
+    {
+      "oem": {
+        "BOKEH": "UNSUPPORTED",
+        "NIGHT": "UNSUPPORTED",
+        "HDR": "UNSUPPORTED"
+      },
+      "manual_exposure_advertised": true,
+      "raw_size_count": 0
+    },
+    {
+      "oem": {
+        "BOKEH": "UNSUPPORTED",
+        "NIGHT": "UNSUPPORTED",
+        "HDR": "UNSUPPORTED"
+      },
+      "manual_exposure_advertised": true,
+      "raw_size_count": 0
+    },
+    {
+      "fixture": "generated 8x8 JPEG with APP15 padding; NOT a camera sample",
+      "source_bytes": 34080079,
+      "maximum_read_bytes": 65536,
+      "elapsed_ms": 3979,
+      "coded_jpeg_preserved": true,
+      "restart_and_publication": "PASS"
+    },
+    {
+      "ui_callback_cadence": {
+        "intervals": 71,
+        "rejected_timestamps": 0,
+        "median_gap_ms": 19.36982,
+        "p95_gap_ms": 77.10804,
+        "max_gap_ms": 104.13957
+      },
+      "preview_result_cadence": {
+        "intervals": 34,
+        "rejected_timestamps": 0,
+        "median_gap_ms": 37.57071,
+        "p95_gap_ms": 139.96161,
+        "max_gap_ms": 146.13237
+      },
+      "phase": "preview-without-shutter"
+    },
+    {
+      "test": "heap_snapshot",
+      "max_heap_bytes": 536870912,
+      "used_heap_bytes": 12664328
+    },
+    {
+      "test": "silent_publish_decode",
+      "duration_ms": 68550,
+      "width": 1280,
+      "height": 720,
+      "rotation": 90,
+      "bytes": 1784774,
+      "has_audio": false,
+      "start_callback_ms": 232.52059,
+      "stop_finalize_ms": 1272.03314,
+      "finalize_storage_ms": 1272.65373
+    }
+  ],
+  "comparison": "Single current CI run; no comparable before/after or smartphone claim"
+}

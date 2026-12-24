@@ -8,6 +8,83 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CameraStateTest {
+    @Test fun `unavailable Video permits explicit return to Photo without granting old session evidence`() {
+        val failed = active().copy(mode = CameraMode.VIDEO, preview = PreviewLifecycle.ERROR)
+        val photo = step(failed, CameraEvent.ModeRequested(CameraMode.PHOTO))
+        assertEquals(PreviewLifecycle.SUSPENDED, photo.preview)
+        assertEquals(CameraMode.PHOTO, photo.mode)
+        assertNotEquals(failed.generation, photo.generation)
+        rejected(photo, CameraEvent.Shutter("not-bound-yet"))
+    }
+    @Test fun `stop during start rejects late callbacks and repeated actions`() {
+        var state = step(active().copy(mode = CameraMode.VIDEO), CameraEvent.VideoStartRequested("race"))
+        state = step(state, CameraEvent.VideoStopRequested)
+        for (event in listOf(CameraEvent.VideoStarted("race"), CameraEvent.VideoPaused("race"), CameraEvent.VideoResumed("race"),
+            CameraEvent.VideoStopRequested, CameraEvent.VideoStartRequested("second"), CameraEvent.ModeRequested(CameraMode.PHOTO))) rejected(state, event)
+        state = step(state, CameraEvent.VideoFinalized("race", RecordingResult.Failed(RecordingError.CANCELLED)))
+        val photo = step(state, CameraEvent.ModeRequested(CameraMode.PHOTO))
+        val reentered = step(photo, CameraEvent.ModeRequested(CameraMode.VIDEO))
+        assertEquals(RecordingState.IDLE, reentered.video.phase)
+        assertNull(reentered.video.result)
+    }
+    @Test fun `pause resume ordering cannot revive a finalizing or disconnected clip`() {
+        var state = step(step(active().copy(mode = CameraMode.VIDEO), CameraEvent.VideoStartRequested("order")), CameraEvent.VideoStarted("order"))
+        rejected(state, CameraEvent.VideoResumed("order"))
+        state = step(state, CameraEvent.VideoPaused("order"))
+        rejected(state, CameraEvent.VideoPaused("order"))
+        state = step(state, CameraEvent.VideoResumed("order"))
+        for (failure in listOf(CameraEvent.Backgrounded, CameraEvent.PermissionRevoked, CameraEvent.CameraFailed(CameraError.CAMERA_DISCONNECTED),
+            CameraEvent.VideoInterrupted("order", RecordingError.AUDIO_PERMISSION_DENIED), CameraEvent.CameraFailed(CameraError.STORAGE_FULL), CameraEvent.CriticalThermal)) {
+            val interrupted = step(state, failure)
+            assertEquals(RecordingState.FINALIZING, interrupted.video.phase)
+            rejected(interrupted, CameraEvent.VideoPaused("order"))
+            rejected(interrupted, CameraEvent.VideoResumed("order"))
+        }
+    }
+    @Test fun `restored preview does not erase a failed photograph before the next shutter`() {
+        val failed = step(exposing(), CameraEvent.PhotoFailed("photo-1", CameraError.CAPTURE_FAILED))
+        var recovered = step(step(failed, CameraEvent.CameraFailed(CameraError.CAPTURE_FAILED)), CameraEvent.Retry)
+        val current = recovered.generation!!
+        recovered = step(step(recovered, CameraEvent.ProbeCompleted(current)), CameraEvent.PreviewStarted(current))
+        assertEquals(PreviewLifecycle.ACTIVE, recovered.preview)
+        assertTrue(recovered.photo.outcome is CaptureOutcome.Failed)
+        assertFalse(recovered.photo.busy)
+        val next = step(recovered, CameraEvent.Shutter("photo-2"))
+        assertEquals(ExposureState.EXPOSING, next.photo.exposure)
+        assertNull(next.photo.outcome)
+    }
+    @Test fun `surface replacement invalidates callbacks but preserves acquired saving`() {
+        val state = saving()
+        val transition = CameraReducer.reduce(state, CameraEvent.SessionInvalidated(com.precisioncam.core.device.InvalidationReason.SURFACE_RECREATED)) as CameraTransition.Accepted
+        assertEquals(PreviewLifecycle.SUSPENDED, transition.state.preview)
+        assertTrue(transition.state.foreground)
+        assertEquals(MediaSavingState.WRITING, transition.state.photo.saving)
+        assertNotEquals(state.generation, transition.state.generation)
+        rejected(transition.state, CameraEvent.PreviewStarted(state.generation!!))
+    }
+    @Test fun `camera switch cannot interrupt an in-flight photograph`() {
+        rejected(exposing(), CameraEvent.SessionInvalidated(com.precisioncam.core.device.InvalidationReason.CAMERA_SWITCH))
+        rejected(saving(), CameraEvent.SessionInvalidated(com.precisioncam.core.device.InvalidationReason.CAMERA_SWITCH))
+    }
+    @Test fun `explicit user recovery grants only a fresh bounded attempt`() {
+        val failed = step(step(step(active(), CameraEvent.CameraFailed(CameraError.BIND_FAILED)), CameraEvent.Retry), CameraEvent.CameraFailed(CameraError.BIND_FAILED))
+        rejected(failed, CameraEvent.Retry)
+        val restarted = step(failed, CameraEvent.UserRetry)
+        assertEquals(1, restarted.retriesRemaining)
+        assertEquals(PreviewLifecycle.DISCOVERING, restarted.preview)
+        assertNotEquals(failed.generation, restarted.generation)
+    }
+    @Test fun `explicit user retry cannot bypass permission or thermal lockout`() {
+        rejected(step(active(), CameraEvent.PermissionRevoked), CameraEvent.UserRetry)
+        rejected(step(step(active(), CameraEvent.CriticalThermal), CameraEvent.CameraFailed(CameraError.BIND_FAILED)), CameraEvent.UserRetry)
+    }
+    @Test fun `no accessible camera is a typed recoverable failure not an invented capability`() {
+        val opened = step(CameraState(), CameraEvent.Open(true, F.generation))
+        val failed = step(opened, CameraEvent.CameraFailed(CameraError.NO_CAMERA))
+        assertEquals(CameraError.NO_CAMERA, failed.recoveryError)
+        assertEquals(PreviewLifecycle.ERROR, failed.preview)
+        rejected(failed, CameraEvent.Shutter("no-camera"))
+    }
     private val photo = PublishedMedia(MediaUri("content://media/images/1"), MediaKind.PHOTO)
     private val video = PublishedMedia(MediaUri("content://media/video/1"), MediaKind.VIDEO)
     private fun step(state: CameraState, event: CameraEvent) = (CameraReducer.reduce(state, event) as CameraTransition.Accepted).state
@@ -16,7 +93,7 @@ class CameraStateTest {
     private fun exposing() = step(active(), CameraEvent.Shutter("photo-1"))
     private fun acquired(processing: Boolean = false) = step(exposing(), CameraEvent.ExposureCompleted("photo-1", processing))
     private fun saving() = step(acquired(), CameraEvent.SaveStarted("photo-1"))
-    private fun recording() = step(step(active(), CameraEvent.VideoStartRequested("video-1")), CameraEvent.VideoStarted("video-1"))
+    private fun recording() = step(step(active().copy(mode = CameraMode.VIDEO), CameraEvent.VideoStartRequested("video-1")), CameraEvent.VideoStarted("video-1"))
     private fun rejected(state: CameraState, event: CameraEvent) = assertTrue(CameraReducer.reduce(state, event) is CameraTransition.Rejected)
 
     @Test fun `denial blocks preview and shutter until a granted open`() {
@@ -82,10 +159,10 @@ class CameraStateTest {
         assertEquals(MediaSavingState.WRITING, step(processed, CameraEvent.SaveStarted("photo-1")).photo.saving)
     }
     @Test fun `video cannot begin during an in-flight photo operation`() {
-        for (state in listOf(exposing(), acquired(true), saving())) rejected(state, CameraEvent.VideoStartRequested("video-1"))
+        for (state in listOf(exposing(), acquired(true), saving())) rejected(state.copy(mode = CameraMode.VIDEO), CameraEvent.VideoStartRequested("video-1"))
     }
     @Test fun `photo is blocked throughout video start recording and finalization`() {
-        val starting = step(active(), CameraEvent.VideoStartRequested("video-1"))
+        val starting = step(active().copy(mode = CameraMode.VIDEO), CameraEvent.VideoStartRequested("video-1"))
         for (state in listOf(starting, recording(), step(recording(), CameraEvent.VideoStopRequested))) rejected(state, CameraEvent.Shutter("photo-1"))
     }
     @Test fun `video stop enters finalization before publication`() {

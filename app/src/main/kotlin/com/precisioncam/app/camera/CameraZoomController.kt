@@ -1,0 +1,90 @@
+package com.precisioncam.app.camera
+
+import android.os.Handler
+import android.os.SystemClock
+import androidx.camera.core.Camera
+import androidx.camera.core.CameraControl
+import androidx.camera.core.ZoomState
+import androidx.lifecycle.Observer
+import com.precisioncam.core.camera.*
+import com.precisioncam.core.device.SessionGeneration
+import org.json.JSONObject
+import java.util.concurrent.CancellationException
+import java.util.concurrent.Executor
+
+/** Main-executor adapter; accepts intent independently of CameraX future completion.
+ * A single timer drains the latest target. It never touches focus/EV/flash busy state. */
+internal class CameraZoomController(private val handler: Handler, private val executor: Executor,
+    private val current: (SessionGeneration) -> Boolean, private val allowed: () -> Boolean,
+    private val changed: (ZoomControlState?) -> Unit, private val failed: () -> Unit) {
+    private var engine: ConflatedZoom? = null
+    private var camera: Camera? = null
+    private var observer: Observer<ZoomState>? = null
+    private var scheduled = false
+    private val pump = Runnable { scheduled = false; drain() }
+    fun start(camera: Camera, token: SessionGeneration, range: ZoomRange, confirmed: Double) {
+        clear()
+        this.camera = camera
+        val engine = ConflatedZoom(token, range, confirmed); this.engine = engine
+        observer = Observer<ZoomState> { state ->
+            if (this.engine !== engine || !current(token)) return@Observer
+            engine.observe(token, state.zoomRatio.toDouble(), SystemClock.elapsedRealtimeNanos())
+            changed(engine.snapshot())
+        }.also { camera.cameraInfo.zoomState.observeForever(it) }
+        changed(engine.snapshot())
+    }
+    fun request(value: Double, source: ZoomInput) {
+        val engine = engine ?: return
+        if (!current(engine.generation) || !allowed()) return
+        if (engine.request(value, source, SystemClock.elapsedRealtimeNanos())) schedule(0)
+    }
+    fun requestedRatio(): Float? = engine?.snapshot()?.requestedRatio?.toFloat()
+    fun hasWork(): Boolean = engine?.hasWork == true
+    private fun schedule(delay: Long) { if (!scheduled) { scheduled = true; handler.postDelayed(pump, delay) } }
+    private fun drain() {
+        val engine = engine ?: return
+        if (!current(engine.generation)) { clear(); return }
+        if (engine.expire(SystemClock.elapsedRealtimeNanos())) { changed(engine.snapshot()); failed() }
+        engine.take(SystemClock.elapsedRealtimeNanos(), allowed())?.let { command ->
+            changed(engine.snapshot())
+            try {
+                val control = checkNotNull(camera).cameraControl
+                val linear = command.linear
+                val future = if (linear == null) control.setZoomRatio(command.ratio.toFloat()) else control.setLinearZoom(linear.toFloat())
+                future.addListener({
+                    if (this.engine !== engine || !current(command.generation)) return@addListener
+                    val outcome = try { future.get(); ZoomCompletion.ACKNOWLEDGED } catch (error: Exception) {
+                        val cause = error.cause ?: error
+                        if (cause is CameraControl.OperationCanceledException || cause is CancellationException) ZoomCompletion.CANCELLED else ZoomCompletion.FAILED
+                    }
+                    if (engine.complete(command, outcome, SystemClock.elapsedRealtimeNanos())) {
+                        changed(engine.snapshot())
+                        if (engine.snapshot().failure != null) failed()
+                    }
+                    if (engine.hasWork) schedule(16)
+                }, executor)
+            } catch (_: Exception) {
+                if (engine.complete(command, ZoomCompletion.FAILED, SystemClock.elapsedRealtimeNanos())) { changed(engine.snapshot()); failed() }
+            }
+        }
+        changed(engine.snapshot())
+        if (engine.hasWork) schedule(16)
+    }
+    fun clear() {
+        handler.removeCallbacks(pump); scheduled = false
+        observer?.let { camera?.cameraInfo?.zoomState?.removeObserver(it) }; observer = null
+        engine?.invalidate(); engine = null; camera = null
+        changed(null)
+    }
+    fun diagnostics(): JSONObject {
+        val value = engine?.diagnostics() ?: return JSONObject().put("active", false)
+        fun latency(v: ZoomLatency) = JSONObject().put("samples", v.samples).put("median_ms", v.medianMillis ?: JSONObject.NULL)
+            .put("p95_ms", v.p95Millis ?: JSONObject.NULL).put("worst_ms", v.worstMillis ?: JSONObject.NULL)
+        return JSONObject().put("schema", 1).put("active", true).put("input_events", value.inputEvents)
+            .put("coalesced_targets", value.coalescedTargets).put("submissions", value.submissions)
+            .put("superseded_completions", value.supersededCompletions).put("expected_cancellations", value.expectedCancellations)
+            .put("failures", value.failures).put("observations", value.observations)
+            .put("input_to_command", latency(value.inputToCommand)).put("command_to_zoom_state", latency(value.commandToObservation))
+            .put("command_to_repeating_ack", latency(value.commandToAcknowledgement))
+    }
+}

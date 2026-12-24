@@ -1,0 +1,7 @@
+<resources>
+    <string name="disclosure">Trained denoiser laboratory · %1$s\nGrayscale DnCNN on an authored synthetic chart only. Not a qualified photographic enhancement. No camera, gallery, network or automatic processing.</string>
+    <string name="enable">Enable this laboratory session</string>
+    <string name="run">Run trained CPU reference test</string>
+    <string name="cancel">Cancel processing</string>
+    <string name="running">Running CPU test. Cancel is cooperative; native invocation must return before cleanup.</string>
+</resources>

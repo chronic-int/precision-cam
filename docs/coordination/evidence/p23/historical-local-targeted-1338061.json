@@ -1,0 +1,124 @@
+{
+  "schema": 1,
+  "commit_sha": "13380611dcc13c8f33b580398e6a3c9b168d9474",
+  "source_dirty": false,
+  "environment": "Owned API29 x86_64 emulator; virtual scene; NOT physical qualification",
+  "scope": "Targeted current-source regression and CPU suites; full camera suite independently executed by CI",
+  "runs": [
+    {
+      "kind": "normal_debug",
+      "package": "com.precisioncam.app",
+      "result": {
+        "tests": [
+          {
+            "class": "com.precisioncam.app.CameraPremiumUiTest",
+            "test": "compactControlsAndSettingsRemainAccessibleInPortraitAndLandscape",
+            "status": "FAIL"
+          }
+        ],
+        "total": 1,
+        "declared": 1,
+        "complete": false,
+        "passed": 0,
+        "failed": 1,
+        "not_run": 0,
+        "status": "FAIL"
+      },
+      "instrumentation_elapsed_ms": 86694.3146000267,
+      "apk_sha256": "ba7a583c3d00d4bcf45c53626e02a5806808aabe0a622c0a84a9b7c209cf481f",
+      "test_apk_sha256": "7820f0d89ebef57d69e9274a075f65fd55906a25299f4295a845e6f154e2834c"
+    },
+    {
+      "kind": "lab",
+      "package": "com.precisioncam.app.lab",
+      "result": {
+        "tests": [
+          {
+            "class": "com.precisioncam.app.CameraPremiumUiTest",
+            "test": "compactControlsAndSettingsRemainAccessibleInPortraitAndLandscape",
+            "status": "FAIL"
+          },
+          {
+            "class": "com.precisioncam.app.ObsidianUiTest",
+            "test": "carouselCapsuleRecordingAndSheetsStayTruthfulInBothOrientations",
+            "status": "FAIL"
+          },
+          {
+            "class": "com.precisioncam.app.ObsidianUiTest",
+            "test": "doubleFontScaleKeepsShutterAndSheetDismissAccessible",
+            "status": "FAIL"
+          },
+          {
+            "class": "com.precisioncam.app.CameraRuntimeTest",
+            "test": "liveBindingJpegPublicationSwitchAndLifecycleUseFreshEvidence",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.VideoRuntimeTest",
+            "test": "immediateStopAndRepeatedTapsNeverStartAfterCancellation",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.app.VideoRuntimeTest",
+            "test": "silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions",
+            "status": "PASS"
+          }
+        ],
+        "total": 6,
+        "declared": 6,
+        "complete": false,
+        "passed": 3,
+        "failed": 3,
+        "not_run": 0,
+        "status": "FAIL"
+      },
+      "instrumentation_elapsed_ms": 407117.7774000098,
+      "apk_sha256": "25c8224bacd006f362e96269499db4c60dd660c018f8c2b7c3fe1b3cce410dcf",
+      "test_apk_sha256": "e0d986912a54bba74243fddcb8394e86f70962154399f27ae6b951df68fde1a0"
+    },
+    {
+      "kind": "neuralLab",
+      "package": "com.precisioncam.neurallab",
+      "result": {
+        "tests": [
+          {
+            "class": "com.precisioncam.neurallab.CpuControlLabTest",
+            "test": "mainThreadNeverRunsInference",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.neurallab.CpuControlLabTest",
+            "test": "identityExecutesOnAndroidAndPreservesRegisteredPixels",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.neurallab.CpuControlLabTest",
+            "test": "gaussianExecutesAndMatchesReferenceButFailsTextureQualification",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.neurallab.CpuControlLabTest",
+            "test": "integrityMemorySizeDeadlineAndCancellationRejectSafely",
+            "status": "PASS"
+          },
+          {
+            "class": "com.precisioncam.neurallab.CpuLabUiTest",
+            "test": "launchDoesNotInferUntilExplicitSessionOptInAndRun",
+            "status": "PASS"
+          }
+        ],
+        "total": 5,
+        "declared": 5,
+        "complete": true,
+        "passed": 5,
+        "failed": 0,
+        "not_run": 0,
+        "status": "PASS"
+      },
+      "instrumentation_elapsed_ms": 22827.454399957787,
+      "apk_sha256": "3c2d485cc34b23a93e2a2c5098285334a6382513320256cb276b5fbbad142510",
+      "test_apk_sha256": "8243ebe0824a1578fc5a144d4b90a41b08b16f6f57b69759b38dcff8edec803f"
+    }
+  ],
+  "status": "FAIL"
+}

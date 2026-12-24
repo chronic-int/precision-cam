@@ -1,0 +1,166 @@
+{
+  "schema": 1,
+  "source_commit": "e33f123d1c651594b347edcc2b7d3d23e16fb5a9",
+  "application_id": "com.precisioncam.app",
+  "version_name": "0.1.9-p1-dev",
+  "version_code": 3,
+  "minimum_api": 23,
+  "target_api": 37,
+  "physical_device_this_revision": "NOT RUN",
+  "photographic_benchmark": "NOT RUN",
+  "jvm": {
+    "tests": 134,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "windows_api29": {
+    "source_commit": "e33f123d1c651594b347edcc2b7d3d23e16fb5a9",
+    "tests": [
+      {
+        "class": "com.precisioncam.app.CameraPremiumUiTest",
+        "test": "compactControlsAndSettingsRemainAccessibleInPortraitAndLandscape",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.CameraRuntimeTest",
+        "test": "liveBindingJpegPublicationSwitchAndLifecycleUseFreshEvidence",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.FeedbackReportTest",
+        "test": "recoveredPreviewDoesNotReportAFailedPhotoAsReady",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.FeedbackReportTest",
+        "test": "frameMatchingIsExactAndNeverCrossesGeneration",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.FeedbackReportTest",
+        "test": "automaticFieldsAreAllowlistedAndMeasurementsRequireOptIn",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "legacyPrivateRetentionThenExplicitGrantPublishes",
+        "status": "NOT RUN"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "retainedCopyRemovesKnownPrivateTagsAndPreservesExposureAndRotation",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "restartDiscardsOnlyJournalOwnedPendingRowAndKeepsOriginal",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "pendingRowIsCommittedBeforePublishedAndPrivateCopiesAreRemoved",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "malformedJpegNeverAcknowledgesPublication",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "truncatedOriginalCannotBeReclassifiedAsComplete",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "interruptedSanitizationCanBeRebuiltFromExactOriginal",
+        "status": "PASS"
+      }
+    ],
+    "counts": {
+      "PASS": 11,
+      "FAIL": 0,
+      "NOT RUN": 1
+    }
+  },
+  "windows_api28_storage_feedback_only": {
+    "source_commit": "e33f123d1c651594b347edcc2b7d3d23e16fb5a9",
+    "tests": [
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "legacyPrivateRetentionThenExplicitGrantPublishes",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "retainedCopyRemovesKnownPrivateTagsAndPreservesExposureAndRotation",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "restartDiscardsOnlyJournalOwnedPendingRowAndKeepsOriginal",
+        "status": "NOT RUN"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "pendingRowIsCommittedBeforePublishedAndPrivateCopiesAreRemoved",
+        "status": "NOT RUN"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "malformedJpegNeverAcknowledgesPublication",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "truncatedOriginalCannotBeReclassifiedAsComplete",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "interruptedSanitizationCanBeRebuiltFromExactOriginal",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.FeedbackReportTest",
+        "test": "recoveredPreviewDoesNotReportAFailedPhotoAsReady",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.FeedbackReportTest",
+        "test": "frameMatchingIsExactAndNeverCrossesGeneration",
+        "status": "PASS"
+      },
+      {
+        "class": "com.precisioncam.app.FeedbackReportTest",
+        "test": "automaticFieldsAreAllowlistedAndMeasurementsRequireOptIn",
+        "status": "PASS"
+      }
+    ],
+    "counts": {
+      "PASS": 8,
+      "FAIL": 0,
+      "NOT RUN": 2
+    }
+  },
+  "layout_log": [
+    "Take photo target=200x200px; minimum=124px",
+    "Quick settings target=126x126px; minimum=124px",
+    "Switch target=126x126px; minimum=124px",
+    "orientation=1; preview=975x1300px",
+    "Take photo target=200x200px; minimum=124px",
+    "Quick settings target=126x126px; minimum=124px",
+    "Switch target=126x126px; minimum=124px",
+    "orientation=2; preview=1188x891px"
+  ],
+  "local_apk_sha256": "6cc846c92c94371eccd5b6512efebd485f00b591ad6d8297715080c2423f1126",
+  "local_debug_certificate_sha256": "80cbe446281e9e20c9b84c7881125994eefd49346888a08e8094940e65132d04",
+  "build_result": "PASS; 85 tasks executed, 3m10s, --rerun-tasks",
+  "lint_result": "PASS; no issues",
+  "screenshot_consent": "Owner authorized isolated test emulator only; no physical phone access",
+  "known_open_findings": [
+    "API28 camera/HAL/System UI historical failure",
+    "Intermittent earlier Windows API29 JPEG timeouts; latest run PASS; cause unresolved"
+  ]
+}

@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/ic_precision_cam_foreground_1797278256638"
+        android:drawable="@drawable/ic_precision_cam_foreground"
         android:gravity="center" />
 </layer-list>

@@ -1,0 +1,50 @@
+{
+  "id": 39906597198,
+  "name": "Android foundation verification",
+  "head_sha": "08b439fd12b17f78ef95239f83531a336b5266ee",
+  "status": "completed",
+  "conclusion": "success",
+  "html_url": "https://github.com/chronic-int/precision-cam/actions/runs/39906597198",
+  "jobs": [
+    {
+      "name": "contracts",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "android",
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 12481575774,
+      "name": "android-lint-reports-08b439fd12b17f78ef95239f83531a336b5266ee-39906597198-1",
+      "digest": "sha256:d169590f8c0f42d54209ea65bb7a7d5832f707ad1b0ad937cdc544c34dcabbd2",
+      "size_in_bytes": 6125,
+      "expired": false
+    },
+    {
+      "id": 12481431348,
+      "name": "precision-cam-debug-08b439fd12b17f78ef95239f83531a336b5266ee-39906597198-1",
+      "digest": "sha256:1017c3a6c2c31207ad32fb0ceb990e8337285065986c94a40d0d00e3590c3655",
+      "size_in_bytes": 15977716,
+      "expired": false
+    },
+    {
+      "id": 12480949031,
+      "name": "precision-cam-lab-p23-08b439fd12b17f78ef95239f83531a336b5266ee-39906597198-1",
+      "digest": "sha256:91e30154d2e18416c665bc77ec52408112a55e91d05cb0f64a41688bcf82fdc3",
+      "size_in_bytes": 15981054,
+      "expired": false
+    },
+    {
+      "id": 12480722575,
+      "name": "contract-reports-08b439fd12b17f78ef95239f83531a336b5266ee-39906597198-1",
+      "digest": "sha256:e6f2b20b6b9ba9d780e6a2bd6dc5fe9cb102b75cc9933d9665f03f61b428b626",
+      "size_in_bytes": 75130,
+      "expired": false
+    }
+  ]
+}

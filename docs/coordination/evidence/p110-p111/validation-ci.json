@@ -1,0 +1,154 @@
+{
+  "schema": 1,
+  "source_commit": "aa1728df27762aa8076489faefafdf4c231776dd",
+  "android_run": 39382642940,
+  "cpu_run": 39382642369,
+  "jobs": [
+    {
+      "id": 118495046843,
+      "name": "contracts",
+      "conclusion": "success"
+    },
+    {
+      "id": 118495734069,
+      "name": "android",
+      "conclusion": "success"
+    },
+    {
+      "id": 118495036994,
+      "name": "cpu-reference",
+      "conclusion": "success"
+    }
+  ],
+  "android_tests": {
+    "tests": [
+      {
+        "class": "com.precisioncam.app.CameraPremiumUiTest",
+        "test": "compactControlsAndSettingsRemainAccessibleInPortraitAndLandscape",
+        "status": "PASS",
+        "seconds": "49.151"
+      },
+      {
+        "class": "com.precisioncam.app.CameraRuntimeTest",
+        "test": "liveBindingJpegPublicationSwitchAndLifecycleUseFreshEvidence",
+        "status": "PASS",
+        "seconds": "20.903"
+      },
+      {
+        "class": "com.precisioncam.app.FeedbackReportTest",
+        "test": "recoveredPreviewDoesNotReportAFailedPhotoAsReady",
+        "status": "PASS",
+        "seconds": "0.031"
+      },
+      {
+        "class": "com.precisioncam.app.FeedbackReportTest",
+        "test": "frameMatchingIsExactAndNeverCrossesGeneration",
+        "status": "PASS",
+        "seconds": "0.108"
+      },
+      {
+        "class": "com.precisioncam.app.FeedbackReportTest",
+        "test": "automaticFieldsAreAllowlistedAndMeasurementsRequireOptIn",
+        "status": "PASS",
+        "seconds": "0.001"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "legacyPrivateRetentionThenExplicitGrantPublishes",
+        "status": "NOT RUN",
+        "seconds": "0.054"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "retainedCopyRemovesKnownPrivateTagsAndPreservesExposureAndRotation",
+        "status": "PASS",
+        "seconds": "0.08"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "restartDiscardsOnlyJournalOwnedPendingRowAndKeepsOriginal",
+        "status": "PASS",
+        "seconds": "0.331"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "pendingRowIsCommittedBeforePublishedAndPrivateCopiesAreRemoved",
+        "status": "PASS",
+        "seconds": "0.816"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "malformedJpegNeverAcknowledgesPublication",
+        "status": "PASS",
+        "seconds": "0.056"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "truncatedOriginalCannotBeReclassifiedAsComplete",
+        "status": "PASS",
+        "seconds": "0.185"
+      },
+      {
+        "class": "com.precisioncam.app.PhotoRepositoryTest",
+        "test": "interruptedSanitizationCanBeRebuiltFromExactOriginal",
+        "status": "PASS",
+        "seconds": "0.109"
+      },
+      {
+        "class": "com.precisioncam.app.PreviewResponsivenessTest",
+        "test": "observePreviewWithoutTakingAPhotographOrWritingPerFrameComposeState",
+        "status": "PASS",
+        "seconds": "5.377"
+      }
+    ],
+    "total": 13,
+    "passed": 12,
+    "failed": 0,
+    "not_run": 1
+  },
+  "permission_safety": {
+    "environment": "isolated API 29 emulator",
+    "status": "PASS",
+    "checks": {
+      "initial_denial_state": "PASS",
+      "permission_denied": "PASS",
+      "permanent_denial_settings": "PASS",
+      "permission_granted_preview": "PASS",
+      "permission_revoked_relaunch": "PASS",
+      "permission_regranted_preview": "PASS",
+      "critical_latch_survives_process_restart": "PASS",
+      "observed_nominal_baseline_recovery": "PASS"
+    },
+    "cleanup_failed": false
+  },
+  "artifacts": [
+    {
+      "id": 12246232616,
+      "name": "android-runtime-reports-aa1728df27762aa8076489faefafdf4c231776dd-39382642940-1",
+      "digest": "sha256:928aa40e50ed63205792b9c9398ab5717609b3aaf3cb38d24c8c64b1633fbd87"
+    },
+    {
+      "id": 12246180957,
+      "name": "contract-reports-aa1728df27762aa8076489faefafdf4c231776dd-39382642940-1",
+      "digest": "sha256:1019b09915535480bd93ca78c5898632e7519ac5eeb6590736b7c399602e0c20"
+    },
+    {
+      "id": 12246163087,
+      "name": "precision-cam-debug-aa1728df27762aa8076489faefafdf4c231776dd-39382642940-1",
+      "digest": "sha256:88ee987332b5a0063a65922a4bad4649b9da69df94ec1df912a158b134feae07"
+    },
+    {
+      "id": 12245674318,
+      "name": "android-lint-reports-aa1728df27762aa8076489faefafdf4c231776dd-39382642940-1",
+      "digest": "sha256:328edc53e9aaa5d556cdb081548dd9923d045c53f33b1152161e8268611f1331"
+    }
+  ],
+  "cpu_artifact": {
+    "id": 12246625444,
+    "zip_sha256": "3b8d8166a115d965731e8c14ab3efc03c8aaf1a0bf66afe512b6632cd3105b68"
+  },
+  "public_publication": false,
+  "physical_device": "NOT RUN",
+  "gpu_npu": "NOT RUN",
+  "retention_days": 14
+}

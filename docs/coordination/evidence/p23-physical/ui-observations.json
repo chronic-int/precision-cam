@@ -1,0 +1,264 @@
+{
+  "schema": 1,
+  "camera_source_sha": "6ae8b646eb2433575690654b5382a8bd0d09519e",
+  "design_reference_sha": "ffb64e6f1eae4d339e3c2b519fe83b0b2a24c8a1",
+  "environment": "Actual 720x1576 physical display, density 280; temporarily forced landscape and 200 percent text, original settings restored",
+  "private_images": [
+    {
+      "filename": "01-initial-permission.png",
+      "width": 720,
+      "height": 1576,
+      "sha256": "d283d00cb1871c532cfa0f845b3428cde99240b2a8baa732d36dbd226405aa8b"
+    },
+    {
+      "filename": "02-rear-preview.png",
+      "width": 720,
+      "height": 1576,
+      "sha256": "bd087c5635f1958865c17e32d3772f48e1b0d0f405d743328bc80ee9eb5b797c"
+    },
+    {
+      "filename": "03-rear-captured.png",
+      "width": 720,
+      "height": 1576,
+      "sha256": "ed993044472f8b0c3cd09ce218a352dac1c2a01fc85f792a7bd8923c30c0bff5"
+    },
+    {
+      "filename": "04-rear-technical.png",
+      "width": 720,
+      "height": 1576,
+      "sha256": "6736c7a1bc3a3fdc39517fd3d4917156a1bd79dadf8428b10741184e10beb0b1"
+    },
+    {
+      "filename": "05-center-focus.png",
+      "width": 720,
+      "height": 1576,
+      "sha256": "ef5e371f6ff1b584e653e3b45e5546ba26563d95f94edf3ae4212644284464bb"
+    },
+    {
+      "filename": "06-zoom-panel.png",
+      "width": 720,
+      "height": 1576,
+      "sha256": "fde72aef1a7037d4885779303b34632ca5d88e7665d34dfd6fa69d597461a398"
+    },
+    {
+      "filename": "07-zoom-applied.png",
+      "width": 720,
+      "height": 1576,
+      "sha256": "3bae443954ce80b678ccaf3ff24f7ba77754d00827e6022dfda6ec9e09f36c4a"
+    },
+    {
+      "filename": "08-ev-panel.png",
+      "width": 720,
+      "height": 1576,
+      "sha256": "8ca64cf055b79f694ce1c0b41e2cfa1af3033df9a6e68ae7e2bc5973f0d4d3c3"
+    },
+    {
+      "filename": "09-ev-applied.png",
+      "width": 720,
+      "height": 1576,
+      "sha256": "384e839e8ea894cf71e413b4729f3b8f62f37620154883a200eb7196ab81039c"
+    },
+    {
+      "filename": "10-front-neutral-preview.png",
+      "width": 720,
+      "height": 1576,
+      "sha256": "000d73a4bbffebfe824706af099ae4b21c42c916df9ca92c14bef8f64d6f00ac"
+    },
+    {
+      "filename": "11-front-live-neutral.png",
+      "width": 720,
+      "height": 1576,
+      "sha256": "9e97418042686616af46cefe35894a94f66597a47a5c212bf8c4e30d00da62d2"
+    },
+    {
+      "filename": "12-front-captured.png",
+      "width": 720,
+      "height": 1576,
+      "sha256": "af12f3ae37214c4384c1b0a87bdf3185a76c91ba83332293cbdb51ce868e6b5c"
+    },
+    {
+      "filename": "13-video-idle.png",
+      "width": 720,
+      "height": 1576,
+      "sha256": "9ee1d7146fdfa378f7d21e6f9d66d331a32055e2c5e6fa66a62a226af0812661"
+    },
+    {
+      "filename": "14-video-recording.png",
+      "width": 720,
+      "height": 1576,
+      "sha256": "e26f6340ccd03b27edb6f15a42f9c0455c31930216d6d435980444e10324dc97"
+    },
+    {
+      "filename": "15-video-paused.png",
+      "width": 720,
+      "height": 1576,
+      "sha256": "0f20018fcd1b068e11b43e2b34def5f44d25e56213cd220a3a52d801b491aaa1"
+    },
+    {
+      "filename": "16-video-after-stop.png",
+      "width": 720,
+      "height": 1576,
+      "sha256": "995b377b902de030e3fca6472e1b6d3f7bf1b76a69ba8969fa7a30a4d096b49b"
+    },
+    {
+      "filename": "17-video-settings.png",
+      "width": 720,
+      "height": 1576,
+      "sha256": "e8611d053ee1fdf92bcb75b1551d2c6bca5baed59fdf02b79c09358ace3b0f23"
+    },
+    {
+      "filename": "18-video-audio-recording.png",
+      "width": 720,
+      "height": 1576,
+      "sha256": "c2c40b2a297314bd402f8345f6c9259f4c30e753df268ddf5bdfbbf10298cc07"
+    },
+    {
+      "filename": "19-denoiser-initial.png",
+      "width": 720,
+      "height": 1576,
+      "sha256": "62ef0373e6c34ea310c74f1c621efe775bb494fa00f0e83a90988f95919f0400"
+    },
+    {
+      "filename": "20-denoiser-running.png",
+      "width": 720,
+      "height": 1576,
+      "sha256": "96aa7037f2655a314bca27ea131fe7badca0f4554254837b4a54a61529da3c78"
+    },
+    {
+      "filename": "21-denoiser-pass.png",
+      "width": 720,
+      "height": 1576,
+      "sha256": "9682a6cb0630f0f9271025551ed450ff239ae4a11da3b0a24f727df214372372"
+    },
+    {
+      "filename": "22-recording-lockouts.png",
+      "width": 720,
+      "height": 1576,
+      "sha256": "d0bed3d07aa5dfc28da5dc580901ace83b00806925a6a9216734bcefdc39477a"
+    },
+    {
+      "filename": "23-background-recovery.png",
+      "width": 720,
+      "height": 1576,
+      "sha256": "17698aff359e0556dbdd66395185e4881a672ded09193090d9dd6dff0a6c65af"
+    },
+    {
+      "filename": "24-lifecycle-interrupted-retained.png",
+      "width": 720,
+      "height": 1576,
+      "sha256": "515a44e0d71d4b7441388e2cf595a6b7ff9e557a49f24d8c3f529477146733ca"
+    },
+    {
+      "filename": "25-photo-after-video.png",
+      "width": 720,
+      "height": 1576,
+      "sha256": "a8046f2b3813af3429d46054d0e6723285dc7ba97d4a198a9eba8482c8c75e25"
+    },
+    {
+      "filename": "26-photo-landscape.png",
+      "width": 1576,
+      "height": 720,
+      "sha256": "7a288dd8d9780f99e0fcc4381b5e4b43910c60fe4e3a00165e74495754276e43"
+    },
+    {
+      "filename": "27-mode-library-landscape.png",
+      "width": 1576,
+      "height": 720,
+      "sha256": "f7d8af274719b1d5867d937bb6cc4c0a0aa4ec321860a4b314b339b23974320b"
+    },
+    {
+      "filename": "28-library-partially-scrolled.png",
+      "width": 1576,
+      "height": 720,
+      "sha256": "431e4884b2262e2c00e91c21f4b4e58cbe9f8bd1abac8c12dafe47bc343d78ca"
+    },
+    {
+      "filename": "29-video-landscape.png",
+      "width": 1576,
+      "height": 720,
+      "sha256": "42e8ecf72bcd5d9c32e1bd793538559802f9670597973decff2f78d6b70c08fe"
+    },
+    {
+      "filename": "30-settings-landscape.png",
+      "width": 1576,
+      "height": 720,
+      "sha256": "b3e3f31b0de56d3c1c0e5da98427065f0aafdf5ac7ed487e08dffff2e6e887dd"
+    },
+    {
+      "filename": "31-settings-landscape-scrolled.png",
+      "width": 1576,
+      "height": 720,
+      "sha256": "7fe32b2e0e56e277337b680f68acb8208a896fa1ae47a592f5f390c8a3b70de0"
+    },
+    {
+      "filename": "32-landscape-large-text.png",
+      "width": 1576,
+      "height": 720,
+      "sha256": "d53c1c4076aa2214caf82a910f59e9743b18e49c05690545618e3cd16453ac94"
+    },
+    {
+      "filename": "33-landscape-large-settings.png",
+      "width": 1576,
+      "height": 720,
+      "sha256": "a31917e17b2a6284e6507f607ba8826c8beb9c6a96b4fd140645e4efa7087e30"
+    },
+    {
+      "filename": "34-portrait-large-text.png",
+      "width": 720,
+      "height": 1576,
+      "sha256": "f3ca24c136b756a2273df543252a250ddc78902a903dff195399e1f52d5d0645"
+    },
+    {
+      "filename": "35-portrait-large-settings.png",
+      "width": 720,
+      "height": 1576,
+      "sha256": "f43cd4d851fe2d27a9e15f2575d1a40d61a0d11e5443df3070b0b7e486515d0a"
+    }
+  ],
+  "images_in_git": false,
+  "observations": {
+    "photo_preview": "FIT_CENTER 4:3 portrait; no UI stretch observed",
+    "video_preview": "FIT_CENTER 9:16 portrait and 16:9 landscape; no fake FPS/stabilization/audio VU",
+    "photo_thumbnail": "Actual latest captured neutral JPEG",
+    "video_gallery": "Accessible generic gallery icon, not a video thumbnail",
+    "recording_navigation": "Photo shutter and camera switch absent, Gallery disabled, mode switch did not leave recording",
+    "finalization": "Not yet saved visible before publication success",
+    "modes": 13,
+    "executable_modes": [
+      "Photo",
+      "Video"
+    ],
+    "sheet_close": "Visible and clickable after partial scroll in both layouts",
+    "large_text": "Essential controls reachable in portrait/landscape at 200 percent; P2.3 badge wraps tightly at capsule border",
+    "touch_targets": "Observed 140px shutter = 80dp; 84px icons/switch/chip clickable parents = 48dp at density 1.75. Track/label bounds alone are not hit areas."
+  },
+  "defects": [
+    "LOW: mode-library Photo/Video cards always say Session required despite an active working mode",
+    "LOW: P2.3 LAB wraps at the capsule border at 200 percent text",
+    "LOW: EXPLICIT quality-reason enum shown as technical English in settings",
+    "LOW: zoom accessibility description includes an unrounded internal float",
+    "LOW: Video Gallery has no actual last-video thumbnail"
+  ],
+  "not_run": [
+    "TalkBack interaction and focus order",
+    "Physical one-handed reach and posture",
+    "Calibrated text contrast measurement",
+    "Pinch gesture on current APK",
+    "Recording through physical rotation"
+  ],
+  "display_restoration": {
+    "original": {
+      "accelerometer_rotation": "0",
+      "user_rotation": "0",
+      "font_scale": "1.0"
+    },
+    "after": {
+      "accelerometer_rotation": "0",
+      "user_rotation": "0",
+      "font_scale": "1.0"
+    },
+    "restored": true,
+    "scope": "Temporary forced display orientation/font; not physical posture or ergonomics qualification"
+  },
+  "privacy": "Only owner-approved neutral camera/test laboratory screens. No Gallery/lock-screen/notification-content images included in reports or commits. Two unintended local captures were discarded; no phone media deleted."
+}

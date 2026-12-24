@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 540" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#080B09" />
+      <stop offset="100%" stop-color="#111613" />
+    </linearGradient>
+  </defs>
+
+  <rect width="840" height="540" fill="url(#bgGrad)" />
+
+  <!-- Document Header -->
+  <g transform="translate(40, 40)">
+    <text x="0" y="0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="18" font-weight="700" fill="#F4F7F5" letter-spacing="0.5">PRECISION CAM — PRO PHOTO PARAMETER CAPABILITY STATES</text>
+    <text x="0" y="24" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="400" fill="#8C9992">P2.5 Correction 4: Capability-driven manual controls replacing fixed universal ranges with verified sensor states</text>
+  </g>
+
+  <!-- 6 CAPABILITY STATES GRID (2 rows x 3 columns) -->
+
+  <!-- STATE 1: SUPPORTED & APPLIED -->
+  <g transform="translate(40, 95)">
+    <rect width="235" height="185" rx="12" fill="#111613" stroke="#E5B869" stroke-width="1.5" />
+    <text x="16" y="28" font-family="sans-serif" font-size="11" font-weight="700" fill="#E5B869" letter-spacing="0.5">1. SUPPORTED &amp; APPLIED</text>
+    <text x="16" y="44" font-family="sans-serif" font-size="10" font-weight="400" fill="#8C9992">Verified applied in CaptureResult</text>
+
+    <!-- Simulated Chip -->
+    <g transform="translate(68, 66)">
+      <rect width="100" height="42" rx="8" fill="#181E1A" stroke="#E5B869" stroke-width="2" />
+      <text x="50" y="26" font-family="monospace" font-size="13" font-weight="700" fill="#E5B869" text-anchor="middle">ISO 400</text>
+    </g>
+
+    <text x="117" y="140" font-family="monospace" font-size="10" font-weight="700" fill="#96C4A6" text-anchor="middle">ACTIVE ON SENSOR</text>
+    <text x="117" y="160" font-family="sans-serif" font-size="9" font-weight="400" fill="#8C9992" text-anchor="middle">Tap to adjust · Tap AUTO to release</text>
+  </g>
+
+  <!-- STATE 2: SUPPORTED BUT UNVERIFIED -->
+  <g transform="translate(302, 95)">
+    <rect width="235" height="185" rx="12" fill="#111613" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1" />
+    <text x="16" y="28" font-family="sans-serif" font-size="11" font-weight="700" fill="#F4F7F5" letter-spacing="0.5">2. SUPPORTED / PENDING</text>
+    <text x="16" y="44" font-family="sans-serif" font-size="10" font-weight="400" fill="#8C9992">Accepted proposal awaiting sensor</text>
+
+    <!-- Simulated Chip -->
+    <g transform="translate(68, 66)">
+      <rect width="100" height="42" rx="8" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.3" stroke-width="1.5" stroke-dasharray="4 3" />
+      <text x="50" y="26" font-family="monospace" font-size="13" font-weight="700" fill="#F4F7F5" text-anchor="middle">1/500s</text>
+    </g>
+
+    <text x="117" y="140" font-family="monospace" font-size="10" font-weight="700" fill="#E5B869" text-anchor="middle">DISPATCH PENDING</text>
+    <text x="117" y="160" font-family="sans-serif" font-size="9" font-weight="400" fill="#8C9992" text-anchor="middle">Awaiting Camera2 callback</text>
+  </g>
+
+  <!-- STATE 3: UNAVAILABLE ON SENSOR -->
+  <g transform="translate(565, 95)">
+    <rect width="235" height="185" rx="12" fill="#0D110F" stroke="#FFFFFF" stroke-opacity="0.04" stroke-width="1" />
+    <text x="16" y="28" font-family="sans-serif" font-size="11" font-weight="700" fill="#8C9992" letter-spacing="0.5">3. SENSOR UNAVAILABLE</text>
+    <text x="16" y="44" font-family="sans-serif" font-size="10" font-weight="400" fill="#5A6660">Request key absent from hardware</text>
+
+    <!-- Simulated Chip -->
+    <g transform="translate(68, 66)">
+      <rect width="100" height="42" rx="8" fill="#0D110F" stroke="#FFFFFF" stroke-opacity="0.05" />
+      <text x="50" y="26" font-family="monospace" font-size="12" font-weight="500" fill="#5A6660" text-anchor="middle">MF LOCKED</text>
+    </g>
+
+    <text x="117" y="140" font-family="monospace" font-size="10" font-weight="500" fill="#8C9992" text-anchor="middle">FIXED FOCUS LENS</text>
+    <text x="117" y="160" font-family="sans-serif" font-size="9" font-weight="400" fill="#5A6660" text-anchor="middle">Front camera has no AF motor</text>
+  </g>
+
+  <!-- ROW 2: CONTROL STATES -->
+
+  <!-- STATE 4: TEMPORARILY BLOCKED -->
+  <g transform="translate(40, 310)">
+    <rect width="235" height="185" rx="12" fill="#111613" stroke="#F59E0B" stroke-opacity="0.4" stroke-width="1" />
+    <text x="16" y="28" font-family="sans-serif" font-size="11" font-weight="700" fill="#F59E0B" letter-spacing="0.5">4. TEMPORARILY BLOCKED</text>
+    <text x="16" y="44" font-family="sans-serif" font-size="10" font-weight="400" fill="#8C9992">ProControlPolicy gate rejection</text>
+
+    <!-- Simulated Chip -->
+    <g transform="translate(68, 66)">
+      <rect width="100" height="42" rx="8" fill="#181E1A" stroke="#F59E0B" stroke-opacity="0.5" stroke-width="1" />
+      <text x="50" y="26" font-family="monospace" font-size="13" font-weight="700" fill="#F59E0B" text-anchor="middle">BUSY</text>
+    </g>
+
+    <text x="117" y="140" font-family="monospace" font-size="10" font-weight="700" fill="#F59E0B" text-anchor="middle">CAPTURE IN FLIGHT</text>
+    <text x="117" y="160" font-family="sans-serif" font-size="9" font-weight="400" fill="#8C9992" text-anchor="middle">Controls locked during capture</text>
+  </g>
+
+  <!-- STATE 5: RESTORING AUTO -->
+  <g transform="translate(302, 310)">
+    <rect width="235" height="185" rx="12" fill="#111613" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1" />
+    <text x="16" y="28" font-family="sans-serif" font-size="11" font-weight="700" fill="#96C4A6" letter-spacing="0.5">5. RESTORING AUTO</text>
+    <text x="16" y="44" font-family="sans-serif" font-size="10" font-weight="400" fill="#8C9992">User tapped AUTO; AE/AF engaged</text>
+
+    <!-- Simulated Chip -->
+    <g transform="translate(68, 66)">
+      <rect width="100" height="42" rx="8" fill="#181E1A" stroke="#96C4A6" stroke-width="1.5" />
+      <text x="50" y="26" font-family="monospace" font-size="13" font-weight="700" fill="#96C4A6" text-anchor="middle">AUTO ISO</text>
+    </g>
+
+    <text x="117" y="140" font-family="monospace" font-size="10" font-weight="700" fill="#96C4A6" text-anchor="middle">AUTO EXPOSURE ON</text>
+    <text x="117" y="160" font-family="sans-serif" font-size="9" font-weight="400" fill="#8C9992" text-anchor="middle">Dynamic metering active</text>
+  </g>
+
+  <!-- STATE 6: CONTROL FAILED -->
+  <g transform="translate(565, 310)">
+    <rect width="235" height="185" rx="12" fill="#111613" stroke="#EF4444" stroke-opacity="0.4" stroke-width="1" />
+    <text x="16" y="28" font-family="sans-serif" font-size="11" font-weight="700" fill="#EF4444" letter-spacing="0.5">6. APPLICATION FAILURE</text>
+    <text x="16" y="44" font-family="sans-serif" font-size="10" font-weight="400" fill="#8C9992">Timeout / hardware rejected value</text>
+
+    <!-- Simulated Chip -->
+    <g transform="translate(68, 66)">
+      <rect width="100" height="42" rx="8" fill="#181E1A" stroke="#EF4444" stroke-width="1.5" />
+      <text x="50" y="26" font-family="monospace" font-size="13" font-weight="700" fill="#EF4444" text-anchor="middle">FAILED</text>
+    </g>
+
+    <text x="117" y="140" font-family="monospace" font-size="10" font-weight="700" fill="#EF4444" text-anchor="middle">FALLBACK TO AUTO</text>
+    <text x="117" y="160" font-family="sans-serif" font-size="9" font-weight="400" fill="#8C9992" text-anchor="middle">Safe parameter restoration</text>
+  </g>
+</svg>

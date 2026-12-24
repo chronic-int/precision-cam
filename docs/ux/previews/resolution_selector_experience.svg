@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 560" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#080B09" />
+      <stop offset="100%" stop-color="#111613" />
+    </linearGradient>
+  </defs>
+
+  <rect width="840" height="560" fill="url(#bgGrad)" />
+
+  <!-- Document Header -->
+  <g transform="translate(40, 40)">
+    <text x="0" y="0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="18" font-weight="700" fill="#F4F7F5" letter-spacing="0.5">PRECISION CAM — RESOLUTION SELECTION &amp; TRADEOFF MATRIX</text>
+    <text x="0" y="24" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="400" fill="#8C9992">P2.5 Mission B: Dynamic sensor resolution discovery with transparent capture tradeoffs and stream constraint honesty</text>
+  </g>
+
+  <!-- TIER 1: STANDARD BINNED RESOLUTION CARD -->
+  <g transform="translate(40, 95)">
+    <rect width="760" height="110" rx="12" fill="#111613" stroke="#96C4A6" stroke-width="1.5" />
+    
+    <g transform="translate(24, 22)">
+      <!-- Selection Radio & Title -->
+      <circle cx="10" cy="10" r="9" fill="none" stroke="#96C4A6" stroke-width="2" />
+      <circle cx="10" cy="10" r="5" fill="#96C4A6" />
+      <text x="32" y="14" font-family="sans-serif" font-size="15" font-weight="700" fill="#F4F7F5">STANDARD BINNED CAPTURE (RECOMMENDED)</text>
+      
+      <!-- Dimensions Badge -->
+      <rect x="520" y="0" width="180" height="24" rx="12" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.1" />
+      <text x="610" y="16" font-family="monospace" font-size="11" font-weight="600" fill="#96C4A6" text-anchor="middle">8.0 MP · 3264 × 2448</text>
+
+      <!-- Description & Tradeoffs -->
+      <text x="32" y="42" font-family="sans-serif" font-size="11" font-weight="400" fill="#8C9992">Optimal dynamic range · Quad-Bayer $2\times2$ pixel binning · Full multi-frame HDR enabled</text>
+      <text x="32" y="62" font-family="sans-serif" font-size="10" font-weight="500" fill="#96C4A6">✓ Zero shutter lag (ZSL active) · ~2.4 MB file size · Rapid burst ready</text>
+    </g>
+  </g>
+
+  <!-- TIER 2: NATIVE HIGH-RESOLUTION REMOSAIC CARD -->
+  <g transform="translate(40, 220)">
+    <rect width="760" height="140" rx="12" fill="#111613" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1" />
+    
+    <g transform="translate(24, 22)">
+      <!-- Unselected Radio & Title -->
+      <circle cx="10" cy="10" r="9" fill="none" stroke="#8C9992" stroke-width="1.5" />
+      <text x="32" y="14" font-family="sans-serif" font-size="15" font-weight="700" fill="#F4F7F5">NATIVE HIGH RESOLUTION (UNBINNED REMOSAIC)</text>
+
+      <!-- Dimensions Badge -->
+      <rect x="520" y="0" width="180" height="24" rx="12" fill="#181E1A" stroke="#FFFFFF" stroke-opacity="0.1" />
+      <text x="610" y="16" font-family="monospace" font-size="11" font-weight="600" fill="#E5B869" text-anchor="middle">50.0 MP · 8160 × 6120</text>
+
+      <!-- Description & Tradeoffs -->
+      <text x="32" y="42" font-family="sans-serif" font-size="11" font-weight="400" fill="#8C9992">Full sensor readout · Maximum landscape detail · Requires bright daylight (> 150 lx)</text>
+
+      <!-- Warning Callout Box for Tradeoffs -->
+      <g transform="translate(32, 54)">
+        <rect width="668" height="48" rx="6" fill="#1E1912" stroke="#E5B869" stroke-opacity="0.3" />
+        <text x="12" y="18" font-family="sans-serif" font-size="10" font-weight="700" fill="#E5B869">OPERATIONAL TRADEOFFS DISCLOSED:</text>
+        <text x="12" y="34" font-family="sans-serif" font-size="9" font-weight="400" fill="#8C9992">
+          • ~1.8s shutter capture delay  • Multi-frame HDR &amp; burst disabled  • ~18.5 MB storage size per image
+        </text>
+      </g>
+    </g>
+  </g>
+
+  <!-- TIER 3: EDUCATIONAL STREAM CONSTRAINT NOTICE -->
+  <g transform="translate(40, 380)">
+    <rect width="760" height="140" rx="12" fill="#0D110F" stroke="#FFFFFF" stroke-opacity="0.06" stroke-width="1" />
+    
+    <g transform="translate(24, 24)">
+      <text x="0" y="14" font-family="sans-serif" font-size="12" font-weight="700" fill="#8C9992">STREAM CONSTRAINT TRANSPARENCY (NO FAKE HIGH-RES)</text>
+
+      <text x="0" y="40" font-family="sans-serif" font-size="11" font-weight="400" fill="#8C9992">
+        <tspan fill="#F4F7F5" font-weight="600">Hardware Discovery vs. Pipeline Reality:</tspan> On budget/mid-range devices, physical sensors may discover a 50MP matrix,
+      </text>
+      <text x="0" y="60" font-family="sans-serif" font-size="11" font-weight="400" fill="#8C9992">
+        but vendor Camera2 drivers clamp third-party streams to 8MP/12.9MP. Precision Cam explains this vendor constraint honestly
+      </text>
+      <text x="0" y="80" font-family="sans-serif" font-size="11" font-weight="400" fill="#8C9992">
+        rather than deceiving the user with synthetic bicubic or AI-interpolated upscaling.
+      </text>
+      <text x="0" y="104" font-family="sans-serif" font-size="10" font-weight="500" fill="#96C4A6">
+        ✓ Absolute truthfulness: High-resolution controls are only enabled when unbinned streams are verified and admitted.
+      </text>
+    </g>
+  </g>
+</svg>

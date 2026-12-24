@@ -1,0 +1,7 @@
+<resources>
+    <string name="zoom_confirmed">Camera-confirmed %1$s×</string>
+    <string name="zoom_requested">Requested %1$s× · waiting for camera</string>
+    <string name="zoom_request_failed">Zoom request failed · last confirmed ratio shown</string>
+    <string name="zoom_decrease">Decrease zoom</string>
+    <string name="zoom_increase">Increase zoom</string>
+</resources>

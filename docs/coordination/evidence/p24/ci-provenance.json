@@ -1,0 +1,55 @@
+[
+  {
+    "source_sha": "40e9a976738325676e3c4cd5ff60d9b2ff04fe23",
+    "run_id": 39736017262,
+    "url": "https://github.com/chronic-int/precision-cam/actions/runs/39736017262",
+    "status": "FAIL",
+    "evidence_artifact_id": 12408112653,
+    "authenticated_zip_sha256": "fe4926e86338e012d54eb8bdf91643d444e6c1ecfc46b358d1b6ab3baa89625b",
+    "downloaded_zip_digest_matches": true,
+    "artifact_private": true
+  },
+  {
+    "source_sha": "cb897779e0372fa3757e34d9405129e7b31182ea",
+    "run_id": 39740725079,
+    "url": "https://github.com/chronic-int/precision-cam/actions/runs/39740725079",
+    "status": "FAIL",
+    "evidence_artifact_id": 12410218088,
+    "authenticated_zip_sha256": "09618820111ad0c7bb0cfd8c2028f615616a706021052bba8a528f2f247b4dcc",
+    "downloaded_zip_digest_matches": true,
+    "artifact_private": true
+  },
+  {
+    "source_sha": "8480bf61aa8a192fb6479ba839a779f5eda1e9f0",
+    "run_id": 39746958677,
+    "url": "https://github.com/chronic-int/precision-cam/actions/runs/39746958677",
+    "status": "FAIL",
+    "evidence_artifact_id": 12412449171,
+    "authenticated_zip_sha256": "b65cd2e89410f9363946ee73872974eed0d81ff9844956d8aa6377805fe9e714",
+    "downloaded_zip_digest_matches": true,
+    "artifact_private": true
+  },
+  {
+    "source_sha": "bcf9f4e8d766e2bb022ec37f9b6a9ac8f7f32025",
+    "run_id": 39750221586,
+    "url": "https://github.com/chronic-int/precision-cam/actions/runs/39750221586",
+    "status": "PASS",
+    "evidence_artifact_id": 12412309935,
+    "authenticated_zip_sha256": "d82c3112b8bae2407327a922daaab0cc8f2d357b83ff61b971f94191a865d4fa",
+    "downloaded_zip_digest_matches": true,
+    "lab_p23_artifact_id": 12413726389,
+    "lab_p23_zip_sha256": "091e00df1708c52a2d24616280a545c4e514e04c43524ae7678cfe90954eb88e",
+    "artifact_private": true
+  },
+  {
+    "source_sha": "bcf9f4e8d766e2bb022ec37f9b6a9ac8f7f32025",
+    "run_id": 39750221587,
+    "url": "https://github.com/chronic-int/precision-cam/actions/runs/39750221587",
+    "status": "FAIL",
+    "evidence_artifact_id": 12414423460,
+    "authenticated_zip_sha256": "041cd5487d3f9fd76388bc8d32218cdf41dc96cf79eb876437acaf4e9754d1c3",
+    "downloaded_zip_digest_matches": true,
+    "artifact_private": true,
+    "native_gated_apk_bundle_uploaded": false
+  }
+]

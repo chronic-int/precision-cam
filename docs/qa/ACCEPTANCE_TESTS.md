@@ -1,9 +1,9 @@
 # Precision Cam — Acceptance Test Specification & Execution Ledger
 
-**Document status:** P0 Supporting Deliverable — Final Contract v0.2 Alignment (Agent B — Antigravity)
-**Version:** 1.3 — 2026-10-19
+**Document status:** Master Acceptance Test Ledger — Evolved in P1 Acceptance Matrix (Agent B — Antigravity)
+**Version:** 1.4 — 2026-10-19 (Approved P0 Baseline `5030c2648eedda8e81121e0ebd9c9cfcb7878990`)
 **Owner:** Antigravity (UX, QA & Website Lead)
-**Aligned contracts:** [QUALITY_GATES.md](../architecture/QUALITY_GATES.md), [SYSTEM_ARCHITECTURE.md](../architecture/SYSTEM_ARCHITECTURE.md), [CAPABILITY_CONTRACT.md](../architecture/CAPABILITY_CONTRACT.md), [MEDIA_AND_PRIVACY_CONTRACT.md](../architecture/MEDIA_AND_PRIVACY_CONTRACT.md), [UX_FOUNDATION.md](../ux/UX_FOUNDATION.md), [MODE_SPECIFICATIONS.md](../modes/MODE_SPECIFICATIONS.md), [DEVICE_TEST_MATRIX.md](DEVICE_TEST_MATRIX.md), `docs/coordination/P0_TECHNICAL_TRUTH_LEDGER.md`
+**Aligned contracts:** [P1_ACCEPTANCE_MATRIX.md](P1_ACCEPTANCE_MATRIX.md), [P1_DEVICE_VALIDATION_PROTOCOL.md](P1_DEVICE_VALIDATION_PROTOCOL.md), [QUALITY_GATES.md](../architecture/QUALITY_GATES.md), [SYSTEM_ARCHITECTURE.md](../architecture/SYSTEM_ARCHITECTURE.md), [CAPABILITY_CONTRACT.md](../architecture/CAPABILITY_CONTRACT.md), [MEDIA_AND_PRIVACY_CONTRACT.md](../architecture/MEDIA_AND_PRIVACY_CONTRACT.md), [UX_FOUNDATION.md](../ux/UX_FOUNDATION.md), [MODE_SPECIFICATIONS.md](../modes/MODE_SPECIFICATIONS.md), [DEVICE_TEST_MATRIX.md](DEVICE_TEST_MATRIX.md), `docs/coordination/P0_TECHNICAL_TRUTH_LEDGER.md`
 
 ---
 

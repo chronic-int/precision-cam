@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "scope": "Local isolated API29 virtual-scene regression history; no phone, image quality or owner acceptance claim",
+  "runs": [
+    {
+      "source_commit": "39f291955d7fca18f7597d8faec4eb64cb4ee4bd",
+      "scope": "full native suite",
+      "status": "FAIL",
+      "passed": 10,
+      "failed": 2,
+      "not_run": 1,
+      "failures": [
+        "Contextual EV label and accessible range could not be found together, before contact injection",
+        "JPEG acquisition timeout; intermittent finding remains OPEN"
+      ]
+    },
+    {
+      "source_commit": "bc442ec9df2807980c1eb8eefe9b2d8926a72210",
+      "scope": "targeted CameraPremiumUiTest",
+      "status": "FAIL",
+      "passed": 0,
+      "failed": 1,
+      "seconds": 29.768,
+      "failures": [
+        "Contextual EV still lacked combined label/range semantics; test failed before contact injection"
+      ]
+    },
+    {
+      "base_commit": "bc442ec9df2807980c1eb8eefe9b2d8926a72210",
+      "source_dirty": true,
+      "scope": "Combined merged semantics attempt, before clearing decorative descendants",
+      "status": "FAIL",
+      "passed": 0,
+      "failed": 1,
+      "seconds": 24.84,
+      "failure": "Range and name remained separate accessibility nodes; stationary-contact check was not reached"
+    },
+    {
+      "base_commit": "bc442ec9df2807980c1eb8eefe9b2d8926a72210",
+      "source_dirty": true,
+      "scope": "Metering delivery diagnostic",
+      "status": "FAIL",
+      "passed": 0,
+      "failed": 1,
+      "seconds": 24.507,
+      "failure": "Range and name remained separate accessibility nodes; stationary-contact check was not reached"
+    },
+    {
+      "base_commit": "bc442ec9df2807980c1eb8eefe9b2d8926a72210",
+      "source_dirty": true,
+      "scope": "Range/name node diagnostic",
+      "status": "FAIL",
+      "passed": 0,
+      "failed": 1,
+      "seconds": 26.103,
+      "failure": "Range and name remained separate accessibility nodes; stationary-contact check was not reached"
+    },
+    {
+      "source_commit": "ff2c6097ac9b518e6e43acc15bee8e83c676193f",
+      "scope": "Fresh complete API29 suite after clearAndSetSemantics fix and stable generation-stamped listeners",
+      "status": "PASS",
+      "passed": 12,
+      "failed": 0,
+      "not_run": 1,
+      "seconds": 46.148,
+      "contact_regression": "Named adjustable EV node observed, retained during 5s contact, dismissed after release/inactivity"
+    }
+  ],
+  "inspection": "Accessible centre-meter command reached the camera (METERING_COMPLETE); native tree exposed range and name as separate parent/child nodes. Merely merging descendants was insufficient; clearAndSetSemantics removed decorative descendants and the regression passed. Listener state also remains stable and metering points generation-stamped. No failed attempt is counted as PASS."
+}

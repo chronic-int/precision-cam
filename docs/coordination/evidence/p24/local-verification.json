@@ -1,0 +1,38 @@
+{
+  "source_sha": "bcf9f4e8d766e2bb022ec37f9b6a9ac8f7f32025",
+  "fresh_clean_test": true,
+  "jvm": {
+    "reports": 23,
+    "tests": 205,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "python": {
+    "executed": 56,
+    "status": "PASS"
+  },
+  "lint": {
+    "debug": "No issues found",
+    "lab": "No issues found",
+    "labP23": "No issues found"
+  },
+  "build": {
+    "status": "PASS",
+    "tasks": 177,
+    "executed": 32,
+    "up_to_date": 145
+  },
+  "physical_device_accessed": false,
+  "execution_context": "Full local build before commit on the code committed as source_sha; clean post-commit packaging and native fixtures followed. fresh_clean_test denotes Gradle cleanTest, not Git status during that initial build.",
+  "exact_commit_ci_contracts": {
+    "run_id": 39750221586,
+    "artifact_id": 12412309935,
+    "verified_zip_sha256": "d82c3112b8bae2407327a922daaab0cc8f2d357b83ff61b971f94191a865d4fa",
+    "reports": 23,
+    "tests": 205,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  }
+}

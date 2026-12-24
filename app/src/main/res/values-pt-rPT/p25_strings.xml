@@ -1,0 +1,33 @@
+<resources>
+    <string name="mode_active">Actualmente activo</string>
+    <string name="mode_binding">A ligar sessão</string>
+    <string name="mode_switch">Pronto para mudar</string>
+    <string name="mode_blocked">Temporariamente bloqueado</string>
+    <string name="mode_unavailable">Sessão indisponível</string>
+    <string name="mode_planned">Planeado · inactivo</string>
+    <string name="session_connecting">A ligar a câmara</string>
+    <string name="session_error">Câmara indisponível</string>
+    <string name="session_not_ready">Câmara ainda indisponível</string>
+    <string name="session_permission">É necessária permissão de câmara</string>
+    <string name="video_quality_balanced">Perfil anunciado equilibrado</string>
+    <string name="video_quality_resource">Limitado pelos recursos ou pela política térmica actual</string>
+    <string name="video_quality_requested">Perfil pedido admitido como candidato</string>
+    <string name="video_quality_fallback">Perfil pedido indisponível; alternativa admitida</string>
+    <string name="video_quality_none">Sem candidato anunciado seguro</string>
+    <string name="video_quality_pending">A aguardar capacidades</string>
+    <string name="video_quality_disclaimer">Os perfis anunciados exigem uma sessão válida. A cadência e a estabilização não estão qualificadas.</string>
+    <string name="zoom_ratio_state">%1$s vezes</string>
+    <string name="live_telemetry">Sessão actual da câmara</string>
+    <string name="capture_history">Medições históricas de captura</string>
+    <string name="capture_history_notice">Dados da captura anterior; a câmara e o modo podem diferir da sessão actual.</string>
+    <string name="capture_history_empty">Sem medições de fotografia registadas.</string>
+    <string name="video_review">Rever vídeo</string>
+    <string name="video_recovery">Recuperação de vídeos privados</string>
+    <string name="video_empty">Sem vídeo publicado</string>
+    <string name="video_thumbnail_loading">A carregar miniatura do vídeo</string>
+    <string name="video_thumbnail_failed">Miniatura indisponível; o vídeo pode ser aberto</string>
+    <string name="video_published">Vídeo publicado</string>
+    <string name="video_private">Vídeo privado retido; publicação não confirmada</string>
+    <string name="video_working">Gravação ou finalização em curso; nova publicação não confirmada</string>
+    <string name="oem_absent_planned">Extensão OEM indisponível; via computacional ainda planeada</string>
+</resources>

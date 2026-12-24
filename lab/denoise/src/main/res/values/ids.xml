@@ -1,0 +1,6 @@
+<resources>
+    <item name="denoise_status" type="id" />
+    <item name="denoise_enable" type="id" />
+    <item name="denoise_run" type="id" />
+    <item name="denoise_cancel" type="id" />
+</resources>

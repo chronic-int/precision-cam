@@ -1,0 +1,8 @@
+{
+  "source_commit": "13380611dcc13c8f33b580398e6a3c9b168d9474",
+  "observed": "System UI is not responding dialog over Lab; screenshot retained",
+  "normal_debug_native": "FAIL: Take photo not found; no demonstrated camera defect/root cause",
+  "lab_targeted": "Operator ends obstructed attempt; do not call this a pass",
+  "root_cause": "UNRESOLVED; OS ANR observed, physical behavior not inferred",
+  "phone_accessed": false
+}

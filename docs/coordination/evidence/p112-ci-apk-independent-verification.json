@@ -1,0 +1,26 @@
+[
+  {
+    "variant": "lab",
+    "source_sha": "437200c4e9f8ac8923cd3e3e3ff46e7d46030576",
+    "run_id": "39469496437",
+    "apk_sha256": "2bc90f9245074bcaa63f8f32ab5be2b43b7539b27e5dda29015e929c1b1c1cc4",
+    "certificate_sha256": "0fc0c53de3af1804e94cb36d3fc242e6ed1d82cb11fc0a7e18f531c7237325c2",
+    "download_hash_manifest_signature_payload_alignment": "PASS"
+  },
+  {
+    "variant": "neuralLab",
+    "source_sha": "437200c4e9f8ac8923cd3e3e3ff46e7d46030576",
+    "run_id": "39469496437",
+    "apk_sha256": "a92f78c5f6bb3b6b502c32f301e72e61944b8231a1f09f95ecd52dd0b7089246",
+    "certificate_sha256": "0fc0c53de3af1804e94cb36d3fc242e6ed1d82cb11fc0a7e18f531c7237325c2",
+    "download_hash_manifest_signature_payload_alignment": "PASS"
+  },
+  {
+    "variant": "debug",
+    "source_sha": "437200c4e9f8ac8923cd3e3e3ff46e7d46030576",
+    "run_id": "39469498724",
+    "apk_sha256": "eab6324e45f0fbdf60bbb48b7751c19b82f645dcff3e69681d9a7f4e176872da",
+    "certificate_sha256": "df56698049653226a6fd99d873db1f062fb41cf29303eb4bdb692d03b9f5f62c",
+    "download_hash_manifest_signature_payload_alignment": "PASS"
+  }
+]

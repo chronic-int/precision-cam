@@ -1,0 +1,42 @@
+{
+  "executable_source_sha": "ecbe626804974621cb32f7538108371c5e927d03",
+  "environment": "Windows/JDK25; no physical device",
+  "jvm_contract_totals": {
+    "tests": 217,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "python_policy_tests": {
+    "passed": 64,
+    "failed": 0
+  },
+  "configuration_and_isolation": "PASS",
+  "camera_compilation_variants": [
+    "debug",
+    "lab",
+    "labP23",
+    "labAndroidTest"
+  ],
+  "camera_lint_variants": [
+    "debug",
+    "lab",
+    "labP23"
+  ],
+  "compilation_and_lint": "PASS",
+  "actionlint": "PASS",
+  "private_log_digests": [
+    {
+      "filename": "manual-confirmation-verification.log",
+      "sha256": "bc98ccaf566228507e1f3beed3153b93bd9de26bb20a210cb4da15880e5cb86b",
+      "build_successful": true
+    },
+    {
+      "filename": "manual-restore-final.log",
+      "sha256": "76d1b8e8329df9126a94494a6100879aa0bebeefb06b70c259d3c4bfd7c44e69",
+      "build_successful": true
+    }
+  ],
+  "raw_logs_committed": false,
+  "native_windows_failures": "windows-api29-final-sequence-ecbe626.json"
+}
