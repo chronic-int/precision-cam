@@ -25,6 +25,9 @@ jobs:
       - shell: bash
         run: |
           set -euo pipefail
+          # Same disposable-runner cleanup as p112-laboratory.yml; the AVD needs the space.
+          test "$(realpath "$ANDROID_HOME")" = /usr/local/lib/android/sdk
+          sudo rm -rf -- /usr/local/lib/android/sdk
           sdk="$RUNNER_TEMP/sdk"
           curl --fail --silent --location --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-16111833_latest.zip --output "$RUNNER_TEMP/t.zip"
           echo "0877a1d048fe4a24efe2eff536ca4223f7adeb58648bb81909d33c446918cfa8  $RUNNER_TEMP/t.zip" | sha256sum --check
@@ -35,15 +38,15 @@ jobs:
       - shell: bash
         run: |
           set -euo pipefail
-          ./gradlew --stop > /dev/null; echo "S04 cpus=$(nproc)"; free -m
+          ./gradlew --stop > /dev/null; echo "S04 cpus=$(nproc)"; free -m; df -h "$RUNNER_TEMP"
           sudo chmod a+rw /dev/kvm
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"; mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name precision_p112 --path "$ANDROID_AVD_HOME/precision_p112.avd" --package 'system-images;android-29;default;x86_64' --device pixel_2
           sed -i 's/^disk.dataPartition.size=.*$/disk.dataPartition.size=2G/' "$ANDROID_AVD_HOME/precision_p112.avd/config.ini"
-          "$ANDROID_HOME/emulator/emulator" -avd precision_p112 -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -accel on -gpu swiftshader -feature -Vulkan -memory 2048 -cores 2 -camera-back emulated -camera-front emulated -no-metrics > /dev/null 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd precision_p112 -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -accel on -gpu swiftshader -feature -Vulkan -memory 2048 -cores 2 -camera-back emulated -camera-front emulated -no-metrics > "$RUNNER_TEMP/boot.log" 2>&1 &
           trap 'kill $! 2>/dev/null || true' EXIT
           adb="$ANDROID_HOME/platform-tools/adb"
-          for attempt in $(seq 1 120); do [ "$(timeout 5s "$adb" -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
+          for attempt in $(seq 1 120); do [ "$(timeout 5s "$adb" -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; if ! kill -0 $! 2>/dev/null || [ "$attempt" = 120 ]; then tail -40 "$RUNNER_TEMP/boot.log"; exit 1; fi; sleep 2; done
           "$adb" -s emulator-5554 shell input keyevent 82
           "$adb" -s emulator-5554 install -r app/build/outputs/apk/lab/app-lab.apk
           "$adb" -s emulator-5554 install -r app/build/outputs/apk/androidTest/lab/app-lab-androidTest.apk
