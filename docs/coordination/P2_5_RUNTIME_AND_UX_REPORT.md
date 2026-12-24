@@ -58,6 +58,36 @@ The private evidence [artifact12535821132](https://github.com/chronic-int/precis
 
 Final native manual results on both virtual camera ordinals were MATCHED: requested/observed ISO100, exposure1,000,000ns and frame duration33,333,333ns; Auto AE/WB and advertised unlocks were confirmed before success. Focus calibration remained APPROXIMATE. This is isolated virtual control execution, not real focus accuracy or photographic qualification. Actual RAW capture remains NOT RUN because both inventories contain zero RAW sizes.
 
+### S-04 follow-up, 24 December 2026
+
+S-04 combined separate causes. Earlier paragraphs are kept as written at the time.
+
+| Cause | Status |
+| --- | --- |
+| The scenario itself was too slow for its 240s deadline | Corrected. Each screen query refreshed every accessibility node separately; it now clears the cache once and reads the tree in batches. Idle waits are limited to 2s. |
+| One failed Video bind could disable Video until the camera changed or the process restarted | Corrected in the application (`VideoQualityPolicy.selectAvoiding`). The last safe quality is never exhausted. |
+| A control was read one frame before its semantics were published | Corrected in the test, within the existing 10s limit. |
+| The emulator's fake camera stops for 10s (`Sensor sync timed out after 10000 ms`) and its HAL rejects the request | **OPEN.** Why the fake camera stops is unknown. |
+
+No deadline was raised, no assertion removed and no failure reclassified.
+
+| Source | Change under test | Additional repetitions |
+| --- | --- | --- |
+| [`74fc098`](https://github.com/chronic-int/precision-cam/actions/runs/51473846877) | Unlimited idle waits | 8: 4 PASS, 1 FAIL, 3 BLOCKED |
+| [`74fc098`](https://github.com/chronic-int/precision-cam/actions/runs/51473846877) | Idle waits limited to 2s | 8: 7 PASS, 1 FAIL |
+| [`210c072`](https://github.com/chronic-int/precision-cam/actions/runs/51477903724) | Idle waits limited to 2s | 20: 12 PASS, 2 FAIL, 6 BLOCKED |
+| [`b0a3308`](https://github.com/chronic-int/precision-cam/actions/runs/51482299874) | Batched queries added | 20: 19 PASS, 1 FAIL |
+| [`098e3b2`](https://github.com/chronic-int/precision-cam/actions/runs/51486613062) | Video fix added | 20: 17 PASS, 3 FAIL |
+| [`ff80cac`](https://github.com/chronic-int/precision-cam/actions/runs/51489787959) | Actionable-control wait added | 20: 17 PASS, 3 FAIL |
+
+Limiting idle waits alone was not enough; runner speed explains the favourable first comparison. With batched queries there were no blocked repetitions in 60. Six of the seven failures in those 60 recorded the fake-camera stall; the seventh was the control-reading race. Other repetitions recorded a stall and still passed. The slowest pass took 207s, so a slow runner still has limited margin.
+
+A stall surfaced as CameraX error 3, 4 or 6, as a 12s bind timeout, and once as an Android 10 `FinalizerWatchdogDaemon` process termination while the framework waited to close the camera session. The historical failures with codes 1, 4 and 6 kept no native log, so attributing them to the same stall is plausible but unproven.
+
+The Video regression test `failedVideoBindsNeverLeaveVideoPermanentlyUnavailable` failed with the old policy restored and passed on all four runners with the fix. Critical camera errors still receive no automatic retry, by design.
+
+The laboratory passed at `210c072`, `b0a3308` and [`ff80cac`](https://github.com/chronic-int/precision-cam/actions/runs/51489787909), and failed at [`098e3b2`](https://github.com/chronic-int/precision-cam/actions/runs/51486612954) because of one stall. It now prints a sanitized reason and the native fault counts for each repetition. A stall can still fail the gate. Nothing here qualifies a physical phone.
+
 ## Obsidian Optics2.1 implementation
 
 | Refinement | Executable behavior |
@@ -121,7 +151,7 @@ CI artifacts have their own runner-local certificate/hash and must never be mixe
 
 | Priority | Status / next work |
 | --- | --- |
-| HIGH / failed qualification gate | S-04 remains OPEN. Final repeat 3 timed out at landscape:resume despite the full camera suite and two repeats passing. Preserve the renderer/idleness samples; obtain generation/state evidence during an incomplete case before assigning cause. No fully passed final native gate or gated APK. |
+| HIGH / failed qualification gate | (24 December 2026: see the S-04 follow-up; only the emulator camera stall remains open.) S-04 remains OPEN. Final repeat 3 timed out at landscape:resume despite the full camera suite and two repeats passing. Preserve the renderer/idleness samples; obtain generation/state evidence during an incomplete case before assigning cause. No fully passed final native gate or gated APK. |
 | MEDIUM | RAW acquisition is unsupported on current virtual fixtures; no real DNG decode or production recovery. Keep public RAW disabled. |
 | MEDIUM | Manual sensor mechanics are isolated/virtual-tested only; qualify real camera bounds, applied frame duration/focus/WB and safe cancellation before any Pro integration. |
 | MEDIUM | Final Windows five-case fixture sequence remains 1 PASS/4 FAIL with unexplained 16MiB managed maximum; Linux success does not erase that discrepancy. Investigate the guest/process configuration without raising app budgets. |
