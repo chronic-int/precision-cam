@@ -88,7 +88,7 @@ object CameraReducer {
         fun photoMatches(id: String) = state.photo.id == id
         when (event) {
             is CameraEvent.ModeRequested -> {
-                if (event.mode == state.mode || ModeCatalog.modes.single { it.identity == event.mode }.implementation != ModeImplementation.IMPLEMENTED ||
+                if (event.mode == state.mode || event.mode.session != event.mode ||
                     state.photo.busy || state.video.busy || !state.foreground || !state.permissionGranted || state.thermalBlocked) return reject()
                 return accept(state.copy(mode = event.mode, preview = PreviewLifecycle.SUSPENDED,
                     video = if (event.mode == CameraMode.VIDEO) VideoState() else state.video,

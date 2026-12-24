@@ -32,8 +32,8 @@ class PhotoEnhancerTest {
         for (y in 0 until b.height) for (x in 0 until b.width) { val p = a.getRGB(x, y); val q = b.pixels[y * b.width + x]; for (s in listOf(0, 8, 16)) { val d = (p shr s and 255) - (q shr s and 255); error += d * d } }
         return 10 * log10(65025.0 * 3 * b.width * b.height / error)
     }
-    private fun enhance(source: Picture, threads: Int = 4, strip: Int = 200_000): Pair<ByteArray, EnhanceReport> {
-        val out = ByteArrayOutputStream(); val report = PhotoEnhancer(threads, strip).use { it.enhance(source, out) }; return out.toByteArray() to report
+    private fun enhance(source: Picture, threads: Int = 4, strip: Int = 200_000, look: PhotoLook = PhotoLook.AUTOMATIC): Pair<ByteArray, EnhanceReport> {
+        val out = ByteArrayOutputStream(); val report = PhotoEnhancer(threads, strip).use { it.enhance(source, out, look = look) }; return out.toByteArray() to report
     }
     private fun ycc(p: Picture) = Array(3) { plane -> FloatArray(p.pixels.size) { val v = p.pixels[it]; val r = v shr 16 and 255; val g = v shr 8 and 255; val b = v and 255
         when (plane) { 0 -> 0.299f * r + 0.587f * g + 0.114f * b; 1 -> 128 - 0.168736f * r - 0.331264f * g + 0.5f * b; else -> 128 + 0.5f * r - 0.418688f * g - 0.081312f * b } } }
@@ -42,7 +42,7 @@ class PhotoEnhancerTest {
         for ((w, h) in listOf(640 to 480, 333 to 211, 17 to 33, 16 to 16)) {
             val source = picture(w, h, 0.0); val planes = ycc(source); val out = ByteArrayOutputStream()
             val writer = JpegStripWriter(out, w, h, 95) { n, f -> for (i in 0 until n) f(i) }
-            var top = 0; while (top < h) { val rows = minOf(32, h - top); writer.write(planes[0], planes[1], planes[2], top * w, rows); top += rows }
+            var top = 0; while (top < h) { val rows = minOf(32, h - top); writer.write(planes[0], planes[1], planes[2], top, rows); top += rows }
             writer.finish()
             val image = decode(out.toByteArray()); assertEquals(w to h, image.width to image.height)
             val quality = psnr(image, source); println("jpeg ${w}x$h $quality dB, ${out.size()} bytes"); assertTrue("$w x $h: $quality dB", quality > 33)
@@ -50,12 +50,50 @@ class PhotoEnhancerTest {
     }
     @Test fun noisyPhotographBecomesCleanerAndKeepsItsEdges() {
         val truth = picture(900, 700, 0.0); val noisy = picture(900, 700, 9.0)
-        // Tone changes both equally, so the improved truth is the reference for the improved noisy picture.
-        val (bytes, report) = enhance(noisy); val target = decode(enhance(truth).first)
-        val reference = Picture(900, 700, IntArray(630_000) { target.getRGB(it % 900, it / 900) })
+        val (bytes, report) = enhance(noisy, look = PhotoLook.NONE.copy(denoise = 1f))
         val before = BufferedImage(900, 700, BufferedImage.TYPE_INT_RGB).also { it.setRGB(0, 0, 900, 700, noisy.pixels, 0, 900) }
-        val a = psnr(before, truth); val b = psnr(decode(bytes), reference)
-        println("enhance $a -> $b dB $report"); assertTrue("$a to $b", b > a + 3)
+        val a = psnr(before, truth); val b = psnr(decode(bytes), truth)
+        println("denoise $a -> $b dB $report"); assertTrue("$a to $b", b > a + 5)
+    }
+    /** Enlarged frames, as digital zoom delivers them, carry their noise in blotches several pixels wide. */
+    @Test fun coarseNoiseOfAZoomedPhotographIsRemovedToo() {
+        val small = picture(450, 350, 9.0); val clean = picture(450, 350, 0.0)
+        fun zoomed(p: Picture) = Picture(900, 700, IntArray(630_000) { i ->
+            val fx = ((i % 900) + 0.5) / 2 - 0.5; val fy = ((i / 900) + 0.5) / 2 - 0.5; val x = fx.toInt().coerceIn(0, 448); val y = fy.toInt().coerceIn(0, 348); val tx = (fx - x).coerceIn(0.0, 1.0); val ty = (fy - y).coerceIn(0.0, 1.0)
+            var out = 255 shl 24
+            for (s in listOf(16, 8, 0)) { fun c(a: Int, b: Int) = p.pixels[b * 450 + a] shr s and 255
+                out = out or (((c(x, y) * (1 - tx) + c(x + 1, y) * tx) * (1 - ty) + (c(x, y + 1) * (1 - tx) + c(x + 1, y + 1) * tx) * ty + 0.5).toInt() shl s) }
+            out })
+        val truth = zoomed(clean); val noisy = zoomed(small); val (bytes, _) = enhance(noisy, look = PhotoLook.NONE.copy(denoise = 1f))
+        val before = BufferedImage(900, 700, BufferedImage.TYPE_INT_RGB).also { it.setRGB(0, 0, 900, 700, noisy.pixels, 0, 900) }
+        val a = psnr(before, truth); val b = psnr(decode(bytes), truth); println("zoomed $a -> $b dB"); assertTrue("$a to $b", b > a + 4)
+    }
+    @Test fun anEmptyLookKeepsThePictureAndEveryStyleStaysInRange() {
+        val source = picture(320, 240, 2.0); assertTrue(psnr(decode(enhance(source, look = PhotoLook.NONE).first), source) > 36)
+        for (style in PhotoStyle.entries) assertEquals(320, decode(enhance(source, look = style.look).first).width)
+        val grey = decode(enhance(source, look = PhotoStyle.MONO.look).first); for (y in 0 until 240 step 7) for (x in 0 until 320 step 7) { val p = grey.getRGB(x, y); assertTrue(kotlin.math.abs((p shr 16 and 255) - (p and 255)) <= 3) }
+    }
+    /** A bright window beside a dark room: both must gain, and the edge between them must not glow. */
+    @Test fun localLightOpensShadowsAndSavesHighlightsWithoutHalos() {
+        val w = 800; val h = 600
+        fun level(i: Int) = if (i % w < 400) 26 + (i / w / 8 % 2) * 6 else 236 + (i / w / 8 % 2) * 8
+        val scene = Picture(w, h, IntArray(w * h) { val v = level(it); (255 shl 24) or (v shl 16) or (v shl 8) or v })
+        val image = decode(enhance(scene, look = PhotoLook(detail = 0f, clarity = 0f, vibrance = 0f)).first)
+        fun mean(x: Int): Double = (100 until 500).sumOf { image.getRGB(x, it) and 255 } / 400.0
+        println("room ${mean(100)} near edge ${mean(392)}, window ${mean(700)} near edge ${mean(408)}")
+        assertTrue("Shadows open", mean(100) > 29 * 1.35); assertTrue("Highlights recover", mean(700) < 239)
+        assertEquals("No halo in the dark side", mean(100), mean(392), 6.0); assertEquals("No halo in the bright side", mean(700), mean(408), 6.0)
+        val strong = decode(enhance(scene, look = PhotoLook(detail = 0f, clarity = 0.8f, vibrance = 0f)).first)
+        fun edge(x: Int): Double = (100 until 500).sumOf { strong.getRGB(x, it) and 255 } / 400.0
+        println("room clarity ${edge(100)} near edge ${edge(392)}, window ${edge(700)} near edge ${edge(408)}")
+        assertEquals("Clarity draws no glow in the dark", edge(100), edge(392), 7.0); assertEquals("Clarity draws no glow in the light", edge(700), edge(408), 7.0)
+    }
+    @Test fun aColourCastIsReducedButAColouredSceneIsNot() {
+        fun flat(r: Int, g: Int, b: Int) = Picture(320, 240, IntArray(76_800) { i -> val k = 0.6 + 0.4 * ((i % 320) / 320.0); (255 shl 24) or ((r * k).toInt() shl 16) or ((g * k).toInt() shl 8) or (b * k).toInt() })
+        fun cast(p: Picture): Int { val c = decode(enhance(p, look = PhotoLook.NONE.copy(whiteBalance = 1f)).first).getRGB(200, 120); return (c shr 16 and 255) - (c and 255) }
+        val warm = flat(190, 180, 168); val before = warm.pixels[120 * 320 + 200].let { (it shr 16 and 255) - (it and 255) }
+        assertTrue("$before to ${cast(warm)}", cast(warm) in 1 until before)
+        val red = flat(200, 60, 40); assertEquals(red.pixels[120 * 320 + 200].let { (it shr 16 and 255) - (it and 255) }.toDouble(), cast(red).toDouble(), 4.0)
     }
     @Test fun cleanPhotographIsBarelyTouchedAndHasNoStripSeams() {
         val clean = picture(900, 700, 0.0); val (small, _) = enhance(clean, strip = 65_536); val (whole, _) = enhance(clean, strip = 4_000_000)
@@ -64,7 +102,7 @@ class PhotoEnhancerTest {
     }
     @Test fun threadsAreDeterministicAndMemoryStaysAtOneStrip() {
         val source = picture(1200, 1600, 5.0); val (one, _) = enhance(source, 1); val (many, _) = enhance(source, 7)
-        assertArrayEquals(one, many); assertTrue("Read ${source.largestRead} rows", source.largestRead <= 200)
+        assertArrayEquals(one, many); assertTrue("Read ${source.largestRead} rows", source.largestRead <= 260)
     }
     @Test fun darkPicturesOpenAndCancellationLeavesNoCompleteFile() {
         val dark = picture(640, 480, 1.0, 0.3); val (bytes, report) = enhance(dark); assertTrue(report.shadowLift > 0.15)

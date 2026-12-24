@@ -27,6 +27,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
@@ -88,7 +89,7 @@ private fun flashDescription(value: FlashSetting) = when (value) {
 
 @Composable private fun ResolutionChip(model: CameraUiState, enabled: Boolean, cycle: () -> Unit) {
     val megapixels = model.activeResolution?.megapixels ?: model.photoDimensions?.let { Math.round(it.pixels / 1_000_000.0).toInt() } ?: return
-    val choice = model.resolutionOptions.isNotEmpty()
+    val choice = model.resolutionOptions.isNotEmpty() && model.scene in setOf(CameraMode.PHOTO, CameraMode.PRO_PHOTO)
     val label = stringResource(R.string.resolution_state, megapixels)
     val change = stringResource(R.string.resolution_change)
     val high = model.activeResolution != null
@@ -160,81 +161,73 @@ internal val photoProfiles = listOf(PhotoProfile.NATURAL to R.string.profile_nat
     }
 }
 
-private val carouselModes: List<CameraMode?> = listOf(CameraMode.PHOTO, CameraMode.VIDEO, null)
-internal fun modeTitle(mode: CameraMode) = when (mode) {
-    CameraMode.PRO_PHOTO -> "Pro Photo"; CameraMode.PRO_VIDEO -> "Pro Video"; CameraMode.RAW_DNG -> "RAW / DNG"
-    CameraMode.TIME_LAPSE -> "Time-lapse"; CameraMode.SLOW_MOTION -> "Slow Motion"; CameraMode.HIGH_RESOLUTION -> "High Resolution"
-    else -> mode.name.lowercase(Locale.ROOT).replaceFirstChar { it.uppercase() }
-}
+/** Modes that take pictures, in the order in which a swipe goes through them. */
+internal val carouselModes = listOf(CameraMode.NIGHT, CameraMode.PORTRAIT, CameraMode.PHOTO, CameraMode.VIDEO, CameraMode.PRO_PHOTO)
+@Composable internal fun modeTitle(mode: CameraMode) = stringResource(when (mode) {
+    CameraMode.PHOTO -> R.string.mode_photo; CameraMode.VIDEO -> R.string.mode_video; CameraMode.PORTRAIT -> R.string.mode_portrait; CameraMode.NIGHT -> R.string.mode_night
+    CameraMode.PRO_PHOTO -> R.string.mode_pro_photo; CameraMode.PRO_VIDEO -> R.string.mode_pro_video; CameraMode.PANORAMA -> R.string.mode_panorama; CameraMode.TIME_LAPSE -> R.string.mode_time_lapse
+    CameraMode.SLOW_MOTION -> R.string.mode_slow_motion; CameraMode.MACRO -> R.string.mode_macro; CameraMode.RAW_DNG -> R.string.mode_raw; CameraMode.HIGH_RESOLUTION -> R.string.mode_high_resolution
+    CameraMode.DOCUMENT -> R.string.mode_document
+})
 
-/** Three primary actions from the latest P2.2 handoff. Overflow rails snap; all 13 modes remain in the sheet. */
+/** Modes snap to the middle, above the shutter. The full list always has its own complete target beside them. */
 @Composable internal fun ModeCarousel(model: CameraUiState, select: (CameraMode) -> Unit, library: () -> Unit) {
     val enabled = navigationEnabled(model)
     val libraryEnabled = model.countdown == null && !model.camera.video.busy && !model.camera.photo.busy && !model.captureInFlight && !model.ioBusy && !model.recording.storageBusy
-    val state = rememberLazyListState()
+    val state = rememberLazyListState(carouselModes.indexOf(model.shownMode).coerceAtLeast(0))
     val view = LocalView.current
     val selectLatest by rememberUpdatedState(select)
-    val libraryLatest by rememberUpdatedState(library)
-    val current by rememberUpdatedState(model.camera.mode)
+    val current by rememberUpdatedState(model.shownMode)
     val enabledLatest by rememberUpdatedState(enabled)
-    val libraryEnabledLatest by rememberUpdatedState(libraryEnabled)
     var programmatic by remember { mutableStateOf(false) }
-    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = if (LocalDensity.current.fontScale > 1.4f) 64.dp else 48.dp)
+    val large = LocalDensity.current.fontScale > 1.4f
+    val title = stringResource(R.string.mode_carousel); val open = stringResource(R.string.mode_open_library)
+    val switches = carouselModes.map { mode -> mode to stringResource(R.string.mode_switch_to, modeTitle(mode)) }
+    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = if (large) 64.dp else 48.dp)
         .semantics {
-            contentDescription = "Camera mode carousel"
-            customActions = if (enabled) listOf(
-                CustomAccessibilityAction("Switch to Photo") { select(CameraMode.PHOTO); true },
-                CustomAccessibilityAction("Switch to Video") { select(CameraMode.VIDEO); true },
-                CustomAccessibilityAction("Open camera modes") { library(); true },
-            ) else if (libraryEnabled) listOf(CustomAccessibilityAction("Open camera modes") { library(); true }) else emptyList()
+            contentDescription = title
+            customActions = (if (enabled) switches.map { (mode, label) -> CustomAccessibilityAction(label) { select(mode); true } } else emptyList()) +
+                if (libraryEnabled) listOf(CustomAccessibilityAction(open) { library(); true }) else emptyList()
         }) {
-        val minimum = if (LocalDensity.current.fontScale > 1.4f) 120.dp else 88.dp
-        val fits = maxWidth >= minimum * 3 + 24.dp
-        val itemWidth = minimum
-        LaunchedEffect(model.camera.mode, fits) {
+        val itemWidth = if (large) 120.dp else 76.dp
+        val moreWidth = if (large) 80.dp else 64.dp
+        val row = maxWidth - moreWidth
+        // The middle of the screen when the neighbours still fit beside the last button, otherwise the middle of the row.
+        val start = (if (maxWidth / 2 + itemWidth * 1.5f <= row) (maxWidth - itemWidth) / 2 else (row - itemWidth) / 2).coerceAtLeast(0.dp)
+        LaunchedEffect(model.shownMode) {
             programmatic = true
-            if (fits) state.scrollToItem(0) else state.animateScrollToItem(carouselModes.indexOf(model.camera.mode).takeIf { it >= 0 } ?: 0)
-            programmatic = false
+            try { state.animateScrollToItem(carouselModes.indexOf(model.shownMode).coerceAtLeast(0)) } finally { programmatic = false }
         }
-        LaunchedEffect(state, fits) {
+        LaunchedEffect(state) {
             var dragged = false
             snapshotFlow { state.isScrollInProgress }.collect { scrolling ->
                 if (scrolling && !programmatic) dragged = true
-                if (!scrolling && dragged && !fits) {
+                if (!scrolling && dragged) {
                     dragged = false
-                    val layout = state.layoutInfo
-                    val center = (layout.viewportStartOffset + layout.viewportEndOffset) / 2
-                    val item = layout.visibleItemsInfo.minByOrNull { abs(it.offset + it.size / 2 - center) } ?: return@collect
+                    // Offsets are counted from the place where the selected item rests.
+                    val item = state.layoutInfo.visibleItemsInfo.minByOrNull { abs(it.offset) } ?: return@collect
                     val mode = carouselModes[item.index]
-                    if (mode != current && enabledLatest) {
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                        if (mode != null) selectLatest(mode) else if (libraryEnabledLatest) libraryLatest()
-                    }
+                    if (mode != current && enabledLatest) { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); selectLatest(mode) }
                 }
             }
         }
-        LazyRow(state = state, flingBehavior = rememberSnapFlingBehavior(state), userScrollEnabled = enabled && !fits,
-            contentPadding = PaddingValues(horizontal = if (fits) (maxWidth - itemWidth * 3) / 2 else ((maxWidth - itemWidth) / 2).coerceAtLeast(0.dp)),
-            verticalAlignment = Alignment.CenterVertically) {
-            items(carouselModes.size, key = { index -> "$index-$enabledLatest-$libraryEnabledLatest" }) { index ->
-                val mode = carouselModes[index]
-                val label = mode?.let(::modeTitle) ?: "Modes"
-                val isSelected = mode == current
-                Column(Modifier.width(itemWidth).heightIn(min = 48.dp).clickable(
-                    enabled = if (mode != null) enabledLatest else libraryEnabledLatest, role = Role.Tab,
-                    onClick = {
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                        if (mode != null) select(mode) else library()
-                    }).semantics {
-                        selected = isSelected; contentDescription = label
-                        if (!(if (mode != null) enabledLatest else libraryEnabledLatest)) disabled()
-                    }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Text(stringResource(when (mode) { CameraMode.PHOTO -> R.string.photo_mode; CameraMode.VIDEO -> R.string.video_mode; else -> R.string.more_modes }),
-                        fontSize = badgeText(13, if (itemWidth > 100.dp) 1.6f else 1.2f), letterSpacing = 1.sp, fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1,
-                        color = if (isSelected) CamColors.Gold else CamColors.Ink)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LazyRow(Modifier.width(row), state = state, flingBehavior = rememberSnapFlingBehavior(state), userScrollEnabled = enabled,
+                contentPadding = PaddingValues(start = start, end = (row - start - itemWidth).coerceAtLeast(0.dp)), verticalAlignment = Alignment.CenterVertically) {
+                items(carouselModes.size, key = { index -> "$index-$enabledLatest" }) { index ->
+                    val mode = carouselModes[index]
+                    ModeTab(modeTitle(mode), null, mode == current, enabledLatest, itemWidth) { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); select(mode) }
                 }
             }
+            ModeTab(stringResource(R.string.mode_library_short), stringResource(R.string.more_modes), false, libraryEnabled, moreWidth) { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); library() }
         }
+    }
+}
+@Composable private fun ModeTab(label: String, shown: String?, active: Boolean, enabled: Boolean, width: androidx.compose.ui.unit.Dp, action: () -> Unit) {
+    Column(Modifier.width(width).heightIn(min = 48.dp).clickable(enabled = enabled, role = Role.Tab, onClick = action)
+        .semantics { selected = active; contentDescription = label; if (!enabled) disabled() }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Text(shown ?: label.uppercase(LocalLocale.current.platformLocale), fontSize = badgeText(12, if (width > 100.dp) 1.6f else 1.15f), letterSpacing = 0.6.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1,
+            color = if (active) CamColors.Gold else if (shown != null) CamColors.Secondary else CamColors.Ink)
     }
 }
 
@@ -261,14 +254,15 @@ internal fun modeTitle(mode: CameraMode) = when (mode) {
 
 @Composable internal fun ModeLibrarySheet(model: CameraUiState, select: (CameraMode) -> Unit, dismiss: () -> Unit) {
     var explanation by remember { mutableStateOf<CameraMode?>(null) }
-    TacticalSheet("Camera modes", dismiss) {
-        Text("Photo and Video are implemented. Planned modes do not capture. Availability is specific to this camera and session.", color = CamColors.Secondary)
-        ModeCatalog.modes.chunked(2).forEach { pair ->
+    TacticalSheet(stringResource(R.string.mode_library), dismiss) {
+        Text(stringResource(R.string.mode_library_note), color = CamColors.Secondary)
+        ModeCatalog.modes.sortedBy { it.implementation != ModeImplementation.IMPLEMENTED }.chunked(2).forEach { pair ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 pair.forEach { descriptor ->
                     val active = descriptor.implementation == ModeImplementation.IMPLEMENTED
                     val readiness = ModeReadinessPolicy.resolve(descriptor.identity, model.camera,
-                        model.controlsBusy || model.ioBusy || model.captureInFlight || model.recording.storageBusy)
+                        model.controlsBusy || model.ioBusy || model.captureInFlight || model.recording.storageBusy, model.scene)
+                    val about = stringResource(R.string.mode_about, modeTitle(descriptor.identity))
                     val readinessLabel = stringResource(when (readiness) {
                         ModeReadiness.ACTIVE -> R.string.mode_active; ModeReadiness.BINDING -> R.string.mode_binding
                         ModeReadiness.READY_TO_SWITCH -> R.string.mode_switch; ModeReadiness.BLOCKED -> R.string.mode_blocked
@@ -279,32 +273,23 @@ internal fun modeTitle(mode: CameraMode) = when (mode) {
                         .border(1.dp, CamColors.Hairline, RoundedCornerShape(CamMetrics.CardRadius))
                         .clickable(enabled = if (active) navigationEnabled(model) else true, role = Role.Button) {
                             if (active) { select(descriptor.identity); dismiss() } else explanation = descriptor.identity
-                        }.semantics { stateDescription = readinessLabel; if (!active) contentDescription = "About ${modeTitle(descriptor.identity)} — Planned" }
+                        }.semantics { stateDescription = readinessLabel; if (!active) contentDescription = about }
                         .padding(14.dp)) {
                         Text(modeTitle(descriptor.identity), fontWeight = FontWeight.SemiBold, color = if (active) CamColors.Ink else CamColors.Secondary)
                         Spacer(Modifier.height(6.dp))
                         Text(readinessLabel, style = MaterialTheme.typography.bodySmall,
                             color = if (active) CamColors.Sage else CamColors.Secondary)
-                        val kind = when (descriptor.identity) { CameraMode.PORTRAIT -> OemExtension.BOKEH; CameraMode.NIGHT -> OemExtension.NIGHT; else -> null }
-                        if (kind != null) {
-                            val availability = model.camera.generation?.let { model.extensions?.observation(kind, it)?.availability }
-                            Text(when (availability) {
-                                ExtensionAvailability.UNSUPPORTED -> stringResource(R.string.oem_absent_planned)
-                                ExtensionAvailability.ADVERTISED_BIND_REQUIRED -> "OEM reports support · capture not qualified"
-                                ExtensionAvailability.RUNTIME_UNAVAILABLE -> "OEM extension runtime unavailable"
-                                ExtensionAvailability.QUERY_FAILED -> "Capability query failed"
-                                else -> "Availability not yet observed"
-                            }, style = MaterialTheme.typography.bodySmall, color = CamColors.Secondary)
-                        }
+                        val note = when (descriptor.identity) { CameraMode.PORTRAIT -> R.string.mode_portrait_note; CameraMode.NIGHT -> R.string.mode_night_note; CameraMode.PRO_PHOTO -> R.string.mode_pro_note; else -> null }
+                        if (note != null) Text(stringResource(note), style = MaterialTheme.typography.bodySmall, color = CamColors.Secondary)
                     }
                 }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
-    explanation?.let { mode -> AlertDialog(onDismissRequest = { explanation = null }, title = { Text("${modeTitle(mode)} — Planned") },
-        text = { Text("This mode has no active capture adapter in this build. Device capabilities and a qualified session are required before capture can be enabled. Photo and Video remain the executable routes. Release assignment is an owner decision.") },
-        confirmButton = { TextButton(onClick = { explanation = null }) { Text("Back to catalog") } }) }
+    explanation?.let { mode -> AlertDialog(onDismissRequest = { explanation = null }, title = { Text(stringResource(R.string.mode_planned_title, modeTitle(mode))) },
+        text = { Text(stringResource(R.string.mode_planned_detail)) },
+        confirmButton = { TextButton(onClick = { explanation = null }) { Text(stringResource(R.string.mode_back)) } }) }
 }
 
 @Composable private fun SettingSwitch(label: String, checked: Boolean, enabled: Boolean = true, change: (Boolean) -> Unit) {

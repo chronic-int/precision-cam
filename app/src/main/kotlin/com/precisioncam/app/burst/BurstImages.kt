@@ -43,17 +43,19 @@ internal object BurstImages {
         return output.toByteArray()
     }
     /** Adds the exposure data that the phone's own encoder would have written. */
+    fun describe(exif: ExifInterface, metadata: SensorMetadata) {
+        exif.setAttribute(ExifInterface.TAG_MAKE, Build.MANUFACTURER); exif.setAttribute(ExifInterface.TAG_MODEL, Build.MODEL)
+        exif.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).format(Date(metadata.takenMillis)))
+        metadata.exposureNanos?.let { exif.setAttribute(ExifInterface.TAG_EXPOSURE_TIME, (it / 1e9).toString()) }
+        metadata.iso?.let { exif.setAttribute(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, it.toString()) }
+        metadata.aperture?.let { exif.setAttribute(ExifInterface.TAG_F_NUMBER, it.toString()) }
+        metadata.focalLength?.let { exif.setAttribute(ExifInterface.TAG_FOCAL_LENGTH, "${Math.round(it * 1000)}/1000") }
+    }
     fun withMetadata(jpeg: ByteArray, metadata: SensorMetadata, directory: File): ByteArray {
         val file = File.createTempFile("burst", ".jpg", directory)
         try {
             file.writeBytes(jpeg)
-            val exif = ExifInterface(file)
-            exif.setAttribute(ExifInterface.TAG_MAKE, Build.MANUFACTURER); exif.setAttribute(ExifInterface.TAG_MODEL, Build.MODEL)
-            exif.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).format(Date(metadata.takenMillis)))
-            metadata.exposureNanos?.let { exif.setAttribute(ExifInterface.TAG_EXPOSURE_TIME, (it / 1e9).toString()) }
-            metadata.iso?.let { exif.setAttribute(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, it.toString()) }
-            metadata.aperture?.let { exif.setAttribute(ExifInterface.TAG_F_NUMBER, it.toString()) }
-            metadata.focalLength?.let { exif.setAttribute(ExifInterface.TAG_FOCAL_LENGTH, "${Math.round(it * 1000)}/1000") }
+            val exif = ExifInterface(file); describe(exif, metadata)
             exif.setAttribute(ExifInterface.TAG_COLOR_SPACE, ExifInterface.COLOR_SPACE_S_RGB.toString())
             exif.saveAttributes()
             return file.readBytes()

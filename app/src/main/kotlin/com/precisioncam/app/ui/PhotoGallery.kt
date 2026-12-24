@@ -51,6 +51,7 @@ import com.precisioncam.app.camera.ImprovementState
 import com.precisioncam.app.media.PhotoImprover
 import com.precisioncam.app.media.PhotoThumbnail
 import com.precisioncam.app.media.PublishedPhoto
+import com.precisioncam.core.processing.PhotoLook
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -58,7 +59,7 @@ import kotlin.math.roundToInt
 
 /** This app's photos, newest first, with the improvement step. Nothing here changes an original. */
 @Composable internal fun PhotoGallery(model: CameraUiState, photos: () -> List<PublishedPhoto>, improve: (Uri) -> Unit,
-    share: (Uri) -> Unit, open: (Uri) -> Unit, dismiss: () -> Unit) {
+    edit: (Uri, PhotoLook, Boolean) -> Unit, threads: () -> Int, share: (Uri) -> Unit, open: (Uri) -> Unit, dismiss: () -> Unit) {
     var items by remember { mutableStateOf<List<PublishedPhoto>?>(null) }
     LaunchedEffect(model.lastPublished, model.improvement.pairs) { items = withContext(Dispatchers.IO) { runCatching(photos).getOrDefault(emptyList()) } }
     Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -67,18 +68,20 @@ import kotlin.math.roundToInt
             when {
                 list == null -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = CamColors.Ink)
                 list.isEmpty() -> Text(stringResource(R.string.no_photos), Modifier.align(Alignment.Center).padding(24.dp), color = CamColors.Secondary)
-                else -> GalleryPages(list, model.improvement, improve, share, open)
+                else -> GalleryPages(list, model.improvement, improve, edit, threads, share, open)
             }
             CamIconButton(stringResource(R.string.close_panel), CameraGlyph.CLOSE, Modifier.padding(8.dp), action = dismiss)
         }
     }
 }
 
-@Composable private fun GalleryPages(items: List<PublishedPhoto>, improvement: ImprovementState, improve: (Uri) -> Unit, share: (Uri) -> Unit, open: (Uri) -> Unit) {
+@Composable private fun GalleryPages(items: List<PublishedPhoto>, improvement: ImprovementState, improve: (Uri) -> Unit,
+    edit: (Uri, PhotoLook, Boolean) -> Unit, threads: () -> Int, share: (Uri) -> Unit, open: (Uri) -> Unit) {
     val pager = rememberPagerState { items.size }
     val scope = rememberCoroutineScope()
     var requested by remember { mutableStateOf<Uri?>(null) }
     var comparing by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Uri?>(null) }
     var split by remember { mutableFloatStateOf(0.5f) }
     // The improved photo opens by itself, already set to be compared.
     LaunchedEffect(items, improvement.pairs) {
@@ -88,6 +91,10 @@ import kotlin.math.roundToInt
     }
     val current = items[pager.currentPage.coerceIn(items.indices)]
     val before = improvement.pairs[current.uri]
+    editing?.let { uri ->
+        PhotoEditor(uri, threads, { look, blurred -> editing = null; requested = uri; edit(uri, look, blurred) }) { editing = null }
+        return
+    }
     Column(Modifier.fillMaxSize()) {
         PhotoFacts(current, Modifier.fillMaxWidth().padding(horizontal = 64.dp).heightIn(min = 64.dp))
         HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), key = { items[it].uri.toString() }) { page ->
@@ -114,18 +121,19 @@ import kotlin.math.roundToInt
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             CamIconButton(stringResource(R.string.gallery_share), CameraGlyph.SHARE) { share(current.uri) }
             when {
+                requested == current.uri && improvement.active != current.uri && improvement.failed != current.uri -> GalleryAction(stringResource(R.string.gallery_waiting), false, Modifier.weight(1f)) {}
                 before != null -> GalleryAction(stringResource(if (comparing) R.string.gallery_compare_stop else R.string.gallery_compare), true, Modifier.weight(1f)) { comparing = !comparing }
                 improvement.active == current.uri -> GalleryAction(stringResource(R.string.gallery_improving, (improvement.progress * 100).roundToInt()), false, Modifier.weight(1f), improvement.progress) {}
                 current.tag == PhotoImprover.TAG -> GalleryAction(stringResource(R.string.gallery_improved), false, Modifier.weight(1f)) {}
-                requested == current.uri && improvement.failed != current.uri -> GalleryAction(stringResource(R.string.gallery_waiting), false, Modifier.weight(1f)) {}
                 else -> GalleryAction(stringResource(if (improvement.failed == current.uri) R.string.gallery_improve_retry else R.string.gallery_improve), true, Modifier.weight(1f)) { requested = current.uri; improve(current.uri) }
             }
+            CamIconButton(stringResource(R.string.gallery_edit), CameraGlyph.ADJUST, enabled = requested == null || improvement.failed != null) { comparing = false; editing = current.uri }
             CamIconButton(stringResource(R.string.gallery_open), CameraGlyph.GALLERY) { open(current.uri) }
         }
     }
 }
 
-@Composable private fun GalleryAction(label: String, enabled: Boolean, modifier: Modifier, progress: Float? = null, action: () -> Unit) {
+@Composable internal fun GalleryAction(label: String, enabled: Boolean, modifier: Modifier, progress: Float? = null, action: () -> Unit) {
     Box(modifier.padding(horizontal = 12.dp).widthIn(max = 320.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp))
         .background(if (enabled) CamColors.Gold else CamColors.Container).clickable(enabled = enabled, role = Role.Button, onClick = action), contentAlignment = Alignment.Center) {
         if (progress != null) Canvas(Modifier.matchParentSize()) { drawRect(CamColors.Muted, size = size.copy(width = size.width * progress)) }
@@ -145,12 +153,13 @@ import kotlin.math.roundToInt
     }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Text(stringResource(when (photo.tag) { PhotoImprover.TAG -> R.string.gallery_tag_improved; "burst" -> R.string.gallery_tag_burst; "sensor" -> R.string.gallery_tag_sensor
+            "night" -> R.string.gallery_tag_night; "portrait" -> R.string.gallery_tag_portrait; "merged" -> R.string.gallery_tag_merged; "edited" -> R.string.gallery_tag_edited
             "single" -> R.string.gallery_tag_single; else -> R.string.gallery_tag_photo }), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
         Text(facts.orEmpty(), color = CamColors.Secondary, fontSize = 12.sp, textAlign = TextAlign.Center)
     }
 }
 
-@Composable private fun rememberPhoto(uri: Uri?, side: Int): Bitmap? {
+@Composable internal fun rememberPhoto(uri: Uri?, side: Int): Bitmap? {
     val context = LocalContext.current.applicationContext
     val bitmap by produceState<Bitmap?>(null, uri, side) { value = if (uri == null) null else withContext(Dispatchers.IO) { PhotoThumbnail.load(context, uri, side) } ?: value }
     return bitmap

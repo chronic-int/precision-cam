@@ -108,6 +108,15 @@ class ObsidianUiTest {
         }
         assertTrue(node.performAction(AccessibilityNodeInfo.ACTION_CLICK)); UiSettle.briefly()
     }
+    private fun scrollSheetTo(label: String) {
+        repeat(8) {
+            val all = nodes()
+            if (all.any { it.isVisibleToUser && (it.contentDescription?.toString() == label || it.text?.toString() == label) }) return
+            // The sheet's body is the tallest scrolling area; the mode rail behind it is a low strip.
+            all.filter { it.isScrollable && it.isVisibleToUser }.maxByOrNull { node -> Rect().also(node::getBoundsInScreen).height() }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+            Thread.sleep(400)
+        }
+    }
     private fun modeAction(label: String) {
         val (carousel, action) = eventually("Accessible mode alternative $label") {
             find("Camera mode carousel").let { node -> node.actionList.firstOrNull { it.label?.toString() == label }?.let { node to it } }
@@ -214,13 +223,14 @@ class ObsidianUiTest {
                     target(context.getString(R.string.take_photo))
                     progress(direction, "catalog")
                     modeAction("Open camera modes")
-                    find("Camera modes"); find(context.getString(R.string.mode_planned))
-                    find(context.getString(R.string.mode_active)); find(context.getString(R.string.mode_switch))
+                    find("Camera modes"); find(context.getString(R.string.mode_active)); find(context.getString(R.string.mode_switch))
                     assertFalse("Route implementation is not session evidence", nodes().any { it.text?.toString() == "Session required" })
                     EmulatedUiEvidence.capture("mode-library-$direction")
                     progress(direction, "planned_info")
-                    click("About Portrait — Planned")
-                    find("Portrait — Planned")
+                    // Working modes come first, so on a low screen the planned ones start below the fold.
+                    scrollSheetTo("About Panorama — Planned"); find(context.getString(R.string.mode_planned))
+                    click("About Panorama — Planned")
+                    find("Panorama — Planned")
                     assertEquals("Planned information must never activate capture", CameraMode.PHOTO, snapshot(scenario).camera.mode)
                     click("Back to catalog")
                     assertEquals(CameraMode.PHOTO, snapshot(scenario).camera.mode)

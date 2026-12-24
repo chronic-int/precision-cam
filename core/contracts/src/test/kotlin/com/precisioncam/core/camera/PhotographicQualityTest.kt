@@ -6,21 +6,22 @@ import org.junit.Test
 
 class PhotographicQualityTest {
     @Test fun exactCeilingAndImmediateNeighboursAreInclusiveWithoutUpscaling() {
-        assertEquals(12_900_000L, JpegCapturePolicy.MAX_PIXELS)
-        for (pixels in 12_899_998..12_900_002) {
+        assertEquals(16_900_000L, JpegCapturePolicy.MAX_PIXELS)
+        for (pixels in 16_899_998..16_900_002) {
             val size = PhotoDimensions(pixels, 1)
-            assertEquals(if (pixels <= 12_900_000) size else null, JpegCapturePolicy.preferred(listOf(size)))
+            assertEquals(if (pixels <= 16_900_000) size else null, JpegCapturePolicy.preferred(listOf(size)))
         }
         assertEquals(PhotoDimensions(4096, 3072), JpegCapturePolicy.preferred(listOf(PhotoDimensions(4096, 3072))))
-        assertNull(JpegCapturePolicy.preferred(listOf(PhotoDimensions(4160, 3120))))
+        assertEquals("A 13 MP sensor is an ordinary photo", PhotoDimensions(4160, 3120), JpegCapturePolicy.preferred(listOf(PhotoDimensions(4160, 3120))))
+        assertNull(JpegCapturePolicy.preferred(listOf(PhotoDimensions(5000, 4000))))
     }
     @Test fun orientationDuplicatesOrderAndFallbackKeepRealAdvertisedDimensions() {
-        val candidates = listOf(PhotoDimensions(3000, 4000), PhotoDimensions(4300, 3000), PhotoDimensions(4000, 3000))
+        val candidates = listOf(PhotoDimensions(3000, 4000), PhotoDimensions(5000, 3000), PhotoDimensions(4000, 3000))
         for (rotation in candidates.indices) {
             val ordered = candidates.drop(rotation) + candidates.take(rotation)
             assertTrue(JpegCapturePolicy.preferred(ordered) in listOf(candidates[0], candidates[2]))
         }
-        assertEquals(PhotoDimensions(4300, 3000), JpegCapturePolicy.preferred(listOf(PhotoDimensions(5000, 3000), PhotoDimensions(4300, 3000))))
+        assertEquals(PhotoDimensions(5000, 3000), JpegCapturePolicy.preferred(listOf(PhotoDimensions(5000, 3000), PhotoDimensions(5000, 3000))))
         assertEquals(PhotoDimensions(4000, 3000), JpegCapturePolicy.preferred(List(10) { PhotoDimensions(4000, 3000) }))
     }
     @Test fun seededSizeExplorationNeverExceedsCeilingOrInventsAPixelSize() {

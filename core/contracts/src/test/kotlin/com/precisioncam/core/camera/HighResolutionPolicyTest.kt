@@ -8,7 +8,7 @@ import org.junit.Test
 
 /** Simulated trusted inputs only. This suite qualifies NO physical camera or workload. */
 class HighResolutionPolicyTest {
-    private val size = PhotoDimensions(4608, 3456)
+    private val size = PhotoDimensions(5184, 3888)
     private val inventory = JpegResolutionInventory(F.generation, listOf(PhotoDimensions(4000, 3000)), listOf(size), listOf(PhotoDimensions(16000, 12000)), true)
     private val candidate = HighResolutionPolicy.candidate(inventory, F.generation)!!
     private val config = SessionConfiguration(setOf(F.preview, StreamSpec(OutputFormat.JPEG, size.width, size.height, StreamRole.STILL)))
@@ -35,8 +35,8 @@ class HighResolutionPolicyTest {
         assertNull(HighResolutionPolicy.candidate(inventory, F.generation.copy(number = 2)))
         assertNull(HighResolutionPolicy.candidate(JpegResolutionInventory(F.generation, listOf(PhotoDimensions(4300, 3000)), null,
             listOf(PhotoDimensions(16000, 12000)), true), F.generation)) // exactly 12.9 MP stays ordinary
-        assertEquals(PhotoDimensions(1, 12_900_001), HighResolutionPolicy.candidate(JpegResolutionInventory(F.generation,
-            listOf(PhotoDimensions(1, 12_900_001)), null, null, false), F.generation)!!.dimensions)
+        assertEquals(PhotoDimensions(1, 16_900_001), HighResolutionPolicy.candidate(JpegResolutionInventory(F.generation,
+            listOf(PhotoDimensions(1, 16_900_001)), null, null, false), F.generation)!!.dimensions)
     }
     @Test fun maximumSensorMapNeverLeaksIntoTheCameraXRouteAndOrdinaryStaysIndependent() {
         assertEquals(PhotoDimensions(4000, 3000), inventory.ordinaryRequest(F.generation))

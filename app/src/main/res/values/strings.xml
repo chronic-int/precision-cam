@@ -1,6 +1,5 @@
 <resources>
     <string name="app_name">Precision Cam</string>
-    <string name="photo_mode">PHOTO</string>
     <string name="take_photo">Take photo</string>
     <string name="capture_busy">Capture in progress; shutter unavailable</string>
     <string name="review_photo">Review</string>

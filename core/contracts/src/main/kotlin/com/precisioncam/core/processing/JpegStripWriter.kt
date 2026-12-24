@@ -18,12 +18,16 @@ class JpegStripWriter(private val output: OutputStream, private val width: Int, 
         header()
     }
 
-    /** Planes hold full-resolution YCbCr, chroma centred on 128. Only the final strip may not be a multiple of 16 rows. */
-    fun write(y: FloatArray, cb: FloatArray, cr: FloatArray, offset: Int, rows: Int) {
+    /**
+     * YCbCr planes, chroma centred on 128 and either full size or, when [halved], already at half size in both directions.
+     * [firstRow] is where the strip starts in the planes. Only the final strip may not be a multiple of 16 rows.
+     */
+    fun write(y: FloatArray, cb: FloatArray, cr: FloatArray, firstRow: Int, rows: Int, halved: Boolean = false) {
+        require(!halved || firstRow % 2 == 0)
         require(rows > 0 && written + rows <= height && (rows % 16 == 0 || written + rows == height))
         val count = (rows + 15) / 16; val first = written / 16; val last = (height + 15) / 16 - 1
         val encoded = arrayOfNulls<ByteArray>(count)
-        parallel(count) { index -> encoded[index] = blocks(y, cb, cr, offset, rows, index * 16) }
+        parallel(count) { index -> encoded[index] = blocks(y, cb, cr, firstRow, rows, index * 16, halved) }
         for (index in 0 until count) {
             output.write(encoded[index]!!)
             if (first + index < last) { output.write(0xff); output.write(0xd0 + ((first + index) and 7)) }
@@ -32,7 +36,8 @@ class JpegStripWriter(private val output: OutputStream, private val width: Int, 
     }
     fun finish() { check(written == height); output.write(0xff); output.write(0xd9); output.flush() }
 
-    private fun blocks(y: FloatArray, cb: FloatArray, cr: FloatArray, offset: Int, rows: Int, top: Int): ByteArray {
+    private fun blocks(y: FloatArray, cb: FloatArray, cr: FloatArray, firstRow: Int, rows: Int, top: Int, halved: Boolean): ByteArray {
+        val offset = firstRow * width; val half = (width + 1) / 2; val halfRows = (rows + 1) / 2
         val bits = Bits(width * 4); val block = FloatArray(64); val scratch = IntArray(64); val previous = IntArray(3)
         for (left in 0 until width step 16) {
             for (part in 0 until 4) {
@@ -42,7 +47,8 @@ class JpegStripWriter(private val output: OutputStream, private val width: Int, 
             }
             for (plane in 1..2) {
                 val data = if (plane == 1) cb else cr
-                for (j in 0 until 8) {
+                if (halved) for (j in 0 until 8) { val row = (firstRow / 2 + min(top / 2 + j, halfRows - 1)) * half; for (i in 0 until 8) block[j * 8 + i] = data[row + min(left / 2 + i, half - 1)] - 128 }
+                else for (j in 0 until 8) {
                     val a = offset + min(top + j * 2, rows - 1) * width; val b = offset + min(top + j * 2 + 1, rows - 1) * width
                     for (i in 0 until 8) { val x0 = min(left + i * 2, width - 1); val x1 = min(x0 + 1, width - 1); block[j * 8 + i] = (data[a + x0] + data[a + x1] + data[b + x0] + data[b + x1]) / 4 - 128 }
                 }

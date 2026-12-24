@@ -10,7 +10,8 @@ data class PhotoDimensions(val width: Int, val height: Int) {
 
 /** A resource bound, not a claim of optical quality or a verified session combination. */
 object JpegCapturePolicy {
-    const val MAX_PIXELS = 12_900_000L
+    /** Covers 13 and 16 MP sensors, whose full frame is an ordinary photo. */
+    const val MAX_PIXELS = 16_900_000L
     const val JPEG_QUALITY = 95
     fun preferred(sizes: List<PhotoDimensions>): PhotoDimensions? = sizes
         .filter { it.pixels <= MAX_PIXELS }

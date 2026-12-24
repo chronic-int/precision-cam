@@ -17,6 +17,14 @@ thermal and production quality qualification do not. Read the
 [model review](../../experiments/denoise/MODEL_REVIEW.md) for exact hashes,
 licensing, API/ABI bounds and independent reference results.
 
+## Portrait outline — 24 December 2026
+
+The camera APK now contains one model: the MediaPipe selfie segmenter (Apache-2.0), 214 KB, in
+`core/contracts/src/main/resources/person-outline.net` with its licence beside it. `SmallNetwork` runs it in
+plain Kotlin, so no inference runtime, native library or delegate enters the APK and minSdk stays 23.
+On the committed test picture its output differs from LiteRT by at most 2 of 255. It only decides where
+Portrait blurs; it paints nothing. Its quality on physical phones and across people is not yet evaluated.
+
 ## Decision and compatibility
 
 Keep minSdk **23** and Natural CameraX JPEG unchanged. No LiteRT Maven dependency,

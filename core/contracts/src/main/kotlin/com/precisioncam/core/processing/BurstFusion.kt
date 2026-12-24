@@ -10,10 +10,31 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 /** Tightly packed 8-bit 4:2:0 planes with even dimensions. Full-range luma, chroma centred on 128. */
-class YuvFrame(val width: Int, val height: Int, val y: ByteArray, val u: ByteArray, val v: ByteArray) {
+class YuvFrame(override val width: Int, override val height: Int, val y: ByteArray, val u: ByteArray, val v: ByteArray,
+    /** Luma with four more bits, present only in fusion results; averaging earns that precision and finishing uses it. */ val fine: ShortArray? = null) : PlanarRows {
+    override fun read(top: Int, rows: Int, luma: FloatArray, blue: FloatArray, red: FloatArray, parallel: (Int, (Int, Int) -> Unit) -> Unit) {
+        val half = width / 2
+        parallel((rows + 1) / 2) { start, end -> for (line in start until end) {
+            for (row in line * 2 until minOf(line * 2 + 2, rows)) { val from = (top + row) * width; val to = row * width
+                if (fine != null) for (x in 0 until width) luma[to + x] = fine[from + x] * 0.0625f else for (x in 0 until width) luma[to + x] = y.at(from + x).toFloat() }
+            val from = (top / 2 + line) * half; val to = line * half
+            for (x in 0 until half) { blue[to + x] = u.at(from + x).toFloat(); red[to + x] = v.at(from + x).toFloat() }
+        } }
+    }
+    override fun overview(): Overview {
+        val shrink = maxOf(2, (maxOf(width, height) + Overview.SIDE - 1) / Overview.SIDE / 2 * 2); val w = width / shrink; val h = height / shrink
+        val a = FloatArray(w * h); val b = FloatArray(w * h); val c = FloatArray(w * h); val step = maxOf(1, shrink / 8)
+        for (oy in 0 until h) for (ox in 0 until w) {
+            var luma = 0; var blue = 0; var red = 0; var n = 0
+            for (j in 0 until shrink step step) for (i in 0 until shrink step step) { luma += y.at((oy * shrink + j) * width + ox * shrink + i)
+                val at = (oy * shrink + j) / 2 * (width / 2) + (ox * shrink + i) / 2; blue += u.at(at); red += v.at(at); n++ }
+            val at = oy * w + ox; a[at] = luma / n.toFloat(); b[at] = blue / n.toFloat(); c[at] = red / n.toFloat()
+        }
+        return Overview(w, h, a, b, c)
+    }
     init {
         require(width >= 32 && height >= 32 && width % 2 == 0 && height % 2 == 0)
-        require(y.size == width * height && u.size == y.size / 4 && v.size == y.size / 4)
+        require(y.size == width * height && u.size == y.size / 4 && v.size == y.size / 4 && (fine == null || fine.size == y.size))
     }
     companion object {
         fun allocate(width: Int, height: Int) =
@@ -39,6 +60,10 @@ data class FinishSettings(val sharpen: Double = 0.6, val maximumShadowLift: Doub
     init { require(sharpen in 0.0..2.0 && maximumShadowLift in 0.0..1.0) }
     companion object { val NONE = FinishSettings(0.0, 0.0) }
 }
+/** The part of the frame that is kept, and the size it is rebuilt at. Everything is even. */
+data class Reconstruction(val left: Int, val top: Int, val width: Int, val height: Int, val outputWidth: Int, val outputHeight: Int) {
+    init { require(listOf(left, top, width, height, outputWidth, outputHeight).all { it >= 0 && it % 2 == 0 } && outputWidth in width..width * 2 && outputHeight in height..height * 2) }
+}
 
 /**
  * Same-exposure burst fusion on the CPU, spread over [threads] rows workers.
@@ -53,10 +78,11 @@ class BurstFusion(private val threads: Int) : AutoCloseable {
     private val pool = if (threads == 1) null else Executors.newFixedThreadPool(threads) { Thread(it, "burst-fusion") }
     override fun close() { pool?.shutdownNow() }
 
-    fun fuse(frames: List<YuvFrame>, finish: FinishSettings = FinishSettings(), cancelled: () -> Boolean = { false }): BurstOutcome {
+    fun fuse(frames: List<YuvFrame>, finish: FinishSettings = FinishSettings(), rebuild: Reconstruction? = null, cancelled: () -> Boolean = { false }): BurstOutcome {
         require(frames.isNotEmpty())
         val width = frames[0].width; val height = frames[0].height
         require(frames.all { it.width == width && it.height == height })
+        require(rebuild == null || finish == FinishSettings.NONE && rebuild.left + rebuild.width <= width && rebuild.top + rebuild.height <= height)
         if (frames.size < 2) return BurstOutcome.UseOriginal(frames[0], BurstFallback.TOO_FEW_FRAMES)
         val started = System.nanoTime()
         fun checkpoint() { if (cancelled() || Thread.currentThread().isInterrupted) throw CancellationException("Burst cancelled") }
@@ -68,6 +94,8 @@ class BurstFusion(private val threads: Int) : AutoCloseable {
         val anchorPyramid = pyramid(anchor)
         val ceiling = internalNoise(anchor) * 3 + 1
         val fields = others.map { checkpoint(); align(anchorPyramid, pyramid(it)) }
+        val calm = smooth(anchor); val calmOther = ByteArray(calm.size)
+        val shifts = others.indices.map { checkpoint(); refine(calm, smooth(others[it], calmOther), width, height, fields[it]) }
         // The best aligned neighbour describes the noise with the least influence from movement.
         val calibration = others.indices.map { noise(anchor, others[it], fields[it], ceiling) }.minByOrNull { it.average } ?: error("No neighbour")
         val weights = others.indices.map { checkpoint(); weigh(anchor, others[it], fields[it], calibration) }
@@ -77,13 +105,22 @@ class BurstFusion(private val threads: Int) : AutoCloseable {
         val effective = 1 + weightTotal.toDouble() / ANCHOR_WEIGHT / anchor.u.size
         if (effective < MIN_EFFECTIVE_FRAMES) return BurstOutcome.UseOriginal(anchor, BurstFallback.NO_CONSISTENT_CONTENT)
         val luma = ShortArray(width * height)
-        val output = YuvFrame.allocate(width, height)
-        merge(anchor, others, fields, weights, calibration, luma, output)
+        val output = YuvFrame(width, height, ByteArray(width * height), ByteArray(width * height / 4), ByteArray(width * height / 4), if (finish == FinishSettings.NONE) luma else null)
+        for (n in others.indices) fit(fields[n], shifts[n], calibration.average)
+        merge(anchor, others, fields, shifts, weights, calibration, luma, output)
         checkpoint()
         val lift = finish(luma, output, finish, calibration, effective)
+        val result = if (rebuild == null) output else { checkpoint(); rebuild(rebuild, anchor, others, fields, shifts, weights, calibration, luma, output) }
         val motion = fields.maxOf { field -> field.dx.indices.maxOf { max(abs(field.dx[it]), abs(field.dy[it])) } }
-        return BurstOutcome.Fused(output, anchor, BurstReport(frames.size, anchorIndex, threads, effective,
+        return BurstOutcome.Fused(result, anchor, BurstReport(frames.size, anchorIndex, threads, effective,
             calibration.average, motion, lift, (System.nanoTime() - started) / 1_000_000))
+    }
+
+    /** Part of a single frame at another size, so that a burst which could not be merged still gives the requested picture. */
+    fun enlarge(frame: YuvFrame, area: Reconstruction): YuvFrame {
+        require(area.left + area.width <= frame.width && area.top + area.height <= frame.height)
+        val luma = ShortArray(frame.y.size) { (frame.y.at(it) * 16).toShort() }
+        return rebuild(area, frame, emptyList(), emptyList(), emptyList(), emptyList(), Noise(DoubleArray(16) { 2.0 }, DoubleArray(16) { 2.0 }, 2.0, 2.0), luma, frame)
     }
 
     private fun rows(count: Int, block: (Int, Int) -> Unit) {
@@ -303,7 +340,7 @@ class BurstFusion(private val threads: Int) : AutoCloseable {
     private fun ramp(value: Int, low: Int, high: Int) = when { value <= low -> ANCHOR_WEIGHT; value >= high -> 0; else -> ANCHOR_WEIGHT * (high - value) / (high - low) }
 
     /** Luma keeps four fractional bits, so averaging gains tonal precision that finishing can use. */
-    private fun merge(anchor: YuvFrame, others: List<YuvFrame>, fields: List<Field>, weights: List<ByteArray>, noise: Noise, luma: ShortArray, output: YuvFrame) {
+    private fun merge(anchor: YuvFrame, others: List<YuvFrame>, fields: List<Field>, shifts: List<Shift>, weights: List<ByteArray>, noise: Noise, luma: ShortArray, output: YuvFrame) {
         val w = anchor.width; val h = anchor.height; val cw = w / 2
         val limit = IntArray(256) { (noise.pixel[it * BINS / 256] * sqrt(2.0) * 4 + 1.5).toInt() }
         rows(h / 2) { start, end ->
@@ -316,9 +353,9 @@ class BurstFusion(private val threads: Int) : AutoCloseable {
                     for (n in others.indices) {
                         val field = fields[n]; val map = weights[n]; val data = others[n].y; val line = y / field.tile * field.columns
                         for (tx in 0 until field.columns) {
-                            val dx = field.dx[line + tx]; val rowB = (y + field.dy[line + tx]).coerceIn(0, h - 1) * w
+                            val fit = shifts[n].fit[line + tx]; val dx = field.dx[line + tx]; val rowB = (y + field.dy[line + tx]).coerceIn(0, h - 1) * w
                             for (x in tx * field.tile until min((tx + 1) * field.tile, w)) {
-                                val weight = map[cy * cw + (x shr 1)].toInt()
+                                val weight = map[cy * cw + (x shr 1)] * fit shr 4
                                 if (weight == 0) continue
                                 val value = data.at(rowB + (x + dx).coerceIn(0, w - 1)); val reference = anchor.y.at(row + x)
                                 if (abs(value - reference) > limit[reference]) continue
@@ -382,7 +419,136 @@ class BurstFusion(private val threads: Int) : AutoCloseable {
         return lift
     }
 
+    /** Slopes of the finest texture cannot be measured from neighbouring pixels, so movement is judged on a slightly softer picture. */
+    private fun smooth(frame: YuvFrame, into: ByteArray = ByteArray(frame.y.size)): ByteArray {
+        val w = frame.width; val h = frame.height; val y = frame.y
+        rows(h) { start, end -> val columns = IntArray(w); for (line in start until end) {
+            val up = max(0, line - 1) * w; val row = line * w; val down = min(h - 1, line + 1) * w
+            for (x in 0 until w) columns[x] = y.at(up + x) + 2 * y.at(row + x) + y.at(down + x)
+            into[row] = y[row]; into[row + w - 1] = y[row + w - 1]
+            for (x in 1 until w - 1) into[row + x] = (columns[x - 1] + 2 * columns[x] + columns[x + 1] + 8 shr 4).toByte()
+        } }
+        return into
+    }
+
+    /** The part of each tile's movement that whole pixels leave out, from the slope of the anchor's own edges. */
+    private class Shift(size: Int) {
+        val x = FloatArray(size); val y = FloatArray(size)
+        /** Mean squared slope of the tile. */ val texture = FloatArray(size)
+        /** 0..16: how well whole pixels of this tile may stand for the anchor's. */ val fit = IntArray(size)
+    }
+    /** Also corrects whole-pixel matches that noise or repeating texture pushed to a neighbour. */
+    private fun refine(anchor: ByteArray, other: ByteArray, w: Int, h: Int, field: Field): Shift {
+        val columns = field.columns; val lines = field.dx.size / columns; val result = Shift(field.dx.size); val cost = FloatArray(field.dx.size)
+        rows(lines) { start, end -> val found = Solution(); for (at in start * columns until end * columns) {
+            solve(anchor, other, w, h, at % columns, at / columns, field.dx[at], field.dy[at], found); keep(at, field, result, cost, found)
+        } }
+        // Repeating texture matches itself one period away. The hand moves neighbouring tiles alike, so their middle value is tried too.
+        val x = FloatArray(field.dx.size) { field.dx[it] + result.x[it] }; val y = FloatArray(field.dx.size) { field.dy[it] + result.y[it] }
+        rows(lines) { start, end -> val found = Solution(); val nearX = FloatArray(25); val nearY = FloatArray(25)
+            for (at in start * columns until end * columns) { val tx = at % columns; val ty = at / columns; var n = 0
+                for (j in max(0, ty - 2)..min(lines - 1, ty + 2)) for (i in max(0, tx - 2)..min(columns - 1, tx + 2)) { nearX[n] = x[j * columns + i]; nearY[n++] = y[j * columns + i] }
+                nearX.sort(0, n); nearY.sort(0, n); val mx = nearX[n / 2]; val my = nearY[n / 2]
+                if (abs(mx - x[at]) < 0.25f && abs(my - y[at]) < 0.25f) continue
+                solve(anchor, other, w, h, tx, ty, Math.round(mx), Math.round(my), found)
+                if (found.cost <= cost[at] * 1.05f) keep(at, field, result, cost, found)
+            }
+        }
+        return result
+    }
+    private class Solution { var dx = 0; var dy = 0; var x = 0f; var y = 0f; var texture = 0f; var cost = 0f }
+    private fun keep(at: Int, field: Field, shift: Shift, cost: FloatArray, found: Solution) {
+        field.dx[at] = found.dx; field.dy[at] = found.dy; shift.x[at] = found.x; shift.y[at] = found.y; shift.texture[at] = found.texture; cost[at] = found.cost
+    }
+    private fun solve(anchor: ByteArray, other: ByteArray, w: Int, h: Int, tx: Int, ty: Int, startX: Int, startY: Int, into: Solution) {
+        var dx = startX; var dy = startY
+        for (attempt in 0..3) {
+            // A window wider than the tile steadies the estimate; its neighbours move almost alike.
+            val x0 = max(1 + max(0, -dx), tx * TILE - TILE / 4); val x1 = min(w - 1 - max(0, dx), (tx + 1) * TILE + TILE / 4)
+            val y0 = max(1 + max(0, -dy), ty * TILE - TILE / 4); val y1 = min(h - 1 - max(0, dy), (ty + 1) * TILE + TILE / 4)
+            var xx = 0; var xy = 0; var yy = 0; var bx = 0; var by = 0; var square = 0; var count = 1
+            for (y in y0 until y1 step 2) { val a = y * w; val b = (y + dy) * w + dx
+                for (x in x0 until x1) {
+                    val difference = (other.at(b + x) - anchor.at(a + x)).coerceIn(-60, 60)
+                    // Slopes of both pictures together keep noise from pulling the estimate towards zero.
+                    val gx = anchor.at(a + x + 1) - anchor.at(a + x - 1) + other.at(b + x + 1) - other.at(b + x - 1) shr 1
+                    val gy = anchor.at(a + x + w) - anchor.at(a + x - w) + other.at(b + x + w) - other.at(b + x - w) shr 1
+                    xx += gx * gx; xy += gx * gy; yy += gy * gy; bx -= gx * difference; by -= gy * difference; square += difference * difference; count++
+                } }
+            // Along a single straight edge only the movement across it can be known, so the other direction is damped.
+            val damp = (xx + yy) * 0.01 + 1; val a = (xx + damp) / 4; val d = (yy + damp) / 4; val c = xy / 4.0; val determinant = a * d - c * c
+            val mx = ((d * bx / 2 - c * by / 2) / determinant).coerceIn(-1.4, 1.4); val my = ((a * by / 2 - c * bx / 2) / determinant).coerceIn(-1.4, 1.4)
+            val wholeX = Math.round(mx).toInt(); val wholeY = Math.round(my).toInt()
+            if (attempt < 3 && (wholeX != 0 || wholeY != 0) && abs(dx + wholeX - startX) <= 2 && abs(dy + wholeY - startY) <= 2) { dx += wholeX; dy += wholeY; continue }
+            into.dx = dx; into.dy = dy; into.x = mx.coerceIn(-0.6, 0.6).toFloat(); into.y = my.coerceIn(-0.6, 0.6).toFloat()
+            into.texture = ((xx + yy) / 4.0 / count).toFloat(); into.cost = (max(0.0, square - (mx * bx + my * by) / 2) / count).toFloat(); return
+        }
+    }
+    /** Smooth areas take every frame. Fine texture would be blurred by samples half a pixel away, so those count less. */
+    private fun fit(field: Field, shift: Shift, sigma: Double) {
+        for (at in field.dx.indices) {
+            val texture = ((shift.texture[at] / (sigma * sigma * 0.06 + 0.05) - 2) / 4).coerceIn(0.0, 1.0)
+            val distance = shift.x[at] * shift.x[at] + shift.y[at] * shift.y[at]
+            shift.fit[at] = Math.round(ANCHOR_WEIGHT * (1 - texture * (1 - kotlin.math.exp(-distance / (2 * 0.3 * 0.3))))).toInt()
+        }
+    }
+
+    /**
+     * Rebuilds part of the picture on a finer grid. An unsteady hand shifts every frame by a different fraction of a
+     * pixel, so together the frames have sampled places that no single frame has. Each output pixel collects the
+     * samples that really fell next to it; the enlarged fusion result fills in where there are none and
+     * bounds what a sample may say.
+     */
+    private fun rebuild(area: Reconstruction, anchor: YuvFrame, others: List<YuvFrame>, fields: List<Field>, shifts: List<Shift>, weights: List<ByteArray>, noise: Noise, merged: ShortArray, colour: YuvFrame): YuvFrame {
+        val w = anchor.width; val h = anchor.height; val ow = area.outputWidth; val oh = area.outputHeight
+        val sx = area.width.toFloat() / ow; val sy = area.height.toFloat() / oh
+        val fine = ShortArray(ow * oh); val result = YuvFrame(ow, oh, ByteArray(ow * oh), ByteArray(ow * oh / 4), ByteArray(ow * oh / 4), fine)
+        // A sample's say falls with its distance from the output pixel's centre, in 1/64 pixel steps.
+        val near = FloatArray(65) { val d = it / 64f; kotlin.math.exp(-d * d / (2 * 0.3f * 0.3f)) }
+        val tolerance = FloatArray(16) { ((noise.pixel[it] * 2.5 + 1.5) * 16).toFloat() }
+        fun cubic(t: Float) = floatArrayOf(((-0.5f * t + 1f) * t - 0.5f) * t, (1.5f * t - 2.5f) * t * t + 1f, ((-1.5f * t + 2f) * t + 0.5f) * t, (0.5f * t - 0.5f) * t * t)
+        val columnAt = IntArray(ow); val columnPart = Array(ow) { x -> val p = (x + 0.5f) * sx - 0.5f + area.left; val i = kotlin.math.floor(p).toInt(); columnAt[x] = i; cubic(p - i) }
+        rows(oh) { start, end ->
+            val base = FloatArray(ow); val sum = FloatArray(ow); val total = FloatArray(ow); val slack = FloatArray(ow); val lines = FloatArray(w)
+            for (y in start until end) {
+                val py = (y + 0.5f) * sy - 0.5f + area.top; val iy = kotlin.math.floor(py).toInt(); val cy = cubic(py - iy)
+                val from = (area.left - 3).coerceAtLeast(0); val until = (area.left + area.width + 3).coerceAtMost(w)
+                for (x in from until until) { var v = 0f; for (k in 0..3) v += cy[k] * merged[(iy - 1 + k).coerceIn(0, h - 1) * w + x]; lines[x] = v }
+                for (x in 0 until ow) { val i = columnAt[x]; val c = columnPart[x]
+                    val a = lines[(i - 1).coerceIn(0, w - 1)]; val b = lines[i.coerceIn(0, w - 1)]; val d = lines[(i + 1).coerceIn(0, w - 1)]; val e = lines[(i + 2).coerceIn(0, w - 1)]
+                    val value = c[0] * a + c[1] * b + c[2] * d + c[3] * e; base[x] = value; sum[x] = value * BASE_WEIGHT; total[x] = BASE_WEIGHT
+                    val top = merged[iy.coerceIn(0, h - 1) * w + i.coerceIn(0, w - 1)]; val below = merged[(iy + 1).coerceIn(0, h - 1) * w + i.coerceIn(0, w - 1)]
+                    // Near an edge a sample between two pixels may differ from both, up to the size of the step.
+                    slack[x] = tolerance[(value / 256).toInt().coerceIn(0, 15)] + 0.8f * (abs(b - d) + abs(top - below)) }
+                for (n in -1 until others.size) {
+                    val data = if (n < 0) anchor.y else others[n].y; val field = if (n < 0) null else fields[n]; val map = if (n < 0) null else weights[n]; val shift = if (n < 0) null else shifts[n]
+                    val ay = py.toInt().coerceIn(0, h - 1); val tileRow = ay / TILE * (field?.columns ?: 0); val mapRow = ay / 2 * (w / 2)
+                    for (x in 0 until ow) {
+                        val px = (x + 0.5f) * sx - 0.5f + area.left; val ax = px.toInt().coerceIn(0, w - 1)
+                        var qx = px; var qy = py; var trust = 1f
+                        if (field != null) { trust = map!![mapRow + ax / 2] * (1f / ANCHOR_WEIGHT); if (trust == 0f) continue
+                            val at = tileRow + ax / TILE; qx += field.dx[at] + shift!!.x[at]; qy += field.dy[at] + shift.y[at] }
+                        val ix = (qx + 0.5f).toInt(); val jy = (qy + 0.5f).toInt(); if (qx < 0 || qy < 0 || ix >= w || jy >= h) continue
+                        val value = data.at(jy * w + ix) * 16f; if (abs(value - base[x]) > slack[x]) continue
+                        val weight = trust * near[(abs(ix - qx) * 64).toInt()] * near[(abs(jy - qy) * 64).toInt()]
+                        sum[x] += value * weight; total[x] += weight
+                    }
+                }
+                val row = y * ow
+                for (x in 0 until ow) { val v = (sum[x] / total[x] + 0.5f).toInt().coerceIn(0, MAX_LUMA); fine[row + x] = v.toShort(); result.y[row + x] = ((v + 8) shr 4).coerceAtMost(255).toByte() }
+                if (y % 2 == 0) { val cw = w / 2; val ch = h / 2; val oc = ow / 2
+                    val qy = ((y / 2 + 0.5f) * sy - 0.5f + area.top / 2f).coerceIn(0f, ch - 1f); val c0 = qy.toInt(); val c1 = min(ch - 1, c0 + 1); val ty = qy - c0
+                    for (x in 0 until oc) { val qx = ((x + 0.5f) * sx - 0.5f + area.left / 2f).coerceIn(0f, cw - 1f); val x0 = qx.toInt(); val x1 = min(cw - 1, x0 + 1); val tx = qx - x0
+                        fun mix(p: ByteArray): Byte { val a = p.at(c0 * cw + x0) * (1 - tx) + p.at(c0 * cw + x1) * tx; val b = p.at(c1 * cw + x0) * (1 - tx) + p.at(c1 * cw + x1) * tx; return (a * (1 - ty) + b * ty + 0.5f).toInt().toByte() }
+                        result.u[y / 2 * oc + x] = mix(colour.u); result.v[y / 2 * oc + x] = mix(colour.v) } }
+            }
+        }
+        return result
+    }
+
     private companion object {
+        /** How much the enlarged fusion result counts against one perfectly placed sample. */
+        const val BASE_WEIGHT = 0.4f
         const val TILE = 32
         const val BINS = 16
         const val ANCHOR_WEIGHT = 16

@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.precisioncam.app.R
 
-enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON, ARCHIVE, INFO, SUN, CLOSE, PAUSE, PLAY, TORCH, TIMER, SHARE }
+enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON, ARCHIVE, INFO, SUN, CLOSE, PAUSE, PLAY, TORCH, TIMER, SHARE, ADJUST }
 
 /** Small vector strokes, no icon font or bitmap assets. Labels live on the accessible parent. */
 @Composable fun CamIcon(glyph: CameraGlyph, modifier: Modifier = Modifier, color: Color = CamColors.Ink) {
@@ -75,6 +75,7 @@ enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON,
             }
             CameraGlyph.TIMER -> { drawCircle(color, 8 * unit, point(12f, 14f), style = Stroke(1.8f * unit)); line(9f, 2f, 15f, 2f); line(12f, 14f, 12f, 9f); line(12f, 14f, 15f, 14f) }
             CameraGlyph.SHARE -> { line(12f, 3f, 12f, 15f); line(8f, 7f, 12f, 3f); line(12f, 3f, 16f, 7f); line(6f, 11f, 6f, 20f); line(6f, 20f, 18f, 20f); line(18f, 20f, 18f, 11f) }
+            CameraGlyph.ADJUST -> { for ((y, knob) in listOf(6f to 15f, 12f to 8f, 18f to 13f)) { line(4f, y, 20f, y); drawCircle(color, 2.6f * unit, point(knob, y)) } }
             CameraGlyph.CLOSE -> { line(6f, 6f, 18f, 18f); line(6f, 18f, 18f, 6f) }
             CameraGlyph.PAUSE -> { line(8f, 5f, 8f, 19f); line(16f, 5f, 16f, 19f) }
             CameraGlyph.PLAY -> {
@@ -95,7 +96,7 @@ enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON,
 }
 
 @Composable fun CaptureDeck(landscape: Boolean, interactive: Boolean, busy: Boolean, saving: Boolean,
-    hasMedia: Boolean, retained: Boolean, thumbnail: Bitmap?, cameras: Int, counting: Boolean, improving: Float?,
+    hasMedia: Boolean, retained: Boolean, thumbnail: Bitmap?, cameras: Int, counting: Boolean, improving: Float?, queueing: Boolean,
     shutter: () -> Unit, review: () -> Unit, switch: () -> Unit) {
     var turns by remember { mutableIntStateOf(0) }
     val angle by animateFloatAsState(turns * 180f, label = "Camera switch")
@@ -119,10 +120,10 @@ enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON,
     }
     if (landscape) Column(Modifier.width(104.dp).fillMaxHeight().background(CamColors.Base).padding(vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
-        swap(); Shutter(interactive || counting, busy, counting, shutter); gallery()
+        swap(); Shutter(interactive || counting || queueing, busy && !queueing, counting, shutter); gallery()
     } else Column(Modifier.fillMaxWidth().background(CamColors.Base), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().height(96.dp).padding(horizontal = 28.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween) { gallery(); Shutter(interactive || counting, busy, counting, shutter); swap() }
+            horizontalArrangement = Arrangement.SpaceBetween) { gallery(); Shutter(interactive || counting || queueing, busy && !queueing, counting, shutter); swap() }
     }
 }
 

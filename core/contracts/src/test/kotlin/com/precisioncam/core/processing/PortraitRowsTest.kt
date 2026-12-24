@@ -1,0 +1,43 @@
+package com.precisioncam.core.processing
+
+import org.junit.Assert.*
+import org.junit.Test
+import kotlin.math.abs
+import kotlin.math.hypot
+
+class PortraitRowsTest {
+    private class Rows(override val width: Int, override val height: Int, val pixels: IntArray) : PixelRows {
+        override fun read(top: Int, rows: Int, into: IntArray) { pixels.copyInto(into, 0, top * width, (top + rows) * width) }
+    }
+    private fun grey(v: Int) = (255 shl 24) or (v shl 16) or (v shl 8) or v
+    /** A bright textured disc stands for the person before a finely striped wall. */
+    private fun scene(w: Int, h: Int) = Rows(w, h, IntArray(w * h) { i -> val x = i % w; val y = i / w
+        if (hypot(x - w / 2.0, y - h / 2.0) < h / 4.0) grey(200 + (x + y) % 2 * 20) else grey(if (x / 4 % 2 == 0) 40 else 110) })
+    @Test fun thePersonStaysSharpAndOnlyTheBackgroundIsBlurred() {
+        val source = scene(1200, 900); val small = source.reduced(600)
+        val outline = FloatArray(small.pixels.size) { i -> if (hypot(i % small.width - small.width / 2.0, i / small.width - small.height / 2.0) < small.height / 4.0 + 3) 1f else 0f }
+        val rows = PortraitRows(source, small, outline, 1f) { count, block -> block(0, count) }
+        val out = IntArray(1200 * 900); rows.read(0, 900, out)
+        for (y in 440 until 460) for (x in 500 until 700) assertEquals(source.pixels[y * 1200 + x], out[y * 1200 + x])
+        val wall = (100 until 200).map { out[120 * 1200 + it] and 255 }
+        assertTrue("Stripes disappear: ${wall.min()}..${wall.max()}", wall.max() - wall.min() < 12)
+        assertTrue("In linear light the mean is brighter than the mean of the values", wall.average() > 76)
+        // Just outside the person the wall must not take on the person's brightness.
+        assertTrue("No glow", (out[450 * 1200 + 600 + 225 + 14] and 255) < 125)
+        // Any band equals the same rows of the whole picture.
+        val band = IntArray(1200 * 50); rows.read(333, 50, band); for (i in band.indices) assertEquals(out[333 * 1200 + i], band[i])
+    }
+    @Test fun aPictureWithoutPeopleIsNotAPortrait() = assertNull(PortraitRows.of(scene(400, 300).let { s -> Rows(400, 300, IntArray(120_000) { grey(if (it % 400 / 16 % 2 == 0) 60 else 90) }) }, 90))
+    /** The outline must land on the same place whichever way the phone was held. */
+    @Test fun theOutlineTurnsWithThePicture() {
+        val upright = drawnPerson(480, 640); val a = PortraitRows.of(upright, 0) ?: return fail("Nobody found")
+        val lying = Rows(640, 480, IntArray(640 * 480) { i -> val x = i % 640; val y = i / 640; upright.pixels[x * 480 + (479 - y)] })
+        val b = PortraitRows.of(lying, 90) ?: return fail("Nobody found when lying")
+        var difference = 0.0; for (y in 0 until 640) for (x in 0 until 480) difference += abs(a.person[y * 480 + x] - b.person[(479 - x) * 640 + y])
+        assertTrue("Mean difference ${difference / 307_200}", difference / 307_200 < 0.03)
+    }
+    private fun drawnPerson(w: Int, h: Int) = Rows(w, h, IntArray(w * h) { i -> val x = i % w - w / 2.0; val y = (i / w).toDouble()
+        val face = hypot(x / 70, (y - 220) / 92) < 1; val hair = hypot(x / 84, (y - 200) / 108) < 1; val body = y > 330 && abs(x) < 60 + (y - 330) * 0.7 && abs(x) < 170; val neck = abs(x) < 34 && y in 290.0..345.0
+        val eye = hypot((abs(x) - 27) / 11, (y - 205) / 6) < 1; val mouth = hypot(x / 24, (y - 262) / 7) < 1
+        when { eye -> 0xff30241e.toInt(); face && mouth -> 0xffb05a50.toInt(); face && y > 160 || neck -> 0xffd8a585.toInt(); hair -> 0xff3a2820.toInt(); body -> 0xff33507c.toInt(); else -> 0xffb9c4bb.toInt() } })
+}
