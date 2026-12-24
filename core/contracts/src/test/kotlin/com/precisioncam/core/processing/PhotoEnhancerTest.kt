@@ -83,6 +83,10 @@ class PhotoEnhancerTest {
         println("room ${mean(100)} near edge ${mean(392)}, window ${mean(700)} near edge ${mean(408)}")
         assertTrue("Shadows open", mean(100) > 29 * 1.35); assertTrue("Highlights recover", mean(700) < 239)
         assertEquals("No halo in the dark side", mean(100), mean(392), 6.0); assertEquals("No halo in the bright side", mean(700), mean(408), 6.0)
+        val strong = decode(enhance(scene, look = PhotoLook(detail = 0f, clarity = 0.8f, vibrance = 0f)).first)
+        fun edge(x: Int): Double = (100 until 500).sumOf { strong.getRGB(x, it) and 255 } / 400.0
+        println("room clarity ${edge(100)} near edge ${edge(392)}, window ${edge(700)} near edge ${edge(408)}")
+        assertEquals("Clarity draws no glow in the dark", edge(100), edge(392), 7.0); assertEquals("Clarity draws no glow in the light", edge(700), edge(408), 7.0)
     }
     @Test fun aColourCastIsReducedButAColouredSceneIsNot() {
         fun flat(r: Int, g: Int, b: Int) = Picture(320, 240, IntArray(76_800) { i -> val k = 0.6 + 0.4 * ((i % 320) / 320.0); (255 shl 24) or ((r * k).toInt() shl 16) or ((g * k).toInt() shl 8) or (b * k).toInt() })

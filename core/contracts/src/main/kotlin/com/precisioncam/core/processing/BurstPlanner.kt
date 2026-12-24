@@ -12,25 +12,29 @@ data class BurstPlan(val size: PhotoDimensions, val frames: Int, val threads: In
 /** Spends the available processor on more frames and pixels, within live memory, time and temperature limits. */
 object BurstPlanner {
     const val MAX_FRAMES = 12
-    /** All live arrays: frames, weights, pyramids, 16-bit luma and the output. */
-    fun peakBytes(pixels: Long, frames: Int): Long = pixels * (7L * frames + 20) / 4
+    /** Longest work after a Maximum photo. It runs in the background, but the next burst waits for it. */
+    const val MAXIMUM_MILLIS = 8_000L
+    /** All live arrays: frames, weights, pyramids, softened copies, 16-bit luma, the output, and a larger rebuilt picture. */
+    fun peakBytes(pixels: Long, frames: Int, rebuiltPixels: Long = 0): Long = pixels * (7L * frames + 28) / 4 + rebuiltPixels * 7 / 2
 
     fun threads(device: BurstDevice): Int {
         val usable = if (device.cores <= 2) device.cores else device.cores - 1 // Leave one for the viewfinder.
         return if (device.thermal == ThermalState.MODERATE) maxOf(1, usable / 2) else usable.coerceAtMost(8)
     }
-    /** Null means that the ordinary single photograph is the right choice. */
-    fun plan(device: BurstDevice, profile: PhotoProfile, available: List<PhotoDimensions>): BurstPlan? {
+    /** Frames that are worth taking. Bright scenes have little noise to average away, so fewer frames give the same picture sooner. */
+    fun usefulFrames(iso: Int?): Int = when { iso == null -> 8; iso <= 125 -> 6; iso <= 400 -> 8; else -> MAX_FRAMES }
+    /** Null means that the ordinary single photograph is the right choice. [most] bounds the frames and [budget] the time; [rebuiltPixels] is the size of a larger picture made from them. */
+    fun plan(device: BurstDevice, profile: PhotoProfile, available: List<PhotoDimensions>, most: Int = MAX_FRAMES, budget: Long = MAXIMUM_MILLIS, rebuiltPixels: Long = 0): BurstPlan? {
         if (profile == PhotoProfile.NATURAL || device.thermal == ThermalState.SEVERE || device.thermal == ThermalState.CRITICAL) return null
         val maximum = profile == PhotoProfile.MAXIMUM_QUALITY
-        var millis = if (maximum) 12_000.0 else 4_000.0
+        var millis = if (maximum) budget.toDouble() else 4_000.0
         if (device.thermal == ThermalState.MODERATE || device.thermal == ThermalState.UNKNOWN) millis /= 2
         val memory = device.freeHeapBytes / 10 * 7
         val wanted = if (maximum) 4 else 3
         fun candidate(size: PhotoDimensions): BurstPlan? {
-            var frames = if (maximum) MAX_FRAMES else 8
-            while (frames >= 2 && (peakBytes(size.pixels, frames) > memory || estimate(device, size, frames) > millis)) frames--
-            return if (frames < 2) null else BurstPlan(size, frames, threads(device), estimate(device, size, frames).toLong(), peakBytes(size.pixels, frames))
+            var frames = if (maximum) minOf(most, MAX_FRAMES) else 8
+            while (frames >= 2 && (peakBytes(size.pixels, frames, rebuiltPixels) > memory || estimate(device, size, frames) > millis)) frames--
+            return if (frames < 2) null else BurstPlan(size, frames, threads(device), estimate(device, size, frames).toLong(), peakBytes(size.pixels, frames, rebuiltPixels))
         }
         val candidates = available.distinct().sortedByDescending { it.pixels }.mapNotNull(::candidate)
         // Prefer resolution once enough frames fit; otherwise the largest noise reduction that does.

@@ -24,8 +24,9 @@ class CameraModeTest {
     private fun rejects(s: CameraState, mode: CameraMode) = assertTrue(CameraReducer.reduce(s, CameraEvent.ModeRequested(mode)) is CameraTransition.Rejected)
     @Test fun `all thirteen identities remain explicit and only real modes enter`() {
         assertEquals(13, ModeCatalog.modes.size)
-        assertEquals(setOf(CameraMode.PHOTO, CameraMode.VIDEO), ModeCatalog.modes.filter { it.implementation == ModeImplementation.IMPLEMENTED }.map { it.identity }.toSet())
-        rejects(active(), CameraMode.NIGHT); rejects(active(), CameraMode.RAW_DNG)
+        assertEquals(setOf(CameraMode.PHOTO, CameraMode.PORTRAIT, CameraMode.VIDEO, CameraMode.PRO_PHOTO, CameraMode.NIGHT), ModeCatalog.modes.filter { it.implementation == ModeImplementation.IMPLEMENTED }.map { it.identity }.toSet())
+        // Scenes use the photo session; only a change of session is a transition.
+        rejects(active(), CameraMode.NIGHT); rejects(active(CameraMode.VIDEO), CameraMode.PORTRAIT); rejects(active(), CameraMode.RAW_DNG)
     }
     @Test fun `mode transition invalidates evidence and cannot manufacture ready state`() {
         val transition = CameraReducer.reduce(active(), CameraEvent.ModeRequested(CameraMode.VIDEO)) as CameraTransition.Accepted

@@ -14,25 +14,28 @@ interface PixelRows {
     val width: Int
     val height: Int
     fun read(top: Int, rows: Int, into: IntArray)
-    /** A small version of the whole picture. Sources that can make one faster than by reading rows should override this. */
-    fun overview(): Overview {
-        val shrink = max(1, (max(width, height) + Overview.SIDE - 1) / Overview.SIDE); val w = max(1, width / shrink); val h = max(1, height / shrink)
-        val row = IntArray(width * min(shrink, 4)); val pixels = IntArray(w * h)
-        for (y in 0 until h) {
-            // Four rows per line are enough to average the noise away.
-            val rows = min(shrink, 4); read(y * shrink + (shrink - rows) / 2, rows, row)
+    /** The rows as the sensor gave them, for judging noise. Differs from [read] only where a source has changed the picture. */
+    fun measure(top: Int, rows: Int, into: IntArray) = read(top, rows, into)
+    /** The whole picture averaged down by a whole number, with its long side at most [side]. */
+    fun reduced(side: Int): Reduced {
+        val shrink = max(1, (max(width, height) + side - 1) / side); val w = max(1, width / shrink); val h = max(1, height / shrink)
+        val out = IntArray(w * h); val lines = IntArray(width * min(shrink, 4))
+        for (y in 0 until h) { val rows = min(shrink, 4); read(y * shrink + (shrink - rows) / 2, rows, lines)
             for (x in 0 until w) { var r = 0; var g = 0; var b = 0; val n = rows * shrink
-                for (j in 0 until rows) for (i in 0 until shrink) { val p = row[j * width + x * shrink + i]; r += p shr 16 and 255; g += p shr 8 and 255; b += p and 255 }
-                pixels[y * w + x] = (r / n shl 16) or (g / n shl 8) or (b / n) }
-        }
-        return Overview.of(w, h, pixels)
+                for (j in 0 until rows) for (i in 0 until shrink) { val p = lines[j * width + x * shrink + i]; r += p shr 16 and 255; g += p shr 8 and 255; b += p and 255 }
+                out[y * w + x] = (255 shl 24) or (r / n shl 16) or (g / n shl 8) or (b / n) } }
+        return Reduced(w, h, out)
     }
+    /** A small version of the whole picture. Sources that can make one faster than by reading rows should override this. */
+    fun overview(): Overview = reduced(Overview.SIDE).let { Overview.of(it.width, it.height, it.pixels) }
 }
+class Reduced(val width: Int, val height: Int, val pixels: IntArray)
 /** YCbCr rows with chroma at half size, for sources that already have them. [top] is always even. */
 interface PlanarRows {
     val width: Int
     val height: Int
     fun read(top: Int, rows: Int, luma: FloatArray, blue: FloatArray, red: FloatArray, parallel: (Int, (Int, Int) -> Unit) -> Unit)
+    fun measure(top: Int, rows: Int, luma: FloatArray, blue: FloatArray, red: FloatArray, parallel: (Int, (Int, Int) -> Unit) -> Unit) = read(top, rows, luma, blue, red, parallel)
     fun overview(): Overview
 }
 data class EnhanceReport(val width: Int, val height: Int, val threads: Int, val fineNoise: Double, val coarseNoise: Double,
@@ -68,9 +71,11 @@ class PhotoEnhancer(private val threads: Int, private val stripPixels: Int = 8_0
         override val width = source.width; override val height = source.height
         private var pixels = IntArray(0)
         override fun overview() = source.overview()
-        override fun read(top: Int, rows: Int, luma: FloatArray, blue: FloatArray, red: FloatArray, parallel: (Int, (Int, Int) -> Unit) -> Unit) {
+        override fun read(top: Int, rows: Int, luma: FloatArray, blue: FloatArray, red: FloatArray, parallel: (Int, (Int, Int) -> Unit) -> Unit) = convert(rows, luma, blue, red, parallel) { source.read(top, rows, it) }
+        override fun measure(top: Int, rows: Int, luma: FloatArray, blue: FloatArray, red: FloatArray, parallel: (Int, (Int, Int) -> Unit) -> Unit) = convert(rows, luma, blue, red, parallel) { source.measure(top, rows, it) }
+        private fun convert(rows: Int, luma: FloatArray, blue: FloatArray, red: FloatArray, parallel: (Int, (Int, Int) -> Unit) -> Unit, fill: (IntArray) -> Unit) {
             if (pixels.size < width * rows) pixels = IntArray(width * rows)
-            source.read(top, rows, pixels); val data = pixels; val half = (width + 1) / 2
+            fill(pixels); val data = pixels; val half = (width + 1) / 2
             parallel((rows + 1) / 2) { start, end -> for (line in start until end) {
                 val a = line * 2 * width; val b = min(line * 2 + 1, rows - 1) * width
                 for (row in intArrayOf(a, b)) for (x in 0 until width) { val p = data[row + x]; luma[row + x] = 0.299f * (p shr 16 and 255) + 0.587f * (p shr 8 and 255) + 0.114f * (p and 255) }
@@ -94,7 +99,7 @@ class PhotoEnhancer(private val threads: Int, private val stripPixels: Int = 8_0
         val probe = min(height, min(rows + 2 * MARGIN, 128))
         for (part in listOf(0.15, 0.4, 0.65, 0.9)) {
             checkpoint()
-            load(source, strip, ((height - probe) * part).toInt() and 1.inv(), probe)
+            source.measure(((height - probe) * part).toInt() and 1.inv(), probe, strip.luma, strip.chroma[0], strip.chroma[1], ::rows)
             for (plane in 0..2) {
                 val w = if (plane == 0) width else half; val h = if (plane == 0) probe else (probe + 1) / 2
                 (if (plane == 0) strip.luma else strip.chroma[plane - 1]).copyInto(strip.current, 0, 0, w * h)
@@ -190,7 +195,9 @@ class PhotoEnhancer(private val threads: Int, private val stripPixels: Int = 8_0
                 val fromCentre = (from + y + 0.5f) / height - 0.5f
                 for (x in 0 until width) {
                     val value = strip.clean[row + x] + strip.current[row + x]; val base = slopes[x] * value + offsets[x]
-                    var result = tone.level(base) + (value - base) * tone.detail(base) * (1 + look.clarity)
+                    // Beside a strong edge the slope is close to one, and more contrast there would only draw a glow along it.
+                    val texture = 1 - slopes[x] * slopes[x]; val boost = tone.detail(base) * (1 + look.clarity)
+                    var result = tone.level(base) + (value - base) * (if (boost > 1) 1 + (boost - 1) * texture else boost)
                     if (look.vignette != 0f) { val across = (x + 0.5f) / width - 0.5f; result *= 1 - look.vignette * 1.6f * (across * across + fromCentre * fromCentre) }
                     strip.scratch[row + x] = value; strip.clean[row + x] = result.coerceIn(0f, 255f)
                 }
@@ -222,8 +229,8 @@ class PhotoEnhancer(private val threads: Int, private val stripPixels: Int = 8_0
         const val MARGIN = 48
         const val SCALES = 3
         /** Digital zoom and the phone's own smoothing move noise to coarser scales, so each scale is measured and cleaned. */
-        val LUMA_FLOOR = floatArrayOf(1.9f, 1.7f, 1.5f)
+        val LUMA_FLOOR = floatArrayOf(1.6f, 1.4f, 1.2f)
         val CHROMA_FLOOR = floatArrayOf(3.4f, 3.2f, 2.8f)
-        val DETAIL = floatArrayOf(0.7f, 0.4f, 0.12f)
+        val DETAIL = floatArrayOf(0.55f, 0.35f, 0.12f)
     }
 }

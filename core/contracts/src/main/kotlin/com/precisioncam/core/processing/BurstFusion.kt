@@ -116,6 +116,13 @@ class BurstFusion(private val threads: Int) : AutoCloseable {
             calibration.average, motion, lift, (System.nanoTime() - started) / 1_000_000))
     }
 
+    /** Part of a single frame at another size, so that a burst which could not be merged still gives the requested picture. */
+    fun enlarge(frame: YuvFrame, area: Reconstruction): YuvFrame {
+        require(area.left + area.width <= frame.width && area.top + area.height <= frame.height)
+        val luma = ShortArray(frame.y.size) { (frame.y.at(it) * 16).toShort() }
+        return rebuild(area, frame, emptyList(), emptyList(), emptyList(), emptyList(), Noise(DoubleArray(16) { 2.0 }, DoubleArray(16) { 2.0 }, 2.0, 2.0), luma, frame)
+    }
+
     private fun rows(count: Int, block: (Int, Int) -> Unit) {
         val workers = pool
         if (workers == null || count < threads * 2) { block(0, count); return }
