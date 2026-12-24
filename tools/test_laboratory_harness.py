@@ -4,6 +4,24 @@ import json
 
 
 class LaboratoryHarnessTest(unittest.TestCase):
+    def test_native_faults_are_counted_without_retaining_log_text(self):
+        from run_android_laboratories import native_faults
+        log=("E/EmulatedCamera_FakeCamera3( 1697): processCaptureRequest: Request 151: Sensor sync timed out after 10000 ms\n"
+             "E/Camera3-Device( 1773): Camera 0: sendRequestsBatch: RequestThread: Unable to submit capture request 151 to HAL device: Function not implemented (-38)\n"
+             "E/Other( 1): Sensor sync timed out\n")
+        self.assertEqual({'emulator_sensor_sync_timeouts':1,'hal_request_rejections':1},native_faults(log))
+        self.assertEqual({'emulator_sensor_sync_timeouts':0,'hal_request_rejections':0},native_faults(''))
+
+    def test_failure_digest_explains_failures_and_deadlines_without_changing_status(self):
+        from run_android_laboratories import failure_digest
+        issue=[{'point':'NATIVE_ERROR','native_error_code':4}]
+        failed={'status':'FAIL','tests':[{'test':'x','status':'FAIL','last_test_step':'portrait:video_bind','runtime_at_failure':{'preview':'ERROR','video_error':'NONE','binding_issues':issue}}]}
+        digest=failure_digest(failed)
+        self.assertEqual(('test failure','portrait:video_bind','ERROR',issue),(digest['reason'],digest['last_test_step'],digest['preview'],digest['binding_issues']))
+        self.assertEqual('FAIL',failed['status'])
+        blocked=failure_digest({'status':'BLOCKED','tests':[],'reason':'instrumentation deadline','last_test_step':'landscape:resume','runtime_at_deadline':{'preview':'ACTIVE'}})
+        self.assertEqual(('instrumentation deadline','landscape:resume','ACTIVE'),(blocked['reason'],blocked['last_test_step'],blocked['preview']))
+
     def test_zoom_diagnostics_only_retain_bounded_numeric_aggregates(self):
         from run_android_laboratories import controlled_zoom
         latency=dict(samples=2,median_ms=1.0,p95_ms=3.0,worst_ms=3.0)

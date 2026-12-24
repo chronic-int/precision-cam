@@ -12,7 +12,7 @@ internal object EmulatedUiEvidence {
         check(Build.HARDWARE in setOf("ranchu", "goldfish")) { "UI evidence requires the disposable emulator" }
         require(name.matches(Regex("[a-z-]{1,64}")))
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        instrumentation.waitForIdleSync()
+        UiSettle.briefly()
         Thread.sleep(150) // Allow the acknowledged state to reach the next Compose draw.
         check(instrumentation.uiAutomation.rootInActiveWindow?.packageName?.toString() == instrumentation.targetContext.packageName) {
             "A system/foreign window obstructs the test; do not retain it as successful UI evidence"

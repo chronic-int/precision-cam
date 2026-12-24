@@ -226,6 +226,29 @@ def ui_capture_allowed(ci, avd, source, phase, storage_only):
 STABILITY_CASE = 'carouselCapsuleRecordingAndSheetsStayTruthfulInBothOrientations'
 
 
+NATIVE_FAULTS = {
+    # The emulator's own fake camera stalled; its HAL then rejects the request and
+    # Camera3 marks the device as failed before the app is told anything.
+    'emulator_sensor_sync_timeouts': re.compile(r'EmulatedCamera_FakeCamera3.*Sensor sync timed out'),
+    'hal_request_rejections': re.compile(r'Camera3-Device.*Unable to submit capture request'),
+}
+
+
+def native_faults(log):
+    """Counts only. They explain a failure and never turn it into a pass or a skip."""
+    return {name: sum(bool(pattern.search(line)) for line in log.splitlines()) for name, pattern in NATIVE_FAULTS.items()}
+
+
+def failure_digest(result):
+    """Already-controlled fields for the job log, so a failure is readable without the artifact."""
+    cases = [c for c in result.get('tests', []) if c.get('status') == 'FAIL']
+    case = cases[0] if cases else {}
+    runtime = case.get('runtime_at_failure') or result.get('runtime_at_deadline') or {}
+    return {'reason': result.get('reason', 'test failure'), 'last_test_step': case.get('last_test_step') or result.get('last_test_step'),
+            'failure_site': case.get('failure_site'), 'preview': runtime.get('preview'), 'video_error': runtime.get('video_error'),
+            'binding_issues': runtime.get('binding_issues')}
+
+
 def stability_result(output):
     """A bounded repeat must execute exactly the requested case, never a skip."""
     result = summarize(output)
@@ -387,12 +410,14 @@ def main():
                               'instrumentation_deadline_seconds':deadline, 'instrumentation_elapsed_ms':elapsed})
         checkpoint_report(report,args.output)
         success &= summary['status']=='PASS'
+        if summary['status']!='PASS': print(json.dumps({'suite':kind,'status':summary['status'],'failed_or_missing':sorted({c['test'] for c in summary['tests'] if c['status']=='FAIL'}|set(missing)),'failure':failure_digest(summary)}),flush=True)
         if kind == 'lab' and args.ui_stability_repetitions:
             repeats = []
             for index in range(args.ui_stability_repetitions):
                 if args.capture_ui:
                     # Remove only the prior generated fixture on the already verified disposable emulator.
                     command('shell','rm','-f',f'/sdcard/Android/data/{package}/files/p23-screenshots/stability-failure.png')
+                command('logcat','-G','8M'); command('logcat','-c')
                 started = time.monotonic()
                 try:
                     repeat_runner=['shell','am','instrument','-w','-r','-e','class','com.precisioncam.app.ObsidianUiTest#'+STABILITY_CASE]
@@ -404,6 +429,7 @@ def main():
                     command('shell','am','force-stop',package+'.test')
                     result = deadline_summary(failure.stdout, 240)
                 observation={'iteration':index+1,'result':result,'elapsed_ms':(time.monotonic()-started)*1000}
+                observation['native_faults']=native_faults(command('logcat','-d','-s','EmulatedCamera_FakeCamera3:E','Camera3-Device:E'))
                 if args.capture_ui and result['status'] != 'PASS':
                     folder=args.output.parent/'screenshots';folder.mkdir(parents=True,exist_ok=True)
                     path=folder/f'stability-failure-{index+1}.png'
@@ -419,7 +445,9 @@ def main():
                 report['ui_stability'] = {'requested_repetitions':args.ui_stability_repetitions,'executed_repetitions':len(repeats),
                     'fixture':'precision_p112 API29 virtual camera','repetitions':repeats,'root_cause_resolved':False}
                 checkpoint_report(report,args.output)
-                print(json.dumps({'ui_stability_iteration':index+1,'status':result['status']}),flush=True)
+                line={'ui_stability_iteration':index+1,'status':result['status'],'seconds':round(observation['elapsed_ms']/1000),'native_faults':observation['native_faults']}
+                if result['status']!='PASS': line['failure']=failure_digest(result)
+                print(json.dumps(line),flush=True)
                 success &= result['status']=='PASS'
             report['ui_stability'] = {'requested_repetitions':args.ui_stability_repetitions,
                 'executed_repetitions':len(repeats),'fixture':'precision_p112 API29 virtual camera',

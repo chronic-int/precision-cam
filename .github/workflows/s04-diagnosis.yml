@@ -15,8 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arm: ['', '--bounded']
-        copy: [1, 2]
+        copy: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: {persist-credentials: false}
@@ -50,4 +49,4 @@ jobs:
           "$adb" -s emulator-5554 shell input keyevent 82
           "$adb" -s emulator-5554 install -r app/build/outputs/apk/lab/app-lab.apk
           "$adb" -s emulator-5554 install -r app/build/outputs/apk/androidTest/lab/app-lab-androidTest.apk
-          python3 tools/s04_diagnosis.py --adb "$adb" --repeat 4 ${{ matrix.arm }}
+          python3 tools/s04_diagnosis.py --adb "$adb" --repeat 5
