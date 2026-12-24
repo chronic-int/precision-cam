@@ -80,10 +80,14 @@ class ObsidianUiTest {
     }
     private fun nodes(): List<AccessibilityNodeInfo> {
         val queue = java.util.ArrayDeque<AccessibilityNodeInfo>(); val result = mutableListOf<AccessibilityNodeInfo>()
-        instrument.uiAutomation.rootInActiveWindow?.let(queue::add)
+        // Query the live provider, not UiAutomation's cached pre-click nodes. Re-applying the service info
+        // clears that cache once per query, so nodes arrive in prefetched batches. Refreshing every node
+        // separately cost one main-thread round trip each while the viewfinder was drawing.
+        val automation = instrument.uiAutomation
+        automation.serviceInfo = automation.serviceInfo
+        automation.rootInActiveWindow?.let(queue::add)
         while (queue.isNotEmpty()) {
             val n = queue.removeFirst()
-            if (!n.refresh()) continue // Query the live provider, not UiAutomation's cached pre-click node.
             result += n; repeat(n.childCount) { n.getChild(it)?.let(queue::add) }
         }
         return result
