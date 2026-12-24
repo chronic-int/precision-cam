@@ -115,8 +115,15 @@ class ObsidianUiTest {
         assertTrue(carousel.performAction(action.id)); UiSettle.briefly()
     }
     private fun target(label: String): Rect {
-        val bounds = Rect().also(find(label)::getBoundsInScreen)
         val minimum = (48 * context.resources.displayMetrics.density).toInt() - 2
+        val deadline = android.os.SystemClock.elapsedRealtime() + 5_000
+        var bounds: Rect
+        do {
+            bounds = Rect().also(find(label)::getBoundsInScreen)
+            if (bounds.width() >= minimum && bounds.height() >= minimum) break
+            // A sheet still sliding in is cut by the window edge. Only its resting place is judged.
+            Thread.sleep(50)
+        } while (android.os.SystemClock.elapsedRealtime() < deadline)
         assertTrue("$label minimum target", bounds.width() >= minimum && bounds.height() >= minimum)
         val root = Rect().also(instrument.uiAutomation.rootInActiveWindow!!::getBoundsInScreen)
         assertTrue("$label clipped by window", root.contains(bounds)); return bounds
