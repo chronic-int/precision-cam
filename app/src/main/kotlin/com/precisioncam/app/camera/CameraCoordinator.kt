@@ -134,7 +134,12 @@ data class CameraUiState(
 ) {
     val shownMode: CameraMode get() = if (camera.mode == CameraMode.PHOTO) scene else camera.mode
     /** The full sensor cannot be zoomed without discarding what it adds, so zoomed photos use the ordinary size. */
-    val activeResolution: ResolutionOption? get() = resolution?.takeIf { zoom in 0.95f..1.05f && scene in setOf(CameraMode.PHOTO, CameraMode.PRO_PHOTO) }
+    val activeResolution: ResolutionOption? get() = resolution?.takeIf { zoom in 0.95f..1.05f && when (scene) {
+            CameraMode.PHOTO -> true
+            // The photographer's own settings live in the ordinary session; a larger size opens another one without them.
+            CameraMode.PRO_PHOTO -> pro == ProSettings() && it.route in setOf(SensorRoute.STANDARD, SensorRoute.MAXIMUM_SENSOR)
+            else -> false
+        } }
 }
 
 /** Camera commands/state/effects are serialized on main; JPEG and provider IO use separate bounded workers. */
@@ -690,8 +695,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
             }
             CameraMode.PORTRAIT -> return takePhoto(Finish(PhotoLook.PORTRAIT, "portrait", portrait = true))
             CameraMode.PRO_PHOTO -> {
-                val manual = ui.pro.copy(whiteBalance = WhiteBalancePreset.AUTO) != ProSettings()
-                if (!manual) ui.activeResolution?.takeIf { it.route == SensorRoute.STANDARD || it.route == SensorRoute.MAXIMUM_SENSOR }?.let { return sensorPhoto(it) }
+                ui.activeResolution?.let { return sensorPhoto(it) }
                 return takePhoto(if (improved == null) null else Finish(PhotoLook.PRO))
             }
             else -> Unit
@@ -850,7 +854,8 @@ class CameraCoordinator(context: Context) : CaptureSession {
         val plan = work.plan
         fun shown(value: Float) = main.execute { ui = ui.copy(processing = ui.processing?.copy(progress = value)) }
         val merged = merge(work, burst)
-        merged.report?.let { report -> capturePreferences.edit { putFloat(ENGINE_SPEED, (report.millis * 1_000_000.0 / (plan.size.pixels * report.frames)).toFloat()) } }
+        // Rebuilding is planned for separately, so only plain merging measures the speed.
+        merged.report?.takeIf { work.area == null }?.let { report -> capturePreferences.edit { putFloat(ENGINE_SPEED, (report.millis * 1_000_000.0 / (plan.size.pixels * report.frames)).toFloat()) } }
         shown(0.5f)
         // The untouched photo is safe before the longer finishing starts.
         fun saveOriginal() = repository.save(BurstImages.withMetadata(BurstImages.jpeg(checkNotNull(merged.original)), burst.metadata, app.cacheDir), burst.rotation, mirrored = mirrored, tag = "single")
