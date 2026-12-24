@@ -1,7 +1,9 @@
 # Precision Engine contract
 
-Version 0.2, 2026-10-19. Interfaces and qualification/admission policies exist; no engine,
-native stage, model or benchmark exists. This contract is for future implementation.
+Version 0.3, 2026-12-24. Interfaces and qualification/admission policies exist. A first CPU engine,
+`BurstFusion`, exists for the laboratory build only (see "Laboratory burst engine"); no native stage,
+model, qualified recipe or physical-device benchmark exists. The rest of this contract remains the
+target for a qualified public route.
 
 ## Boundary and stage graph
 
@@ -120,3 +122,26 @@ deadline/budget changes, delegate failure or failed output checks, return a vali
 original with reason. Never mark processing complete with an empty frame. A saved
 RAW stays a sensor original; enhanced JPEG is a separate labelled derivative.
 Optional original preservation must explain storage cost and retention to the user.
+
+## Laboratory burst engine
+
+`BurstFusion` is pure Kotlin on the CPU. It takes 2 to 12 same-exposure 8-bit YUV 4:2:0 frames and:
+
+1. chooses the sharpest of the first three frames as anchor;
+2. aligns every other frame to it in tiles, coarse to fine, in whole luma pixels;
+3. measures noise from the differences between the burst's own frames;
+4. gives each sample a weight that falls to zero where it disagrees with the anchor beyond that noise;
+5. averages what is left, then sharpens edges and opens shadows within the remaining noise.
+
+It returns the untouched anchor when, on average, fewer than 1.25 frames can be used. `BurstPlanner`
+chooses resolution, frame count and threads from cores, free heap, temperature and a speed measured by
+running the engine on the phone itself.
+
+Known limits: no sub-pixel alignment or super-resolution, no exposure bracketing (clipped highlights stay
+clipped), no RAW input, and averaging happens on gamma-encoded values, which is acceptable only because all
+frames share one exposure. Fusion uses `YuvFrame`, not yet the `FrameLease`/`PrecisionEngine` boundary, and
+is not registered as a recipe, so public Adaptive and Maximum still fall back to the baseline photo.
+
+Unit tests use synthetic scenes with known truth and the emulator uses a virtual camera. Neither is evidence
+of photographic quality. The laboratory comparison is against one frame of the same burst, not against the
+manufacturer's finished JPEG; that second comparison is required before any claim to beat the phone's camera.

@@ -1,0 +1,22 @@
+<resources>
+    <string name="burst_title">Precision Engine</string>
+    <string name="burst_preparing">Measuring this phone and opening the camera…</string>
+    <string name="burst_capturing">Hold still: %1$d of %2$d</string>
+    <string name="burst_failed">This attempt did not finish. The ordinary Photo mode is unaffected.</string>
+    <string name="burst_kept_original">The photos did not match well enough. The original was kept.</string>
+    <string name="burst_done">Saved: one ordinary photo and the processed one.</string>
+    <string name="burst_unavailable">Not available now: too little memory or the phone is hot.</string>
+    <string name="burst_plan">Photos: %1$d × %2$s MP · cores: %3$d / %4$d</string>
+    <string name="burst_report">Photos used: %1$s / %2$d · noise %3$s · %4$s s</string>
+    <string name="burst_retained">Kept privately in the app; not in the gallery yet.</string>
+    <string name="burst_again">Shoot again</string>
+    <string name="burst_adaptive">Adaptive</string>
+    <string name="burst_maximum">Maximum</string>
+    <string name="burst_shoot">Take burst</string>
+    <string name="burst_note">Experimental. Both photos come from the same burst, so the comparison is fair. The ordinary photo here is not the phone\'s own finished JPEG.</string>
+    <string name="burst_compare">Compare ordinary and processed photo</string>
+    <string name="burst_before">ORDINARY</string>
+    <string name="burst_after">PROCESSED</string>
+    <string name="burst_open">Open Precision Engine</string>
+    <plurals name="burst_processing"><item quantity="one">Processing on %1$d core</item><item quantity="other">Processing on %1$d cores</item></plurals>
+</resources>

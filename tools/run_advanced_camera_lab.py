@@ -7,9 +7,9 @@ from apk_install_preflight import inspect
 
 
 def controlled_observation(value):
-    keys={'kind','camera_ordinal','status','requested_iso','observed_iso','requested_exposure_ns','observed_exposure_ns','requested_frame_duration_ns','observed_frame_duration_ns','focus_calibration','auto_restored','raw_size_count','raw_bytes','dng_bytes','width','height','header_matches','sensor_copy_sha_verified'}
-    if not isinstance(value,dict) or not set(value)<=keys or type(value.get('kind')) is not str or value.get('kind') not in {'MANUAL','RAW'}:raise ValueError('Unknown diagnostic schema')
-    if type(value.get('status')) is not str or value.get('status') not in {'UNSUPPORTED','MATCHED','ADJUSTED','NO_SAFE_SIZE','PRIVATE_DNG_WRITTEN'}:raise ValueError('Unknown laboratory status')
+    keys={'kind','camera_ordinal','status','requested_iso','observed_iso','requested_exposure_ns','observed_exposure_ns','requested_frame_duration_ns','observed_frame_duration_ns','focus_calibration','auto_restored','raw_size_count','raw_bytes','dng_bytes','width','height','header_matches','sensor_copy_sha_verified','frames','effective_hundredths','noise_hundredths','processing_ms','threads'}
+    if not isinstance(value,dict) or not set(value)<=keys or type(value.get('kind')) is not str or value.get('kind') not in {'MANUAL','RAW','BURST'}:raise ValueError('Unknown diagnostic schema')
+    if type(value.get('status')) is not str or value.get('status') not in {'UNSUPPORTED','MATCHED','ADJUSTED','NO_SAFE_SIZE','PRIVATE_DNG_WRITTEN','FUSED','ORIGINAL_KEPT'}:raise ValueError('Unknown laboratory status')
     if type(value.get('camera_ordinal')) is not int or not 0<=value['camera_ordinal']<32:raise ValueError('Invalid ephemeral camera ordinal')
     for key,item in value.items():
         if key in {'kind','status','camera_ordinal'}:continue
@@ -59,12 +59,12 @@ def main():
     reader=threading.Thread(target=collect,daemon=True);reader.start()
     try:
         try:
-            classes='com.precisioncam.app.ManualCameraLabTest'+(',com.precisioncam.app.RawCameraLabTest' if args.include_raw else '')
+            classes='com.precisioncam.app.ManualCameraLabTest,com.precisioncam.app.BurstCameraLabTest'+(',com.precisioncam.app.RawCameraLabTest' if args.include_raw else '')
             raw=command('shell','am','instrument','-w','-r','-e','labRunToken',token,'-e','class',classes,'com.precisioncam.app.lab.test/androidx.test.runner.AndroidJUnitRunner',timeout=300)
             result=summarize(raw)
         except subprocess.TimeoutExpired as error:result=deadline_summary(error.stdout,300)
     finally:collector.terminate();reader.join(timeout=3)
-    required={'camera2ManualRequestsAreComparedWithRealResultsAndReturnToAuto'}
+    required={'burstIsCapturedProcessedAndBothPhotosArePublished','camera2ManualRequestsAreComparedWithRealResultsAndReturnToAuto'}
     if args.include_raw: required |= {'rawDngUsesMatchedSensorDataOrReportsUnsupported','authoredByteFixtureSurvivesDngWriterFailureWithoutPublication'}
     present={test['test'] for test in result['tests']}
     manual_pass=any(case['test']=='camera2ManualRequestsAreComparedWithRealResultsAndReturnToAuto' and case['status']=='PASS' for case in result['tests'])
@@ -72,6 +72,8 @@ def main():
     success=result['status']=='PASS' and required<=present and not invalid and (not manual_pass or manual_observed)
     report={'schema':1,**source,'environment':'isolated Camera2 disposable emulator; NOT physical qualification','result':result,'observations':lines,'status':'PASS' if success else 'FAIL','apk_sha256':metadata['apk_sha256'],'test_apk_sha256':hashlib.sha256(tests.read_bytes()).hexdigest(),'certificate_sha256':metadata['certificate_sha256'],'diagnostic_schema_valid':not invalid,'public_mode_enabled':False,'physical_device_accessed':False}
     args.output.parent.mkdir(parents=True,exist_ok=True);args.output.write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
+    for item in lines:
+        if item['kind']=='BURST':print(json.dumps(item))
     print(json.dumps({'status':report['status'],'passed':result['passed'],'not_run':result['not_run'],'failed':result['failed']}))
     return 0 if success else 1
 

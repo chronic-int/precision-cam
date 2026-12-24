@@ -63,6 +63,8 @@ import kotlinx.coroutines.withContext
                 Text(enableLabel, modifier = Modifier.weight(1f))
                 Switch(enabled, onCheckedChange = null)
             }
+            val burst = remember(context) { Intent().setClassName(context, "com.precisioncam.app.burst.BurstLabActivity").takeIf { it.resolveActivity(context.packageManager) != null } }
+            if (enabled && burst != null) Button(onClick = { dismiss(); context.startActivity(burst) }) { Text(stringResource(R.string.burst_open)) }
             if (enabled) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { telemetry(!showTelemetry) }.clearAndSetSemantics {
                     contentDescription = telemetryLabel; role = Role.Switch

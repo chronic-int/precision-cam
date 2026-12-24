@@ -381,7 +381,7 @@ def main():
             # before starting instrumentation, never from its running test process.
             command('shell','pm','revoke',package,'android.permission.RECORD_AUDIO')
         runner=['shell','am','instrument','-w','-r']
-        if kind == 'lab': runner += ['-e','notClass','com.precisioncam.app.ManualCameraLabTest,com.precisioncam.app.RawCameraLabTest']
+        if kind == 'lab': runner += ['-e','notClass','com.precisioncam.app.ManualCameraLabTest,com.precisioncam.app.RawCameraLabTest,com.precisioncam.app.BurstCameraLabTest']
         if kind == 'lab' and args.capture_ui: runner += ['-e','captureEmulatorUi','true']
         if kind == 'lab' and args.storage_only:
             runner += ['-e','class','com.precisioncam.app.LabFileFirstTest,com.precisioncam.app.PhotoRepositoryTest,com.precisioncam.app.FeedbackReportTest,com.precisioncam.app.VideoRepositoryTest']

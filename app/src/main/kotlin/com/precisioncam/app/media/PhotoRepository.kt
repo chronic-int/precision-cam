@@ -54,17 +54,18 @@ class PhotoRepository(private val context: Context) {
     private val images by lazy { File(context.filesDir, "captures").apply { check(isDirectory || mkdirs()) } }
     private val originals by lazy { File(context.filesDir, "capture-originals").apply { check(isDirectory || mkdirs()) } }
     private val journal by lazy { File(context.filesDir, "photo-journal").apply { check(isDirectory || mkdirs()) } }
+    private val tagPattern = Regex("[a-z]{1,12}")
     private val tokenPattern = Regex("[a-f0-9]{32}")
     private data class Entry(
         val token: String, val created: Long, val complete: Boolean = false,
         val pending: String? = null, val document: String? = null, val published: String? = null,
         val legacyWritten: Boolean = false, val rotation: Int = 0,
         val capturedLength: Int = 0, val capturedSha256: String? = null,
-        val schema: Int = 1, val mirrored: Boolean = false,
+        val schema: Int = 1, val mirrored: Boolean = false, val tag: String? = null,
     ) {
         val name: String get() {
             val format = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
-            return "${if (BuildConfig.EXPERIMENTAL_BUILD) "PCLAB" else "PC"}_${format.format(Date(created))}_$token.jpg"
+            return "${if (BuildConfig.EXPERIMENTAL_BUILD) "PCLAB" else "PC"}_${format.format(Date(created))}_$token${tag?.let { "_$it" }.orEmpty()}.jpg"
         }
         fun retained() = RecoverableMedia(token, MediaKind.PHOTO, RetentionLocation.APP_PRIVATE_DURABLE, complete)
     }
@@ -74,7 +75,7 @@ class PhotoRepository(private val context: Context) {
     private fun write(entry: Entry) {
         val value = JSONObject().put("schema", entry.schema).put("token", entry.token).put("created", entry.created)
             .put("complete", entry.complete).put("pending", entry.pending).put("document", entry.document)
-            .put("published", entry.published).put("legacyWritten", entry.legacyWritten).put("rotation", entry.rotation).put("mirrored", entry.mirrored)
+            .put("published", entry.published).put("legacyWritten", entry.legacyWritten).put("rotation", entry.rotation).put("mirrored", entry.mirrored).put("tag", entry.tag)
             .put("capturedLength", entry.capturedLength).put("capturedSha256", entry.capturedSha256)
         val file = record(entry.token)
         val stream = file.startWrite()
@@ -90,7 +91,7 @@ class PhotoRepository(private val context: Context) {
         fun nullable(key: String) = if (json.isNull(key)) null else json.getString(key)
         return Entry(token, json.getLong("created"), json.getBoolean("complete"), nullable("pending"),
             nullable("document"), nullable("published"), json.optBoolean("legacyWritten"), json.optInt("rotation", 0),
-            json.optInt("capturedLength", 0), nullable("capturedSha256"), schema, json.optBoolean("mirrored"))
+            json.optInt("capturedLength", 0), nullable("capturedSha256"), schema, json.optBoolean("mirrored"), nullable("tag")?.takeIf(tagPattern::matches))
     }
     private fun entries(): List<Entry> = journal.listFiles().orEmpty().map { it.name.removeSuffix(".bak").removeSuffix(".new") }
         .filter { it.endsWith(".json") }.distinct().mapNotNull { runCatching { read(it.removeSuffix(".json")) }.getOrNull() }
@@ -124,17 +125,17 @@ class PhotoRepository(private val context: Context) {
         entries().filter { it.published != null }.sortedByDescending { it.created }.drop(128).forEach { record(it.token).delete() }
     }
 
-    @Synchronized fun save(bytes: ByteArray, rotation: Int, publish: Boolean = true, mirrored: Boolean = false): PhotoWriteResult {
+    @Synchronized fun save(bytes: ByteArray, rotation: Int, publish: Boolean = true, mirrored: Boolean = false, tag: String? = null): PhotoWriteResult {
         val started = System.nanoTime()
         var written: Double? = null
         var rendered: Double? = null
         var published: Double? = null
         fun elapsed(since: Long) = (System.nanoTime() - since) / 1_000_000.0
         fun measured(result: PhotoWriteResult) = result.copy(timings = PhotoStorageTimings(written, rendered, published, elapsed(started)))
-        var entry = Entry(UUID.randomUUID().toString().replace("-", ""), System.currentTimeMillis(), rotation = rotation, mirrored = mirrored,
+        var entry = Entry(UUID.randomUUID().toString().replace("-", ""), System.currentTimeMillis(), rotation = rotation, mirrored = mirrored, tag = tag,
             capturedLength = bytes.size, capturedSha256 = hex(MessageDigest.getInstance("SHA-256").digest(bytes)))
         try {
-            require(rotation in setOf(0, 90, 180, 270))
+            require(rotation in setOf(0, 90, 180, 270) && (tag == null || tagPattern.matches(tag)))
             require(bytes.size >= 4 && bytes[0] == 0xff.toByte() && bytes[1] == 0xd8.toByte())
             write(entry)
             val atomic = AtomicFile(original(entry.token))
