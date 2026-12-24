@@ -267,7 +267,9 @@ def failure_digest(result):
     return {'reason': result.get('reason', 'test failure'), 'case': case.get('test'),
             'inflight': (result.get('last_inflight') or {}).get('test'), 'last_test_step': case.get('last_test_step') or result.get('last_test_step'),
             'failure_site': case.get('failure_site'), 'preview': runtime.get('preview'), 'video_error': runtime.get('video_error'),
-            'binding_issues': runtime.get('binding_issues')}
+            'binding_issues': runtime.get('binding_issues'),
+            'also_failed': [{key: c.get(key) for key in ('test', 'last_test_step', 'last_video_step', 'failure_site')}
+                            | {'preview': (c.get('runtime_at_failure') or {}).get('preview')} for c in cases[1:]]}
 
 
 def stability_result(output):

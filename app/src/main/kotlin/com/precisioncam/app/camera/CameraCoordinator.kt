@@ -744,6 +744,11 @@ class CameraCoordinator(context: Context) : CaptureSession {
 
     /** Post-processing of a stored photo, on every usable core and in bounded memory. The camera stays usable. */
     fun improve(uri: Uri) = improvePhoto(uri, automatic = false)
+    /** Between strips the improvement gives way to a recording, which cannot catch up on lost time. */
+    private fun improvementStopped(): Boolean {
+        while (!improvementCancelled && ui.camera.video.busy) Thread.sleep(200)
+        return improvementCancelled
+    }
     private fun improvePhoto(uri: Uri, automatic: Boolean) {
         if (ui.improvement.active == uri || uri in ui.improvement.pairs) return
         ui = ui.copy(improvement = ui.improvement.copy(waiting = ui.improvement.waiting + 1, failed = null))
@@ -752,7 +757,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
             var shown = 0f
             val result = try {
                 check(!improvementCancelled && ui.thermal != ThermalState.SEVERE && ui.thermal != ThermalState.CRITICAL)
-                improver.improve(uri, BurstPlanner.threads(engineDevice()), { value -> if (value - shown > 0.02f || value >= 1f) { shown = value; main.execute { ui = ui.copy(improvement = ui.improvement.copy(progress = value)) } } }, { improvementCancelled })
+                improver.improve(uri, BurstPlanner.threads(engineDevice()), { value -> if (value - shown > 0.02f || value >= 1f) { shown = value; main.execute { ui = ui.copy(improvement = ui.improvement.copy(progress = value)) } } }, ::improvementStopped)
             } catch (_: Exception) { null } catch (_: OutOfMemoryError) { null }
             val improved = (result?.write?.outcome as? CaptureOutcome.Published)?.media?.uri?.value?.toUri()
             // Only an automatic step may replace its source, only on request, and only after the new photo is in the gallery.
