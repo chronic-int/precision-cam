@@ -115,8 +115,15 @@ class ObsidianUiTest {
         assertTrue(carousel.performAction(action.id)); UiSettle.briefly()
     }
     private fun target(label: String): Rect {
-        val bounds = Rect().also(find(label)::getBoundsInScreen)
         val minimum = (48 * context.resources.displayMetrics.density).toInt() - 2
+        val deadline = android.os.SystemClock.elapsedRealtime() + 5_000
+        var bounds: Rect
+        do {
+            bounds = Rect().also(find(label)::getBoundsInScreen)
+            if (bounds.width() >= minimum && bounds.height() >= minimum) break
+            // A sheet still sliding in is cut by the window edge. Only its resting place is judged.
+            Thread.sleep(50)
+        } while (android.os.SystemClock.elapsedRealtime() < deadline)
         assertTrue("$label minimum target", bounds.width() >= minimum && bounds.height() >= minimum)
         val root = Rect().also(instrument.uiAutomation.rootInActiveWindow!!::getBoundsInScreen)
         assertTrue("$label clipped by window", root.contains(bounds)); return bounds
@@ -147,6 +154,8 @@ class ObsidianUiTest {
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 activeScenario = scenario
+                // This test follows the live session itself; processed photos have their own test and leave extra files.
+                scenario.onActivity { camera(it).selectProfile(com.precisioncam.core.processing.PhotoProfile.NATURAL) }
                 for (orientation in listOf(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)) {
                     val direction = if (orientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) "portrait" else "landscape"
                     progress(direction, "layout")

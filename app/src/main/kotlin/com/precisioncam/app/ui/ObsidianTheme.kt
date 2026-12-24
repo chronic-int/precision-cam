@@ -13,32 +13,33 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import com.precisioncam.app.R
 
+/** Black glass, white controls and one gold accent for what is active. */
 object CamColors {
-    val Void = Color(0xFF040605)
-    val Base = Color(0xFF0A0D0B)
-    val Elevated = Color(0xFF121614)
-    val Container = Color(0xFF181E1A)
-    val Glass = Color(0xE60A0D0B)
+    val Void = Color(0xFF000000)
+    val Base = Color(0xFF000000)
+    val Elevated = Color(0xFF1C1C1E)
+    val Container = Color(0xFF2C2C2E)
+    val Glass = Color(0x73000000)
     val Hairline = Color(0x1FFFFFFF)
     val HairlineStrong = Color(0x3DFFFFFF)
-    val Ink = Color(0xFFF5F7F6)
-    val Secondary = Color(0xFF9EAAA3)
-    val Muted = Color(0xFF5A6660)
-    val Sage = Color(0xFFB4D6BE)
-    val Gold = Color(0xFFF5CA38)
-    val Amber = Color(0xFFE5A93C)
-    val Alert = Color(0xFFE05246)
-    val RecordingRed = Color(0xFFE02E2E)
+    val Ink = Color(0xFFFFFFFF)
+    val Secondary = Color(0xFFAEAEB2)
+    val Muted = Color(0xFF636366)
+    val Sage = Color(0xFF32D74B)
+    val Gold = Color(0xFFFFD60A)
+    val Amber = Color(0xFFFF9F0A)
+    val Alert = Color(0xFFFF453A)
+    val RecordingRed = Color(0xFFFF3B30)
 }
 object CamMetrics {
     val TouchTarget = 48.dp
-    val Shutter = 80.dp
+    val Shutter = 76.dp
+    val StageRadius = 14.dp
     val CapsuleRadius = 28.dp
     val CardRadius = 20.dp
     val Gap = 8.dp
 }
-// One regular file per family; Compose synthesizes the heavier weights. Licences: assets/licenses.
-private val SpaceGrotesk = FontFamily(Font(R.font.space_grotesk, FontWeight.Normal))
+// Controls use the phone's own typeface; only technical read-outs are monospaced. Licence: assets/licenses.
 private val JetBrainsMono = FontFamily(Font(R.font.jetbrains_mono, FontWeight.Normal))
 private fun Typography.withFamily(family: FontFamily) = Typography(
     displayLarge.copy(fontFamily = family), displayMedium.copy(fontFamily = family), displaySmall.copy(fontFamily = family),
@@ -51,12 +52,13 @@ val CamTelemetry = TextStyle(fontSize = 14.sp, fontFamily = JetBrainsMono,
 
 @Composable fun ObsidianTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = darkColorScheme(background = CamColors.Base, surface = CamColors.Elevated,
-        surfaceVariant = CamColors.Container, primary = CamColors.Sage, onPrimary = CamColors.Base,
+        surfaceVariant = CamColors.Container, primary = CamColors.Gold, onPrimary = CamColors.Void,
+        secondaryContainer = CamColors.Gold, onSecondaryContainer = CamColors.Void, onSurfaceVariant = CamColors.Secondary, outline = CamColors.Muted,
         onSurface = CamColors.Ink, onBackground = CamColors.Ink, error = CamColors.Alert),
         typography = Typography(
             titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium),
             bodyMedium = TextStyle(fontSize = 13.sp, lineHeight = 19.sp),
             bodySmall = TextStyle(fontSize = 11.sp, lineHeight = 16.sp),
             labelLarge = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold),
-        ).withFamily(SpaceGrotesk), content = content)
+        ), content = content)
 }

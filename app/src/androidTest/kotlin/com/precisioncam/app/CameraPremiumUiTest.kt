@@ -137,6 +137,8 @@ class CameraPremiumUiTest {
                 assertEquals(orientation == ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, previewBounds.width() > previewBounds.height())
                 android.util.Log.i("P19Layout", "orientation=$expectedConfiguration; preview=${previewBounds.width()}x${previewBounds.height()}px")
                 click(context.getString(R.string.quick_settings))
+                // Resolution and processing come first, so in landscape the grid starts below the fold.
+                scrollSettingsTo(context.getString(R.string.grid_label))
                 val grid = find(context.getString(R.string.grid_label), clickable = true)
                 assertTrue(grid.performAction(AccessibilityNodeInfo.ACTION_CLICK))
                 if (orientation == ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE) {
@@ -213,6 +215,7 @@ class CameraPremiumUiTest {
                     android.util.Log.i("P110Layout", "Reticle retained during 5s touch, dismissed after release/inactivity")
                 }
                 click(context.getString(R.string.quick_settings))
+                scrollSettingsTo(context.getString(R.string.ev_control))
                 click(context.getString(R.string.ev_control))
                 val progress = find(context.getString(R.string.ev_control), true)
                 assertTrue(progress.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id,

@@ -9,6 +9,8 @@ tasks.register("verifyFoundationConfiguration") {
     description = "Checks pinned dependencies, wrapper integrity settings and Android/core boundaries."
     doLast {
         val coreOnly = providers.gradleProperty("coreOnly").orNull
+        val measuredSpeed = providers.gradleProperty("labMeasuredSpeed").orNull
+        check(measuredSpeed == null || measuredSpeed in setOf("true", "false")) { "labMeasuredSpeed must be true or false" }
         check(coreOnly == null || coreOnly in setOf("true", "false")) { "coreOnly must be true or false" }
         val neuralLab = providers.gradleProperty("includeNeuralLab").orNull
         check(neuralLab == null || neuralLab in setOf("true", "false")) { "includeNeuralLab must be true or false" }
@@ -45,7 +47,7 @@ tasks.register("verifyFoundationConfiguration") {
             check((android.defaultConfig.versionCode ?: 0) > 0 && !android.defaultConfig.versionName.isNullOrBlank())
             check(android.buildTypes.getByName("debug").versionNameSuffix == "-dev")
             val lab = android.buildTypes.getByName("lab")
-            check(lab.applicationIdSuffix == ".lab" && lab.versionNameSuffix == "-lab-dev" && lab.isDebuggable)
+            check(lab.applicationIdSuffix == ".lab" && lab.versionNameSuffix == "-lab-dev" && lab.isDebuggable == (measuredSpeed != "true"))
             val labP23 = android.buildTypes.getByName("labP23")
             check(labP23.applicationIdSuffix == ".lab.p23" && labP23.versionNameSuffix == "-lab-p23-dev" && labP23.isDebuggable)
             check(labP23.signingConfig?.name == lab.signingConfig?.name)

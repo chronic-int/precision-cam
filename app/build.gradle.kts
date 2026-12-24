@@ -35,10 +35,14 @@ android {
             buildConfigField("boolean", "EXPERIMENTAL_BUILD", "true")
             buildConfigField("String", "MEDIA_ALBUM", "\"Precision Cam Lab\"")
             matchingFallbacks += listOf("debug")
+            // ART barely optimises debuggable code, which would understate a phone's real speed.
+            // -PlabMeasuredSpeed=true builds the same laboratory app for trials on a physical phone.
+            if (providers.gradleProperty("labMeasuredSpeed").orNull == "true") isDebuggable = false
         }
         // Owner-approved coexistence identity. Never replaces the retained P1.12 Lab.
         create("labP23") {
             initWith(getByName("lab"))
+            isDebuggable = true
             applicationIdSuffix = ".lab.p23"
             versionNameSuffix = "-lab-p23-dev"
             buildConfigField("String", "MEDIA_ALBUM", "\"Precision Cam P2.3 Lab\"")

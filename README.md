@@ -173,7 +173,8 @@ Start with [product scope](docs/product/PRODUCT_REQUIREMENTS.md),
 Core has no Android or app dependency. App implements CameraX 1.6.2 adapters;
 Camera2 supplies advertised ranges and observes actual session configuration.
 Readiness requires a current configured session and visible preview stream.
-Natural JPEG uses the device pipeline; no custom image processor is registered.
+Natural uses the device pipeline. Adaptive and Maximum add on-device CPU processing; see the
+[engine contract](docs/architecture/PRECISION_ENGINE_CONTRACT.md). Neither has physical-device quality evidence yet.
 Contract tests and synthetic storage fixtures grant no hardware capability proof.
 Video has a separate verified Preview/encoder session, admission policy, feature
 controller and media journal; it does not pass through PhotoPolicy. Read the
@@ -194,5 +195,5 @@ They are internal experiments, not a release or qualified photographic enhanceme
 SDKs, build caches, local paths and verification artifacts are
 ignored. Do not commit secrets, personal device identifiers or private images.
 
-The bundled Space Grotesk and JetBrains Mono fonts use the SIL Open Font License 1.1;
-the licence texts ship in app/src/main/assets/licenses/.
+The bundled JetBrains Mono font uses the SIL Open Font License 1.1;
+the licence text ships in app/src/main/assets/licenses/.

@@ -2,6 +2,6 @@
     <style name="Theme.PrecisionCam" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:colorAccent">#B4D6BE</item>
+        <item name="android:colorAccent">#FFD60A</item>
     </style>
 </resources>

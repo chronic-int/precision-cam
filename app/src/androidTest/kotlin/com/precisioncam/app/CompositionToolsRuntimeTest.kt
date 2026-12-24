@@ -57,7 +57,7 @@ class CompositionToolsRuntimeTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             val before = await(scenario, "Ready", ::idle).camera.photo.id
             val pressed = SystemClock.elapsedRealtime()
-            scenario.onActivity { val c = controller(it); c.setSelfTimer(SelfTimer.THREE); c.pressShutter() }
+            scenario.onActivity { val c = controller(it); c.selectProfile(com.precisioncam.core.processing.PhotoProfile.NATURAL); c.setSelfTimer(SelfTimer.THREE); c.pressShutter() }
             val first = await(scenario, "Timed exposure") { it.camera.photo.id != before }
             assertTrue(SystemClock.elapsedRealtime() - pressed >= 3_000)
             await(scenario, "Timed photo stored") { idle(it) && it.camera.photo.outcome != null && it.camera.photo.outcome !is CaptureOutcome.Failed }

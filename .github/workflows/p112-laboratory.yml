@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   laboratories:
-    if: contains(fromJSON('["refs/heads/main", "refs/heads/p1/codex-camera-runtime", "refs/heads/claude/zealous-curie-kyh10e"]'), github.ref) && github.repository == 'chronic-int/precision-cam' && github.event.repository.private == true
+    if: contains(fromJSON('["refs/heads/main", "refs/heads/p1/codex-camera-runtime", "refs/heads/claude/zealous-curie-kyh10e"]'), github.ref) && github.repository == 'chronic-int/precision-cam'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -96,7 +96,9 @@ jobs:
           python3 tools/run_advanced_camera_lab.py --serial emulator-5554 --expected-avd precision_p112 --include-raw --output .verification/p112-evidence/advanced-camera-laboratory.json || laboratory_status=1
           python3 tools/run_denoise_laboratory.py --serial emulator-5554 --expected-avd precision_p112 --output .verification/p112-evidence/denoiser-laboratory.json || laboratory_status=1
           exit "$laboratory_status"
+      # The tests run in a public repository too, but artifacts there could be downloaded by anyone.
       - name: Retain private experimental APKs only after all relevant gates pass
+        if: github.event.repository.private == true
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: p23-lab-apks-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -104,7 +106,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Retain sanitized text evidence, including failures
-        if: always()
+        if: always() && github.event.repository.private == true
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: p23-lab-evidence-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}

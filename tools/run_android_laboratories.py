@@ -267,7 +267,11 @@ def failure_digest(result):
     return {'reason': result.get('reason', 'test failure'), 'case': case.get('test'),
             'inflight': (result.get('last_inflight') or {}).get('test'), 'last_test_step': case.get('last_test_step') or result.get('last_test_step'),
             'failure_site': case.get('failure_site'), 'preview': runtime.get('preview'), 'video_error': runtime.get('video_error'),
-            'binding_issues': runtime.get('binding_issues')}
+            'binding_issues': runtime.get('binding_issues'),
+            'last_video_step': case.get('last_video_step') or result.get('last_video_step'),
+            'thread_probes': case.get('thread_probes') or result.get('thread_probes'),
+            'also_failed': [{key: c.get(key) for key in ('test', 'last_test_step', 'last_video_step', 'failure_site')}
+                            | {'preview': (c.get('runtime_at_failure') or {}).get('preview')} for c in cases[1:]]}
 
 
 def stability_result(output):
@@ -381,7 +385,7 @@ def main():
             # before starting instrumentation, never from its running test process.
             command('shell','pm','revoke',package,'android.permission.RECORD_AUDIO')
         runner=['shell','am','instrument','-w','-r']
-        if kind == 'lab': runner += ['-e','notClass','com.precisioncam.app.ManualCameraLabTest,com.precisioncam.app.RawCameraLabTest']
+        if kind == 'lab': runner += ['-e','notClass','com.precisioncam.app.ManualCameraLabTest,com.precisioncam.app.RawCameraLabTest,com.precisioncam.app.BurstCameraLabTest']
         if kind == 'lab' and args.capture_ui: runner += ['-e','captureEmulatorUi','true']
         if kind == 'lab' and args.storage_only:
             runner += ['-e','class','com.precisioncam.app.LabFileFirstTest,com.precisioncam.app.PhotoRepositoryTest,com.precisioncam.app.FeedbackReportTest,com.precisioncam.app.VideoRepositoryTest']

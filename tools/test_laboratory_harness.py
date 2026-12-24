@@ -40,7 +40,9 @@ class LaboratoryHarnessTest(unittest.TestCase):
         failed={'status':'FAIL','tests':[{'test':'x','status':'FAIL','last_test_step':'portrait:video_bind','runtime_at_failure':{'preview':'ERROR','video_error':'NONE','binding_issues':issue}}]}
         digest=failure_digest(failed)
         self.assertEqual(('test failure','portrait:video_bind','ERROR',issue),(digest['reason'],digest['last_test_step'],digest['preview'],digest['binding_issues']))
-        self.assertEqual('FAIL',failed['status'])
+        self.assertEqual('FAIL',failed['status']); self.assertEqual([],digest['also_failed'])
+        failed['tests'].append({'test':'y','status':'FAIL','last_test_step':'landscape:resume'})
+        self.assertEqual([('y','landscape:resume')],[(c['test'],c['last_test_step']) for c in failure_digest(failed)['also_failed']])
         blocked=failure_digest({'status':'BLOCKED','tests':[],'reason':'instrumentation deadline','last_test_step':'landscape:resume','last_inflight':{'class':'c','test':'slow'},'runtime_at_deadline':{'preview':'ACTIVE'}})
         self.assertEqual(('x',None,None,'slow'),(digest['case'],digest['inflight'],blocked['case'],blocked['inflight']))
         self.assertEqual(('instrumentation deadline','landscape:resume','ACTIVE'),(blocked['reason'],blocked['last_test_step'],blocked['preview']))

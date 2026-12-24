@@ -91,5 +91,8 @@ import com.precisioncam.core.camera.*
         CameraNotice.FOCUS_NOT_LOCKED -> R.string.focus_not_locked_status
         CameraNotice.METERED -> R.string.metered_status
         CameraNotice.TIMER_MISSED -> R.string.timer_missed_status
+        CameraNotice.IMPROVED -> R.string.improved_status
+        CameraNotice.IMPROVE_FAILED -> R.string.improve_failed_status
+        CameraNotice.SENSOR_FALLBACK -> R.string.sensor_fallback_status
     }
 })

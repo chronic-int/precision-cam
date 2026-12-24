@@ -1,0 +1,47 @@
+<resources>
+    <string name="video_mode">VIDEO</string>
+    <string name="more_modes">MORE</string>
+    <string name="resolution_state">Resolution in megapixels: %1$d</string>
+    <string name="resolution_change">Change resolution</string>
+    <string name="resolution_label">Resolution</string>
+    <string name="resolution_note">Every size that this phone offers to applications. Zoomed photos use the ordinary size.</string>
+    <string name="resolution_only">This is the largest size that this phone offers to applications. If its maker advertises more, that mode is reserved for the maker\'s own camera.</string>
+    <string name="resolution_withheld">The sensor has %1$d MP, but the maker does not deliver all of them to applications.</string>
+    <string name="profile_label">Processing</string>
+    <string name="profile_natural">Natural</string>
+    <string name="profile_adaptive">Adaptive</string>
+    <string name="profile_maximum">Maximum</string>
+    <string name="profile_natural_note">The phone\'s own photo, unchanged.</string>
+    <string name="profile_adaptive_note">Takes the photo at once, then cleans noise, light and detail in the background.</string>
+    <string name="profile_maximum_note">Takes several full-size photos and merges them into one. Hold still for a moment. A larger resolution, a forced flash or too little memory uses Adaptive instead.</string>
+    <string name="keep_originals">Also keep the unprocessed photo</string>
+    <string name="improving_status">Improving the photo…</string>
+    <string name="improved_status">Improved photo saved</string>
+    <string name="improve_failed_status">The photo could not be improved · the original is safe</string>
+    <string name="sensor_fallback_status">That mode did not work · ordinary photo taken</string>
+    <string name="sensor_preparing">Preparing %1$d MP</string>
+    <string name="sensor_exposing">Taking %1$d MP</string>
+    <string name="sensor_saving">Saving</string>
+    <string name="sensor_hold">Hold the phone still</string>
+    <string name="gallery_photo">Photo. Double tap to enlarge.</string>
+    <string name="gallery_before">Before</string>
+    <string name="gallery_after">After</string>
+    <string name="gallery_compare_slider">Position between before and after</string>
+    <string name="gallery_position">Photo %1$d of %2$d</string>
+    <string name="gallery_share">Share</string>
+    <string name="gallery_open">Open in another app</string>
+    <string name="gallery_compare">Compare with original</string>
+    <string name="gallery_compare_stop">Stop comparing</string>
+    <string name="gallery_improve">Improve</string>
+    <string name="gallery_improve_retry">Try to improve again</string>
+    <string name="gallery_improving">Improving… %1$d%%</string>
+    <string name="gallery_improved">Already improved</string>
+    <string name="gallery_waiting">Waiting…</string>
+    <string name="gallery_tag_improved">Improved photo</string>
+    <string name="gallery_tag_burst">Maximum photo</string>
+    <string name="gallery_tag_sensor">Full-sensor photo</string>
+    <string name="gallery_tag_single">Without processing</string>
+    <string name="gallery_tag_photo">Photo</string>
+    <plurals name="sensor_burst"><item quantity="one">Taking %1$d photo</item><item quantity="other">Taking %1$d photos</item></plurals>
+    <plurals name="sensor_processing"><item quantity="one">Processing %1$d photo</item><item quantity="other">Merging %1$d photos into one</item></plurals>
+</resources>
