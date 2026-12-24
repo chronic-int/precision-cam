@@ -1,0 +1,50 @@
+name: S-04 temporary diagnosis
+on:
+  push:
+    branches: [claude/zealous-curie-kyh10e]
+    paths: ['.github/workflows/s04-diagnosis.yml', 'tools/s04_diagnosis.py']
+permissions:
+  contents: read
+concurrency:
+  group: s04-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  scenario:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: ['', '--bounded']
+        copy: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6
+        with: {distribution: temurin, java-version: '25.0.1', cache: gradle}
+      - shell: bash
+        run: |
+          set -euo pipefail
+          sdk="$RUNNER_TEMP/sdk"
+          curl --fail --silent --location --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-16111833_latest.zip --output "$RUNNER_TEMP/t.zip"
+          echo "0877a1d048fe4a24efe2eff536ca4223f7adeb58648bb81909d33c446918cfa8  $RUNNER_TEMP/t.zip" | sha256sum --check
+          mkdir -p "$sdk/cmdline-tools"; unzip -q "$RUNNER_TEMP/t.zip" -d "$RUNNER_TEMP/t"; mv "$RUNNER_TEMP/t/cmdline-tools" "$sdk/cmdline-tools/latest"
+          "$sdk/cmdline-tools/latest/bin/android" --no-metrics --sdk "$sdk" sdk install 'platforms/android-37.0' 'build-tools/36.0.0' 'platform-tools' 'emulator' 'system-images/android-29/default/x86_64' > /dev/null
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+      - run: ./gradlew -PcameraTestBuildType=lab :app:assembleLab :app:assembleLabAndroidTest --console=plain --max-workers=2 --quiet
+      - shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --stop > /dev/null; echo "S04 cpus=$(nproc)"; free -m
+          sudo chmod a+rw /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name precision_p112 --path "$ANDROID_AVD_HOME/precision_p112.avd" --package 'system-images;android-29;default;x86_64' --device pixel_2
+          sed -i 's/^disk.dataPartition.size=.*$/disk.dataPartition.size=2G/' "$ANDROID_AVD_HOME/precision_p112.avd/config.ini"
+          "$ANDROID_HOME/emulator/emulator" -avd precision_p112 -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -accel on -gpu swiftshader -feature -Vulkan -memory 2048 -cores 2 -camera-back emulated -camera-front emulated -no-metrics > /dev/null 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          adb="$ANDROID_HOME/platform-tools/adb"
+          for attempt in $(seq 1 120); do [ "$(timeout 5s "$adb" -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
+          "$adb" -s emulator-5554 shell input keyevent 82
+          "$adb" -s emulator-5554 install -r app/build/outputs/apk/lab/app-lab.apk
+          "$adb" -s emulator-5554 install -r app/build/outputs/apk/androidTest/lab/app-lab-androidTest.apk
+          python3 tools/s04_diagnosis.py --adb "$adb" --repeat 4 ${{ matrix.arm }}

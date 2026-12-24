@@ -28,7 +28,27 @@ class ObsidianUiTest {
     private val context = instrument.targetContext
     private fun progress(direction: String, step: String) {
         // Fixed test phases only. No UI labels, media locators or device identifiers.
-        instrument.sendStatus(2, android.os.Bundle().apply { putString("p24_step", "$direction:$step") })
+        instrument.sendStatus(2, android.os.Bundle().apply {
+            putString("p24_step", "$direction:$step")
+            // Monotonic duration since the previous phase; exposes slow progress that a pass/fail result hides.
+            val now = android.os.SystemClock.elapsedRealtime()
+            putString("s04_timing", "${now - phaseStarted}:$idleMillis:$idleTimeouts:$queryMillis")
+            phaseStarted = now; idleMillis = 0; idleTimeouts = 0; queryMillis = 0
+        })
+    }
+    private var phaseStarted = android.os.SystemClock.elapsedRealtime()
+    private var idleMillis = 0L
+    private var idleTimeouts = 0
+    private var queryMillis = 0L
+    private val boundedIdle = InstrumentationRegistry.getArguments().getString("boundedIdle") == "true"
+    private fun settle() {
+        val start = android.os.SystemClock.elapsedRealtime()
+        if (boundedIdle) {
+            val idle = java.util.concurrent.CountDownLatch(1)
+            instrument.waitForIdle { idle.countDown() }
+            if (!idle.await(2, java.util.concurrent.TimeUnit.SECONDS)) idleTimeouts++
+        } else instrument.waitForIdleSync()
+        idleMillis += android.os.SystemClock.elapsedRealtime() - start
     }
     private fun assertReleaseProvenance(raw: String) {
         val trace = org.json.JSONArray(raw)
@@ -79,6 +99,10 @@ class ObsidianUiTest {
         throw AssertionError("UI/runtime did not reach expected state: ${final.camera}")
     }
     private fun nodes(): List<AccessibilityNodeInfo> {
+        val start = android.os.SystemClock.elapsedRealtime()
+        return queryNodes().also { queryMillis += android.os.SystemClock.elapsedRealtime() - start }
+    }
+    private fun queryNodes(): List<AccessibilityNodeInfo> {
         val queue = java.util.ArrayDeque<AccessibilityNodeInfo>(); val result = mutableListOf<AccessibilityNodeInfo>()
         instrument.uiAutomation.rootInActiveWindow?.let(queue::add)
         while (queue.isNotEmpty()) {
@@ -104,7 +128,7 @@ class ObsidianUiTest {
         var n: AccessibilityNodeInfo? = find(label)
         repeat(3) { n?.let { node ->
             if (node.isEnabled && node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }) {
-                assertTrue(node.performAction(AccessibilityNodeInfo.ACTION_CLICK)); instrument.waitForIdleSync(); return
+                assertTrue(node.performAction(AccessibilityNodeInfo.ACTION_CLICK)); settle(); return
             }
             n = node.parent
         } }
@@ -114,7 +138,7 @@ class ObsidianUiTest {
         val carousel = find("Camera mode carousel")
         val action = carousel.actionList.firstOrNull { it.label?.toString() == label }
         assertNotNull("Accessible mode alternative $label", action)
-        assertTrue(carousel.performAction(action!!.id)); instrument.waitForIdleSync()
+        assertTrue(carousel.performAction(action!!.id)); settle()
     }
     private fun target(label: String): Rect {
         val bounds = Rect().also(find(label)::getBoundsInScreen)
