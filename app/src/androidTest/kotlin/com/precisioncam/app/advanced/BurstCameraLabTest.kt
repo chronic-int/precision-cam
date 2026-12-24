@@ -25,7 +25,7 @@ class BurstCameraLabTest {
         while (SystemClock.elapsedRealtime() < end) { val now = state(scenario); if (check(now)) return now; Thread.sleep(100) }
         val last = state(scenario); throw AssertionError("$what: preview=${last.camera.preview} notice=${last.notice} sensor=${last.sensor?.stage} improvement=${last.improvement}")
     }
-    private fun idle(s: CameraUiState) = s.camera.preview == PreviewLifecycle.ACTIVE && !s.controlsBusy && !s.ioBusy && !s.captureInFlight && s.sensor == null && s.improvement.active == null && s.improvement.waiting == 0
+    private fun idle(s: CameraUiState) = s.camera.preview == PreviewLifecycle.ACTIVE && !s.controlsBusy && !s.ioBusy && !s.captureInFlight && s.sensor == null && s.processing == null && s.improvement.active == null && s.improvement.waiting == 0
     private fun size(uri: Uri): Pair<Int, Int> {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         context.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, bounds) }
@@ -49,7 +49,7 @@ class BurstCameraLabTest {
         val done = await(scenario, "Burst stored") { it.burst != null && idle(it) }
         val result = done.burst!!; val report = result.report
         assertNotEquals("The viewfinder reopened with a fresh session", first, done.camera.generation)
-        assertEquals(if (report == null) 1 else 2, result.saved.size)
+        assertEquals("Untouched and finished photo", 2, result.saved.size)
         for (uri in result.saved) assertEquals(result.size.width to result.size.height, size(uri))
         advancedLabLog(org.json.JSONObject().put("kind", "BURST").put("camera_ordinal", 0).put("status", if (report == null) "ORIGINAL_KEPT" else "FUSED")
             .put("width", result.size.width).put("height", result.size.height).put("frames", report?.frames ?: result.plannedFrames).put("threads", report?.threads ?: result.threads)
@@ -62,6 +62,16 @@ class BurstCameraLabTest {
         assertEquals(size(original), size(improved))
         val orientations = listOf(original, improved).map { uri -> context.contentResolver.openInputStream(uri)!!.use { androidx.exifinterface.media.ExifInterface(it).getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION, 0) } }
         assertEquals(orientations[0], orientations[1])
+    }
+    /** A scene of the virtual camera has no person, so the portrait keeps its background and says so. Night must store one finished photo. */
+    @Test fun nightAndPortraitStoreFinishedPhotosWithoutANewSession() = run(PhotoProfile.PRECISION_ADAPTIVE) { scenario ->
+        val first = state(scenario).camera.generation
+        scenario.onActivity { camera(it).selectMode(com.precisioncam.core.camera.CameraMode.PORTRAIT); assertEquals(first, camera(it).ui.camera.generation); assertTrue(camera(it).shoot()) }
+        val portrait = await(scenario, "Portrait") { it.improvement.pairs.isNotEmpty() && idle(it) }
+        val (blurred, source) = portrait.improvement.pairs.entries.single(); assertEquals(size(source), size(blurred))
+        scenario.onActivity { camera(it).selectMode(com.precisioncam.core.camera.CameraMode.NIGHT); assertTrue(camera(it).shoot()) }
+        val night = await(scenario, "Night") { it.improvement.pairs.size > 1 && idle(it) }
+        assertEquals(com.precisioncam.core.camera.CameraMode.NIGHT, night.shownMode)
     }
     /** The virtual sensor has no larger mode, so its ordinary size goes through the full-sensor route. */
     @Test fun sensorRouteStoresThePhonesJpegWithoutTheHeap() = run(PhotoProfile.NATURAL) { scenario ->

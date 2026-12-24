@@ -9,18 +9,25 @@ import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import androidx.exifinterface.media.ExifInterface
+import com.precisioncam.app.burst.BurstImages
+import com.precisioncam.app.camera.Finish
+import com.precisioncam.app.camera.SensorMetadata
 import com.precisioncam.core.camera.PhotoOrientation
 import com.precisioncam.core.media.TransferReceipt
 import com.precisioncam.core.processing.EnhanceReport
 import com.precisioncam.core.processing.PhotoEnhancer
+import com.precisioncam.core.processing.PhotoLook
 import com.precisioncam.core.processing.PixelRows
+import com.precisioncam.core.processing.PlanarRows
+import com.precisioncam.core.processing.PortraitRows
+import com.precisioncam.core.processing.Reduced
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
 import java.security.MessageDigest
 
 /** Decodes a JPEG in bands, so a 200 MP photo needs no more memory than one band. */
-internal class JpegRows(private val decoder: BitmapRegionDecoder, bandPixels: Int) : PixelRows, AutoCloseable {
+internal class JpegRows(private val decoder: BitmapRegionDecoder, bandPixels: Int, private val small: (Int) -> Reduced?) : PixelRows, AutoCloseable {
     override val width = decoder.width
     override val height = decoder.height
     private val bandRows = (bandPixels / width).coerceAtLeast(64)
@@ -41,38 +48,62 @@ internal class JpegRows(private val decoder: BitmapRegionDecoder, bandPixels: In
         }
         checkNotNull(band).getPixels(into, 0, width, 0, top - bandTop, width, rows)
     }
+    override fun reduced(side: Int): Reduced = runCatching { small(side) }.getOrNull() ?: super.reduced(side)
     override fun close() { band?.recycle(); band = null; decoder.recycle() }
 }
 
 /** Post-processing of a finished photo. The source is only read; the improved picture is always a new one. */
 class PhotoImprover(private val context: Context, private val repository: PhotoRepository) {
-    data class Improved(val write: PhotoWriteResult, val report: EnhanceReport)
+    /** [person] is null unless a portrait was asked for, and false when nobody was found and the background therefore stayed as it was. */
+    data class Improved(val write: PhotoWriteResult, val report: EnhanceReport, val person: Boolean? = null)
+    /** Working planes take about 34 bytes per pixel. */
+    private fun stripPixels(): Int { val runtime = Runtime.getRuntime(); val free = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory()); return (free / 5 * 2 / 34).coerceIn(300_000, 8_000_000).toInt() }
 
-    fun improve(uri: Uri, threads: Int, progress: (Float) -> Unit, cancelled: () -> Boolean): Improved {
+    fun improve(uri: Uri, threads: Int, finish: Finish, progress: (Float) -> Unit, cancelled: () -> Boolean): Improved {
         val resolver = context.contentResolver
         val source = resolver.openInputStream(uri)?.use { ExifInterface(it) } ?: throw IOException("Photo unavailable")
         val orientation = source.getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)
         val placed = listOf(0, 90, 180, 270).flatMap { listOf(it to false, it to true) }.firstOrNull { PhotoOrientation.exif(it.first, it.second) == orientation } ?: (0 to false)
         val file = File.createTempFile("improved", ".jpg", context.cacheDir)
         try {
+            var person: Boolean? = null
             val report = resolver.openFileDescriptor(uri, "r")?.use { descriptor ->
                 @Suppress("DEPRECATION") val decoder = BitmapRegionDecoder.newInstance(descriptor.fileDescriptor, false)
-                val runtime = Runtime.getRuntime(); val free = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())
-                // Working planes take 44 bytes per pixel; from Android 8 decoded bands live outside this allowance.
-                val strip = (free / 5 * 2 / 44).coerceIn(300_000, 8_000_000).toInt()
-                JpegRows(decoder, if (Build.VERSION.SDK_INT >= 26) maxOf(strip, 24_000_000) else strip / 2).use { rows ->
-                    PhotoEnhancer(threads, strip).use { engine -> file.outputStream().buffered(256 * 1024).use { engine.enhance(rows, it, progress = progress, cancelled = cancelled) } }
+                // From Android 8 decoded bands live outside the app's own memory allowance.
+                val strip = stripPixels()
+                JpegRows(decoder, if (Build.VERSION.SDK_INT >= 26) maxOf(strip, 24_000_000) else strip / 2) { side -> small(uri, side) }.use { rows ->
+                    val portrait = if (finish.portrait) PortraitRows.of(rows, placed.first).also { person = it != null } else null
+                    PhotoEnhancer(threads, strip).use { engine -> file.outputStream().buffered(256 * 1024).use { engine.enhance(portrait ?: rows, it, look = finish.look, progress = progress, cancelled = cancelled) } }
                 }
             } ?: throw IOException("Photo unavailable")
-            val exif = ExifInterface(file)
-            for (tag in COPIED) source.getAttribute(tag)?.let { exif.setAttribute(tag, it) }
-            exif.setAttribute(ExifInterface.TAG_COLOR_SPACE, ExifInterface.COLOR_SPACE_S_RGB.toString())
-            exif.saveAttributes()
-            val digest = MessageDigest.getInstance("SHA-256")
-            FileInputStream(file).use { input -> val buffer = ByteArray(64 * 1024); while (true) { val count = input.read(buffer); if (count < 0) break; digest.update(buffer, 0, count) } }
-            val receipt = TransferReceipt(file.length(), digest.digest().joinToString("") { "%02x".format(it) })
-            return Improved(repository.saveFile(file, receipt, placed.first, placed.second, TAG), report)
+            return Improved(store(file, placed.first, placed.second, finish.tag) { exif -> for (tag in COPIED) source.getAttribute(tag)?.let { exif.setAttribute(tag, it) } }, report, person)
         } finally { file.delete() }
+    }
+    /** Finishes a merged burst straight from its planes, so nothing is lost to an intermediate file. */
+    fun finish(picture: PlanarRows, look: PhotoLook, metadata: SensorMetadata, rotation: Int, mirrored: Boolean, tag: String, threads: Int, progress: (Float) -> Unit, cancelled: () -> Boolean): PhotoWriteResult {
+        val file = File.createTempFile("merged", ".jpg", context.cacheDir)
+        try {
+            PhotoEnhancer(threads, stripPixels()).use { engine -> file.outputStream().buffered(256 * 1024).use { engine.enhance(picture, it, look = look, progress = progress, cancelled = cancelled) } }
+            return store(file, rotation, mirrored, tag) { BurstImages.describe(it, metadata) }
+        } finally { file.delete() }
+    }
+    private fun store(file: File, rotation: Int, mirrored: Boolean, tag: String, describe: (ExifInterface) -> Unit): PhotoWriteResult {
+        val exif = ExifInterface(file); describe(exif)
+        exif.setAttribute(ExifInterface.TAG_COLOR_SPACE, ExifInterface.COLOR_SPACE_S_RGB.toString())
+        exif.saveAttributes()
+        val digest = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { input -> val buffer = ByteArray(64 * 1024); while (true) { val count = input.read(buffer); if (count < 0) break; digest.update(buffer, 0, count) } }
+        val receipt = TransferReceipt(file.length(), digest.digest().joinToString("") { "%02x".format(it) })
+        return repository.saveFile(file, receipt, rotation, mirrored, tag)
+    }
+    /** The decoder shrinks while it decodes, which is far faster than reading every row. */
+    private fun small(uri: Uri, side: Int): Reduced? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        var sample = 1; while (maxOf(bounds.outWidth, bounds.outHeight) / sample > side) sample *= 2
+        val options = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888; if (Build.VERSION.SDK_INT >= 26) inPreferredColorSpace = ColorSpace.get(ColorSpace.Named.SRGB) }
+        val bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
+        try { return Reduced(bitmap.width, bitmap.height, IntArray(bitmap.width * bitmap.height).also { bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height) }) } finally { bitmap.recycle() }
     }
     companion object {
         const val TAG = "improved"

@@ -34,7 +34,7 @@ data class SensorSettings(val cameraId: String, val displayDegrees: Int, val zoo
 /** Written into processed pictures, which otherwise would carry no capture data at all. */
 data class SensorMetadata(val exposureNanos: Long?, val iso: Int?, val aperture: Float?, val focalLength: Float?, val takenMillis: Long)
 class SensorPhoto(val file: File, val receipt: TransferReceipt, val rotation: Int)
-class SensorBurst(val frames: List<YuvFrame>, val rotation: Int, val metadata: SensorMetadata)
+class SensorBurst(val frames: MutableList<YuvFrame>, val rotation: Int, val metadata: SensorMetadata)
 
 /**
  * One exposure or one burst through a Camera2 session of its own, for what a viewfinder session cannot deliver:
@@ -207,7 +207,7 @@ class SensorCapture(private val context: Context, private val settings: SensorSe
     }
 
     /** Same-exposure full-size frames. A single stream at any size is guaranteed on every hardware level. */
-    fun burst(size: PhotoDimensions, frames: List<YuvFrame>, exposing: () -> Unit): SensorBurst {
+    fun burst(size: PhotoDimensions, frames: MutableList<YuvFrame>, exposing: () -> Unit): SensorBurst {
         val source = reader(size, ImageFormat.YUV_420_888, 3)
         val from = AtomicReference<Long?>(null); val count = AtomicInteger(); val done = ArrayBlockingQueue<Any>(2)
         source.setOnImageAvailableListener({ reader ->

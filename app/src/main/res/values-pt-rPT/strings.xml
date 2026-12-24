@@ -1,6 +1,5 @@
 <resources>
     <string name="app_name">Precision Cam</string>
-    <string name="photo_mode">FOTO</string>
     <string name="take_photo">Fotografar</string>
     <string name="capture_busy">Captura em curso; obturador indisponível</string>
     <string name="review_photo">Rever</string>

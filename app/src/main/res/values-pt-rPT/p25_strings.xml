@@ -29,5 +29,4 @@
     <string name="video_published">Vídeo publicado</string>
     <string name="video_private">Vídeo privado retido; publicação não confirmada</string>
     <string name="video_working">Gravação ou finalização em curso; nova publicação não confirmada</string>
-    <string name="oem_absent_planned">Extensão OEM indisponível; via computacional ainda planeada</string>
 </resources>

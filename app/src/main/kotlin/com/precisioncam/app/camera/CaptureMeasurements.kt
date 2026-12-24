@@ -20,6 +20,9 @@ class FrameMeasurements {
     }
     @Synchronized fun exact(current: SessionGeneration, timestamp: Long): FrameMeasurement? =
         if (generation == current) frames[timestamp] else null
+    /** Sensitivity that the phone last chose for this scene, or null when it does not say. */
+    @Synchronized fun latestIso(current: SessionGeneration): Int? = latest(current)?.iso
+    @Synchronized fun latest(current: SessionGeneration): FrameMeasurement? = if (generation == current) frames.values.lastOrNull { it.iso != null } else null
 }
 
 data class CaptureMeasurements(

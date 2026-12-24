@@ -1,8 +1,8 @@
 # Precision Engine contract
 
-Version 0.4, 2026-12-24. Interfaces and qualification/admission policies exist. Two CPU engines,
+Version 0.5, 2026-12-24. Interfaces and qualification/admission policies exist. Two CPU engines,
 `BurstFusion` and `PhotoEnhancer`, now sit behind the main shutter (see "Shutter routes"); no native stage,
-model, qualified recipe or physical-device benchmark exists. The rest of this contract remains the
+qualified recipe or physical-device benchmark exists. One small person-outline model runs in Portrait. The rest of this contract remains the
 target for a qualified public route.
 
 ## Boundary and stage graph
@@ -130,21 +130,38 @@ Optional original preservation must explain storage cost and retention to the us
 | Natural | The phone's own JPEG through the live CameraX session. Unchanged. |
 | Adaptive (default) | The same photo at once; `PhotoEnhancer` then writes an improved copy in the background. |
 | Maximum | Several full-size frames through `SensorCapture`, merged by `BurstFusion`. If this phone cannot do that now, Adaptive. |
-| A larger size | One photo at that size through `SensorCapture`, then the improvement unless Natural is chosen. |
+| Night | Up to 12 frames within a 15-second processing budget, finished with a look that opens shadows. If that is not possible, one photo with the same look. |
+| Portrait | One photo. In the background the person's outline is found and what lies behind is blurred. If nobody is found, nothing is blurred and the app says so. |
+| Pro | One photo with the photographer's ISO, exposure time, focus and white balance, each offered only if the camera reports it. |
+| A larger size | One photo at that size through `SensorCapture`, or a size computed from several frames (see below). |
 
-`ResolutionCatalog` offers only sizes that the phone's own Camera2 tables list, up to 220 MP, including the
-maximum-resolution sensor mode of Android 12. The app cannot unlock a mode that the maker withholds; when the
-sensor's pixel count shows that one is withheld, the settings say so. Modes that exist only on a physical
-sub-camera are not offered. A size that is advertised but refused is dropped for the session and the ordinary
-photo is taken instead. A larger size applies at 1x only, because zoom discards the pixels it adds.
+`ResolutionCatalog` offers the sizes that the phone's own Camera2 tables list, up to 220 MP, including the slow
+high-resolution list and the maximum-resolution sensor mode of Android 12. Where the phone's largest JPEG is smaller than
+its YUV frames, those frames give a larger photo. Where neither is large, a size can be **computed from several photos** by
+`BurstFusion.Reconstruction`; that is not a sensor size and is stored under its own tag. The app cannot unlock a mode that
+the maker withholds. A size that is advertised but refused is dropped for the session and the ordinary photo is taken instead.
+A larger size applies at 1x only.
+
+The live session asks for the largest ordinary JPEG with a viewfinder no larger than the display, because a larger viewfinder
+may cost photo pixels. If the phone still delivers less than 80% of the request, the session reopens once with a 640x480
+viewfinder; if it cannot open at all, it returns to the ordinary size list. Both outcomes are remembered per camera.
+
+With zoom in Maximum and Night, a camera without a second lens zooms by up to 1.5x less than asked and the engine rebuilds the
+middle of the frames at full size from their sub-pixel differences.
+
+A burst releases the camera as soon as its frames are copied. Merging and finishing run in the background, one burst at a
+time; a photo taken meanwhile is an ordinary one. A press while a photo is being stored is remembered and taken next.
 
 `SensorCapture` needs the camera to itself, so the viewfinder shows its last frame and then reopens. Its JPEG
 goes from the camera buffer to a file and never through the heap.
 
-`PhotoEnhancer` reads a JPEG in bands and writes a new one in strips: measured noise reduction, edge contrast
-and tone. It adds no content. The strip size follows free memory and the work uses the available cores. The
+`PhotoEnhancer` reads a JPEG in bands and writes a new one in strips: measured noise reduction at three scales, so the coarse noise of
+zoomed photos is reached too, edge detail, local light (a guided filter, so edges get no glow), a bounded correction of the
+remaining colour cast, and colour that spares skin and what is already strong. `PhotoLook` sets the strength of each step;
+every mode and gallery style is one such set. It adds no content. The strip size follows free memory and the work uses the available cores. The
 source is only read. It is removed after an automatic improvement only if the user turned originals off and the
-improved photo is already published. The same step is available for any listed photo in the app's gallery.
+improved photo is already published. The gallery offers the same step and an editor with styles, single adjustments and background blur
+for any listed photo; the editor always writes a new photo.
 The gallery lists the photos still in the app's journal (the newest 128 published ones).
 
 ## Burst engine
@@ -152,16 +169,16 @@ The gallery lists the photos still in the app's journal (the newest 128 publishe
 `BurstFusion` is pure Kotlin on the CPU. It takes 2 to 12 same-exposure 8-bit YUV 4:2:0 frames and:
 
 1. chooses the sharpest of the first three frames as anchor;
-2. aligns every other frame to it in tiles, coarse to fine, in whole luma pixels;
+2. aligns every other frame to it in tiles, coarse to fine, then to a fraction of a pixel;
 3. measures noise from the differences between the burst's own frames;
 4. gives each sample a weight that falls to zero where it disagrees with the anchor beyond that noise;
-5. averages what is left, then sharpens edges and opens shadows within the remaining noise.
+5. averages what is left, or rebuilds a finer grid from it. `PhotoEnhancer` finishes the result directly from its planes.
 
 It returns the untouched anchor when, on average, fewer than 1.25 frames can be used. `BurstPlanner`
 chooses resolution, frame count and threads from cores, free heap, temperature and a speed measured by
 running the engine on the phone itself.
 
-Known limits: no sub-pixel alignment or super-resolution, no exposure bracketing (clipped highlights stay
+Known limits: reconstruction gains depend on hand movement between frames, no exposure bracketing (clipped highlights stay
 clipped), no RAW input, and averaging happens on gamma-encoded values, which is acceptable only because all
 frames share one exposure. Fusion uses `YuvFrame`, not yet the `FrameLease`/`PrecisionEngine` boundary, and
 is not registered as a qualified recipe. The Maximum shutter calls it directly.

@@ -9,11 +9,11 @@ focus, grid (thirds or centre cross), horizon level, self-timer, torch, flash
 (off/auto/on) and optional mirrored selfies. The suites run on disposable API 29
 emulators. This revision has **no physical-device validation**.
 
-Photo and Video are the only executable camera modes. The other 11 remain Planned
-in the 13-mode library. OEM/Pro capability inventory does not enable Portrait, Night,
-manual controls or RAW. A separately buildable trained DnCNN CPU laboratory uses a
-registered synthetic chart; no neural model/runtime enters the camera APK and no
-enhanced Photo profile is enabled.
+Photo, Night, Portrait, Pro and Video are the executable camera modes; the other eight remain Planned in
+the mode library. Photos are processed on the phone's own processor and stay on the phone: see
+"Shutter routes" in the [engine contract](docs/architecture/PRECISION_ENGINE_CONTRACT.md). Portrait uses a small
+person-outline model without any inference runtime. A separately buildable DnCNN CPU laboratory uses a
+registered synthetic chart and is not part of the camera APK.
 
 Read the [P2.5 runtime and UX report](docs/coordination/P2_5_RUNTIME_AND_UX_REPORT.md),
 which holds the open findings, and the

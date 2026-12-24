@@ -29,5 +29,4 @@
     <string name="video_published">Published video</string>
     <string name="video_private">Private retained media; publication not confirmed</string>
     <string name="video_working">Recording or finalizing; no new publication confirmed</string>
-    <string name="oem_absent_planned">OEM route unavailable; computational route remains planned</string>
 </resources>
