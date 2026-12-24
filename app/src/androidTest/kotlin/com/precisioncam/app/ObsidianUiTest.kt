@@ -104,21 +104,28 @@ class ObsidianUiTest {
             .mapNotNull { (it.contentDescription ?: it.text)?.toString() }.take(30)
         throw AssertionError("Missing visible Compose control: $label; root=${instrument.uiAutomation.rootInActiveWindow?.packageName}; preview=${state?.camera?.preview}; video=${state?.camera?.video?.phase}; error=${state?.camera?.video?.interruption}; visible=$labels")
     }
+    /** Runtime state can be acknowledged one frame before its semantics are published. A control must
+     * still become actionable within the same limit as [find]; one stale frame is not a verdict. */
+    private fun <T : Any> eventually(failure: String, query: () -> T?): T {
+        val end = android.os.SystemClock.elapsedRealtime() + 10_000
+        while (true) {
+            query()?.let { return it }
+            if (android.os.SystemClock.elapsedRealtime() >= end) throw AssertionError(failure)
+            Thread.sleep(100)
+        }
+    }
     private fun click(label: String) {
-        var n: AccessibilityNodeInfo? = find(label)
-        repeat(3) { n?.let { node ->
-            if (node.isEnabled && node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }) {
-                assertTrue(node.performAction(AccessibilityNodeInfo.ACTION_CLICK)); UiSettle.briefly(); return
-            }
-            n = node.parent
-        } }
-        fail("No enabled action: $label")
+        val node = eventually("No enabled action: $label") {
+            generateSequence(find(label)) { it.parent }.take(3)
+                .firstOrNull { it.isEnabled && it.actionList.any { action -> action.id == AccessibilityNodeInfo.ACTION_CLICK } }
+        }
+        assertTrue(node.performAction(AccessibilityNodeInfo.ACTION_CLICK)); UiSettle.briefly()
     }
     private fun modeAction(label: String) {
-        val carousel = find("Camera mode carousel")
-        val action = carousel.actionList.firstOrNull { it.label?.toString() == label }
-        assertNotNull("Accessible mode alternative $label", action)
-        assertTrue(carousel.performAction(action!!.id)); UiSettle.briefly()
+        val (carousel, action) = eventually("Accessible mode alternative $label") {
+            find("Camera mode carousel").let { node -> node.actionList.firstOrNull { it.label?.toString() == label }?.let { node to it } }
+        }
+        assertTrue(carousel.performAction(action.id)); UiSettle.briefly()
     }
     private fun target(label: String): Rect {
         val bounds = Rect().also(find(label)::getBoundsInScreen)
