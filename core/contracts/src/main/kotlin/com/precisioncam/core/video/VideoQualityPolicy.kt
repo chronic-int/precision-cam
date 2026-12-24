@@ -8,6 +8,14 @@ data class QualitySelection(val selected: RecordingQuality?, val eligible: List<
 
 /** Advertised encoder profiles are candidates. Binding/capture evidence is acquired separately. */
 object VideoQualityPolicy {
+    /** Prefers profiles that have not failed to bind. A failed bind (a stalled camera, for example) does not
+     * prove a profile unusable, so earlier failures never leave the session without its last safe profile.
+     * Resource limits always apply, and callers keep their own bound on automatic retries. */
+    fun selectAvoiding(failed: Set<RecordingQuality>, advertised: Set<RecordingQuality>, requested: RecordingQuality?,
+        thermal: ThermalState, managedHeadroom: Long): QualitySelection {
+        val alternative = select(advertised - failed, requested, thermal, managedHeadroom)
+        return if (alternative.selected != null || failed.isEmpty()) alternative else select(advertised, requested, thermal, managedHeadroom)
+    }
     fun select(advertised: Set<RecordingQuality>, requested: RecordingQuality?, thermal: ThermalState,
         managedHeadroom: Long): QualitySelection {
         val constrained = thermal in setOf(ThermalState.UNKNOWN, ThermalState.MODERATE) || managedHeadroom < 48L * 1024 * 1024

@@ -49,6 +49,23 @@ class VideoRuntimeTest {
             }
         }
     }
+    /** S-04: a stalled camera once left Video with no profile to bind until the process restarted. */
+    @Test fun failedVideoBindsNeverLeaveVideoPermanentlyUnavailable() {
+        permission(Manifest.permission.CAMERA, true)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            await(scenario, "Initial preview", ::ready)
+            scenario.onActivity { controller(it).selectMode(CameraMode.VIDEO) }
+            val first = await(scenario, "Video preview") { ready(it) && it.camera.mode == CameraMode.VIDEO }
+            // One more failure than there are safe profiles: every profile has then failed at least once.
+            repeat(first.recording.eligibleQualities.size + 1) { index ->
+                scenario.onActivity { controller(it).run { video.bindingFailed(ui.selected!!); selectMode(CameraMode.PHOTO) } }
+                await(scenario, "Photo after failure $index") { ready(it) && it.camera.mode == CameraMode.PHOTO }
+                scenario.onActivity { controller(it).selectMode(CameraMode.VIDEO) }
+                val again = await(scenario, "Video after failure $index") { ready(it) && it.camera.mode == CameraMode.VIDEO }
+                assertNotNull("A real profile must be bound", again.recording.selectedQuality)
+            }
+        }
+    }
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private fun shell(command: String) = instrumentation.uiAutomation.executeShellCommand(command).use {

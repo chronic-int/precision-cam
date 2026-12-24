@@ -170,7 +170,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
             .put("preview_result_gaps", cadence(snapshot?.previewResultGaps)).toString()
     }
     fun requestedZoomRatio(): Float? = zoomController.requestedRatio()
-    private val video by lazy { VideoFeatureController(app, main,
+    internal val video by lazy { VideoFeatureController(app, main,
         changed = { if (!disposed) ui = ui.copy(recording = it) },
         event = ::videoEvent,
         canStart = { id, token -> state.video.id == id && state.video.phase == RecordingState.STARTING && state.mode == CameraMode.VIDEO && usable(token) },

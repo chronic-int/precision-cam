@@ -58,7 +58,7 @@ class VideoFeatureController(context: Context, private val main: Executor,
     private var timings: RecordingTimings? = null
     private var qualityCamera: String? = null
     private var requestedQuality: String? = null
-    private val rejectedQualities = mutableSetOf<String>()
+    private val rejectedQualities = mutableSetOf<RecordingQuality>()
     var ui = VideoUiState()
         private set
     private fun update(next: VideoUiState) { ui = next; changed(next) }
@@ -78,9 +78,11 @@ class VideoFeatureController(context: Context, private val main: Executor,
         check(qualities.isNotEmpty()) { "No advertised SDR recorder quality" }
         val runtime = Runtime.getRuntime()
         val available = qualities.mapNotNull { runCatching { RecordingQuality.valueOf(label(it)) }.getOrNull() }.toSet()
-        val selection = VideoQualityPolicy.select(available.filter { it.name !in rejectedQualities }.toSet(),
+        val selection = VideoQualityPolicy.selectAvoiding(rejectedQualities, available,
             preferred?.let { runCatching { RecordingQuality.valueOf(it) }.getOrNull() }, thermal(),
             runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory()))
+        // Trying a failed profile again means that every alternative is exhausted: start a new round.
+        if (selection.selected in rejectedQualities) rejectedQualities.clear()
         update(ui.copy(qualityReason = selection.reason, eligibleQualities = selection.eligible.map { it.name }))
         val choice = qualities.firstOrNull { label(it) == selection.selected?.name }
             ?: error("No resource-admitted advertised SDR quality")
@@ -238,9 +240,9 @@ class VideoFeatureController(context: Context, private val main: Executor,
         runCatching { active?.resume() }.onFailure { update(ui.copy(controlPending = false, error = RecordingError.CAMERA_UNAVAILABLE)) }
     }
     fun unbound() { check(activeId == null); useCase = null; recorder = null }
-    fun alternativeBindingCandidate() = ui.eligibleQualities.any { it != ui.selectedQuality && it !in rejectedQualities }
+    fun alternativeBindingCandidate() = ui.eligibleQualities.any { label -> label != ui.selectedQuality && rejectedQualities.none { it.name == label } }
     fun bindingFailed(cameraId: String) {
-        if (qualityCamera == cameraId && activeId == null) ui.selectedQuality?.let { rejectedQualities += it }
+        if (qualityCamera == cameraId && activeId == null) ui.selectedQuality?.let { label -> RecordingQuality.entries.firstOrNull { it.name == label }?.let(rejectedQualities::add) }
     }
     fun checkPermissions() {
         val id = activeId ?: return

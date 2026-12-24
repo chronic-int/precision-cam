@@ -11,6 +11,23 @@ class VideoQualityPolicyTest {
         assertEquals(RecordingQuality.HD, VideoQualityPolicy.select(setOf(RecordingQuality.HD, RecordingQuality.SD), null, ThermalState.LIGHT, Long.MAX_VALUE).selected)
         assertNull(VideoQualityPolicy.select(setOf(RecordingQuality.UHD), null, ThermalState.NOMINAL, Long.MAX_VALUE).selected)
     }
+    @Test fun failedProfilesAreAvoidedWhileASafeAlternativeExists() {
+        fun next(failed: Set<RecordingQuality>, advertised: Set<RecordingQuality>) =
+            VideoQualityPolicy.selectAvoiding(failed, advertised, null, ThermalState.NOMINAL, Long.MAX_VALUE).selected
+        val two = setOf(RecordingQuality.FHD, RecordingQuality.HD)
+        assertEquals(RecordingQuality.FHD, next(emptySet(), two))
+        assertEquals(RecordingQuality.HD, next(setOf(RecordingQuality.FHD), two))
+    }
+    @Test fun aFailedBindNeverRemovesTheLastSafeProfile() {
+        fun next(failed: Set<RecordingQuality>, advertised: Set<RecordingQuality>, thermal: ThermalState = ThermalState.NOMINAL) =
+            VideoQualityPolicy.selectAvoiding(failed, advertised, null, thermal, Long.MAX_VALUE).selected
+        val hd = setOf(RecordingQuality.HD)
+        assertEquals(RecordingQuality.HD, next(hd, hd))
+        // Ultra-high is never chosen automatically, so it is not an alternative either.
+        assertEquals(RecordingQuality.HD, next(hd, setOf(RecordingQuality.HD, RecordingQuality.UHD)))
+        assertNull("Resource limits still apply", next(hd, hd, ThermalState.CRITICAL))
+        assertNull(next(emptySet(), emptySet()))
+    }
     @Test fun unknownThermalAndMemoryCannotBeBypassedByExplicitSelection() {
         for (thermal in ThermalState.entries) for (memory in listOf(Long.MIN_VALUE, 0L, 16L shl 20, 48L shl 20, Long.MAX_VALUE)) {
             val result = VideoQualityPolicy.select(all, RecordingQuality.UHD, thermal, memory)

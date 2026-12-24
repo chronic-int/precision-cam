@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        copy: [1, 2, 3, 4]
+        copy: ['1', '2', '3', '4', 'without-fix']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: {persist-credentials: false}
@@ -33,6 +33,12 @@ jobs:
           mkdir -p "$sdk/cmdline-tools"; unzip -q "$RUNNER_TEMP/t.zip" -d "$RUNNER_TEMP/t"; mv "$RUNNER_TEMP/t/cmdline-tools" "$sdk/cmdline-tools/latest"
           "$sdk/cmdline-tools/latest/bin/android" --no-metrics --sdk "$sdk" sdk install 'platforms/android-37.0' 'build-tools/36.0.0' 'platform-tools' 'emulator' 'system-images/android-29/default/x86_64' > /dev/null
           printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+      - if: matrix.copy == 'without-fix'
+        run: |
+          # Control: restore the old exhaustion behaviour; the regression test must then fail.
+          f=core/contracts/src/main/kotlin/com/precisioncam/core/video/VideoQualityPolicy.kt
+          sed -i 's/^        return if (alternative.selected.*$/        return alternative/' "$f"
+          ! git diff --quiet -- "$f"
       - run: ./gradlew -PcameraTestBuildType=lab :app:assembleLab :app:assembleLabAndroidTest --console=plain --max-workers=2 --quiet
       - shell: bash
         run: |
@@ -49,4 +55,5 @@ jobs:
           "$adb" -s emulator-5554 shell input keyevent 82
           "$adb" -s emulator-5554 install -r app/build/outputs/apk/lab/app-lab.apk
           "$adb" -s emulator-5554 install -r app/build/outputs/apk/androidTest/lab/app-lab-androidTest.apk
-          python3 tools/s04_diagnosis.py --adb "$adb" --repeat 5
+          "$adb" -s emulator-5554 shell am instrument -w -e class com.precisioncam.app.VideoRuntimeTest#failedVideoBindsNeverLeaveVideoPermanentlyUnavailable com.precisioncam.app.lab.test/androidx.test.runner.AndroidJUnitRunner | grep -E '^OK|^Time|Failures|AssertionError' | cut -c1-300 | sed 's/^/S04F regression: /' || true
+          if [ "${{ matrix.copy }}" != without-fix ]; then python3 tools/s04_diagnosis.py --adb "$adb" --repeat 5; fi
