@@ -15,9 +15,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.platform.LocalDensity
@@ -85,7 +90,7 @@ private data class MeteringPointUi(val generation: com.precisioncam.core.device.
         val stageWidth = minOf(maxWidth, maxHeight * ratio)
         val stageHeight = stageWidth / ratio
         val density = LocalDensity.current
-        Box(Modifier.width(stageWidth).height(stageHeight).clip(RoundedCornerShape(CamMetrics.StageRadius))) {
+        Box(Modifier.width(stageWidth).height(stageHeight)) {
             AndroidView(factory = { context ->
                 PreviewView(context).apply {
                     importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
@@ -154,6 +159,12 @@ private data class MeteringPointUi(val generation: com.precisioncam.core.device.
                     controller.attach(owner, this)
                 }
             }, modifier = Modifier.fillMaxSize(), update = { it.contentDescription = description }, onRelease = { controller.detach(it) })
+            // Painted corners look like a clip, but a clip would make the GPU mask every camera frame.
+            Spacer(Modifier.fillMaxSize().drawWithCache {
+                val radius = CornerRadius(CamMetrics.StageRadius.toPx())
+                val corners = Path().apply { fillType = PathFillType.EvenOdd; addRect(Rect(Offset.Zero, size)); addRoundRect(RoundRect(Rect(Offset.Zero, size), radius)) }
+                onDrawBehind { drawPath(corners, CamColors.Void) }
+            })
             Canvas(Modifier.fillMaxSize()) {
                 if (pulse) drawRect(CamColors.Void.copy(alpha = 0.7f)) // The blink of a shutter.
                 if (grid && gridCross) {
