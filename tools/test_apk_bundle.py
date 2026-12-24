@@ -10,7 +10,7 @@ BADGING = """package: name='com.precisioncam.app' versionCode='1' versionName='0
 minSdkVersion:'23'
 targetSdkVersion:'37'
 uses-permission: name='com.precisioncam.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
-application-label:'Precision Cam Dev Preview'
+application-label:'Precision Cam'
 application-debuggable
 native-code: 'arm64-v8a' 'armeabi-v7a' 'x86' 'x86_64'
 """
@@ -21,13 +21,13 @@ Signer #1 certificate SHA-256 digest: """ + "ab" * 32 + "\n"
 
 class ApkPolicyTest(unittest.TestCase):
     def test_localized_label_cannot_hide_the_coexistence_laboratory(self):
-        text = BADGING.replace('com.precisioncam.app', 'com.precisioncam.app.lab.p23').replace("versionCode='1'", "versionCode='8'").replace('0.0.1-p0-dev', '0.2.3-p2-lab-p23-dev').replace('Precision Cam Dev Preview', 'Precision Cam P2.3 Lab') + "uses-permission: name='android.permission.CAMERA'\n"
+        text = BADGING.replace('com.precisioncam.app', 'com.precisioncam.app.lab.p23').replace("versionCode='1'", "versionCode='8'").replace('0.0.1-p0-dev', '0.2.3-p2-lab-p23-dev').replace('Precision Cam', 'Precision Cam P2.3 Lab') + "uses-permission: name='android.permission.CAMERA'\n"
         self.assertTrue(manifest_policy(text + "application-label-pt-PT:'Precision Cam P2.3 Lab'\n", '', 'labP23', 'p2')['localized_labels_verified'])
         with self.assertRaises(ValueError):
-            manifest_policy(text + "application-label-pt-PT:'Precision Cam Dev Preview'\n", '', 'labP23', 'p2')
+            manifest_policy(text + "application-label-pt-PT:'Precision Cam'\n", '', 'labP23', 'p2')
 
     def test_coexistence_manifest_identity_and_labelling_are_explicit(self):
-        text = BADGING.replace('com.precisioncam.app', 'com.precisioncam.app.lab.p23').replace("versionCode='1'", "versionCode='8'").replace('0.0.1-p0-dev', '0.2.3-p2-lab-p23-dev').replace('Precision Cam Dev Preview', 'Precision Cam P2.3 Lab') + "uses-permission: name='android.permission.CAMERA'\n"
+        text = BADGING.replace('com.precisioncam.app', 'com.precisioncam.app.lab.p23').replace("versionCode='1'", "versionCode='8'").replace('0.0.1-p0-dev', '0.2.3-p2-lab-p23-dev').replace('Precision Cam', 'Precision Cam P2.3 Lab') + "uses-permission: name='android.permission.CAMERA'\n"
         self.assertEqual(manifest_policy(text, '', 'labP23', 'p2')['application_id'], 'com.precisioncam.app.lab.p23')
         for changed in [text.replace('.lab.p23', '.lab'), text.replace('P2.3 Lab', 'Lab')]:
             with self.assertRaises(ValueError): manifest_policy(changed, '', 'labP23', 'p2')
@@ -81,7 +81,7 @@ class ApkPolicyTest(unittest.TestCase):
             manifest_policy(self.p1_badging() + "uses-permission: name='android.permission.ACCESS_NETWORK_STATE'\n", "", "debug", "p1")
 
     def test_p1_internal_candidate_needs_an_allocated_later_code(self):
-        text = self.p1_badging().replace("-dev", "-internal").replace("Dev Preview", "Internal Preview").replace("application-debuggable\n", "")
+        text = self.p1_badging().replace("-dev", "-internal").replace("label:'Precision Cam'", "label:'Precision Cam Internal Preview'").replace("application-debuggable\n", "")
         with self.assertRaises(ValueError):
             manifest_policy(text, "", "internalTesting", "p1")
         manifest_policy(text.replace("versionCode='2'", "versionCode='6'"), "", "internalTesting", "p1")
@@ -101,7 +101,7 @@ class ApkPolicyTest(unittest.TestCase):
     def test_wrong_identity_sdk_label_and_version_are_rejected(self):
         for old, new in [("com.precisioncam.app'", "com.other.app'"), ("minSdkVersion:'23'", "minSdkVersion:'24'"),
                          ("targetSdkVersion:'37'", "targetSdkVersion:'38'"), ("versionCode='1'", "versionCode='0'"),
-                         ("0.0.1-p0-dev", "0.0.1"), ("Precision Cam Dev Preview", "Precision Cam")]:
+                         ("0.0.1-p0-dev", "0.0.1"), ("label:'Precision Cam'", "label:'Precision Cam Dev Preview'")]:
             with self.subTest(change=new), self.assertRaises(ValueError):
                 manifest_policy(BADGING.replace(old, new), "", "debug")
 
@@ -122,7 +122,7 @@ class ApkPolicyTest(unittest.TestCase):
             manifest_policy(BADGING, "", "internalTesting")
 
     def test_controlled_manifest_is_separate_non_debuggable_preview(self):
-        internal = BADGING.replace("-dev", "-internal").replace("Dev Preview", "Internal Preview")
+        internal = BADGING.replace("-dev", "-internal").replace("label:'Precision Cam'", "label:'Precision Cam Internal Preview'")
         internal = internal.replace("versionCode='1'", "versionCode='2'").replace("application-debuggable\n", "")
         self.assertFalse(manifest_policy(internal, "", "internalTesting")["debuggable"])
         with self.assertRaises(ValueError):

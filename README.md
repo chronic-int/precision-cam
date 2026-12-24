@@ -3,23 +3,22 @@
 A native Android camera foundation focused on reliable capture, truthful image
 processing, runtime feature detection and offline privacy.
 
-**Current stage: P2.2 Photo/Video hardening and Obsidian Optics 2; P2.3 isolated foundations.**
-Natural JPEG remains independent. Real CameraX Recorder MP4 capture, optional audio,
-pause/resume, generation-safe mode changes and durable private recovery are tested
-on disposable API 29 emulators. The new interface is checked in both orientations
-and at 200% text. This revision has **no physical-device validation**.
+**Current stage: P2.5 refinement, prepared for `main`.** Natural JPEG photographs and
+CameraX MP4 recording work with durable private recovery, fluid zoom, exposure, tap
+focus, grid (thirds or centre cross), horizon level, self-timer, torch, flash
+(off/auto/on) and optional mirrored selfies. The suites run on disposable API 29
+emulators. This revision has **no physical-device validation**.
 
 Photo and Video are the only executable camera modes. The other 11 remain Planned
-in the 13-mode library and preserved in the full roadmap. OEM/Pro capability
-inventory does not enable Portrait, Night, manual controls or RAW. A separately
-buildable trained DnCNN CPU laboratory uses a registered synthetic chart; no neural
-model/runtime enters the camera APK and no enhanced Photo profile is enabled.
+in the 13-mode library. OEM/Pro capability inventory does not enable Portrait, Night,
+manual controls or RAW. A separately buildable trained DnCNN CPU laboratory uses a
+registered synthetic chart; no neural model/runtime enters the camera APK and no
+enhanced Photo profile is enabled.
 
-Work remains on `p1/codex-camera-runtime`, without release or protected-branch
-promotion. Read the [Compose/hardening report](docs/coordination/P2_2_COMPOSE_IMPLEMENTATION_REPORT.md),
-[advanced-mode report](docs/coordination/P2_3_ADVANCED_MODES_REPORT.md) and exact
-[private physical-test candidate](docs/coordination/P2_PHYSICAL_TEST_CANDIDATE.md).
-The [P2.1 report](docs/coordination/P2_1_MODE_AND_VIDEO_REPORT.md) is historical.
+Read the [P2.5 runtime and UX report](docs/coordination/P2_5_RUNTIME_AND_UX_REPORT.md),
+which holds the open findings, and the
+[P2.5 refinement report](docs/coordination/P2_5_REFINEMENT_ENGINEERING_REPORT.md).
+The P2.1 to P2.4 reports in docs/coordination/ are historical.
 
 ## Repository
 
@@ -181,8 +180,8 @@ controller and media journal; it does not pass through PhotoPolicy. Read the
 [mode/Video architecture](docs/architecture/P2_MODE_AND_VIDEO_ARCHITECTURE.md) and
 [Antigravity/runtime alignment](docs/coordination/P2_DESIGN_RUNTIME_ALIGNMENT.md).
 
-Use p1/codex-camera-runtime for this assignment. Protected main and integration/p0
-are not modified by this checkpoint. Never let two agents
+`main` is the target branch; work on a separate branch and integrate it with owner
+approval. `integration/p0` and the `p1/*` branches are historical. Never let two agents
 edit/commit the same working tree or silently change ownership. Review the
 [coordination contract](docs/coordination/P0_CONTRACT.md) before contributing.
 Commit related units; include commands and observed results. No force pushes,
@@ -194,3 +193,6 @@ laboratories use separate IDs and private storage; see the [laboratory guide](do
 They are internal experiments, not a release or qualified photographic enhancement.
 SDKs, build caches, local paths and verification artifacts are
 ignored. Do not commit secrets, personal device identifiers or private images.
+
+The bundled Space Grotesk and JetBrains Mono fonts use the SIL Open Font License 1.1;
+the licence texts ship in app/src/main/assets/licenses/.

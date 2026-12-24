@@ -10,7 +10,7 @@ compatibility and release approval are separate gates.
 
 | Channel | Build / label | Certificate and intended use |
 | --- | --- | --- |
-| Development | assembleDebug; Precision Cam Dev Preview; default 0.1.12-p1-dev / code 5; debuggable | Android debug key local to developer/runner. Private alpha testing only; no cross-run update guarantee |
+| Development | assembleDebug; Precision Cam; default 0.1.12-p1-dev / code 5; debuggable | Android debug key local to developer/runner. Private alpha testing only; no cross-run update guarantee |
 | Controlled internal testing | assembleInternalTesting; Precision Cam Internal Preview; non-debuggable, unshrunk unsigned candidate; explicit code >5 | Sign separately with an owner-supplied persistent internal-testing key, then require its pinned SHA-256 fingerprint. BLOCKED until that key and pin exist |
 | Production | No production distribution pipeline is configured | Owner separately decides identity, signing custody, release gates and any store enrollment. No production credential is generated or rotated here |
 

@@ -7,7 +7,7 @@ from test_apk_bundle import BADGING
 
 class DenoisePolicyTest(unittest.TestCase):
     def test_identity_api_and_permissions_cannot_be_confused_with_camera(self):
-        badging = BADGING.replace('com.precisioncam.app', 'com.precisioncam.denoiselab').replace('0.0.1-p0-dev', '0.2.3-denoise-lab-dev').replace('Precision Cam Dev Preview', 'Precision Denoiser Lab').replace("minSdkVersion:'23'", "minSdkVersion:'24'")
+        badging = BADGING.replace('com.precisioncam.app', 'com.precisioncam.denoiselab').replace('0.0.1-p0-dev', '0.2.3-denoise-lab-dev').replace('Precision Cam', 'Precision Denoiser Lab').replace("minSdkVersion:'23'", "minSdkVersion:'24'")
         self.assertEqual(manifest_policy(badging, '', 'denoiseLab', 'p2')['min_sdk'], 24)
         for variant, phase in [('lab', 'p2'), ('neuralLab', 'p2'), ('denoiseLab', 'p1')]:
             with self.assertRaises(ValueError): manifest_policy(badging, '', variant, phase)

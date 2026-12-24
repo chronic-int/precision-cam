@@ -23,16 +23,16 @@ class LaboratoryPolicyTest(unittest.TestCase):
         with self.assertRaises(ValueError): manifest_policy(self.neural() + "uses-permission: name='android.permission.RECORD_AUDIO'\n", '', 'neuralLab', 'p2')
 
     def camera(self):
-        return BADGING.replace('com.precisioncam.app', 'com.precisioncam.app.lab').replace("versionCode='1'", "versionCode='5'").replace('0.0.1-p0-dev', '0.1.12-p1-lab-dev').replace('Precision Cam Dev Preview', 'Precision Cam Lab') + "uses-permission: name='android.permission.CAMERA'\n"
+        return BADGING.replace('com.precisioncam.app', 'com.precisioncam.app.lab').replace("versionCode='1'", "versionCode='5'").replace('0.0.1-p0-dev', '0.1.12-p1-lab-dev').replace('Precision Cam', 'Precision Cam Lab') + "uses-permission: name='android.permission.CAMERA'\n"
 
     def neural(self):
-        return BADGING.replace('com.precisioncam.app', 'com.precisioncam.neurallab').replace('0.0.1-p0-dev', '0.1.12-cpu-lab-dev').replace('Precision Cam Dev Preview', 'Precision CPU Control Lab').replace("minSdkVersion:'23'", "minSdkVersion:'24'")
+        return BADGING.replace('com.precisioncam.app', 'com.precisioncam.neurallab').replace('0.0.1-p0-dev', '0.1.12-cpu-lab-dev').replace('Precision Cam', 'Precision CPU Control Lab').replace("minSdkVersion:'23'", "minSdkVersion:'24'")
 
     def test_camera_lab_cannot_replace_the_base_package_or_raise_its_api(self):
         text = self.camera(); metadata = manifest_policy(text, '', 'lab', 'p1')
         self.assertEqual('com.precisioncam.app.lab', metadata['application_id'])
         self.assertEqual(23, metadata['min_sdk'])
-        for old, new in [('com.precisioncam.app.lab', 'com.precisioncam.app'), ("minSdkVersion:'23'", "minSdkVersion:'24'"), ('Precision Cam Lab', 'Precision Cam Dev Preview')]:
+        for old, new in [('com.precisioncam.app.lab', 'com.precisioncam.app'), ("minSdkVersion:'23'", "minSdkVersion:'24'"), ('Precision Cam Lab', 'Precision Cam')]:
             with self.assertRaises(ValueError): manifest_policy(text.replace(old,new),'','lab','p1')
         with self.assertRaises(ValueError): manifest_policy(text, '', 'debug', 'p1')
         with self.assertRaises(ValueError): manifest_policy(text, '', 'lab', 'p0')

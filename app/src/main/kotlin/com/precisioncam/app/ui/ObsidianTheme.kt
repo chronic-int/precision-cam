@@ -6,10 +6,12 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
+import com.precisioncam.app.R
 
 object CamColors {
     val Void = Color(0xFF040605)
@@ -35,7 +37,16 @@ object CamMetrics {
     val CardRadius = 20.dp
     val Gap = 8.dp
 }
-val CamTelemetry = TextStyle(fontSize = 14.sp, fontFamily = FontFamily.Monospace,
+// One regular file per family; Compose synthesizes the heavier weights. Licences: assets/licenses.
+private val SpaceGrotesk = FontFamily(Font(R.font.space_grotesk, FontWeight.Normal))
+private val JetBrainsMono = FontFamily(Font(R.font.jetbrains_mono, FontWeight.Normal))
+private fun Typography.withFamily(family: FontFamily) = Typography(
+    displayLarge.copy(fontFamily = family), displayMedium.copy(fontFamily = family), displaySmall.copy(fontFamily = family),
+    headlineLarge.copy(fontFamily = family), headlineMedium.copy(fontFamily = family), headlineSmall.copy(fontFamily = family),
+    titleLarge.copy(fontFamily = family), titleMedium.copy(fontFamily = family), titleSmall.copy(fontFamily = family),
+    bodyLarge.copy(fontFamily = family), bodyMedium.copy(fontFamily = family), bodySmall.copy(fontFamily = family),
+    labelLarge.copy(fontFamily = family), labelMedium.copy(fontFamily = family), labelSmall.copy(fontFamily = family))
+val CamTelemetry = TextStyle(fontSize = 14.sp, fontFamily = JetBrainsMono,
     fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")
 
 @Composable fun ObsidianTheme(content: @Composable () -> Unit) {
@@ -47,5 +58,5 @@ val CamTelemetry = TextStyle(fontSize = 14.sp, fontFamily = FontFamily.Monospace
             bodyMedium = TextStyle(fontSize = 13.sp, lineHeight = 19.sp),
             bodySmall = TextStyle(fontSize = 11.sp, lineHeight = 16.sp),
             labelLarge = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold),
-        ), content = content)
+        ).withFamily(SpaceGrotesk), content = content)
 }

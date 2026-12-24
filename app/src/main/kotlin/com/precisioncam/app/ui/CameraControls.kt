@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.precisioncam.app.R
 
-enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_OFF, CHEVRON, ARCHIVE, INFO, SUN, CLOSE, PAUSE, PLAY, TORCH, TIMER }
+enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON, ARCHIVE, INFO, SUN, CLOSE, PAUSE, PLAY, TORCH, TIMER }
 
 /** Small vector strokes, no icon font or bitmap assets. Labels live on the accessible parent. */
 @Composable fun CamIcon(glyph: CameraGlyph, modifier: Modifier = Modifier, color: Color = CamColors.Ink) {
@@ -55,10 +55,11 @@ enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_OFF, CHEVRON, ARCHIVE, IN
                 line(4f, 18f, 10f, 11f); line(10f, 11f, 16f, 18f); line(14f, 15f, 18f, 11f); line(18f, 11f, 21f, 15f)
                 drawCircle(color, 1.5f * unit, point(8f, 8f))
             }
-            CameraGlyph.FLASH, CameraGlyph.FLASH_OFF -> {
+            CameraGlyph.FLASH, CameraGlyph.FLASH_AUTO, CameraGlyph.FLASH_OFF -> {
                 val path = Path().apply { moveTo(14 * unit, 2 * unit); lineTo(5 * unit, 14 * unit); lineTo(11 * unit, 14 * unit); lineTo(10 * unit, 22 * unit); lineTo(19 * unit, 10 * unit); lineTo(13 * unit, 10 * unit); close() }
                 drawPath(path, color, style = Stroke(1.6f * unit))
                 if (glyph == CameraGlyph.FLASH_OFF) line(3f, 3f, 21f, 21f)
+                if (glyph == CameraGlyph.FLASH_AUTO) { line(16f, 23f, 19f, 15f); line(19f, 15f, 22f, 23f); line(17f, 20f, 21f, 20f) }
             }
             CameraGlyph.CHEVRON -> { line(6f, 9f, 12f, 15f); line(12f, 15f, 18f, 9f) }
             CameraGlyph.ARCHIVE -> { line(3f, 5f, 21f, 5f); line(4f, 5f, 4f, 20f); line(4f, 20f, 20f, 20f); line(20f, 20f, 20f, 5f); line(9f, 10f, 15f, 10f) }

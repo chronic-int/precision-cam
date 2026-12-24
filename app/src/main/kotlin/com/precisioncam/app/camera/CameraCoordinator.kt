@@ -60,6 +60,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 
+private const val MIRROR_SELFIES = "mirror_selfies"
+
 /** Process-lifetime photo workers; no Activity, surface or camera is retained in this object. */
 private object PhotoWorkers {
     val capture = Executors.newSingleThreadExecutor()
@@ -78,7 +80,7 @@ data class CameraUiState(
     val capabilities: CameraCapabilities? = null, val zoom: Float = 1f, val ev: Int = 0,
     val zoomControl: ZoomControlState? = null,
     val torchOn: Boolean = false, val selfTimer: SelfTimer = SelfTimer.OFF, val countdown: Int? = null,
-    val flashOn: Boolean = false, val controlsBusy: Boolean = false, val ioBusy: Boolean = false,
+    val flash: FlashSetting = FlashSetting.OFF, val mirrorSelfies: Boolean = false, val controlsBusy: Boolean = false, val ioBusy: Boolean = false,
     val captureInFlight: Boolean = false, val retained: List<RetainedPhoto> = emptyList(),
     val lastPublished: Uri? = null, val thermal: ThermalState = ThermalState.UNKNOWN,
     val notice: CameraNotice = CameraNotice.STARTING,
@@ -125,6 +127,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
     private val responsiveness = PreviewResponsivenessMonitor()
     private val repository = PhotoRepository(app)
     private val preferences = app.getSharedPreferences("camera-permission", Context.MODE_PRIVATE)
+    private val capturePreferences = app.getSharedPreferences("capture", Context.MODE_PRIVATE)
     private val processNonce = UUID.randomUUID().toString()
     private var owner: LifecycleOwner? = null
     private var view: PreviewView? = null
@@ -155,7 +158,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         override fun onDisplayRemoved(displayId: Int) = Unit
         override fun onDisplayChanged(displayId: Int) { if (view?.display?.displayId == displayId) updateRotation() }
     }
-    var ui by mutableStateOf(CameraUiState())
+    var ui by mutableStateOf(CameraUiState(mirrorSelfies = capturePreferences.getBoolean(MIRROR_SELFIES, false)))
         private set
     private val zoomController = CameraZoomController(handler, main,
         { usable(it) && state.preview == PreviewLifecycle.ACTIVE }, ::controlsAllowed,
@@ -281,7 +284,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         val choices = descriptions.map { CameraChoice(it.capabilities.cameraId, it.capabilities.facing, it.logical) }
         val selected = choices.firstOrNull { it.id == ui.selected } ?: choices.firstOrNull { it.facing == Facing.BACK } ?: choices.firstOrNull()
         val selectedDescription = descriptions.firstOrNull { it.capabilities.cameraId == selected?.id }
-        ui = ui.copy(choices = choices, selected = selected?.id, controlsBusy = true, zoom = 1f, ev = 0, flashOn = false, torchOn = false, focusFeedback = FocusFeedback.IDLE)
+        ui = ui.copy(choices = choices, selected = selected?.id, controlsBusy = true, zoom = 1f, ev = 0, flash = FlashSetting.OFF, torchOn = false, focusFeedback = FocusFeedback.IDLE)
         val id = selected?.id ?: "unselected"
         if (state.preview != PreviewLifecycle.DISCOVERING || state.generation?.cameraId != id) {
             if (state.preview !in setOf(PreviewLifecycle.CLOSED, PreviewLifecycle.SUSPENDED, PreviewLifecycle.AWAITING_PERMISSION)) send(CameraEvent.SessionInvalidated(InvalidationReason.CONFIGURATION_CHANGED))
@@ -529,7 +532,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         trace(if (unbound) "UNBIND_RETURN" else "UNBIND_FAILED", releasedGeneration)
         video.unbound()
         frames.reset(null); responsiveness.stop()
-        ui = ui.copy(capabilities = null, controlsBusy = false, flashOn = false, torchOn = false, previewDimensions = null, photoDimensions = null, focusFeedback = FocusFeedback.IDLE, resolutionInventory = null, requestedPhotoDimensions = null, extensions = null, professional = null)
+        ui = ui.copy(capabilities = null, controlsBusy = false, flash = FlashSetting.OFF, torchOn = false, previewDimensions = null, photoDimensions = null, focusFeedback = FocusFeedback.IDLE, resolutionInventory = null, requestedPhotoDimensions = null, extensions = null, professional = null)
     }
     private fun send(event: CameraEvent): Boolean {
         val transition = CameraReducer.reduce(state, event) as? CameraTransition.Accepted ?: return false
@@ -545,6 +548,11 @@ class CameraCoordinator(context: Context) : CaptureSession {
         return true
     }
     fun setSelfTimer(value: SelfTimer) { if (ui.countdown == null) ui = ui.copy(selfTimer = value) }
+    /** Matches the mirrored front preview. Applies to later exposures from a front camera only. */
+    fun setMirrorSelfies(value: Boolean) {
+        capturePreferences.edit { putBoolean(MIRROR_SELFIES, value) }
+        ui = ui.copy(mirrorSelfies = value)
+    }
     /** Shutter action: exposes now, starts the countdown, or cancels a running one. */
     fun pressShutter() {
         if (ui.countdown != null) { cancelCountdown(); return }
@@ -591,6 +599,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
             val realtimeTimestamps = description?.realtimeTimestamps == true
             val negotiated = capture.resolutionInfo?.resolution?.let { PhotoDimensions(it.width, it.height) }
             val facing = ui.capabilities?.facing ?: Facing.UNKNOWN
+            val mirrored = facing == Facing.FRONT && ui.mirrorSelfies
             val requested = ui.requestedPhotoDimensions
             val inventory = ui.resolutionInventory
             continuation.invokeOnCancellation { main.execute {
@@ -634,7 +643,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
                         image.close()
                         main.execute {
                             if (disposed) {
-                                mediaExecutor.execute { try { repository.save(bytes, rotation, publish = false) } finally { memoryPermit.release() } }
+                                mediaExecutor.execute { try { repository.save(bytes, rotation, publish = false, mirrored = mirrored) } finally { memoryPermit.release() } }
                                 return@execute
                             }
                             val accepted = captureId.get() == id && state.photo.id == id && state.photo.exposure == ExposureState.EXPOSING
@@ -642,7 +651,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
                             ui = ui.copy(ioBusy = true)
                             if (accepted) ui = ui.copy(measurements = measurements)
                             mediaExecutor.execute {
-                                val result = try { repository.save(bytes, rotation, publish = accepted) }
+                                val result = try { repository.save(bytes, rotation, publish = accepted, mirrored = mirrored) }
                                     catch (_: Exception) { PhotoWriteResult(CaptureOutcome.Failed(CameraError.SAVE_FAILED)) }
                                     catch (_: OutOfMemoryError) { PhotoWriteResult(CaptureOutcome.Failed(CameraError.SAVE_FAILED)) }
                                     finally { memoryPermit.release() }
@@ -770,20 +779,24 @@ class CameraCoordinator(context: Context) : CaptureSession {
         if (!controlsAllowed()) return
         control(boundCamera?.cameraControl?.setExposureCompensationIndex(index.coerceIn(descriptor.minIndex, descriptor.maxIndex)), token) { actual -> ui = ui.copy(ev = actual) }
     }
-    fun toggleFlash() {
+    fun cycleFlash() = selectFlash(ui.flash.next())
+    fun selectFlash(value: FlashSetting) {
         if (state.mode != CameraMode.PHOTO) return
         val token = state.generation ?: return
         if (ui.torchOn || !controlsAllowed() || ui.capabilities?.supports(Feature.FLASH, token) != true) return
-        val enabled = !ui.flashOn
-        imageCapture?.flashMode = if (enabled) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
-        ui = ui.copy(flashOn = enabled)
+        imageCapture?.flashMode = when (value) {
+            FlashSetting.OFF -> ImageCapture.FLASH_MODE_OFF
+            FlashSetting.AUTO -> ImageCapture.FLASH_MODE_AUTO
+            FlashSetting.ON -> ImageCapture.FLASH_MODE_ON
+        }
+        ui = ui.copy(flash = value)
     }
     fun toggleTorch() {
         val token = state.generation ?: return
         val camera = boundCamera ?: return
         if (!controlsAllowed() || ui.capabilities?.supports(Feature.FLASH, token) != true) return
         val enabled = !ui.torchOn
-        if (enabled) { imageCapture?.flashMode = ImageCapture.FLASH_MODE_OFF; ui = ui.copy(flashOn = false) }
+        if (enabled) { imageCapture?.flashMode = ImageCapture.FLASH_MODE_OFF; ui = ui.copy(flash = FlashSetting.OFF) }
         control(camera.cameraControl.enableTorch(enabled), token) { ui = ui.copy(torchOn = camera.cameraInfo.torchState.value == TorchState.ON) }
     }
     fun focus(x: Float, y: Float): Boolean {

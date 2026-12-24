@@ -1,4 +1,11 @@
 <resources>
+    <string name="grid_thirds">Regra dos terços</string>
+    <string name="grid_cross">Cruz central</string>
+    <string name="mirror_selfies_label">Guardar selfies como no ecrã (espelhadas)</string>
+    <string name="flash_label">Flash</string>
+    <string name="flash_option_off">Desligado</string>
+    <string name="flash_option_auto">Automático</string>
+    <string name="flash_option_on">Ligado</string>
     <string name="level_label">Nível de horizonte</string>
     <string name="torch_label">Lanterna</string>
     <string name="torch_turn_on">Ligar a lanterna</string>

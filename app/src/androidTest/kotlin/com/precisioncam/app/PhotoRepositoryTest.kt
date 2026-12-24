@@ -47,6 +47,7 @@ class PhotoRepositoryTest {
                 setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, "2026:10:19 12:00:00")
                 setLatLong(10.0, 20.0)
                 setAttribute(ExifInterface.TAG_BODY_SERIAL_NUMBER, "fixture-private-serial")
+                setAttribute(ExifInterface.TAG_ARTIST, "fixture-private-author")
                 saveAttributes()
             }
             file.readBytes()
@@ -82,6 +83,7 @@ class PhotoRepositoryTest {
         assertEquals(ExifInterface.ORIENTATION_ROTATE_90, exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 0))
         assertNull(exif.getAttribute(ExifInterface.TAG_GPS_LATITUDE))
         assertNull(exif.getAttribute(ExifInterface.TAG_BODY_SERIAL_NUMBER))
+        assertNull(exif.getAttribute(ExifInterface.TAG_ARTIST))
         assertEquals(0.008, exif.getAttributeDouble(ExifInterface.TAG_EXPOSURE_TIME, 0.0), 0.00001)
         assertEquals(100, exif.getAttributeInt(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, 0))
         assertEquals("2026:10:19 12:00:00", exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL))
@@ -102,6 +104,25 @@ class PhotoRepositoryTest {
         PhotoRepository(context).reconcile()
         assertTrue(repository.retained().single { it.token == token }.decodable)
         assertTrue(derived(token).length() > 0)
+    }
+    @Test fun mirroredSelfieKeepsTheExactPixelsAndSurvivesRecovery() {
+        val plain = repository.privateViewUri(retain())
+        val outcome = repository.save(fixture(), 90, publish = false, mirrored = true).outcome
+        val token = (outcome as CaptureOutcome.Retained).media.token.also { ownedTokens += it }
+        fun check() {
+            assertEquals(ExifInterface.ORIENTATION_TRANSPOSE, ExifInterface(derived(token)).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0))
+            assertArrayEquals(original(token).inputStream().use(com.precisioncam.core.media.JpegPayload::fingerprint),
+                derived(token).inputStream().use(com.precisioncam.core.media.JpegPayload::fingerprint))
+        }
+        check()
+        val upright = com.precisioncam.app.media.PhotoThumbnail.load(context, plain)!!
+        val mirrored = com.precisioncam.app.media.PhotoThumbnail.load(context, repository.privateViewUri(token))!!
+        assertEquals(upright.width, mirrored.width); assertEquals(upright.height, mirrored.height)
+        for (x in 0 until upright.width) for (y in 0 until upright.height) assertEquals(upright.getPixel(upright.width - 1 - x, y), mirrored.getPixel(x, y))
+        upright.recycle(); mirrored.recycle()
+        markInterrupted(token)
+        PhotoRepository(context).reconcile()
+        check()
     }
     @Test fun truncatedOriginalCannotBeReclassifiedAsComplete() {
         val token = retain(); markInterrupted(token)

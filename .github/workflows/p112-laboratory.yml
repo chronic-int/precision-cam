@@ -2,7 +2,7 @@ name: P2 camera and isolated CPU laboratories
 
 on:
   push:
-    branches: [p1/codex-camera-runtime, claude/zealous-curie-kyh10e]
+    branches: [main, p1/codex-camera-runtime, claude/zealous-curie-kyh10e]
     paths: ['app/**', 'core/**', 'lab/**', 'tools/**', 'gradle/**', 'settings.gradle.kts', 'build.gradle.kts', '.github/workflows/p112-laboratory.yml']
   workflow_dispatch:
 
@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   laboratories:
-    if: contains(fromJSON('["refs/heads/p1/codex-camera-runtime", "refs/heads/claude/zealous-curie-kyh10e"]'), github.ref) && github.repository == 'chronic-int/precision-cam' && github.event.repository.private == true
+    if: contains(fromJSON('["refs/heads/main", "refs/heads/p1/codex-camera-runtime", "refs/heads/claude/zealous-curie-kyh10e"]'), github.ref) && github.repository == 'chronic-int/precision-cam' && github.event.repository.private == true
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

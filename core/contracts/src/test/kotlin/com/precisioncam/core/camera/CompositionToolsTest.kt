@@ -42,4 +42,18 @@ class CompositionToolsTest {
         assertEquals(44f, reading(46.0, level)!!, 0.2f)
     }
     @Test fun timerOffersOffThreeAndTenSeconds() = assertEquals(listOf(0, 3, 10), SelfTimer.entries.map { it.seconds })
+    @Test fun flashCyclesThroughAutomaticBeforeForced() {
+        assertEquals(listOf(FlashSetting.AUTO, FlashSetting.ON, FlashSetting.OFF), FlashSetting.entries.map { it.next() })
+    }
+    @Test fun mirroredOrientationIsTheUprightPhotoFlippedLeftToRight() {
+        // Each EXIF value as the displayed position of a stored offset from the centre (x right, y down).
+        val display = mapOf<Int, (Int, Int) -> Pair<Int, Int>>(
+            1 to { x, y -> x to y }, 2 to { x, y -> -x to y }, 3 to { x, y -> -x to -y }, 4 to { x, y -> x to -y },
+            5 to { x, y -> y to x }, 6 to { x, y -> -y to x }, 7 to { x, y -> -y to -x }, 8 to { x, y -> y to -x })
+        for (rotation in listOf(0, 90, 180, 270)) {
+            val (x, y) = display.getValue(PhotoOrientation.exif(rotation))(2, 1)
+            assertEquals(-x to y, display.getValue(PhotoOrientation.exif(rotation, mirrored = true))(2, 1))
+        }
+        assertEquals(listOf(1, 6, 3, 8), listOf(0, 90, 180, 270).map { PhotoOrientation.exif(it) })
+    }
 }

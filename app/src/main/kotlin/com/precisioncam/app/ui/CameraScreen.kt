@@ -71,6 +71,7 @@ import kotlin.math.roundToInt
     var evOpen by remember { mutableStateOf(false) }
     val composition = remember(context) { CompositionPreferences(context) }
     var grid by remember { mutableStateOf(composition.read(CompositionPreferences.GRID)) }
+    var gridCross by remember { mutableStateOf(composition.read(CompositionPreferences.GRID_CROSS)) }
     val levelAvailable = remember(context) { gravitySensor(context) != null }
     var level by remember { mutableStateOf(composition.read(CompositionPreferences.LEVEL)) }
     var desiredEv by remember(model.camera.generation) { mutableStateOf<Int?>(null) }
@@ -110,7 +111,7 @@ import kotlin.math.roundToInt
         val sideBySideHeader = landscape && maxWidth >= 600.dp && !wideRail
         val stage: @Composable () -> Unit = {
             Box(Modifier.fillMaxSize()) {
-            CameraViewfinder(controller, owner, model, landscape, ready, interactive, grid, level && levelAvailable, zoom, ev,
+            CameraViewfinder(controller, owner, model, landscape, ready, interactive, grid, gridCross, level && levelAvailable, zoom, ev,
                 zoomRequest = { if (controlInput) controller.setZoom(it) }, evRequest = { if (controlInput) desiredEv = it },
                 openSettings = { if (!model.camera.video.busy) trayOpen = true }) {
                 CameraRecovery(model, requestPermission, settings, controller::retry)
@@ -168,7 +169,7 @@ import kotlin.math.roundToInt
         }
         Column(Modifier.fillMaxSize()) {
             val capsule: @Composable () -> Unit = {
-                TopInstrumentCapsule(model, interactive, flash && !model.torchOn, { haptic(); controller.toggleFlash() }, { trayOpen = true; zoomOpen = false; evOpen = false })
+                TopInstrumentCapsule(model, interactive, flash && !model.torchOn, { haptic(); controller.cycleFlash() }, { trayOpen = true; zoomOpen = false; evOpen = false })
             }
             val modes: @Composable () -> Unit = { ModeCarousel(model, controller::selectMode) { modesOpen = true } }
             // A 128dp grip cannot expose three primary modes. Give navigation its
@@ -197,6 +198,7 @@ import kotlin.math.roundToInt
         }
     }
     if (trayOpen) UnifiedSettingsSheet(model, controller, grid, { grid = it; composition.write(CompositionPreferences.GRID, it) },
+        gridCross, { gridCross = it; composition.write(CompositionPreferences.GRID_CROSS, it) },
         level, if (levelAvailable) ({ level = it; composition.write(CompositionPreferences.LEVEL, it) }) else null, if (ev == null) null else ({ evOpen = true; zoomOpen = false }),
         requestAudioPermission, { infoOpen = true }, { feedbackOpen = true }, { labOpen = true }, recoverMedia, { trayOpen = false })
     if (retainedOpen) RetainedMediaPanel(controller, model, review, save, export) { retainedOpen = false }

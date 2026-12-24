@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.precisioncam.app.camera.CameraUiState
 import com.precisioncam.core.camera.*
+import com.precisioncam.core.device.Facing
 import com.precisioncam.core.device.Feature
 import org.junit.Assert.*
 import org.junit.Before
@@ -68,16 +69,38 @@ class CompositionToolsRuntimeTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             val ready = await(scenario, "Ready", ::idle)
             org.junit.Assume.assumeTrue("Virtual camera has no light", ready.capabilities!!.supports(Feature.FLASH, ready.camera.generation!!))
-            scenario.onActivity { val c = controller(it); c.toggleFlash(); assertTrue(c.ui.flashOn); c.toggleTorch(); assertFalse("Only an acknowledgement turns it on", c.ui.torchOn) }
+            scenario.onActivity { val c = controller(it); c.cycleFlash(); assertEquals(FlashSetting.AUTO, c.ui.flash); c.cycleFlash(); assertEquals(FlashSetting.ON, c.ui.flash); c.toggleTorch(); assertFalse("Only an acknowledgement turns it on", c.ui.torchOn) }
             val lit = await(scenario, "Torch acknowledged") { it.torchOn && !it.controlsBusy }
-            assertFalse(lit.flashOn)
-            scenario.onActivity { controller(it).toggleFlash(); assertFalse(controller(it).ui.flashOn); controller(it).selectMode(CameraMode.VIDEO) }
+            assertEquals(FlashSetting.OFF, lit.flash)
+            scenario.onActivity { controller(it).selectFlash(FlashSetting.AUTO); assertEquals(FlashSetting.OFF, controller(it).ui.flash); controller(it).selectMode(CameraMode.VIDEO) }
             val video = await(scenario, "Video") { it.camera.mode == CameraMode.VIDEO && idle(it) }
             assertFalse("A new session starts dark", video.torchOn)
             scenario.onActivity { controller(it).toggleTorch() }
             await(scenario, "Video torch") { it.torchOn && !it.controlsBusy }
             scenario.onActivity { controller(it).toggleTorch() }
             await(scenario, "Torch off") { !it.torchOn && !it.controlsBusy }
+        }
+    }
+    @Test fun mirroredSelfieAppliesOnlyToTheFrontCameraAndPersists() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val ready = await(scenario, "Ready", ::idle)
+            org.junit.Assume.assumeTrue("Needs front and back cameras", ready.choices.map { it.facing }.containsAll(listOf(Facing.FRONT, Facing.BACK)))
+            val original = ready.mirrorSelfies
+            try {
+                scenario.onActivity { controller(it).setMirrorSelfies(true) }
+                fun shoot(facing: Facing): Int {
+                    if (state(scenario).capabilities!!.facing != facing) scenario.onActivity { controller(it).switchCamera() }
+                    val before = await(scenario, "$facing ready") { idle(it) && it.capabilities?.facing == facing }.camera.photo.id
+                    scenario.onActivity { assertTrue(controller(it).takePhoto()) }
+                    return await(scenario, "$facing saved") { idle(it) && it.camera.photo.id != before && it.measurements?.saved != null }.measurements!!.saved!!.orientation
+                }
+                assertTrue(shoot(Facing.BACK) in setOf(1, 3, 6, 8))
+                assertTrue(shoot(Facing.FRONT) in setOf(2, 4, 5, 7))
+                scenario.recreate()
+                assertTrue(await(scenario, "Recreated", ::idle).mirrorSelfies)
+                scenario.onActivity { controller(it).setMirrorSelfies(false) }
+                assertTrue(shoot(Facing.FRONT) in setOf(1, 3, 6, 8))
+            } finally { scenario.onActivity { controller(it).setMirrorSelfies(original) } }
         }
     }
 }

@@ -8,6 +8,19 @@ import kotlin.math.sqrt
 
 enum class SelfTimer(val seconds: Int) { OFF(0), THREE(3), TEN(10) }
 
+enum class FlashSetting { OFF, AUTO, ON; fun next() = entries[(ordinal + 1) % entries.size] }
+
+/** EXIF orientation that rotates clockwise and then, for selfies, mirrors left to right. Pixels are never re-encoded. */
+object PhotoOrientation {
+    fun exif(rotationDegrees: Int, mirrored: Boolean = false): Int = when (rotationDegrees) {
+        0 -> if (mirrored) 2 else 1
+        90 -> if (mirrored) 5 else 6
+        180 -> if (mirrored) 4 else 3
+        270 -> if (mirrored) 7 else 8
+        else -> throw IllegalArgumentException("Unsupported rotation")
+    }
+}
+
 /** Tilt of the true horizon relative to the nearest device axis, in clockwise screen degrees.
  * Null means that roll is undefined (camera pointing up/down) or there is no usable reading. */
 class HorizonLevel {

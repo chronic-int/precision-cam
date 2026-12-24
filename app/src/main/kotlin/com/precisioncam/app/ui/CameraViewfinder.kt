@@ -42,7 +42,7 @@ import kotlin.math.roundToInt
 private data class MeteringPointUi(val generation: com.precisioncam.core.device.SessionGeneration?, val offset: Offset)
 
 @Composable fun CameraViewfinder(controller: CameraCoordinator, owner: LifecycleOwner, model: CameraUiState,
-    landscape: Boolean, ready: Boolean, interactive: Boolean, grid: Boolean, level: Boolean, zoom: ZoomCapability?,
+    landscape: Boolean, ready: Boolean, interactive: Boolean, grid: Boolean, gridCross: Boolean, level: Boolean, zoom: ZoomCapability?,
     ev: ExposureCompensation?, zoomRequest: (Float) -> Unit, evRequest: (Int) -> Unit,
     openSettings: () -> Unit,
     recovery: @Composable () -> Unit) {
@@ -153,7 +153,11 @@ private data class MeteringPointUi(val generation: com.precisioncam.core.device.
             }, modifier = Modifier.fillMaxSize(), update = { it.contentDescription = description }, onRelease = { controller.detach(it) })
             Canvas(Modifier.fillMaxSize()) {
                 drawRect(if (pulse) CamColors.Ink else CamColors.Hairline, style = Stroke(if (pulse) 1.5.dp.toPx() else 0.75.dp.toPx()))
-                if (grid) {
+                if (grid && gridCross) {
+                    val gap = 6.dp.toPx(); val arm = 18.dp.toPx()
+                    for (direction in listOf(Offset(-1f, 0f), Offset(1f, 0f), Offset(0f, -1f), Offset(0f, 1f)))
+                        drawLine(CamColors.Ink.copy(alpha = 0.6f), center + direction * gap, center + direction * arm, 1.dp.toPx())
+                } else if (grid) {
                     for (i in 1..2) {
                         drawLine(CamColors.Ink.copy(alpha = 0.2f), Offset(size.width * i / 3, 0f), Offset(size.width * i / 3, size.height), 0.75.dp.toPx())
                         drawLine(CamColors.Ink.copy(alpha = 0.2f), Offset(0f, size.height * i / 3), Offset(size.width, size.height * i / 3), 0.75.dp.toPx())

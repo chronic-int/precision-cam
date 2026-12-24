@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Precision Cam Dev Preview</string>
+    <string name="app_name">Precision Cam</string>
     <string name="photo_mode">PHOTO</string>
     <string name="take_photo">Take photo</string>
     <string name="capture_busy">Capture in progress; shutter unavailable</string>
@@ -8,6 +8,7 @@
     <string name="focus_center">Focus / meter center</string>
     <string name="meter_center">Meter center</string>
     <string name="flash_off">Flash off</string>
+    <string name="flash_auto">Flash auto</string>
     <string name="flash_on">Flash on</string>
     <string name="live_viewfinder">Live camera preview. Tap to focus or meter when supported.</string>
     <string name="unavailable_viewfinder">Camera preview unavailable</string>

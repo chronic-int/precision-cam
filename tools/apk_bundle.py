@@ -65,7 +65,7 @@ def manifest_policy(badging, xmltree, variant, phase="p0"):
     min_sdk = 24 if neural else 23
     require(re.search(rf"^minSdkVersion:'{min_sdk}'$", badging, re.M), "Unexpected minimum API")
     require(re.search(r"^targetSdkVersion:'37'$", badging, re.M), "Expected targetSdk 37")
-    label = {"debug": "Precision Cam Dev Preview", "internalTesting": "Precision Cam Internal Preview",
+    label = {"debug": "Precision Cam", "internalTesting": "Precision Cam Internal Preview",
              "lab": "Precision Cam Lab", "labP23": "Precision Cam P2.3 Lab", "neuralLab": "Precision CPU Control Lab", "denoiseLab": "Precision Denoiser Lab"}[variant]
     require(f"application-label:'{label}'" in badging.splitlines(), "Missing preview application label")
     labels = re.findall(r"^application-label(?:-[^:]+)?:'([^']*)'$", badging, re.M)

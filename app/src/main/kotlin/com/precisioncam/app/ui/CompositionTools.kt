@@ -41,7 +41,7 @@ internal class CompositionPreferences(context: Context) {
     private val store = context.applicationContext.getSharedPreferences("composition", Context.MODE_PRIVATE)
     fun read(key: String) = store.getBoolean(key, false)
     fun write(key: String, value: Boolean) = store.edit { putBoolean(key, value) }
-    companion object { const val GRID = "grid"; const val LEVEL = "level" }
+    companion object { const val GRID = "grid"; const val GRID_CROSS = "grid_cross"; const val LEVEL = "level" }
 }
 
 internal fun gravitySensor(context: Context): Sensor? = context.getSystemService(SensorManager::class.java)

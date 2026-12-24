@@ -1,4 +1,11 @@
 <resources>
+    <string name="grid_thirds">Rule of thirds</string>
+    <string name="grid_cross">Centre cross</string>
+    <string name="mirror_selfies_label">Save selfies as previewed (mirrored)</string>
+    <string name="flash_label">Flash</string>
+    <string name="flash_option_off">Off</string>
+    <string name="flash_option_auto">Auto</string>
+    <string name="flash_option_on">On</string>
     <string name="level_label">Horizon level</string>
     <string name="torch_label">Torch</string>
     <string name="torch_turn_on">Turn torch on</string>

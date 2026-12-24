@@ -34,6 +34,7 @@ import com.precisioncam.app.R
 import com.precisioncam.app.camera.CameraCoordinator
 import com.precisioncam.app.camera.CameraUiState
 import com.precisioncam.core.camera.*
+import com.precisioncam.core.device.Facing
 import com.precisioncam.core.device.Feature
 import com.precisioncam.core.video.RecordingState
 import java.util.Locale
@@ -42,6 +43,10 @@ import kotlin.math.abs
 internal fun navigationEnabled(model: CameraUiState) = !model.camera.photo.busy && !model.camera.video.busy &&
     model.countdown == null && !model.captureInFlight && !model.ioBusy && !model.recording.storageBusy && !model.controlsBusy &&
     model.camera.preview in setOf(PreviewLifecycle.ACTIVE, PreviewLifecycle.ERROR) && model.camera.foreground && model.camera.permissionGranted && !model.camera.thermalBlocked
+
+private fun flashDescription(value: FlashSetting) = when (value) {
+    FlashSetting.OFF -> R.string.flash_off; FlashSetting.AUTO -> R.string.flash_auto; FlashSetting.ON -> R.string.flash_on
+}
 
 @Composable internal fun TopInstrumentCapsule(model: CameraUiState, interactive: Boolean, flash: Boolean,
     toggleFlash: () -> Unit, settings: () -> Unit) {
@@ -59,8 +64,8 @@ internal fun navigationEnabled(model: CameraUiState) = !model.camera.photo.busy 
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
         .heightIn(min = CamMetrics.TouchTarget).background(CamColors.Glass, RoundedCornerShape(CamMetrics.CapsuleRadius))
         .border(1.dp, CamColors.Hairline, RoundedCornerShape(CamMetrics.CapsuleRadius)), verticalAlignment = Alignment.CenterVertically) {
-        if (flash) CamIconButton(stringResource(if (model.flashOn) R.string.flash_on else R.string.flash_off),
-            if (model.flashOn) CameraGlyph.FLASH else CameraGlyph.FLASH_OFF, enabled = interactive, action = toggleFlash)
+        if (flash) CamIconButton(stringResource(flashDescription(model.flash)),
+            when (model.flash) { FlashSetting.OFF -> CameraGlyph.FLASH_OFF; FlashSetting.AUTO -> CameraGlyph.FLASH_AUTO; FlashSetting.ON -> CameraGlyph.FLASH }, enabled = interactive, action = toggleFlash)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(telemetry, style = CamTelemetry.copy(fontSize = 11.sp), color = CamColors.Ink)
             Text(if (BuildConfig.EXPERIMENTAL_BUILD) stringResource(R.string.lab_build_label) else "DEV", color = CamColors.Amber, style = CamTelemetry.copy(fontSize = 10.sp))
@@ -268,22 +273,35 @@ internal fun modeTitle(mode: CameraMode) = when (mode) {
 }
 
 @Composable internal fun UnifiedSettingsSheet(model: CameraUiState, controller: CameraCoordinator,
-    grid: Boolean, setGrid: (Boolean) -> Unit, level: Boolean, setLevel: ((Boolean) -> Unit)?, openEv: (() -> Unit)?, requestAudio: () -> Unit,
+    grid: Boolean, setGrid: (Boolean) -> Unit, gridCross: Boolean, setGridCross: (Boolean) -> Unit, level: Boolean, setLevel: ((Boolean) -> Unit)?, openEv: (() -> Unit)?, requestAudio: () -> Unit,
     info: () -> Unit, feedback: () -> Unit, laboratory: () -> Unit, retained: () -> Unit, dismiss: () -> Unit) {
     val enabled = navigationEnabled(model) && model.camera.preview == PreviewLifecycle.ACTIVE
     val gridLabel = stringResource(R.string.grid_label)
     TacticalSheet(stringResource(R.string.quick_settings), dismiss) {
         Text(if (model.camera.mode == CameraMode.PHOTO) "PHOTO · Natural JPEG" else "VIDEO · SDR", color = CamColors.Sage, style = CamTelemetry)
         SettingSwitch(gridLabel, grid, change = setGrid)
+        if (grid) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(!gridCross, { setGridCross(false) }, label = { Text(stringResource(R.string.grid_thirds)) })
+            FilterChip(gridCross, { setGridCross(true) }, label = { Text(stringResource(R.string.grid_cross)) })
+        }
         if (setLevel != null) SettingSwitch(stringResource(R.string.level_label), level, change = setLevel)
         if (torchAvailable(model)) SettingSwitch(stringResource(R.string.torch_label), model.torchOn, enabled) { controller.toggleTorch() }
         if (model.camera.mode == CameraMode.PHOTO) {
             if (model.camera.generation?.let { model.capabilities?.supports(Feature.FLASH, it) } == true) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Flash", Modifier.weight(1f)); Switch(model.flashOn, { controller.toggleFlash() }, enabled = enabled && !model.torchOn,
-                        modifier = Modifier.semantics { contentDescription = "Photo flash" })
+                Text(stringResource(R.string.flash_label), style = MaterialTheme.typography.titleMedium)
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlashSetting.entries.forEach { option ->
+                        val description = stringResource(flashDescription(option))
+                        FilterChip(option == model.flash, { controller.selectFlash(option) }, enabled = enabled && !model.torchOn,
+                            modifier = Modifier.semantics { contentDescription = description }, label = {
+                                Text(stringResource(when (option) { FlashSetting.OFF -> R.string.flash_option_off
+                                    FlashSetting.AUTO -> R.string.flash_option_auto; FlashSetting.ON -> R.string.flash_option_on }))
+                            })
+                    }
                 }
             }
+            if (model.choices.any { it.facing == Facing.FRONT })
+                SettingSwitch(stringResource(R.string.mirror_selfies_label), model.mirrorSelfies) { controller.setMirrorSelfies(it) }
             Text(stringResource(R.string.timer_label), style = MaterialTheme.typography.titleMedium)
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SelfTimer.entries.forEach { option ->

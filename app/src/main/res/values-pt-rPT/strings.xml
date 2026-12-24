@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Precision Cam — Prévia de desenvolvimento</string>
+    <string name="app_name">Precision Cam</string>
     <string name="photo_mode">FOTOGRAFIA</string>
     <string name="take_photo">Fotografar</string>
     <string name="capture_busy">Captura em curso; obturador indisponível</string>
@@ -8,6 +8,7 @@
     <string name="focus_center">Focar / medir ao centro</string>
     <string name="meter_center">Medir ao centro</string>
     <string name="flash_off">Flash desligado</string>
+    <string name="flash_auto">Flash automático</string>
     <string name="flash_on">Flash ligado</string>
     <string name="live_viewfinder">Pré-visualização da câmara em directo. Toque para focar ou medir, quando suportado.</string>
     <string name="unavailable_viewfinder">Pré-visualização indisponível</string>

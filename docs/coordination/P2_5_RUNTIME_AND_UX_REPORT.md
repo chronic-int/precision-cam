@@ -90,6 +90,27 @@ The laboratory passed at `210c072`, `b0a3308` and [`ff80cac`](https://github.com
 
 **Replacement rule (owner decision, 24 December 2026).** A failed repetition in which the emulator camera stall was recorded is run once more. The original failure stays in the report and the replacement is final. Any other failure, including a deadline without a recorded stall, still fails the gate. A replacement can hide an intermittent application fault that coincides with a stall, so replaced repetitions must be read, not only counted. The full suite has no replacement.
 
+## Recovered from the December `main`, 24 December 2026
+
+Adopting P2.5 replaced the separate application on `main`. These parts were brought
+back in the P2.5 architecture; the old classes were not restored.
+
+- Launcher icon set. The legacy square PNGs on `main` were fully transparent, so they
+  were regenerated from the original artwork; the adaptive background now matches it.
+- Space Grotesk and JetBrains Mono, with their OFL texts in the APK.
+- Application label "Precision Cam", including debug. The APK policy expects it. Lab
+  and internal-testing labels are unchanged.
+- Flash off/auto/on. Automatic resets with the session, as forced flash did.
+- Centre-cross grid, in addition to thirds.
+- Optional mirrored selfies, off by default and front camera only. EXIF orientation
+  2/4/5/7 mirrors the photo, so the encoded JPEG payload stays identical. The choice is
+  journalled for recovery. A viewer that ignores EXIF orientation shows it unmirrored.
+- The author tag is now removed. Location, serial-number and owner tags already were.
+
+Not recovered: histogram, AF/AE lock, 4:3/16:9 choice, swipe between modes, Pro, Night
+and Portrait. Photos that the December build kept in `no_backup/retained_media` are
+not read by this version.
+
 ## Obsidian Optics2.1 implementation
 
 | Refinement | Executable behavior |

@@ -60,7 +60,7 @@ class PhotoRepository(private val context: Context) {
         val pending: String? = null, val document: String? = null, val published: String? = null,
         val legacyWritten: Boolean = false, val rotation: Int = 0,
         val capturedLength: Int = 0, val capturedSha256: String? = null,
-        val schema: Int = 1,
+        val schema: Int = 1, val mirrored: Boolean = false,
     ) {
         val name: String get() {
             val format = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
@@ -74,7 +74,7 @@ class PhotoRepository(private val context: Context) {
     private fun write(entry: Entry) {
         val value = JSONObject().put("schema", entry.schema).put("token", entry.token).put("created", entry.created)
             .put("complete", entry.complete).put("pending", entry.pending).put("document", entry.document)
-            .put("published", entry.published).put("legacyWritten", entry.legacyWritten).put("rotation", entry.rotation)
+            .put("published", entry.published).put("legacyWritten", entry.legacyWritten).put("rotation", entry.rotation).put("mirrored", entry.mirrored)
             .put("capturedLength", entry.capturedLength).put("capturedSha256", entry.capturedSha256)
         val file = record(entry.token)
         val stream = file.startWrite()
@@ -90,7 +90,7 @@ class PhotoRepository(private val context: Context) {
         fun nullable(key: String) = if (json.isNull(key)) null else json.getString(key)
         return Entry(token, json.getLong("created"), json.getBoolean("complete"), nullable("pending"),
             nullable("document"), nullable("published"), json.optBoolean("legacyWritten"), json.optInt("rotation", 0),
-            json.optInt("capturedLength", 0), nullable("capturedSha256"), schema)
+            json.optInt("capturedLength", 0), nullable("capturedSha256"), schema, json.optBoolean("mirrored"))
     }
     private fun entries(): List<Entry> = journal.listFiles().orEmpty().map { it.name.removeSuffix(".bak").removeSuffix(".new") }
         .filter { it.endsWith(".json") }.distinct().mapNotNull { runCatching { read(it.removeSuffix(".json")) }.getOrNull() }
@@ -124,14 +124,14 @@ class PhotoRepository(private val context: Context) {
         entries().filter { it.published != null }.sortedByDescending { it.created }.drop(128).forEach { record(it.token).delete() }
     }
 
-    @Synchronized fun save(bytes: ByteArray, rotation: Int, publish: Boolean = true): PhotoWriteResult {
+    @Synchronized fun save(bytes: ByteArray, rotation: Int, publish: Boolean = true, mirrored: Boolean = false): PhotoWriteResult {
         val started = System.nanoTime()
         var written: Double? = null
         var rendered: Double? = null
         var published: Double? = null
         fun elapsed(since: Long) = (System.nanoTime() - since) / 1_000_000.0
         fun measured(result: PhotoWriteResult) = result.copy(timings = PhotoStorageTimings(written, rendered, published, elapsed(started)))
-        var entry = Entry(UUID.randomUUID().toString().replace("-", ""), System.currentTimeMillis(), rotation = rotation,
+        var entry = Entry(UUID.randomUUID().toString().replace("-", ""), System.currentTimeMillis(), rotation = rotation, mirrored = mirrored,
             capturedLength = bytes.size, capturedSha256 = hex(MessageDigest.getInstance("SHA-256").digest(bytes)))
         try {
             require(rotation in setOf(0, 90, 180, 270))
@@ -391,7 +391,7 @@ class PhotoRepository(private val context: Context) {
         val stream = atomic.startWrite()
         try { FileInputStream(original(entry.token)).use { it.copyTo(stream) }; stream.fd.sync(); atomic.finishWrite(stream) }
         catch (error: Exception) { atomic.failWrite(stream); throw error }
-        sanitize(image(entry.token), entry.rotation)
+        sanitize(image(entry.token), PhotoOrientation.exif(entry.rotation, entry.mirrored))
         validate { FileInputStream(image(entry.token)) }
         return entry.copy(complete = true).also(::write)
     }
@@ -400,15 +400,14 @@ class PhotoRepository(private val context: Context) {
     private fun permissionGranted(permission: String) = ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
     private fun legacyGranted(): Boolean = permissionGranted(Manifest.permission.WRITE_EXTERNAL_STORAGE) && permissionGranted(Manifest.permission.READ_EXTERNAL_STORAGE)
 
-    private fun sanitize(file: File, rotation: Int) {
+    private fun sanitize(file: File, orientation: Int) {
         val encodedBefore = FileInputStream(file).use(JpegPayload::fingerprint)
         val exif = ExifInterface(file)
         val photographicTags = listOf("ExposureTime", "FNumber", "PhotographicSensitivity", "FocalLength", "DateTimeOriginal", "ColorSpace", "WhiteBalance", "MakerNote", "ExposureBiasValue", "ExposureProgram", "MeteringMode", "ShutterSpeedValue", "ApertureValue", "Flash")
         val preserved = photographicTags.associateWith(exif::getAttribute)
-        val orientation = when (rotation) { 90 -> ExifInterface.ORIENTATION_ROTATE_90; 180 -> ExifInterface.ORIENTATION_ROTATE_180; 270 -> ExifInterface.ORIENTATION_ROTATE_270; else -> ExifInterface.ORIENTATION_NORMAL }
         exif.setAttribute(ExifInterface.TAG_ORIENTATION, orientation.toString())
         // Target known private tags, retaining photographic/color data and opaque MakerNote.
-        val privateTags = listOf("GPSVersionID", "GPSLatitudeRef", "GPSLatitude", "GPSLongitudeRef", "GPSLongitude", "GPSAltitudeRef", "GPSAltitude", "GPSTimeStamp", "GPSSatellites", "GPSStatus", "GPSMeasureMode", "GPSDOP", "GPSSpeedRef", "GPSSpeed", "GPSTrackRef", "GPSTrack", "GPSImgDirectionRef", "GPSImgDirection", "GPSMapDatum", "GPSDestLatitudeRef", "GPSDestLatitude", "GPSDestLongitudeRef", "GPSDestLongitude", "GPSDestBearingRef", "GPSDestBearing", "GPSDestDistanceRef", "GPSDestDistance", "GPSProcessingMethod", "GPSAreaInformation", "GPSDateStamp", "GPSDifferential", "GPSHPositioningError", "BodySerialNumber", "CameraOwnerName", "LensSerialNumber", "ImageUniqueID")
+        val privateTags = listOf("GPSVersionID", "GPSLatitudeRef", "GPSLatitude", "GPSLongitudeRef", "GPSLongitude", "GPSAltitudeRef", "GPSAltitude", "GPSTimeStamp", "GPSSatellites", "GPSStatus", "GPSMeasureMode", "GPSDOP", "GPSSpeedRef", "GPSSpeed", "GPSTrackRef", "GPSTrack", "GPSImgDirectionRef", "GPSImgDirection", "GPSMapDatum", "GPSDestLatitudeRef", "GPSDestLatitude", "GPSDestLongitudeRef", "GPSDestLongitude", "GPSDestBearingRef", "GPSDestBearing", "GPSDestDistanceRef", "GPSDestDistance", "GPSProcessingMethod", "GPSAreaInformation", "GPSDateStamp", "GPSDifferential", "GPSHPositioningError", "BodySerialNumber", "CameraOwnerName", "Artist", "LensSerialNumber", "ImageUniqueID")
         privateTags.forEach { exif.setAttribute(it, null) }
         exif.saveAttributes()
         FileOutputStream(file, true).use { it.fd.sync() }
