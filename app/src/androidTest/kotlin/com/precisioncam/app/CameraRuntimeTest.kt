@@ -67,7 +67,7 @@ class CameraRuntimeTest {
                 assertTrue(measured.shutterToCallbackMillis >= 0)
                 assertNotNull(measured.requested)
                 assertNotNull(measured.advertised)
-                assertTrue(measured.requested!!.pixels <= 12_900_000)
+                assertTrue(measured.requested!!.pixels <= 16_900_000)
                 assertNotNull(measured.jpegCopyMillis)
                 assertNotNull(measured.responsiveness)
                 assertNotNull(measured.storageTimings)

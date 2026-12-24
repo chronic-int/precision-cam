@@ -113,4 +113,43 @@ class BurstFusionTest {
         val warm = BurstPlanner.plan(device(8, 480, 60.0, ThermalState.MODERATE), PhotoProfile.MAXIMUM_QUALITY, sizes)!!
         assertTrue(warm.threads < 8 && warm.estimatedMillis <= 6_000)
     }
+
+    /** Fine texture that one frame cannot resolve, photographed by an unsteady hand and rebuilt on a finer grid. */
+    @Test fun subPixelMovementRebuildsDetailThatNoSingleFrameHolds() {
+        val w = 384; val h = 288
+        fun bright(x: Double, y: Double) = 120 + 16 * sin(x * 3.5 + 3 * sin(y / 40)) * sin(y / 25) + 14 * sin((x * 0.4 + y) * 3.3) * sin(x / 31) + 30 * sin(x / 9 + sin(y / 13)) * sin(y / 11) + if (((x / 37).toInt() + (y / 29).toInt()) % 2 == 0) 18 else -18
+        // Every pixel integrates over 70% of its area, like a sensor behind micro-lenses.
+        fun sample(scale: Double, dx: Double, dy: Double, x: Int, y: Int): Double {
+            var s = 0.0
+            for (j in 0..3) for (i in 0..3) { s += bright((x + 0.5 + ((i + 0.5) / 4 - 0.5) * 0.7) / scale + 40 - dx, (y + 0.5 + ((j + 0.5) / 4 - 0.5) * 0.7) / scale + 40 - dy) }
+            return s / 16 }
+        fun picture(pw: Int, ph: Int, scale: Double, dx: Double, dy: Double, sigma: Double, seed: Long): YuvFrame {
+            val random = Random(seed); val f = YuvFrame.allocate(pw, ph); f.u.fill(-128); f.v.fill(-128)
+            for (y in 0 until ph) for (x in 0 until pw) f.y[y * pw + x] = (sample(scale, dx, dy, x, y) + random.nextGaussian() * sigma + 0.5).toInt().coerceIn(0, 255).toByte()
+            return f }
+        val hand = listOf(0.0 to 0.0, 1.4 to -0.7, -0.6 to 2.3, 2.55 to 1.2, -1.75 to -1.45, 0.35 to 0.6, 3.2 to -2.15, -2.3 to 0.85, 0.7 to -3.4, 1.85 to 2.7)
+        val area = Reconstruction(0, 0, w, h, w * 3 / 2, h * 3 / 2)
+        val frames = hand.mapIndexed { i, (dx, dy) -> picture(w, h, 1.0, dx, dy, 3.0, i + 5L) }
+        val out = BurstFusion(4).use { it.fuse(frames, FinishSettings.NONE, area) } as BurstOutcome.Fused
+        val (ax, ay) = hand[out.report.anchor]; val truth = picture(w * 3 / 2, h * 3 / 2, 1.5, ax, ay, 0.0, 1)
+        fun k(t: Double) = doubleArrayOf(((-0.5 * t + 1) * t - 0.5) * t, (1.5 * t - 2.5) * t * t + 1, ((-1.5 * t + 2) * t + 0.5) * t, (0.5 * t - 0.5) * t * t)
+        fun enlarge(f: YuvFrame) = ByteArray(truth.y.size) { i ->
+            val fx = ((i % truth.width) + 0.5) / 1.5 - 0.5
+            val fy = ((i / truth.width) + 0.5) / 1.5 - 0.5
+            val x = Math.floor(fx).toInt(); val y = Math.floor(fy).toInt(); val cx = k(fx - x); val cy = k(fy - y); var v = 0.0
+            for (b in 0..3) for (a in 0..3) v += cx[a] * cy[b] * (f.y[(y - 1 + b).coerceIn(0, h - 1) * w + (x - 1 + a).coerceIn(0, w - 1)].toInt() and 255)
+            (v + 0.5).toInt().coerceIn(0, 255).toByte()
+        }
+        val plain = (BurstFusion(4).use { it.fuse(frames, FinishSettings.NONE) } as BurstOutcome.Fused).output
+        val one = psnr(enlarge(out.anchor), truth.y, truth.width, truth.height); val fused = psnr(enlarge(plain), truth.y, truth.width, truth.height); val rebuilt = psnr(out.output.y, truth.y, truth.width, truth.height)
+        println("SR one frame enlarged $one, fusion enlarged $fused, rebuilt $rebuilt dB")
+        assertEquals(truth.width to truth.height, out.output.width to out.output.height)
+        assertTrue("Rebuilding must beat enlarging the merged picture", rebuilt > fused + 1.0); assertTrue(rebuilt > one + 2.0)
+    }
+    @Test fun speedOfAFullSizeBurst() {
+        val w = 2592; val h = 1944; val random = Random(4)
+        val frames = List(6) { n -> YuvFrame.allocate(w, h).also { f -> for (i in f.y.indices) f.y[i] = (90 + ((i % w + n * 2) / 5 % 9) * 9 + (i / w / 7 % 5) * 7 + (random.nextInt() and 7)).toByte(); f.u.fill(-128); f.v.fill(-128) } }
+        BurstFusion(4).use { engine -> repeat(2) { val r = engine.fuse(frames, FinishSettings.NONE) as BurstOutcome.Fused; println("speed fuse ${r.report}") }
+            val r = engine.fuse(frames, FinishSettings.NONE, Reconstruction(0, 0, w, h, 3264, 2448)) as BurstOutcome.Fused; println("speed rebuild ${r.report}") }
+    }
 }
