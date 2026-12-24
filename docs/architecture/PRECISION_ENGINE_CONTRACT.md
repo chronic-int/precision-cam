@@ -131,14 +131,15 @@ Optional original preservation must explain storage cost and retention to the us
 | Adaptive (default) | The same photo at once; `PhotoEnhancer` then writes an improved copy in the background. |
 | Maximum | Several full-size frames through `SensorCapture`, merged by `BurstFusion`. If this phone cannot do that now, Adaptive. |
 | Night | Up to 12 frames within a 15-second processing budget, finished with a look that opens shadows. If that is not possible, one photo with the same look. |
-| Portrait | One photo. In the background the person's outline is found and what lies behind is blurred. If nobody is found, nothing is blurred and the app says so. |
+| Portrait | One photo. In the background the person's outline is found (the network sees the picture and its mirror image; near the edge the surrounding colours decide) and what lies behind is blurred. If nobody is found, nothing is blurred and the app says so. |
 | Pro | One photo with the photographer's ISO, exposure time, focus and white balance, each offered only if the camera reports it. |
 | A larger size | One photo at that size through `SensorCapture`, or a size computed from several frames (see below). |
 
 `ResolutionCatalog` offers the sizes that the phone's own Camera2 tables list, up to 220 MP, including the slow
 high-resolution list and the maximum-resolution sensor mode of Android 12. Where the phone's largest JPEG is smaller than
 its YUV frames, those frames give a larger photo. Where neither is large, a size can be **computed from several photos** by
-`BurstFusion.Reconstruction`; that is not a sensor size and is stored under its own tag. The app cannot unlock a mode that
+`BurstFusion.Reconstruction`, at most 1.5 times the frame's width and 24.5 MP (an 8 MP frame gives 18 MP). Phones often describe
+only the reduced size they hand to apps, so their stated sensor size is no limit here. A computed size is not a sensor size and is stored under its own tag. The app cannot unlock a mode that
 the maker withholds. A size that is advertised but refused is dropped for the session and the ordinary photo is taken instead.
 A larger size applies at 1x only.
 
@@ -146,8 +147,9 @@ The live session asks for the largest ordinary JPEG with a viewfinder no larger 
 may cost photo pixels. If the phone still delivers less than 80% of the request, the session reopens once with a 640x480
 viewfinder; if it cannot open at all, it returns to the ordinary size list. Both outcomes are remembered per camera.
 
-With zoom in Maximum and Night, a camera without a second lens zooms by up to 1.5x less than asked and the engine rebuilds the
-middle of the frames at full size from their sub-pixel differences.
+With zoom in Maximum and Night, a camera without a second lens takes whole frames and measures light and focus in the zoomed part.
+The engine keeps that part, merges it and only then enlarges it (up to 8x), so noise is averaged away before it can grow.
+If the phone could have zoomed by reading more sensor pixels, that gain is not used here.
 
 A burst releases the camera as soon as its frames are copied. Merging and finishing run in the background, one burst at a
 time; a photo taken meanwhile is an ordinary one. A press while a photo is being stored is remembered and taken next.
@@ -155,9 +157,11 @@ time; a photo taken meanwhile is an ordinary one. A press while a photo is being
 `SensorCapture` needs the camera to itself, so the viewfinder shows its last frame and then reopens. Its JPEG
 goes from the camera buffer to a file and never through the heap.
 
-`PhotoEnhancer` reads a JPEG in bands and writes a new one in strips: measured noise reduction at three scales, so the coarse noise of
-zoomed photos is reached too, edge detail, local light (a guided filter, so edges get no glow), a bounded correction of the
-remaining colour cast, and colour that spares skin and what is already strong. `PhotoLook` sets the strength of each step;
+`PhotoEnhancer` reads a JPEG in bands and writes a new one in strips: measured noise reduction at three scales, edge detail, local light (a guided filter, so edges get no glow), a bounded correction of the
+remaining colour cast, and colour that spares skin and what is already strong. Colour noise is judged separately for every brightness.
+A photo that digital zoom stretched has coarser grain: it is cleaned at one or two more scales, detail is raised one scale higher, and grains without
+support on both sides are flattened. The zoom is known at capture; for other photos the growth of noise with scale tells. Unzoomed photos keep three
+scales, because more would smooth skin. `PhotoLook` sets the strength of each step;
 every mode and gallery style is one such set. It adds no content. The strip size follows free memory and the work uses the available cores. The
 source is only read. It is removed after an automatic improvement only if the user turned originals off and the
 improved photo is already published. The gallery offers the same step and an editor with styles, single adjustments and background blur

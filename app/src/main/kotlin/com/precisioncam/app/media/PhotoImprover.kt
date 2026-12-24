@@ -73,17 +73,17 @@ class PhotoImprover(private val context: Context, private val repository: PhotoR
                 val strip = stripPixels()
                 JpegRows(decoder, if (Build.VERSION.SDK_INT >= 26) maxOf(strip, 24_000_000) else strip / 2) { side -> small(uri, side) }.use { rows ->
                     val portrait = if (finish.portrait) PortraitRows.of(rows, placed.first).also { person = it != null } else null
-                    PhotoEnhancer(threads, strip).use { engine -> file.outputStream().buffered(256 * 1024).use { engine.enhance(portrait ?: rows, it, look = finish.look, progress = progress, cancelled = cancelled) } }
+                    PhotoEnhancer(threads, strip).use { engine -> file.outputStream().buffered(256 * 1024).use { engine.enhance(portrait ?: rows, it, look = finish.look, enlarged = finish.enlarged ?: source.getAttributeDouble(ExifInterface.TAG_DIGITAL_ZOOM_RATIO, 0.0).takeIf { ratio -> ratio >= 1 }?.toFloat(), progress = progress, cancelled = cancelled) } }
                 }
             } ?: throw IOException("Photo unavailable")
             return Improved(store(file, placed.first, placed.second, finish.tag) { exif -> for (tag in COPIED) source.getAttribute(tag)?.let { exif.setAttribute(tag, it) } }, report, person)
         } finally { file.delete() }
     }
     /** Finishes a merged burst straight from its planes, so nothing is lost to an intermediate file. */
-    fun finish(picture: PlanarRows, look: PhotoLook, metadata: SensorMetadata, rotation: Int, mirrored: Boolean, tag: String, threads: Int, progress: (Float) -> Unit, cancelled: () -> Boolean): PhotoWriteResult {
+    fun finish(picture: PlanarRows, look: PhotoLook, metadata: SensorMetadata, rotation: Int, mirrored: Boolean, tag: String, threads: Int, enlarged: Float, progress: (Float) -> Unit, cancelled: () -> Boolean): PhotoWriteResult {
         val file = File.createTempFile("merged", ".jpg", context.cacheDir)
         try {
-            PhotoEnhancer(threads, stripPixels()).use { engine -> file.outputStream().buffered(256 * 1024).use { engine.enhance(picture, it, look = look, progress = progress, cancelled = cancelled) } }
+            PhotoEnhancer(threads, stripPixels()).use { engine -> file.outputStream().buffered(256 * 1024).use { engine.enhance(picture, it, look = look, enlarged = enlarged, progress = progress, cancelled = cancelled) } }
             return store(file, rotation, mirrored, tag) { BurstImages.describe(it, metadata) }
         } finally { file.delete() }
     }

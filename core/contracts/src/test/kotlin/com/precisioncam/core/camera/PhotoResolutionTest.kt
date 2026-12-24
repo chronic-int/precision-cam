@@ -31,14 +31,16 @@ class PhotoResolutionTest {
         assertEquals("What the session did not deliver stays reachable", listOf(d(3264, 2448) to SensorRoute.STANDARD), ResolutionCatalog.larger(small, d(2592, 1944)).map { it.size to it.route })
     }
     @Test fun uncompressedFramesReachASizeThatNoJpegListOffers() {
-        val option = ResolutionCatalog.larger(inventory(listOf(d(1600, 1200)), sensor = 3264L * 2448, frames = listOf(d(3264, 2448), d(1600, 1200)))).single()
+        val option = ResolutionCatalog.larger(inventory(listOf(d(1600, 1200)), sensor = 3264L * 2448, frames = listOf(d(3264, 2448), d(1600, 1200)))).first()
         assertEquals(d(3264, 2448) to SensorRoute.FRAMES, option.size to option.route)
     }
-    @Test fun aWithheldSensorIsApproachedByMergingAndNeverExceeded() {
+    @Test fun mergingGoesOneAndAHalfTimesBeyondTheFramesWhateverSensorThePhoneStates() {
         val phone = inventory(listOf(d(2592, 1944)), sensor = 3264L * 2448, frames = listOf(d(2592, 1944)))
         val merged = ResolutionCatalog.larger(phone).single()
-        assertEquals(SensorRoute.MERGED, merged.route); assertEquals(8, merged.megapixels); assertEquals(d(2592, 1944), merged.source)
-        assertTrue(merged.size.pixels <= 3264L * 2448); assertEquals("One exposure still has fewer", 8, ResolutionCatalog.withheldMegapixels(phone))
+        assertEquals(SensorRoute.MERGED, merged.route); assertEquals(11, merged.megapixels); assertEquals(d(2592, 1944), merged.source)
+        val eight = d(3264, 2448); val computed = ResolutionCatalog.larger(inventory(listOf(eight), sensor = eight.pixels, frames = listOf(eight))).single()
+        assertEquals(18, computed.megapixels); assertEquals(SensorRoute.MERGED, computed.route)
+        assertEquals("One exposure still has fewer", 8, ResolutionCatalog.withheldMegapixels(phone))
         val fifty = ResolutionCatalog.larger(inventory(usual, sensor = 8160L * 6120, frames = usual)).single()
         assertEquals(24, fifty.megapixels)
     }

@@ -69,6 +69,10 @@ private const val MIRROR_SELFIES = "mirror_selfies"
 private const val PROFILE = "profile"
 private const val KEEP_ORIGINALS = "keep_originals"
 private const val ENGINE_SPEED = "nanos_per_pixel_frame"
+/** The most that the engine enlarges by itself. */
+private const val MOST_ZOOM = 8f
+/** Pixels kept around the zoomed part, so that a moving hand does not leave it. */
+private const val SURROUNDINGS = 64
 private const val RESOLUTION = "megapixels_camera_"
 private const val LIVE_LIMIT = "live_sizes_camera_"
 
@@ -92,7 +96,8 @@ data class BurstProgress(val frames: Int, val megapixels: Int, val progress: Flo
 /** The photographer's own settings; null leaves a value to the phone. Exposure is manual only when both of its parts are set. */
 data class ProSettings(val iso: Int? = null, val exposureNanos: Long? = null, val focusDiopters: Float? = null, val whiteBalance: WhiteBalancePreset = WhiteBalancePreset.AUTO)
 /** What happens to an ordinary photo after it is stored. */
-data class Finish(val look: PhotoLook = PhotoLook.AUTOMATIC, val tag: String = PhotoImprover.TAG, val portrait: Boolean = false)
+data class Finish(val look: PhotoLook = PhotoLook.AUTOMATIC, val tag: String = PhotoImprover.TAG, val portrait: Boolean = false,
+    /** How many times digital zoom stretched the photo, or null when only the photo itself can tell. */ val enlarged: Float? = null)
 data class BurstSummary(val size: PhotoDimensions, val plannedFrames: Int, val threads: Int, val report: BurstReport?, val fallback: BurstFallback?, val saved: List<Uri>)
 /** [active] is null when nothing runs. [pairs] maps an improved photo to the one it came from. */
 data class ImprovementState(val active: Uri? = null, val progress: Float = 0f, val waiting: Int = 0, val pairs: Map<Uri, Uri> = emptyMap(), val failed: Uri? = null)
@@ -703,7 +708,8 @@ class CameraCoordinator(context: Context) : CaptureSession {
         ui.activeResolution?.let { option ->
             if (option.route == SensorRoute.STANDARD || option.route == SensorRoute.MAXIMUM_SENSOR) return sensorPhoto(option)
             if (burst) frameWork(option)?.let { return sensorBurst(it) }
-            return takePhoto(improved)
+            // Too little memory, too much heat or the flash: the photo is taken at the ordinary size, and the app says so.
+            return takePhoto(improved).also { taken -> if (taken) ui = ui.copy(notice = CameraNotice.SENSOR_FALLBACK) }
         }
         if (burst && ui.profile == PhotoProfile.MAXIMUM_QUALITY)
             burstWork(BurstPlanner.usefulFrames(state.generation?.let(frames::latestIso)), BurstPlanner.MAXIMUM_MILLIS, PhotoLook.MERGED, "burst")?.let { return sensorBurst(it) }
@@ -711,6 +717,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
     }
     /** One burst: what is taken and what becomes of it. [area] rebuilds a part of the frames at another size, and [zoom] is what the camera itself does. */
     private class BurstWork(val plan: BurstPlan, val look: PhotoLook, val tag: String, val area: Reconstruction? = null, val zoom: Float, val option: ResolutionOption? = null) {
+        /** What is kept of each frame. */ val interest: Float get() = area?.let { plan.size.width.toFloat() / it.width } ?: 1f
         val size: PhotoDimensions get() = area?.let { PhotoDimensions(it.outputWidth, it.outputHeight) } ?: plan.size
     }
     private fun frameWork(option: ResolutionOption): BurstWork? {
@@ -721,6 +728,13 @@ class CameraCoordinator(context: Context) : CaptureSession {
         val plan = BurstPlanner.plan(engineDevice(), PhotoProfile.MAXIMUM_QUALITY, listOf(option.source), budget = 12_000, rebuiltPixels = option.size.pixels) ?: return null
         return BurstWork(plan, PhotoLook.MERGED, "merged", Reconstruction(0, 0, option.source.width, option.source.height, option.size.width, option.size.height), ui.zoom, option)
     }
+    /**
+     * The part of the zoom that the engine does itself: all of it, up to a limit. It has several samples for each new pixel and
+     * cleans them before they grow; the phone would stretch one sample with its noise. Phones that change lenses while zooming keep their own way.
+     */
+    private fun ownZoom(): Float = if (description?.logical != false || ui.zoom < 1.05f) 1f else ui.zoom.coerceAtMost(MOST_ZOOM)
+    /** The part of a frame that is merged, with the surroundings that alignment needs. */
+    private fun share(zoom: Float): Double = (1.0 / zoom + 0.05).coerceAtMost(1.0).let { it * it }
     private fun engineDevice(): BurstDevice {
         val runtime = Runtime.getRuntime()
         return BurstDevice(runtime.availableProcessors(), runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory()),
@@ -731,14 +745,10 @@ class CameraCoordinator(context: Context) : CaptureSession {
         val described = description ?: return null
         val ordinary = ui.photoDimensions ?: return null
         val sizes = described.burstSizes.filter { it.pixels >= ordinary.pixels * 9 / 10 && it.pixels <= JpegCapturePolicy.MAX_PIXELS }.let { all -> all.filter { it.isFourThree }.ifEmpty { all } }
-        // Enlarging is left to the engine, which has several samples for each new pixel; the phone would stretch one. Phones that change lenses while zooming keep their own way.
-        val scale = if (described.logical || ui.zoom < 1.05f) 1f else ui.zoom.coerceAtMost(1.5f)
-        val plan = BurstPlanner.plan(engineDevice(), PhotoProfile.MAXIMUM_QUALITY, sizes, most, budget, if (scale > 1f) ordinary.pixels else 0) ?: return null
-        val area = if (scale == 1f) null else {
-            val w = (plan.size.width / scale).toInt() / 2 * 2; val h = (plan.size.height / scale).toInt() / 2 * 2
-            Reconstruction((plan.size.width - w) / 4 * 2, (plan.size.height - h) / 4 * 2, w, h, plan.size.width, plan.size.height)
-        }
-        return BurstWork(plan, look, tag, area, ui.zoom / scale)
+        val zoom = ownZoom()
+        val plan = BurstPlanner.plan(engineDevice(), PhotoProfile.MAXIMUM_QUALITY, sizes, most, budget, if (zoom > 1f) ordinary.pixels else 0, share(zoom)) ?: return null
+        val area = if (zoom == 1f) null else Reconstruction.zoomed(plan.size.width, plan.size.height, zoom, plan.size.width, plan.size.height)
+        return BurstWork(plan, look, tag, area, ui.zoom / zoom)
     }
     /** Runs the real engine on a small synthetic burst. The first run warms the runtime and is not counted. */
     private fun measureEngine() {
@@ -755,7 +765,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
      * Hands the camera to [SensorCapture] and back. [store] runs while the viewfinder is already live again; for a burst it runs
      * beside the improvements, so that the next photo does not wait for it.
      */
-    private fun <T> withSensor(work: SensorWork, refusal: ResolutionOption?, zoom: Float, finish: Finish?, capture: (SensorCapture, () -> Unit) -> T, store: (T, Boolean) -> PhotoWriteResult?): Boolean {
+    private fun <T> withSensor(work: SensorWork, refusal: ResolutionOption?, zoom: Float, finish: Finish?, interest: Float = 1f, capture: (SensorCapture, () -> Unit) -> T, store: (T, Boolean) -> PhotoWriteResult?): Boolean {
         val current = state.generation ?: return false
         val id = ui.selected ?: return false
         val merging = work.frames > 1
@@ -763,8 +773,9 @@ class CameraCoordinator(context: Context) : CaptureSession {
             ui.capabilities == null || !memoryPermit.tryAcquire()) return false
         if (merging && !PhotoWorkers.burst.tryAcquire()) { memoryPermit.release(); return false }
         val degrees = when (rotation()) { Surface.ROTATION_90 -> 90; Surface.ROTATION_180 -> 180; Surface.ROTATION_270 -> 270; else -> 0 }
-        val settings = SensorSettings(id, degrees, zoom, ui.ev, if (merging) FlashSetting.OFF else ui.flash, ui.torchOn)
+        val settings = SensorSettings(id, degrees, zoom, ui.ev, if (merging) FlashSetting.OFF else ui.flash, ui.torchOn, interest)
         val mirrored = ui.capabilities?.facing == Facing.FRONT && ui.mirrorSelfies
+        val enlarged = if (description?.logical != false) null else zoom
         val instead = finish ?: Finish().takeIf { ui.profile != PhotoProfile.NATURAL }
         val frozen = runCatching { view?.bitmap }.getOrNull()
         sensorActive = true; sensorCancelled = false
@@ -801,7 +812,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
                         ui = if (merging) ui.copy(processing = null) else ui.copy(ioBusy = false)
                         applyOutcome(null, result ?: PhotoWriteResult(CaptureOutcome.Failed(CameraError.SAVE_FAILED)), false)
                         val published = (result?.outcome as? CaptureOutcome.Published)?.media?.uri?.value?.toUri()
-                        if (published != null && finish != null) improvePhoto(published, automatic = true, finish)
+                        if (published != null && finish != null) improvePhoto(published, automatic = true, finish.copy(enlarged = enlarged))
                         if (!merging) shootQueued()
                     }
                     refreshInventory()
@@ -831,7 +842,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         }, store = { photo, mirrored -> try { repository.saveFile(photo.file, photo.receipt, photo.rotation, mirrored, "sensor") } finally { photo.file.delete() } })
     private fun sensorBurst(work: BurstWork): Boolean {
         val plan = work.plan; val megapixels = Math.round(work.size.pixels / 1_000_000.0).toInt()
-        return withSensor(SensorWork(SensorStage.PREPARING, megapixels, plan.frames, null), work.option, work.zoom, null,
+        return withSensor(SensorWork(SensorStage.PREPARING, megapixels, plan.frames, null), work.option, work.zoom, null, work.interest,
             // Buffers are reserved before the first frame, so allocation cannot stretch the burst.
             capture = { sensor, exposing -> sensor.burst(plan.size, MutableList(plan.frames) { YuvFrame.allocate(plan.size.width, plan.size.height) }, exposing) },
             store = { burst, mirrored -> finishBurst(work, burst, mirrored) })
@@ -839,13 +850,20 @@ class CameraCoordinator(context: Context) : CaptureSession {
     /** Pictures of a merged burst. Fields are emptied as soon as they are stored, because each holds many megabytes. */
     private class Merged(var original: YuvFrame?, var picture: YuvFrame?, val report: BurstReport?, val reason: BurstFallback?)
     private fun merge(work: BurstWork, burst: SensorBurst): Merged = BurstFusion(work.plan.threads).use { engine ->
-        val outcome = engine.fuse(burst.frames, FinishSettings.NONE, work.area, ::giveWay)
+        val whole = work.plan.size; val cropped = work.interest > 1f; var area = work.area
+        if (area != null && cropped) {
+            // Zoom needs only the middle, so nothing else is held or aligned.
+            val left = (area.left - SURROUNDINGS).coerceAtLeast(0); val top = (area.top - SURROUNDINGS).coerceAtLeast(0)
+            val right = (area.left + area.width + SURROUNDINGS).coerceAtMost(whole.width); val bottom = (area.top + area.height + SURROUNDINGS).coerceAtMost(whole.height)
+            for (index in burst.frames.indices) burst.frames[index] = burst.frames[index].part(left, top, right - left, bottom - top)
+            area = area.copy(left = area.left - left, top = area.top - top)
+        }
+        val outcome = engine.fuse(burst.frames, FinishSettings.NONE, area, ::giveWay)
         burst.frames.clear()
-        val area = work.area; val cropped = area != null && (area.width != work.plan.size.width || area.height != work.plan.size.height)
-        val original = if (cropped) engine.enlarge(outcome.anchor, area) else outcome.anchor
         when (outcome) {
-            is BurstOutcome.Fused -> Merged(original, outcome.output, outcome.report, null)
-            is BurstOutcome.UseOriginal -> Merged(original, if (area == null || cropped) original else engine.enlarge(outcome.anchor, area), null, outcome.reason)
+            // A zoomed original has to be enlarged too, which is only worth the memory when it is kept.
+            is BurstOutcome.Fused -> Merged(if (area == null || !cropped) outcome.anchor else if (ui.keepOriginals) engine.enlarge(outcome.anchor, area) else outcome.output, outcome.output, outcome.report, null)
+            is BurstOutcome.UseOriginal -> { val picture = if (area == null) outcome.anchor else engine.enlarge(outcome.anchor, area); Merged(if (cropped) picture else outcome.anchor, picture, null, outcome.reason) }
         }
     }
     /** A taken photo is never abandoned, but it waits while a recording needs the processor. */
@@ -868,7 +886,9 @@ class CameraCoordinator(context: Context) : CaptureSession {
         var original = if (ui.keepOriginals) saveOriginal() else null
         if (merged.picture !== merged.original && original != null) merged.original = null
         val look = if (merged.report == null && work.look == PhotoLook.MERGED) PhotoLook.AUTOMATIC else work.look
-        val finished = runCatching { improver.finish(checkNotNull(merged.picture), look, burst.metadata, burst.rotation, mirrored, work.tag, plan.threads, { shown(0.5f + it / 2) }, ::giveWay) }.getOrNull()
+        // What the burst itself resolves is real detail and no stretched grain. A single frame has none of that.
+        val stretched = (work.area?.scale ?: 1f) / if (merged.report == null) 1f else Reconstruction.RESOLVED
+        val finished = runCatching { improver.finish(checkNotNull(merged.picture), look, burst.metadata, burst.rotation, mirrored, work.tag, plan.threads, stretched, { shown(0.5f + it / 2) }, ::giveWay) }.getOrNull()
         if (finished == null && original == null) original = saveOriginal()
         fun uri(result: PhotoWriteResult?) = (result?.outcome as? CaptureOutcome.Published)?.media?.uri?.value?.toUri()
         val pair = uri(finished)?.let { after -> uri(original)?.let { after to it } }
@@ -921,8 +941,9 @@ class CameraCoordinator(context: Context) : CaptureSession {
         val decision = PhotoPolicy.select(camera, current, granted(), StillOutput.JPEG, PhotoProfile.NATURAL,
             WorkloadBudget(0, 1, 0, ui.thermal, false)) as? PhotoDecision.Available ?: return false
         scope.launch {
+            val enlarged = if (description?.logical != false) null else ui.zoom
             val outcome = capture(decision) {}
-            if (finish != null && outcome is CaptureOutcome.Published) improvePhoto(outcome.media.uri.value.toUri(), automatic = true, finish)
+            if (finish != null && outcome is CaptureOutcome.Published) improvePhoto(outcome.media.uri.value.toUri(), automatic = true, finish.copy(enlarged = enlarged))
             shootQueued()
         }
         return true

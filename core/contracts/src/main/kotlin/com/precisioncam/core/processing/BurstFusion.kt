@@ -32,6 +32,15 @@ class YuvFrame(override val width: Int, override val height: Int, val y: ByteArr
         }
         return Overview(w, h, a, b, c)
     }
+    /** A copy of one part. Everything is even. */
+    fun part(left: Int, top: Int, width: Int, height: Int): YuvFrame {
+        require(left % 2 == 0 && top % 2 == 0 && left >= 0 && top >= 0 && left + width <= this.width && top + height <= this.height)
+        val out = allocate(width, height)
+        for (row in 0 until height) y.copyInto(out.y, row * width, (top + row) * this.width + left, (top + row) * this.width + left + width)
+        for (row in 0 until height / 2) { val from = (top / 2 + row) * (this.width / 2) + left / 2
+            u.copyInto(out.u, row * (width / 2), from, from + width / 2); v.copyInto(out.v, row * (width / 2), from, from + width / 2) }
+        return out
+    }
     init {
         require(width >= 32 && height >= 32 && width % 2 == 0 && height % 2 == 0)
         require(y.size == width * height && u.size == y.size / 4 && v.size == y.size / 4 && (fine == null || fine.size == y.size))
@@ -62,7 +71,19 @@ data class FinishSettings(val sharpen: Double = 0.6, val maximumShadowLift: Doub
 }
 /** The part of the frame that is kept, and the size it is rebuilt at. Everything is even. */
 data class Reconstruction(val left: Int, val top: Int, val width: Int, val height: Int, val outputWidth: Int, val outputHeight: Int) {
-    init { require(listOf(left, top, width, height, outputWidth, outputHeight).all { it >= 0 && it % 2 == 0 } && outputWidth in width..width * 2 && outputHeight in height..height * 2) }
+    init { require(listOf(left, top, width, height, outputWidth, outputHeight).all { it >= 0 && it % 2 == 0 } && outputWidth in width..width * MOST && outputHeight in height..height * MOST) }
+    /** How many times the picture is stretched. */
+    val scale: Float get() = outputWidth.toFloat() / width
+    companion object {
+        const val MOST = 12
+        /** A burst resolves about this much more than one frame; beyond it a picture only grows. */
+        const val RESOLVED = 1.5f
+        /** The middle of a [width] x [height] frame that zoom shows, rebuilt at the given size. */
+        fun zoomed(width: Int, height: Int, zoom: Float, outputWidth: Int, outputHeight: Int): Reconstruction {
+            val w = (width / zoom).toInt() / 2 * 2; val h = (height / zoom).toInt() / 2 * 2
+            return Reconstruction((width - w) / 4 * 2, (height - h) / 4 * 2, w, h, outputWidth, outputHeight)
+        }
+    }
 }
 
 /**

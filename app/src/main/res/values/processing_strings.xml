@@ -17,7 +17,7 @@
     <string name="improving_status">Improving the photo…</string>
     <string name="improved_status">Improved photo saved</string>
     <string name="improve_failed_status">The photo could not be improved · the original is safe</string>
-    <string name="sensor_fallback_status">That mode did not work · ordinary photo taken</string>
+    <string name="sensor_fallback_status">Not possible this time · ordinary photo taken</string>
     <string name="sensor_preparing">Preparing %1$d MP</string>
     <string name="sensor_exposing">Taking %1$d MP</string>
     <string name="sensor_saving">Saving</string>

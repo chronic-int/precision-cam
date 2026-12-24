@@ -310,11 +310,8 @@ internal val carouselModes = listOf(CameraMode.NIGHT, CameraMode.PORTRAIT, Camer
         model.resolutionOptions.forEach { option -> FilterChip(model.resolution == option, { controller.selectResolution(option) }, enabled = enabled, label = { Text("${option.megapixels} MP") }) }
     }
     val withheld = model.withheldMegapixels
-    Text(when {
-        withheld != null -> stringResource(R.string.resolution_withheld, withheld)
-        model.resolutionOptions.isEmpty() -> stringResource(R.string.resolution_only)
-        else -> stringResource(R.string.resolution_note)
-    }, style = MaterialTheme.typography.bodySmall, color = CamColors.Secondary)
+    val note = stringResource(if (model.resolutionOptions.isEmpty()) R.string.resolution_only else R.string.resolution_note)
+    Text(if (withheld == null) note else stringResource(R.string.resolution_withheld, withheld) + if (model.resolutionOptions.isEmpty()) "" else " $note", style = MaterialTheme.typography.bodySmall, color = CamColors.Secondary)
     Text(stringResource(R.string.profile_label), style = MaterialTheme.typography.titleMedium)
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         photoProfiles.forEach { (value, name) -> FilterChip(model.profile == value, { controller.selectProfile(value) }, label = { Text(stringResource(name)) }) }

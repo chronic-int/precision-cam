@@ -28,6 +28,18 @@ class PortraitRowsTest {
         val band = IntArray(1200 * 50); rows.read(333, 50, band); for (i in band.indices) assertEquals(out[333 * 1200 + i], band[i])
     }
     @Test fun aPictureWithoutPeopleIsNotAPortrait() = assertNull(PortraitRows.of(scene(400, 300).let { s -> Rows(400, 300, IntArray(120_000) { grey(if (it % 400 / 16 % 2 == 0) 60 else 90) }) }, 90))
+    /** The network misses part of a shoulder and takes a piece of the wall with it. The colours around the outline put both right. */
+    @Test fun coloursCorrectACoarseOutline() {
+        val w = 600; val h = 600; val person = 0xff2c3e66.toInt(); val wall = 0xffc8b496.toInt()
+        val source = Rows(w, h, IntArray(w * h) { i -> if (i % w in 200 until 400 && i / w >= 200) person else wall }); val small = source.reduced(600)
+        val outline = FloatArray(w * h) { i -> val x = i % w; val y = i / w
+            when { x in 380 until 400 && y in 300 until 360 -> 0.3f; x in 400 until 412 && y in 450 until 520 -> 0.7f; x in 480 until 500 && y in 100 until 120 -> 1f; x in 200 until 400 && y >= 200 -> 1f; else -> 0f } }
+        val found = PortraitRows(source, small, outline, 1f) { count, block -> block(0, count) }.person
+        assertTrue("Shoulder ${found[330 * w + 390]}", found[330 * w + 390] > 0.95f)
+        assertTrue("Wall beside the arm ${found[485 * w + 406]}", found[485 * w + 406] < 0.05f)
+        assertTrue("Loose fragment ${found[110 * w + 490]}", found[110 * w + 490] < 0.05f)
+        assertTrue("Inside", found[400 * w + 300] > 0.99f)
+    }
     /** The outline must land on the same place whichever way the phone was held. */
     @Test fun theOutlineTurnsWithThePicture() {
         val upright = drawnPerson(480, 640); val a = PortraitRows.of(upright, 0) ?: return fail("Nobody found")

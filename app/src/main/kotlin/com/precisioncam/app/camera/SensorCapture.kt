@@ -30,7 +30,8 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 /** What the photographer had set in the viewfinder when the shutter was pressed. */
-data class SensorSettings(val cameraId: String, val displayDegrees: Int, val zoom: Float, val exposureIndex: Int, val flash: FlashSetting, val torch: Boolean)
+data class SensorSettings(val cameraId: String, val displayDegrees: Int, val zoom: Float, val exposureIndex: Int, val flash: FlashSetting, val torch: Boolean,
+    /** How much of the middle is kept afterwards: light and focus are measured there. */ val interest: Float = 1f)
 /** Written into processed pictures, which otherwise would carry no capture data at all. */
 data class SensorMetadata(val exposureNanos: Long?, val iso: Int?, val aperture: Float?, val focalLength: Float?, val takenMillis: Long)
 class SensorPhoto(val file: File, val receipt: TransferReceipt, val rotation: Int)
@@ -128,6 +129,14 @@ class SensorCapture(private val context: Context, private val settings: SensorSe
         // The slowest lower bound lets the camera expose longer in the dark instead of raising noise.
         facts.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)?.filter { it.upper in 15..30 }
             ?.sortedWith(compareByDescending<android.util.Range<Int>> { it.upper }.thenBy { it.lower })?.firstOrNull()?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
+        if (settings.interest > 1.05f) facts.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)?.let { array ->
+            // Without the ratio control, regions refer to the same array that the crop is taken from.
+            val shown = settings.interest * if (Build.VERSION.SDK_INT >= 30 && facts.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE) != null) 1f else settings.zoom.coerceAtLeast(1f)
+            val w = (array.width() / shown).toInt(); val h = (array.height() / shown).toInt()
+            val region = arrayOf(android.hardware.camera2.params.MeteringRectangle((array.width() - w) / 2, (array.height() - h) / 2, w, h, android.hardware.camera2.params.MeteringRectangle.METERING_WEIGHT_MAX - 1))
+            if ((facts.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0) > 0) set(CaptureRequest.CONTROL_AE_REGIONS, region)
+            if ((facts.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0) > 0) set(CaptureRequest.CONTROL_AF_REGIONS, region)
+        }
         if (settings.zoom !in 0.99f..1.01f) {
             val range = if (Build.VERSION.SDK_INT >= 30) facts.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE) else null
             if (range != null && Build.VERSION.SDK_INT >= 30) set(CaptureRequest.CONTROL_ZOOM_RATIO, range.clamp(settings.zoom))

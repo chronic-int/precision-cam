@@ -39,7 +39,8 @@ interface PlanarRows {
     fun overview(): Overview
 }
 data class EnhanceReport(val width: Int, val height: Int, val threads: Int, val fineNoise: Double, val coarseNoise: Double,
-    val shadowLift: Double, val highlightCut: Double, val blackPoint: Int, val whitePoint: Int, val millis: Long)
+    val shadowLift: Double, val highlightCut: Double, val blackPoint: Int, val whitePoint: Int, val millis: Long,
+    /** Scales at which noise was removed. More than three only in a picture that was enlarged. */ val scales: Int = 3)
 
 /**
  * Finishes a photograph of any size in horizontal strips: measured noise reduction at several scales, detail, local
@@ -64,7 +65,7 @@ class PhotoEnhancer(private val threads: Int, private val stripPixels: Int = 8_0
 
     /** One strip with its margins. [base] keeps the smoothest luma version, from which local light is read. */
     private class Strip(size: Int, half: Int) {
-        val luma = FloatArray(size); val chroma = Array(2) { FloatArray(half) }
+        val luma = FloatArray(size); val chroma = Array(2) { FloatArray(half) }; val light = FloatArray(half)
         val clean = FloatArray(size); val current = FloatArray(size); val next = FloatArray(size); val scratch = FloatArray(size)
     }
     private class Pixels(private val source: PixelRows) : PlanarRows {
@@ -86,44 +87,34 @@ class PhotoEnhancer(private val threads: Int, private val stripPixels: Int = 8_0
         }
     }
 
-    fun enhance(source: PixelRows, output: OutputStream, quality: Int = 95, look: PhotoLook = PhotoLook.AUTOMATIC, progress: (Float) -> Unit = {}, cancelled: () -> Boolean = { false }): EnhanceReport =
-        enhance(Pixels(source), output, quality, look, progress, cancelled)
+    /**
+     * [enlarged] says how many times the picture was stretched by digital zoom, because its grain grew as much. Null when
+     * nobody knows; the picture is then judged by its noise.
+     */
+    fun enhance(source: PixelRows, output: OutputStream, quality: Int = 95, look: PhotoLook = PhotoLook.AUTOMATIC, enlarged: Float? = null, progress: (Float) -> Unit = {}, cancelled: () -> Boolean = { false }): EnhanceReport =
+        enhance(Pixels(source), output, quality, look, enlarged, progress, cancelled)
 
-    fun enhance(source: PlanarRows, output: OutputStream, quality: Int = 95, look: PhotoLook = PhotoLook.AUTOMATIC, progress: (Float) -> Unit = {}, cancelled: () -> Boolean = { false }): EnhanceReport {
+    fun enhance(source: PlanarRows, output: OutputStream, quality: Int = 95, look: PhotoLook = PhotoLook.AUTOMATIC, enlarged: Float? = null, progress: (Float) -> Unit = {}, cancelled: () -> Boolean = { false }): EnhanceReport {
         val started = System.nanoTime(); val width = source.width; val height = source.height; val half = (width + 1) / 2
-        val rows = (stripPixels / width / 16 * 16).coerceIn(16, max(16, (height + 15) / 16 * 16))
-        val deepest = min(height, rows + 2 * MARGIN); val strip = Strip(width * deepest, half * ((deepest + 1) / 2))
         fun checkpoint() { if (cancelled() || Thread.currentThread().isInterrupted) throw CancellationException("Enhancement cancelled") }
         // Noise, light and colour are judged once for the whole picture, so strips cannot differ visibly.
-        val levels = Array(3) { Array(SCALES) { mutableListOf<Double>() } }
-        val probe = min(height, min(rows + 2 * MARGIN, 128))
-        for (part in listOf(0.15, 0.4, 0.65, 0.9)) {
-            checkpoint()
-            source.measure(((height - probe) * part).toInt() and 1.inv(), probe, strip.luma, strip.chroma[0], strip.chroma[1], ::rows)
-            for (plane in 0..2) {
-                val w = if (plane == 0) width else half; val h = if (plane == 0) probe else (probe + 1) / 2
-                (if (plane == 0) strip.luma else strip.chroma[plane - 1]).copyInto(strip.current, 0, 0, w * h)
-                for (scale in 0 until SCALES) {
-                    blur(strip.current, strip.next, strip.scratch, w, h, 1 shl scale)
-                    blockNoise(strip.current, strip.next, w, h, levels[plane][scale]); strip.next.copyInto(strip.current, 0, 0, w * h)
-                }
-            }
-        }
-        val noise = Array(3) { plane -> FloatArray(SCALES) { level -> levels[plane][level].apply { sort() }.let { if (it.isEmpty()) 0f else it[it.size / 5].toFloat() }.coerceAtMost(12f) } }
+        val grain = grain(source, enlarged, ::checkpoint); val margin = MARGIN[grain.scales - SCALES]
+        val rows = (stripPixels / width / 16 * 16).coerceIn(16, max(16, (height + 15) / 16 * 16))
+        val deepest = min(height, rows + 2 * margin); val strip = Strip(width * deepest, half * ((deepest + 1) / 2))
         checkpoint()
-        val tone = PhotoTone(source.overview(), look, noise[0][1]); val colour = ColourCurve(look)
+        val tone = PhotoTone(source.overview(), look, grain.level(0, 1 + grain.shift)); val colour = ColourCurve(look)
         val writer = JpegStripWriter(output, width, height, quality, ::parallel)
         var top = 0
         while (top < height) {
             checkpoint()
-            val count = min(rows, height - top); val from = max(0, top - MARGIN); val until = min(height, top + count + MARGIN)
+            val count = min(rows, height - top); val from = max(0, top - margin); val until = min(height, top + count + margin)
             load(source, strip, from, until - from)
-            finish(strip, width, height, from, top - from, count, until - from, noise, look, tone, colour)
+            finish(strip, width, height, from, top - from, count, until - from, grain, look, tone, colour)
             writer.write(strip.clean, strip.chroma[0], strip.chroma[1], top - from, count, halved = true)
             top += count; progress(top.toFloat() / height)
         }
         writer.finish()
-        return EnhanceReport(width, height, threads, noise[0][0].toDouble(), noise[0][1].toDouble(), tone.shadowLift, tone.highlightCut, tone.black, tone.white, (System.nanoTime() - started) / 1_000_000)
+        return EnhanceReport(width, height, threads, grain.level(0, 0).toDouble(), grain.level(0, 1).toDouble(), tone.shadowLift, tone.highlightCut, tone.black, tone.white, (System.nanoTime() - started) / 1_000_000, grain.scales)
     }
 
     private fun load(source: PlanarRows, strip: Strip, top: Int, count: Int) = source.read(top, count, strip.luma, strip.chroma[0], strip.chroma[1], ::rows)
@@ -142,31 +133,89 @@ class PhotoEnhancer(private val threads: Int, private val stripPixels: Int = 8_0
         } }
     }
 
-    /** Detail energy of small blocks. The quietest fifth of a photograph shows its noise, not its texture. */
-    private fun blockNoise(fine: FloatArray, coarse: FloatArray, width: Int, height: Int, into: MutableList<Double>) {
-        val stride = max(16, width / 160 / 16 * 16)
-        for (y in 8..height - 24 step 16) for (x in 8..width - 24 step stride) {
-            var energy = 0.0; var mean = 0f
-            for (j in 0 until 16) for (i in 0 until 16) { val at = (y + j) * width + x + i; val d = fine[at] - coarse[at]; energy += d * d; mean += fine[at] }
+    /** Detail energy and brightness of blocks. */
+    private class Samples { val energy = mutableListOf<Double>(); val light = mutableListOf<Float>()
+        /** The quietest fifth of a photograph shows its noise, not its texture. */
+        private val measured: Float by lazy { energy.sorted().let { if (it.isEmpty()) 0f else it[it.size / 5].toFloat() }.coerceAtMost(12f) }
+        var limit = Float.MAX_VALUE
+        val level: Float get() = min(measured, limit)
+        /** Noise at every brightness. Shadows, which the phone has already brightened, usually carry more of it. */
+        fun byLight(): FloatArray {
+            val found = (0 until BANDS).map { band -> energy.indices.filter { (light[it] * BANDS / 256).toInt() == band }.map { energy[it] }.sorted().let { if (it.size < 24) null else it[it.size / 5].toFloat().coerceIn(level * 0.6f, max(level * 2.5f, 0f)).coerceAtMost(12f) } }
+            val known = found.indices.filter { found[it] != null }; if (known.isEmpty()) return FloatArray(256) { level }
+            fun band(at: Int) = found[known.minByOrNull { kotlin.math.abs(it - at) }!!]!!
+            return FloatArray(256) { val p = ((it + 0.5f) * BANDS / 256 - 0.5f).coerceIn(0f, BANDS - 1f); val i = min(p.toInt(), BANDS - 2); band(i) * (1 - (p - i)) + band(i + 1) * (p - i) }
+        }
+    }
+    /** [shift] is how many scales the finest real detail moved up when the picture was enlarged. */
+    private class Grain(private val samples: Array<Array<Samples>>, val scales: Int) {
+        val shift = scales - SCALES
+        fun level(plane: Int, scale: Int) = samples[plane][scale].level
+        /** Fine texture and noise look alike at one brightness, so only colour and enlarged pictures are judged by brightness. */
+        val tables = Array(3) { plane -> Array(scales) { scale -> if (plane > 0 || shift > 0) samples[plane][scale].byLight() else FloatArray(256) { level(0, scale) } } }
+    }
+    private fun grain(source: PlanarRows, enlarged: Float?, checkpoint: () -> Unit): Grain {
+        val width = source.width; val height = source.height; val half = (width + 1) / 2
+        val most = if (enlarged != null && enlarged < 1.3f) SCALES else MOST
+        val probe = min(height, if (most > SCALES) 256 else 128); val strip = Strip(width * probe, half * ((probe + 1) / 2))
+        val samples = Array(3) { Array(most) { Samples() } }
+        for (part in listOf(0.15, 0.4, 0.65, 0.9)) {
+            checkpoint()
+            source.measure(((height - probe) * part).toInt() and 1.inv(), probe, strip.luma, strip.chroma[0], strip.chroma[1], ::rows)
+            halve(strip.luma, strip.light, width, probe)
+            for (plane in 0..2) {
+                val w = if (plane == 0) width else half; val h = if (plane == 0) probe else (probe + 1) / 2
+                (if (plane == 0) strip.luma else strip.chroma[plane - 1]).copyInto(strip.current, 0, 0, w * h)
+                for (scale in 0 until most) {
+                    blur(strip.current, strip.next, strip.scratch, w, h, 1 shl scale)
+                    blockNoise(strip.current, strip.next, if (plane == 0) strip.luma else strip.light, w, h, 16 shl max(0, scale - 2), samples[plane][scale]); strip.next.copyInto(strip.current, 0, 0, w * h)
+                }
+            }
+        }
+        // Grain has one peak over the scales. What grows again beyond it is texture, and is not cleaned as if it were grain.
+        val peak = (0 until most).first { it == most - 1 || samples[0][it + 1].level < samples[0][it].level }
+        val wanted = when {
+            // The peak also tells how far the grain was really stretched: some phones zoom by reading more of the sensor's own pixels.
+            enlarged != null -> min(peak, if (enlarged < 1.3f) 0 else if (enlarged < 2.2f) 1 else 2)
+            // A camera's own noise is strongest in the finest scale. Noise that grows with the scale, in colour too, was stretched.
+            else -> { val fine = samples[0][0].level; val coarse = samples[0][2].level; val colour = min(samples[1][2].level, samples[2][2].level)
+                if (coarse < 0.8f || colour < 0.4f || coarse < fine * 1.2f) 0 else if (coarse < fine * 2) 1 else 2 }
+        }
+        // Coarse scales need wide margins, which must not outweigh the strip itself on a phone with little memory.
+        val scales = (SCALES + wanted downTo SCALES).first { it == SCALES || stripPixels / width >= MARGIN[it - SCALES] }
+        if (scales > SCALES) for (plane in samples) { var fallen = false
+            for (scale in 1 until most) { if (plane[scale].level < plane[scale - 1].level) fallen = true; if (fallen) plane[scale].limit = plane[scale - 1].level } }
+        return Grain(samples, scales)
+    }
+    private fun halve(from: FloatArray, to: FloatArray, width: Int, height: Int) { val half = (width + 1) / 2
+        rows((height + 1) / 2) { start, end -> for (y in start until end) { val a = y * 2 * width; val b = min(y * 2 + 1, height - 1) * width
+            for (x in 0 until half) { val x1 = min(x * 2 + 1, width - 1); to[y * half + x] = (from[a + x * 2] + from[a + x1] + from[b + x * 2] + from[b + x1]) / 4 } } } }
+
+    private fun blockNoise(fine: FloatArray, coarse: FloatArray, light: FloatArray, width: Int, height: Int, side: Int, into: Samples) {
+        val stride = max(side, width / 160 / 16 * 16)
+        for (y in 8..height - side - 8 step side) for (x in 8..width - side - 8 step stride) {
+            var energy = 0.0; var mean = 0f; var bright = 0f
+            for (j in 0 until side) for (i in 0 until side) { val at = (y + j) * width + x + i; val d = fine[at] - coarse[at]; energy += d * d; mean += fine[at]; bright += light[at] }
             // Clipped blocks have no noise to measure.
-            if (mean / 256 in 6f..249f) into += sqrt(energy / 256)
+            val area = side * side; if (mean / area in 6f..249f) { into.energy += sqrt(energy / area); into.light += (bright / area).coerceIn(0f, 255f) }
         }
     }
 
     /**
      * Adds one scale to [into] and moves on to the next smoother picture. How much of a detail survives depends on the
      * energy of its neighbourhood against the measured noise: edges and texture stand together, noise stands alone.
+     * [noise] gives the noise for each brightness, which is read from [light].
      */
-    private fun shrink(current: FloatArray, smooth: FloatArray, band: FloatArray, into: FloatArray, width: Int, height: Int, step: Int, sigma: Float, strength: Float, boost: Float) {
+    private fun shrink(current: FloatArray, smooth: FloatArray, band: FloatArray, into: FloatArray, width: Int, height: Int, step: Int, noise: FloatArray, light: FloatArray, strength: Float, boost: Float, lone: Boolean = false) {
         rows(height) { start, end -> for (i in start * width until end * width) { band[i] = current[i] - smooth[i]; current[i] = smooth[i] } }
-        val floor = sigma * sigma * strength
+        val floors = FloatArray(256) { noise[it] * noise[it] * strength }
         rows(height) { start, end ->
             val columns = FloatArray(width)
             for (y in start until end) {
                 val up = max(0, y - step) * width; val row = y * width; val down = min(height - 1, y + step) * width
                 for (x in 0 until width) { val a = band[up + x]; val b = band[row + x]; val c = band[down + x]; columns[x] = a * a + 2 * b * b + c * c }
                 for (x in 0 until width) {
-                    val value = band[row + x]
+                    val value = if (lone) supported(band, width, height, x, y, step) else band[row + x]; val floor = floors[light[row + x].toInt().coerceIn(0, 255)]
                     if (floor == 0f) { into[row + x] += value + (boost * value).coerceIn(-12f, 12f); continue }
                     val energy = (columns[if (x < step) 0 else x - step] + 2 * columns[x] + columns[if (x + step >= width) width - 1 else x + step]) * 0.0625f + 0.01f
                     val keep = if (energy <= floor) 0f else (energy - floor) / energy
@@ -177,14 +226,34 @@ class PhotoEnhancer(private val threads: Int, private val stripPixels: Int = 8_0
         }
     }
 
-    private fun finish(strip: Strip, width: Int, height: Int, from: Int, first: Int, count: Int, depth: Int, noise: Array<FloatArray>, look: PhotoLook, tone: PhotoTone, colour: ColourCurve) {
+    /**
+     * Edges and lines go on to both sides of a point; a grain that zoom has stretched stands alone, even where it sits
+     * on an edge and shares its energy. So a point may only be as strong as its best supported direction, and a little more.
+     */
+    private fun supported(band: FloatArray, width: Int, height: Int, x: Int, y: Int, step: Int): Float {
+        val value = band[y * width + x]; val size = kotlin.math.abs(value); if (size < 1f) return value
+        val side = if (value < 0) -1f else 1f; var best = 0f
+        for (k in ACROSS.indices) {
+            val dx = ACROSS[k] * step; val dy = DOWN[k] * step
+            val a = band[(y + dy).coerceIn(0, height - 1) * width + (x + dx).coerceIn(0, width - 1)] * side; if (a <= best) continue
+            val b = band[(y - dy).coerceIn(0, height - 1) * width + (x - dx).coerceIn(0, width - 1)] * side
+            best = max(best, min(a, b)); if (best >= size) return value
+        }
+        return side * min(size, best * 1.15f + size * 0.2f)
+    }
+
+    private fun finish(strip: Strip, width: Int, height: Int, from: Int, first: Int, count: Int, depth: Int, grain: Grain, look: PhotoLook, tone: PhotoTone, colour: ColourCurve) {
         // Each scale is separated, cleaned and added up in turn, so only one scale is ever held in memory.
         val size = width * depth
         strip.luma.copyInto(strip.current, 0, 0, size); strip.clean.fill(0f, 0, size)
-        for (scale in 0 until SCALES) {
+        val shift = grain.shift
+        for (scale in 0 until grain.scales) {
             blur(strip.current, strip.next, strip.scratch, width, depth, 1 shl scale)
-            shrink(strip.current, strip.next, strip.scratch, strip.clean, width, depth, 1 shl scale, noise[0][scale], LUMA_FLOOR[scale] * look.denoise, DETAIL[scale] * look.detail)
+            // Below the finest scale that holds real detail there is only stretched noise and the smoothness of edges.
+            shrink(strip.current, strip.next, strip.scratch, strip.clean, width, depth, 1 shl scale, grain.tables[0][scale], strip.current,
+                (if (scale < shift) STRETCHED else LUMA_FLOOR[scale - shift]) * look.denoise, if (scale < shift) 0f else DETAIL[scale - shift] * look.detail, lone = shift > 0 && scale <= shift)
         }
+        halve(strip.current, strip.light, width, depth)
         val half = (width + 1) / 2; val halfDepth = (depth + 1) / 2
         // Brightness before the tone change decides the colour gain, so keep it at half size.
         rows((count + 1) / 2) { start, end ->
@@ -206,9 +275,9 @@ class PhotoEnhancer(private val threads: Int, private val stripPixels: Int = 8_0
         for (plane in 0..1) {
             val data = strip.chroma[plane]; val area = half * halfDepth
             data.copyInto(strip.current, 0, 0, area); data.fill(0f, 0, area)
-            for (scale in 0 until SCALES) {
+            for (scale in 0 until grain.scales) {
                 blur(strip.current, strip.next, strip.luma, half, halfDepth, 1 shl scale)
-                shrink(strip.current, strip.next, strip.luma, data, half, halfDepth, 1 shl scale, noise[plane + 1][scale], CHROMA_FLOOR[scale] * look.denoise, 0f)
+                shrink(strip.current, strip.next, strip.luma, data, half, halfDepth, 1 shl scale, grain.tables[plane + 1][scale], strip.light, CHROMA_FLOOR[max(0, scale - shift)] * look.denoise, 0f, lone = shift > 0 && scale <= shift)
             }
             for (i in 0 until area) data[i] += strip.current[i]
         }
@@ -225,9 +294,15 @@ class PhotoEnhancer(private val threads: Int, private val stripPixels: Int = 8_0
         } }
     }
     private companion object {
-        /** Covers the filters' reach at every scale: three times 4 and twice 1+2 pixels, doubled for half-size chroma. */
-        const val MARGIN = 48
         const val SCALES = 3
+        /** With the two scales that only enlarged pictures use. */
+        const val MOST = 5
+        /** Covers the filters' reach with three, four and five scales: twice every step and the last one again, doubled for half-size chroma. */
+        val MARGIN = intArrayOf(48, 80, 160)
+        const val BANDS = 8
+        const val STRETCHED = 3f
+        /** Half of the ring two steps away; the other half is opposite. */
+        val ACROSS = intArrayOf(2, 2, 2, 1, 0, -1, -2, -2); val DOWN = intArrayOf(0, 1, 2, 2, 2, 2, 2, 1)
         /** Digital zoom and the phone's own smoothing move noise to coarser scales, so each scale is measured and cleaned. */
         val LUMA_FLOOR = floatArrayOf(1.6f, 1.4f, 1.2f)
         val CHROMA_FLOOR = floatArrayOf(3.4f, 3.2f, 2.8f)

@@ -37,10 +37,13 @@ object ResolutionCatalog {
         .fold(emptyList<ResolutionOption>()) { kept, next ->
             if (kept.any { next.size.pixels in it.size.pixels * 7 / 10..it.size.pixels * 13 / 10 }) kept else kept + next
         }
+    /**
+     * The phone's own statement of its sensor is no limit here: phones often describe only the reduced size they hand to apps,
+     * and movement between frames samples places that no single frame has.
+     */
     private fun merged(inventory: JpegResolutionInventory, best: Long): ResolutionOption? {
-        val sensor = inventory.sensorPixels ?: return null
         val source = JpegCapturePolicy.preferred(inventory.frames) ?: return null
-        val target = minOf(sensor, MAX_MERGED_PIXELS, (source.pixels * MAX_MERGED_SCALE * MAX_MERGED_SCALE).toLong())
+        val target = minOf(MAX_MERGED_PIXELS, (source.pixels * MAX_MERGED_SCALE * MAX_MERGED_SCALE).toLong())
         if (target <= best * 5 / 4) return null
         val scale = Math.sqrt(target.toDouble() / source.pixels)
         return ResolutionOption(PhotoDimensions((source.width * scale).toInt() / 2 * 2, (source.height * scale).toInt() / 2 * 2), SensorRoute.MERGED, source)

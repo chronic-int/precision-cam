@@ -30,8 +30,9 @@ object BurstPlanner {
     }
     /** Frames that are worth taking. Bright scenes have little noise to average away, so fewer frames give the same picture sooner. */
     fun usefulFrames(iso: Int?): Int = when { iso == null -> 8; iso <= 125 -> 6; iso <= 400 -> 8; else -> MAX_FRAMES }
-    /** Null means that the ordinary single photograph is the right choice. [most] bounds the frames and [budget] the time; [rebuiltPixels] is the size of a larger picture made from them. */
-    fun plan(device: BurstDevice, profile: PhotoProfile, available: List<PhotoDimensions>, most: Int = MAX_FRAMES, budget: Long = MAXIMUM_MILLIS, rebuiltPixels: Long = 0): BurstPlan? {
+    /** Null means that the ordinary single photograph is the right choice. [most] bounds the frames and [budget] the time; [rebuiltPixels] is the size of a larger picture made from them, and [share] the part of each frame that is merged at all. */
+    fun plan(device: BurstDevice, profile: PhotoProfile, available: List<PhotoDimensions>, most: Int = MAX_FRAMES, budget: Long = MAXIMUM_MILLIS, rebuiltPixels: Long = 0, share: Double = 1.0): BurstPlan? {
+        require(share in 0.0..1.0)
         if (profile == PhotoProfile.NATURAL || device.thermal == ThermalState.SEVERE || device.thermal == ThermalState.CRITICAL) return null
         val maximum = profile == PhotoProfile.MAXIMUM_QUALITY
         var millis = if (maximum) budget.toDouble() else 4_000.0
@@ -41,8 +42,8 @@ object BurstPlanner {
         fun candidate(size: PhotoDimensions): BurstPlan? {
             var frames = if (maximum) minOf(most, MAX_FRAMES) else 8
             fun allowed(count: Int) = if (maximum && count <= LEAST) millis * 3 else millis
-            while (frames >= 2 && (peakBytes(size.pixels, frames, rebuiltPixels) > memory || estimate(device, size, frames) > allowed(frames))) frames--
-            return if (frames < 2) null else BurstPlan(size, frames, threads(device), estimate(device, size, frames).toLong(), peakBytes(size.pixels, frames, rebuiltPixels))
+            while (frames >= 2 && (peakBytes(size.pixels, frames, rebuiltPixels) > memory || estimate(device, size, frames) * share > allowed(frames))) frames--
+            return if (frames < 2) null else BurstPlan(size, frames, threads(device), (estimate(device, size, frames) * share).toLong(), peakBytes(size.pixels, frames, rebuiltPixels))
         }
         val candidates = available.distinct().sortedByDescending { it.pixels }.mapNotNull(::candidate)
         // Prefer resolution once enough frames fit; otherwise the largest noise reduction that does.
