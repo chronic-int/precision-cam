@@ -35,14 +35,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.precisioncam.app.R
 
-enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON, ARCHIVE, INFO, SUN, CLOSE, PAUSE, PLAY, TORCH, TIMER }
+enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON, ARCHIVE, INFO, SUN, CLOSE, PAUSE, PLAY, TORCH, TIMER, SHARE }
 
 /** Small vector strokes, no icon font or bitmap assets. Labels live on the accessible parent. */
 @Composable fun CamIcon(glyph: CameraGlyph, modifier: Modifier = Modifier, color: Color = CamColors.Ink) {
     Canvas(modifier.size(24.dp)) {
         val unit = size.minDimension / 24
         fun point(x: Float, y: Float) = Offset(x * unit, y * unit)
-        fun line(x: Float, y: Float, x2: Float, y2: Float) = drawLine(color, point(x, y), point(x2, y2), 1.8f * unit)
+        fun line(x: Float, y: Float, x2: Float, y2: Float) = drawLine(color, point(x, y), point(x2, y2), 1.8f * unit, androidx.compose.ui.graphics.StrokeCap.Round)
         when (glyph) {
             CameraGlyph.SWITCH -> {
                 drawArc(color, 205f, 140f, false, point(4f, 4f), Size(16 * unit, 16 * unit), style = Stroke(1.8f * unit))
@@ -57,7 +57,7 @@ enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON,
             }
             CameraGlyph.FLASH, CameraGlyph.FLASH_AUTO, CameraGlyph.FLASH_OFF -> {
                 val path = Path().apply { moveTo(14 * unit, 2 * unit); lineTo(5 * unit, 14 * unit); lineTo(11 * unit, 14 * unit); lineTo(10 * unit, 22 * unit); lineTo(19 * unit, 10 * unit); lineTo(13 * unit, 10 * unit); close() }
-                drawPath(path, color, style = Stroke(1.6f * unit))
+                drawPath(path, color, style = if (glyph == CameraGlyph.FLASH_OFF) Stroke(1.6f * unit) else androidx.compose.ui.graphics.drawscope.Fill)
                 if (glyph == CameraGlyph.FLASH_OFF) line(3f, 3f, 21f, 21f)
                 if (glyph == CameraGlyph.FLASH_AUTO) { line(16f, 23f, 19f, 15f); line(19f, 15f, 22f, 23f); line(17f, 20f, 21f, 20f) }
             }
@@ -74,6 +74,7 @@ enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON,
                 line(12f, 13f, 12f, 16f)
             }
             CameraGlyph.TIMER -> { drawCircle(color, 8 * unit, point(12f, 14f), style = Stroke(1.8f * unit)); line(9f, 2f, 15f, 2f); line(12f, 14f, 12f, 9f); line(12f, 14f, 15f, 14f) }
+            CameraGlyph.SHARE -> { line(12f, 3f, 12f, 15f); line(8f, 7f, 12f, 3f); line(12f, 3f, 16f, 7f); line(6f, 11f, 6f, 20f); line(6f, 20f, 18f, 20f); line(18f, 20f, 18f, 11f) }
             CameraGlyph.CLOSE -> { line(6f, 6f, 18f, 18f); line(6f, 18f, 18f, 6f) }
             CameraGlyph.PAUSE -> { line(8f, 5f, 8f, 19f); line(16f, 5f, 16f, 19f) }
             CameraGlyph.PLAY -> {
@@ -94,32 +95,33 @@ enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON,
 }
 
 @Composable fun CaptureDeck(landscape: Boolean, interactive: Boolean, busy: Boolean, saving: Boolean,
-    hasMedia: Boolean, retained: Boolean, thumbnail: Bitmap?, cameras: Int, counting: Boolean,
+    hasMedia: Boolean, retained: Boolean, thumbnail: Bitmap?, cameras: Int, counting: Boolean, improving: Float?,
     shutter: () -> Unit, review: () -> Unit, switch: () -> Unit) {
     var turns by remember { mutableIntStateOf(0) }
     val angle by animateFloatAsState(turns * 180f, label = "Camera switch")
     val gallery: @Composable () -> Unit = {
         val galleryLabel = stringResource(if (hasMedia) R.string.review_photo else R.string.no_photos)
-        Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(CamColors.Container)
-            .border(1.dp, CamColors.Hairline, RoundedCornerShape(12.dp))
+        Box(Modifier.size(52.dp).clip(CircleShape).background(CamColors.Elevated)
+            .border(1.dp, CamColors.HairlineStrong, CircleShape)
             .clickable(enabled = hasMedia, role = Role.Button, onClick = review)
             .semantics { contentDescription = galleryLabel; if (!hasMedia) disabled() }, contentAlignment = Alignment.Center) {
             if (thumbnail != null) Image(thumbnail.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else CamIcon(CameraGlyph.GALLERY, color = CamColors.Secondary)
-            if (saving) CircularProgressIndicator(Modifier.size(44.dp), color = CamColors.Sage, strokeWidth = 2.dp)
+            if (improving != null) CircularProgressIndicator({ improving }, Modifier.size(50.dp), color = CamColors.Gold, strokeWidth = 3.dp, trackColor = CamColors.Glass)
+            else if (saving) CircularProgressIndicator(Modifier.size(50.dp), color = CamColors.Ink, strokeWidth = 3.dp)
             if (retained) Text("!", color = CamColors.Amber, modifier = Modifier.align(Alignment.TopEnd).background(CamColors.Base, CircleShape).padding(horizontal = 4.dp), fontWeight = FontWeight.Bold)
         }
     }
     val swap: @Composable () -> Unit = {
         if (cameras > 1) CamIconButton(stringResource(R.string.switch_camera), CameraGlyph.SWITCH,
-            modifier = Modifier.rotate(angle), enabled = interactive) { turns++; switch() }
-        else Spacer(Modifier.size(48.dp))
+            modifier = Modifier.size(52.dp).background(CamColors.Elevated, CircleShape).rotate(angle), enabled = interactive) { turns++; switch() }
+        else Spacer(Modifier.size(52.dp))
     }
     if (landscape) Column(Modifier.width(104.dp).fillMaxHeight().background(CamColors.Base).padding(vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
         swap(); Shutter(interactive || counting, busy, counting, shutter); gallery()
     } else Column(Modifier.fillMaxWidth().background(CamColors.Base), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.fillMaxWidth().height(88.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
+        Row(Modifier.fillMaxWidth().height(96.dp).padding(horizontal = 28.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) { gallery(); Shutter(interactive || counting, busy, counting, shutter); swap() }
     }
 }
@@ -134,7 +136,7 @@ enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON,
         .semantics { contentDescription = label; if (!enabled) disabled() }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) { drawCircle(CamColors.Ink.copy(alpha = if (enabled) 1f else 0.4f), radius = size.minDimension / 2 - 2.dp.toPx(), style = Stroke(3.5.dp.toPx())) }
         if (counting) Box(Modifier.size(30.dp).background(CamColors.Ink, RoundedCornerShape(6.dp)))
-        else Box(Modifier.size(66.dp).scale(coreScale).background(CamColors.Ink.copy(alpha = if (enabled) 1f else 0.35f), CircleShape))
+        else Box(Modifier.size(62.dp).scale(coreScale).background(CamColors.Ink.copy(alpha = if (enabled) 1f else 0.35f), CircleShape))
         if (busy) CircularProgressIndicator(Modifier.size(42.dp), color = CamColors.Base, strokeWidth = 2.dp)
     }
 }

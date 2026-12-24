@@ -1,9 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- The burst engine keeps several full frames in memory; plans still follow the live allowance. -->
-    <application android:largeHeap="true">
+    <application>
         <!-- Camera-free Compose component host for internal instrumentation only. -->
         <activity android:name="androidx.activity.ComponentActivity" android:exported="false" />
-        <!-- Multi-frame engine trial; reached only from the laboratory panel. -->
-        <activity android:name="com.precisioncam.app.burst.BurstLabActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
     </application>
 </manifest>

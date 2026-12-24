@@ -147,6 +147,8 @@ class ObsidianUiTest {
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 activeScenario = scenario
+                // This test follows the live session itself; processed photos have their own test and leave extra files.
+                scenario.onActivity { camera(it).selectProfile(com.precisioncam.core.processing.PhotoProfile.NATURAL) }
                 for (orientation in listOf(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)) {
                     val direction = if (orientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) "portrait" else "landscape"
                     progress(direction, "layout")

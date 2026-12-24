@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
                     },
                     settings = { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri())) },
                     review = ::review,
+                    share = ::share,
                     shareFeedback = { report ->
                         try {
                             startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report), getString(R.string.feedback_share)))
@@ -98,6 +99,10 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (::model.isInitialized) model.camera.permissionChanged(shouldShowRequestPermissionRationale(Manifest.permission.CAMERA))
+    }
+    private fun share(uri: Uri) {
+        try { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(contentResolver.getType(uri) ?: "image/jpeg").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null)) }
+        catch (_: Exception) { Toast.makeText(this, R.string.cannot_open_photo, Toast.LENGTH_LONG).show() }
     }
     private fun review(uri: Uri) {
         try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, contentResolver.getType(uri) ?: "image/jpeg").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }

@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name">Precision Cam</string>
-    <string name="photo_mode">FOTOGRAFIA</string>
+    <string name="photo_mode">FOTO</string>
     <string name="take_photo">Fotografar</string>
     <string name="capture_busy">Captura em curso; obturador indisponível</string>
     <string name="review_photo">Rever</string>
@@ -71,9 +71,6 @@
     <string name="lab_enable">Activar experiências locais</string>
     <string name="lab_telemetry">Telemetria compacta da resolução vinculada</string>
     <string name="lab_resolution_truth">Os tamanhos abaixo são capacidades anunciadas. Não provam uma sessão de alta resolução nem uma captura concluída. A telemetria descreve o JPEG vinculado, não uma resolução final prometida.</string>
-    <string name="lab_high_resolution_blocked">Captura de alta resolução desactivada</string>
-    <string name="lab_high_resolution_capture">Captura experimental de alta resolução</string>
-    <string name="lab_file_port_status">A entrada de ficheiros existe para testes isolados. O adaptador de aquisição da câmara e a qualificação física de memória nativa e térmica não estão implementados. Mantém-se o limite normal de JPEG de 32 MiB.</string>
     <string name="lab_open_cpu">Abrir laboratório CPU separado</string>
     <string name="lab_cpu_not_installed">Instale o APK privado CPU Control Lab separadamente. Não foi iniciada qualquer transferência ou instalação.</string>
 </resources>

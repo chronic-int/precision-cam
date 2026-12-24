@@ -1,7 +1,7 @@
 # Precision Engine contract
 
-Version 0.3, 2026-12-24. Interfaces and qualification/admission policies exist. A first CPU engine,
-`BurstFusion`, exists for the laboratory build only (see "Laboratory burst engine"); no native stage,
+Version 0.4, 2026-12-24. Interfaces and qualification/admission policies exist. Two CPU engines,
+`BurstFusion` and `PhotoEnhancer`, now sit behind the main shutter (see "Shutter routes"); no native stage,
 model, qualified recipe or physical-device benchmark exists. The rest of this contract remains the
 target for a qualified public route.
 
@@ -123,7 +123,31 @@ original with reason. Never mark processing complete with an empty frame. A save
 RAW stays a sensor original; enhanced JPEG is a separate labelled derivative.
 Optional original preservation must explain storage cost and retention to the user.
 
-## Laboratory burst engine
+## Shutter routes
+
+| Choice | What happens |
+| --- | --- |
+| Natural | The phone's own JPEG through the live CameraX session. Unchanged. |
+| Adaptive (default) | The same photo at once; `PhotoEnhancer` then writes an improved copy in the background. |
+| Maximum | Several full-size frames through `SensorCapture`, merged by `BurstFusion`. If this phone cannot do that now, Adaptive. |
+| A larger size | One photo at that size through `SensorCapture`, then the improvement unless Natural is chosen. |
+
+`ResolutionCatalog` offers only sizes that the phone's own Camera2 tables list, up to 220 MP, including the
+maximum-resolution sensor mode of Android 12. The app cannot unlock a mode that the maker withholds; when the
+sensor's pixel count shows that one is withheld, the settings say so. Modes that exist only on a physical
+sub-camera are not offered. A size that is advertised but refused is dropped for the session and the ordinary
+photo is taken instead. A larger size applies at 1x only, because zoom discards the pixels it adds.
+
+`SensorCapture` needs the camera to itself, so the viewfinder shows its last frame and then reopens. Its JPEG
+goes from the camera buffer to a file and never through the heap.
+
+`PhotoEnhancer` reads a JPEG in bands and writes a new one in strips: measured noise reduction, edge contrast
+and tone. It adds no content. The strip size follows free memory and the work uses the available cores. The
+source is only read. It is removed after an automatic improvement only if the user turned originals off and the
+improved photo is already published. The same step is available for any listed photo in the app's gallery.
+The gallery lists the photos still in the app's journal (the newest 128 published ones).
+
+## Burst engine
 
 `BurstFusion` is pure Kotlin on the CPU. It takes 2 to 12 same-exposure 8-bit YUV 4:2:0 frames and:
 
@@ -140,8 +164,8 @@ running the engine on the phone itself.
 Known limits: no sub-pixel alignment or super-resolution, no exposure bracketing (clipped highlights stay
 clipped), no RAW input, and averaging happens on gamma-encoded values, which is acceptable only because all
 frames share one exposure. Fusion uses `YuvFrame`, not yet the `FrameLease`/`PrecisionEngine` boundary, and
-is not registered as a recipe, so public Adaptive and Maximum still fall back to the baseline photo.
+is not registered as a qualified recipe. The Maximum shutter calls it directly.
 
 Unit tests use synthetic scenes with known truth and the emulator uses a virtual camera. Neither is evidence
-of photographic quality. The laboratory comparison is against one frame of the same burst, not against the
+of photographic quality. The before/after comparison for Maximum is against one frame of the same burst, not against the
 manufacturer's finished JPEG; that second comparison is required before any claim to beat the phone's camera.

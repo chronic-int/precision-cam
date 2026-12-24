@@ -1,0 +1,47 @@
+<resources>
+    <string name="video_mode">VÍDEO</string>
+    <string name="more_modes">MAIS</string>
+    <string name="resolution_state">Resolução em megapíxeis: %1$d</string>
+    <string name="resolution_change">Mudar a resolução</string>
+    <string name="resolution_label">Resolução</string>
+    <string name="resolution_note">Todos os tamanhos que este telefone oferece às aplicações. As fotografias com zoom usam o tamanho normal.</string>
+    <string name="resolution_only">Este é o maior tamanho que este telefone oferece às aplicações. Se o fabricante anuncia mais, esse modo está reservado para a câmara dele.</string>
+    <string name="resolution_withheld">O sensor tem %1$d MP, mas o fabricante não os entrega todos às aplicações.</string>
+    <string name="profile_label">Processamento</string>
+    <string name="profile_natural">Natural</string>
+    <string name="profile_adaptive">Adaptativo</string>
+    <string name="profile_maximum">Máximo</string>
+    <string name="profile_natural_note">A fotografia do próprio telefone, sem alterações.</string>
+    <string name="profile_adaptive_note">Tira a fotografia de imediato e depois limpa o ruído e trabalha a luz e o detalhe em segundo plano.</string>
+    <string name="profile_maximum_note">Tira várias fotografias em tamanho total e junta-as numa só. Mantenha-se imóvel por um momento. Com resolução maior, flash forçado ou pouca memória, usa o Adaptativo.</string>
+    <string name="keep_originals">Guardar também a fotografia sem processamento</string>
+    <string name="improving_status">A melhorar a fotografia…</string>
+    <string name="improved_status">Fotografia melhorada guardada</string>
+    <string name="improve_failed_status">Não foi possível melhorar a fotografia · o original está seguro</string>
+    <string name="sensor_fallback_status">Esse modo não funcionou · fotografia normal tirada</string>
+    <string name="sensor_preparing">A preparar %1$d MP</string>
+    <string name="sensor_exposing">A captar %1$d MP</string>
+    <string name="sensor_saving">A guardar</string>
+    <string name="sensor_hold">Mantenha o telefone imóvel</string>
+    <string name="gallery_photo">Fotografia. Toque duas vezes para ampliar.</string>
+    <string name="gallery_before">Antes</string>
+    <string name="gallery_after">Depois</string>
+    <string name="gallery_compare_slider">Posição entre antes e depois</string>
+    <string name="gallery_position">Fotografia %1$d de %2$d</string>
+    <string name="gallery_share">Partilhar</string>
+    <string name="gallery_open">Abrir noutra aplicação</string>
+    <string name="gallery_compare">Comparar com o original</string>
+    <string name="gallery_compare_stop">Parar de comparar</string>
+    <string name="gallery_improve">Melhorar</string>
+    <string name="gallery_improve_retry">Tentar melhorar de novo</string>
+    <string name="gallery_improving">A melhorar… %1$d%%</string>
+    <string name="gallery_improved">Já melhorada</string>
+    <string name="gallery_waiting">À espera…</string>
+    <string name="gallery_tag_improved">Fotografia melhorada</string>
+    <string name="gallery_tag_burst">Fotografia Máximo</string>
+    <string name="gallery_tag_sensor">Fotografia do sensor completo</string>
+    <string name="gallery_tag_single">Sem processamento</string>
+    <string name="gallery_tag_photo">Fotografia</string>
+    <plurals name="sensor_burst"><item quantity="one">A captar %1$d fotografia</item><item quantity="many">A captar %1$d fotografias</item><item quantity="other">A captar %1$d fotografias</item></plurals>
+    <plurals name="sensor_processing"><item quantity="one">A processar %1$d fotografia</item><item quantity="many">A juntar %1$d fotografias numa só</item><item quantity="other">A juntar %1$d fotografias numa só</item></plurals>
+</resources>

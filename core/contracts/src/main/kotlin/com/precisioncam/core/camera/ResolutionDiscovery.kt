@@ -7,6 +7,7 @@ import java.util.Collections
 class JpegResolutionInventory(
     val generation: SessionGeneration, normal: List<PhotoDimensions>, slowHighResolution: List<PhotoDimensions>?,
     maximumSensorMode: List<PhotoDimensions>?, val maximumSensorCapabilityAdvertised: Boolean,
+    /** Full pixel array of the sensor, whether or not any stream delivers it. */ val sensorPixels: Long? = null,
 ) {
     val normal: List<PhotoDimensions> = snapshot(normal)
     /** null = API/key unavailable; empty = queried and no entries. Keep these distinct. */

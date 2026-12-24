@@ -9,13 +9,13 @@ import androidx.exifinterface.media.ExifInterface
 
 /** Decodes only an owned last-published/retained URI, off main, with a bounded thumbnail allocation. */
 object PhotoThumbnail {
-    fun load(context: Context, uri: Uri): Bitmap? = runCatching {
+    fun load(context: Context, uri: Uri, side: Int = 256): Bitmap? = runCatching {
         val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         check(bounds.outWidth > 0 && bounds.outHeight > 0)
         var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 256) sample *= 2
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > side) sample *= 2
         val bitmap = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) } ?: return null
         val orientation = resolver.openInputStream(uri)?.use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1) } ?: 1
         val matrix = Matrix().apply {

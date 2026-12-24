@@ -76,14 +76,10 @@ class LaboratoryUiTest {
                 // The dialog body scrolls; in landscape these switches may start below its short viewport.
                 step("lab_enable"); click(context.getString(R.string.lab_enable), scroll = true)
                 step("lab_telemetry"); click(context.getString(R.string.lab_telemetry), scroll = true)
-                step("lab_blocked")
-                awaitNode(context.getString(R.string.lab_high_resolution_blocked), scroll = true)
-                val shutter = awaitNode(context.getString(R.string.lab_high_resolution_capture), scroll = true)
-                assertTrue("The high-resolution action itself must be disabled", generateSequence(shutter) { it.parent }.take(3).any { !it.isEnabled })
                 click(context.getString(R.string.close_panel))
                 step("lab_overlay")
                 awaitNode("Bound JPEG")
-                android.util.Log.i("P112Layout", "Lab opt-in, bound telemetry and disabled high-resolution control verified; orientation=$orientation")
+                android.util.Log.i("P112Layout", "Lab opt-in and bound telemetry verified; orientation=$orientation")
             }
         }
     }

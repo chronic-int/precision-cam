@@ -8,17 +8,16 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.platform.LocalDensity
@@ -44,8 +43,8 @@ private data class MeteringPointUi(val generation: com.precisioncam.core.device.
 @Composable fun CameraViewfinder(controller: CameraCoordinator, owner: LifecycleOwner, model: CameraUiState,
     landscape: Boolean, ready: Boolean, interactive: Boolean, grid: Boolean, gridCross: Boolean, level: Boolean, zoom: ZoomCapability?,
     ev: ExposureCompensation?, zoomRequest: (Float) -> Unit, evRequest: (Int) -> Unit,
-    openSettings: () -> Unit,
-    recovery: @Composable () -> Unit) {
+    openSettings: () -> Unit, swipeMode: (Int) -> Unit,
+    recovery: @Composable () -> Unit, overlay: @Composable BoxScope.() -> Unit) {
     val latestModel = rememberUpdatedState(model)
     val locale = LocalLocale.current.platformLocale
     val meteringLabel = stringResource(if (model.camera.generation?.let { model.capabilities?.controls?.focus?.availableFor(it)?.supportsTapAf } == true) R.string.focus_center else R.string.meter_center)
@@ -55,6 +54,7 @@ private data class MeteringPointUi(val generation: com.precisioncam.core.device.
     val latestInteractive = rememberUpdatedState(interactive)
     val latestZoomRange = rememberUpdatedState(zoom)
     val latestSettings = rememberUpdatedState(openSettings)
+    val latestSwipe = rememberUpdatedState(swipeMode)
     // AndroidView's factory/listeners outlive a camera generation. Keep listener
     // state references stable and stamp the visual point with the live generation.
     var meteringPoint by remember { mutableStateOf<MeteringPointUi?>(null) }
@@ -85,7 +85,7 @@ private data class MeteringPointUi(val generation: com.precisioncam.core.device.
         val stageWidth = minOf(maxWidth, maxHeight * ratio)
         val stageHeight = stageWidth / ratio
         val density = LocalDensity.current
-        Box(Modifier.width(stageWidth).height(stageHeight)) {
+        Box(Modifier.width(stageWidth).height(stageHeight).clip(RoundedCornerShape(CamMetrics.StageRadius))) {
             AndroidView(factory = { context ->
                 PreviewView(context).apply {
                     importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
@@ -133,6 +133,9 @@ private data class MeteringPointUi(val generation: com.precisioncam.core.device.
                             if (first != null && first.y < height / 2 && last.y - first.y > 80 * resources.displayMetrics.density && kotlin.math.abs(last.x - first.x) < last.y - first.y) {
                                 latestSettings.value(); return true
                             }
+                            if (first != null && kotlin.math.abs(last.x - first.x) > 96 * resources.displayMetrics.density && kotlin.math.abs(last.x - first.x) > 2 * kotlin.math.abs(last.y - first.y)) {
+                                latestSwipe.value(if (last.x < first.x) 1 else -1); return true
+                            }
                             return false
                         }
                     })
@@ -152,7 +155,7 @@ private data class MeteringPointUi(val generation: com.precisioncam.core.device.
                 }
             }, modifier = Modifier.fillMaxSize(), update = { it.contentDescription = description }, onRelease = { controller.detach(it) })
             Canvas(Modifier.fillMaxSize()) {
-                drawRect(if (pulse) CamColors.Ink else CamColors.Hairline, style = Stroke(if (pulse) 1.5.dp.toPx() else 0.75.dp.toPx()))
+                if (pulse) drawRect(CamColors.Void.copy(alpha = 0.7f)) // The blink of a shutter.
                 if (grid && gridCross) {
                     val gap = 6.dp.toPx(); val arm = 18.dp.toPx()
                     for (direction in listOf(Offset(-1f, 0f), Offset(1f, 0f), Offset(0f, -1f), Offset(0f, 1f)))
@@ -190,7 +193,7 @@ private data class MeteringPointUi(val generation: com.precisioncam.core.device.
             if (reticleVisible && point != null && ev != null && ready) {
                 val x = with(density) { point.x.toDp() + 32.dp }.coerceIn(0.dp, maxOf(0.dp, stageWidth - 56.dp))
                 val y = with(density) { point.y.toDp() - 42.dp }.coerceIn(0.dp, maxOf(0.dp, stageHeight - 110.dp))
-                Column(Modifier.offset(x, y).width(56.dp).height(110.dp).background(CamColors.Glass, androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+                Column(Modifier.offset(x, y).width(56.dp).height(110.dp).background(CamColors.Glass, RoundedCornerShape(20.dp))
                     .clearAndSetSemantics {
                         contentDescription = exposureLabel
                         progressBarRangeInfo = ProgressBarRangeInfo(evDraft.toFloat(), ev.minIndex.toFloat()..ev.maxIndex.toFloat(),
@@ -222,6 +225,8 @@ private data class MeteringPointUi(val generation: com.precisioncam.core.device.
                     }
                 }
             }
+            // Inside the picture's own bounds, so nothing straddles its edge.
+            overlay()
         }
         if (!ready) recovery()
     }

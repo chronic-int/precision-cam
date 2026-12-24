@@ -20,6 +20,7 @@ data class CameraDescription(
     val realtimeTimestamps: Boolean,
     val resolutions: JpegResolutionInventory,
     val professional: ProfessionalCameraInventory,
+    /** Full-size uncompressed frames for the burst engine. */ val burstSizes: List<PhotoDimensions> = emptyList(),
 )
 
 /** Real Camera2 API inspection; advertised individual outputs are never invented combinations. */
@@ -71,7 +72,9 @@ class AndroidCapabilityProbe(context: Context) : CapabilityProbe {
             dimensions(outputs?.getOutputSizes(ImageFormat.JPEG)).orEmpty(),
             dimensions(outputs?.getHighResolutionOutputSizes(ImageFormat.JPEG)),
             maximum?.let { dimensions(it.getOutputSizes(ImageFormat.JPEG)).orEmpty() + dimensions(it.getHighResolutionOutputSizes(ImageFormat.JPEG)).orEmpty() },
-            Build.VERSION.SDK_INT >= 31 && CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_ULTRA_HIGH_RESOLUTION_SENSOR in requests)
+            Build.VERSION.SDK_INT >= 31 && CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_ULTRA_HIGH_RESOLUTION_SENSOR in requests,
+            ((if (Build.VERSION.SDK_INT >= 31) characteristics.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE_MAXIMUM_RESOLUTION) else null)
+                ?: characteristics.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE))?.let { it.width.toLong() * it.height })
         val capabilities = CameraCapabilities(generation.cameraId, facing, level, generation,
             physicalCameraIds = if (Build.VERSION.SDK_INT >= 28) characteristics.physicalCameraIds.toSet() else emptySet(),
             features = mapOf(
@@ -117,6 +120,7 @@ class AndroidCapabilityProbe(context: Context) : CapabilityProbe {
             outputs?.getOutputSizes(ImageFormat.JPEG)?.toList().orEmpty(),
             characteristics.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE) == CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME,
             inventory, professional,
+            dimensions(outputs?.getOutputSizes(ImageFormat.YUV_420_888)).orEmpty().filter { it.width % 2 == 0 && it.height % 2 == 0 && minOf(it.width, it.height) >= 480 },
         )
     }
 }

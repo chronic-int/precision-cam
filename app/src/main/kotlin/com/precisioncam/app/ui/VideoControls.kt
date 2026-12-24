@@ -39,12 +39,12 @@ import java.util.Locale
             CamIconButton(if (phase == RecordingState.PAUSED) "Resume" else "Pause",
                 if (phase == RecordingState.PAUSED) CameraGlyph.PLAY else CameraGlyph.PAUSE,
                 enabled = !model.recording.controlPending) { if (phase == RecordingState.PAUSED) controller.resumeVideo() else controller.pauseVideo() }
-        } else CamIconButton("Switch", CameraGlyph.SWITCH, enabled = start && model.choices.size > 1) { controller.switchCamera() }
+        } else CamIconButton("Switch", CameraGlyph.SWITCH, Modifier.size(52.dp).background(CamColors.Elevated, CircleShape), enabled = start && model.choices.size > 1) { controller.switchCamera() }
     }
     val gallery: @Composable () -> Unit = { VideoGallery(model, owner, review, recovery) }
     if (landscape) Column(Modifier.width(104.dp).fillMaxHeight().background(CamColors.Base).padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) { secondary(); button(); gallery() }
-    else Row(Modifier.fillMaxWidth().height(112.dp).padding(horizontal = 16.dp).background(CamColors.Base),
+    else Row(Modifier.fillMaxWidth().height(96.dp).padding(horizontal = 28.dp).background(CamColors.Base),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) { gallery(); button(); secondary() }
 }
 

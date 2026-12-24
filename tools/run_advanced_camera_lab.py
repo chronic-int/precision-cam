@@ -64,7 +64,7 @@ def main():
             result=summarize(raw)
         except subprocess.TimeoutExpired as error:result=deadline_summary(error.stdout,300)
     finally:collector.terminate();reader.join(timeout=3)
-    required={'burstIsCapturedProcessedAndBothPhotosArePublished','camera2ManualRequestsAreComparedWithRealResultsAndReturnToAuto'}
+    required={'burstIsCapturedProcessedAndBothPhotosArePublished','adaptivePhotoIsImprovedAtFullSizeAndKeepsItsOriginal','sensorRouteStoresThePhonesJpegWithoutTheHeap','camera2ManualRequestsAreComparedWithRealResultsAndReturnToAuto'}
     if args.include_raw: required |= {'rawDngUsesMatchedSensorDataOrReportsUnsupported','authoredByteFixtureSurvivesDngWriterFailureWithoutPublication'}
     present={test['test'] for test in result['tests']}
     manual_pass=any(case['test']=='camera2ManualRequestsAreComparedWithRealResultsAndReturnToAuto' and case['status']=='PASS' for case in result['tests'])

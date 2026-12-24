@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -17,7 +18,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -36,6 +42,7 @@ import com.precisioncam.app.camera.CameraUiState
 import com.precisioncam.core.camera.*
 import com.precisioncam.core.device.Facing
 import com.precisioncam.core.device.Feature
+import com.precisioncam.core.processing.PhotoProfile
 import com.precisioncam.core.video.RecordingState
 import java.util.Locale
 import kotlin.math.abs
@@ -49,29 +56,69 @@ private fun flashDescription(value: FlashSetting) = when (value) {
 }
 
 @Composable internal fun TopInstrumentCapsule(model: CameraUiState, interactive: Boolean, flash: Boolean,
-    toggleFlash: () -> Unit, settings: () -> Unit) {
+    toggleFlash: () -> Unit, cycleResolution: () -> Unit, settings: () -> Unit) {
     if (model.camera.mode == CameraMode.VIDEO && model.camera.video.busy && model.camera.preview != PreviewLifecycle.ERROR) { VideoRecordingHud(model); return }
     val active = model.camera.preview == PreviewLifecycle.ACTIVE
-    val large = LocalDensity.current.fontScale > 1.4f
     val telemetry = when {
+        model.sensor != null -> "${model.sensor.megapixels} MP"
         model.camera.preview == PreviewLifecycle.ERROR -> stringResource(R.string.session_error)
         model.camera.preview == PreviewLifecycle.AWAITING_PERMISSION -> stringResource(R.string.session_permission)
         model.camera.preview in setOf(PreviewLifecycle.BINDING, PreviewLifecycle.DISCOVERING) -> stringResource(R.string.session_connecting)
         !active -> stringResource(R.string.session_not_ready)
         model.camera.mode == CameraMode.VIDEO -> "VIDEO · ${model.recording.selectedQuality ?: "SDR"}"
-        else -> model.photoDimensions?.let { String.format(Locale.ROOT, if (large) "NATURAL · %.1f MP" else "NATURAL · JPEG · %.1f MP", it.pixels / 1_000_000.0) } ?: "NATURAL"
+        else -> ""
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
-        .heightIn(min = CamMetrics.TouchTarget).background(CamColors.Glass, RoundedCornerShape(CamMetrics.CapsuleRadius))
-        .border(1.dp, CamColors.Hairline, RoundedCornerShape(CamMetrics.CapsuleRadius)), verticalAlignment = Alignment.CenterVertically) {
-        if (flash) CamIconButton(stringResource(flashDescription(model.flash)),
-            when (model.flash) { FlashSetting.OFF -> CameraGlyph.FLASH_OFF; FlashSetting.AUTO -> CameraGlyph.FLASH_AUTO; FlashSetting.ON -> CameraGlyph.FLASH }, enabled = interactive, action = toggleFlash)
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(telemetry, style = CamTelemetry.copy(fontSize = 11.sp), color = CamColors.Ink)
-            Text(if (BuildConfig.EXPERIMENTAL_BUILD) stringResource(R.string.lab_build_label) else "DEV", color = CamColors.Amber, style = CamTelemetry.copy(fontSize = 10.sp))
+    val lab = stringResource(R.string.lab_build_label)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).heightIn(min = CamMetrics.TouchTarget), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(48.dp)) {
+            if (flash) CamIconButton(stringResource(flashDescription(model.flash)),
+                when (model.flash) { FlashSetting.OFF -> CameraGlyph.FLASH_OFF; FlashSetting.AUTO -> CameraGlyph.FLASH_AUTO; FlashSetting.ON -> CameraGlyph.FLASH },
+                enabled = interactive, color = if (model.flash == FlashSetting.OFF) CamColors.Ink else CamColors.Gold, action = toggleFlash)
+        }
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            if (active && model.camera.mode == CameraMode.PHOTO) ResolutionChip(model, interactive, cycleResolution)
+            else Text(telemetry, color = CamColors.Secondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            // The laboratory build stays recognisable without competing with the picture.
+            if (BuildConfig.EXPERIMENTAL_BUILD) Box(Modifier.padding(start = 8.dp).size(6.dp).background(CamColors.Amber, CircleShape).semantics { contentDescription = lab })
         }
         CamIconButton(stringResource(R.string.quick_settings), CameraGlyph.CHEVRON,
             enabled = !model.camera.video.busy && !model.captureInFlight && model.countdown == null, action = settings)
+    }
+}
+
+@Composable private fun ResolutionChip(model: CameraUiState, enabled: Boolean, cycle: () -> Unit) {
+    val megapixels = model.activeResolution?.megapixels ?: model.photoDimensions?.let { Math.round(it.pixels / 1_000_000.0).toInt() } ?: return
+    val choice = model.resolutionOptions.isNotEmpty()
+    val label = stringResource(R.string.resolution_state, megapixels)
+    val change = stringResource(R.string.resolution_change)
+    val high = model.activeResolution != null
+    Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable(enabled = enabled && choice, onClickLabel = change, role = Role.Button, onClick = cycle)
+        .semantics { contentDescription = label }.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+        Text("$megapixels MP", Modifier.border(1.2.dp, if (high) CamColors.Gold else if (choice) CamColors.Ink else CamColors.Muted, RoundedCornerShape(8.dp)).padding(horizontal = 9.dp, vertical = 3.dp),
+            color = if (high) CamColors.Gold else CamColors.Ink, fontSize = badgeText(13, 1.6f), fontWeight = FontWeight.SemiBold)
+    }
+}
+
+internal val photoProfiles = listOf(PhotoProfile.NATURAL to R.string.profile_natural, PhotoProfile.PRECISION_ADAPTIVE to R.string.profile_adaptive, PhotoProfile.MAXIMUM_QUALITY to R.string.profile_maximum)
+/** How much processing the next photo gets. [compact] is one button that steps through the choices. */
+@Composable internal fun ProfileSelector(profile: PhotoProfile, enabled: Boolean, compact: Boolean, select: (PhotoProfile) -> Unit) {
+    val title = stringResource(R.string.profile_label)
+    if (compact) {
+        val index = photoProfiles.indexOfFirst { it.first == profile }.coerceAtLeast(0); val name = stringResource(photoProfiles[index].second)
+        Box(Modifier.heightIn(min = 48.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button) { select(photoProfiles[(index + 1) % photoProfiles.size].first) }
+            .semantics { contentDescription = title; stateDescription = name }, contentAlignment = Alignment.Center) {
+            Text(name, Modifier.background(CamColors.Elevated, CircleShape).padding(horizontal = 12.dp, vertical = 7.dp), color = CamColors.Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+    } else Row(Modifier.padding(horizontal = 12.dp).semantics { contentDescription = title }.drawBehind {
+        val inset = 7.dp.toPx(); drawRoundRect(CamColors.Elevated, Offset(0f, inset), Size(size.width, size.height - 2 * inset), CornerRadius(size.height))
+    }, verticalAlignment = Alignment.CenterVertically) {
+        for ((value, name) in photoProfiles) {
+            val active = value == profile
+            Box(Modifier.weight(1f, fill = false).heightIn(min = 48.dp).selectable(active, enabled = enabled, role = Role.RadioButton) { select(value) }, contentAlignment = Alignment.Center) {
+                Text(stringResource(name), Modifier.background(if (active) CamColors.Muted else CamColors.Elevated, CircleShape).padding(horizontal = 14.dp, vertical = 6.dp),
+                    color = if (active) CamColors.Ink else CamColors.Secondary, fontSize = 13.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+            }
+        }
     }
 }
 
@@ -132,7 +179,7 @@ internal fun modeTitle(mode: CameraMode) = when (mode) {
     val enabledLatest by rememberUpdatedState(enabled)
     val libraryEnabledLatest by rememberUpdatedState(libraryEnabled)
     var programmatic by remember { mutableStateOf(false) }
-    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = if (LocalDensity.current.fontScale > 1.4f) 64.dp else 56.dp)
+    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = if (LocalDensity.current.fontScale > 1.4f) 64.dp else 48.dp)
         .semantics {
             contentDescription = "Camera mode carousel"
             customActions = if (enabled) listOf(
@@ -143,7 +190,7 @@ internal fun modeTitle(mode: CameraMode) = when (mode) {
         }) {
         val minimum = if (LocalDensity.current.fontScale > 1.4f) 120.dp else 88.dp
         val fits = maxWidth >= minimum * 3 + 24.dp
-        val itemWidth = if (fits) (maxWidth - 24.dp) / 3 else minimum
+        val itemWidth = minimum
         LaunchedEffect(model.camera.mode, fits) {
             programmatic = true
             if (fits) state.scrollToItem(0) else state.animateScrollToItem(carouselModes.indexOf(model.camera.mode).takeIf { it >= 0 } ?: 0)
@@ -167,7 +214,7 @@ internal fun modeTitle(mode: CameraMode) = when (mode) {
             }
         }
         LazyRow(state = state, flingBehavior = rememberSnapFlingBehavior(state), userScrollEnabled = enabled && !fits,
-            contentPadding = PaddingValues(horizontal = if (fits) 12.dp else ((maxWidth - itemWidth) / 2).coerceAtLeast(0.dp)),
+            contentPadding = PaddingValues(horizontal = if (fits) (maxWidth - itemWidth * 3) / 2 else ((maxWidth - itemWidth) / 2).coerceAtLeast(0.dp)),
             verticalAlignment = Alignment.CenterVertically) {
             items(carouselModes.size, key = { index -> "$index-$enabledLatest-$libraryEnabledLatest" }) { index ->
                 val mode = carouselModes[index]
@@ -181,12 +228,10 @@ internal fun modeTitle(mode: CameraMode) = when (mode) {
                     }).semantics {
                         selected = isSelected; contentDescription = label
                         if (!(if (mode != null) enabledLatest else libraryEnabledLatest)) disabled()
-                    }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(if (mode == CameraMode.PHOTO) stringResource(R.string.photo_mode) else label.uppercase(Locale.ROOT),
-                        fontSize = if (isSelected) 13.sp else 12.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isSelected) CamColors.Sage else CamColors.Secondary)
-                    Spacer(Modifier.height(5.dp))
-                    Box(Modifier.size(3.dp).background(if (isSelected) CamColors.Amber else CamColors.Base, CircleShape))
+                    }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Text(stringResource(when (mode) { CameraMode.PHOTO -> R.string.photo_mode; CameraMode.VIDEO -> R.string.video_mode; else -> R.string.more_modes }),
+                        fontSize = badgeText(13, if (itemWidth > 100.dp) 1.6f else 1.2f), letterSpacing = 1.sp, fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1,
+                        color = if (isSelected) CamColors.Gold else CamColors.Ink)
                 }
             }
         }
@@ -272,13 +317,36 @@ internal fun modeTitle(mode: CameraMode) = when (mode) {
     }
 }
 
+@Composable private fun PhotoQualitySettings(model: CameraUiState, controller: CameraCoordinator, enabled: Boolean) {
+    Text(stringResource(R.string.resolution_label), style = MaterialTheme.typography.titleMedium)
+    val ordinary = model.photoDimensions?.let { Math.round(it.pixels / 1_000_000.0).toInt() }
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (ordinary != null) FilterChip(model.resolution == null, { controller.selectResolution(null) }, enabled = enabled, label = { Text("$ordinary MP") })
+        model.resolutionOptions.forEach { option -> FilterChip(model.resolution == option, { controller.selectResolution(option) }, enabled = enabled, label = { Text("${option.megapixels} MP") }) }
+    }
+    val withheld = model.withheldMegapixels
+    Text(when {
+        withheld != null -> stringResource(R.string.resolution_withheld, withheld)
+        model.resolutionOptions.isEmpty() -> stringResource(R.string.resolution_only)
+        else -> stringResource(R.string.resolution_note)
+    }, style = MaterialTheme.typography.bodySmall, color = CamColors.Secondary)
+    Text(stringResource(R.string.profile_label), style = MaterialTheme.typography.titleMedium)
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        photoProfiles.forEach { (value, name) -> FilterChip(model.profile == value, { controller.selectProfile(value) }, label = { Text(stringResource(name)) }) }
+    }
+    Text(stringResource(when (model.profile) { PhotoProfile.NATURAL -> R.string.profile_natural_note; PhotoProfile.PRECISION_ADAPTIVE -> R.string.profile_adaptive_note; PhotoProfile.MAXIMUM_QUALITY -> R.string.profile_maximum_note }),
+        style = MaterialTheme.typography.bodySmall, color = CamColors.Secondary)
+    if (model.profile != PhotoProfile.NATURAL) SettingSwitch(stringResource(R.string.keep_originals), model.keepOriginals) { controller.setKeepOriginals(it) }
+    HorizontalDivider(color = CamColors.Hairline)
+}
+
 @Composable internal fun UnifiedSettingsSheet(model: CameraUiState, controller: CameraCoordinator,
     grid: Boolean, setGrid: (Boolean) -> Unit, gridCross: Boolean, setGridCross: (Boolean) -> Unit, level: Boolean, setLevel: ((Boolean) -> Unit)?, openEv: (() -> Unit)?, requestAudio: () -> Unit,
     info: () -> Unit, feedback: () -> Unit, laboratory: () -> Unit, retained: () -> Unit, dismiss: () -> Unit) {
     val enabled = navigationEnabled(model) && model.camera.preview == PreviewLifecycle.ACTIVE
     val gridLabel = stringResource(R.string.grid_label)
     TacticalSheet(stringResource(R.string.quick_settings), dismiss) {
-        Text(if (model.camera.mode == CameraMode.PHOTO) "PHOTO · Natural JPEG" else "VIDEO · SDR", color = CamColors.Sage, style = CamTelemetry)
+        if (model.camera.mode == CameraMode.PHOTO) PhotoQualitySettings(model, controller, enabled)
         SettingSwitch(gridLabel, grid, change = setGrid)
         if (grid) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(!gridCross, { setGridCross(false) }, label = { Text(stringResource(R.string.grid_thirds)) })
@@ -310,7 +378,6 @@ internal fun modeTitle(mode: CameraMode) = when (mode) {
                     })
                 }
             }
-            Text("Camera-negotiated framing · FIT_CENTER", color = CamColors.Secondary)
             if (openEv != null) TextButton(onClick = { dismiss(); openEv() }, enabled = enabled) { Text(stringResource(R.string.ev_control)) }
         } else {
             Text("Recording quality", style = MaterialTheme.typography.titleMedium)

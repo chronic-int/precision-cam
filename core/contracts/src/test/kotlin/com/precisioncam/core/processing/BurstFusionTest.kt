@@ -101,7 +101,7 @@ class BurstFusionTest {
             assertTrue(high.size.pixels * high.frames > low.size.pixels * low.frames)
             for ((plan, phone) in listOf(low to weak, high to strong)) {
                 assertTrue(plan.frames >= 2 && plan.peakBytes <= phone.freeHeapBytes / 10 * 7)
-                assertTrue(plan.estimatedMillis <= if (profile == PhotoProfile.MAXIMUM_QUALITY) 8_000 else 2_500)
+                assertTrue(plan.estimatedMillis <= if (profile == PhotoProfile.MAXIMUM_QUALITY) 12_000 else 4_000)
             }
         }
         assertTrue(BurstPlanner.plan(strong, PhotoProfile.MAXIMUM_QUALITY, sizes)!!.frames >= BurstPlanner.plan(strong, PhotoProfile.PRECISION_ADAPTIVE, sizes)!!.frames)
@@ -111,6 +111,6 @@ class BurstFusionTest {
         for (state in listOf(ThermalState.SEVERE, ThermalState.CRITICAL)) assertNull(BurstPlanner.plan(device(8, 480, 12.0, state), PhotoProfile.MAXIMUM_QUALITY, sizes))
         assertNull(BurstPlanner.plan(device(8, 4, 12.0), PhotoProfile.MAXIMUM_QUALITY, sizes))
         val warm = BurstPlanner.plan(device(8, 480, 60.0, ThermalState.MODERATE), PhotoProfile.MAXIMUM_QUALITY, sizes)!!
-        assertTrue(warm.threads < 8 && warm.estimatedMillis <= 4_000)
+        assertTrue(warm.threads < 8 && warm.estimatedMillis <= 6_000)
     }
 }

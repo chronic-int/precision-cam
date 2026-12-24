@@ -41,6 +41,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 data class RetainedPhoto(val token: String, val displayName: String, val createdMillis: Long, val decodable: Boolean)
+/** A photo of this app that reached the gallery. [tag] names the processing step that produced it. */
+data class PublishedPhoto(val uri: Uri, val createdMillis: Long, val tag: String?)
 data class PhotoFileMeasurement(val width: Int, val height: Int, val bytes: Long, val exposureSeconds: Double?, val iso: Int?, val orientation: Int, val encodedPayloadPreserved: Boolean)
 data class PhotoStorageTimings(val privateWriteMillis: Double?, val renderValidateMillis: Double?, val publicationMillis: Double?, val totalMillis: Double)
 data class PhotoWriteResult(val outcome: CaptureOutcome, val failure: CameraError? = null, val measurement: PhotoFileMeasurement? = null, val timings: PhotoStorageTimings? = null)
@@ -85,8 +87,8 @@ class PhotoRepository(private val context: Context) {
     private fun read(token: String): Entry {
         val json = JSONObject(record(token).openRead().bufferedReader().use { it.readText() })
         val schema = json.getInt("schema")
-        require((schema == 1 || (schema == 2 && BuildConfig.EXPERIMENTAL_BUILD)) && json.getString("token") == token)
-        if (schema == 2) require(json.getLong("capturedLength") in 4..HighResolutionPolicy.MAX_LAB_FILE_BYTES &&
+        require(schema in 1..2 && json.getString("token") == token)
+        if (schema == 2) require(json.getLong("capturedLength") in 4..MAX_FILE_BYTES &&
             json.getString("capturedSha256").matches(Regex("[0-9a-f]{64}")))
         fun nullable(key: String) = if (json.isNull(key)) null else json.getString(key)
         return Entry(token, json.getLong("created"), json.getBoolean("complete"), nullable("pending"),
@@ -101,6 +103,17 @@ class PhotoRepository(private val context: Context) {
 
     @Synchronized fun lastPublished(): Uri? = entries().filter { it.published != null }.maxByOrNull { it.created }
         ?.published?.let(Uri::parse)
+
+    /** Newest first. Photos that were deleted elsewhere are left out. */
+    fun published(): List<PublishedPhoto> = synchronized(this) { entries() }.filter { it.published != null }.sortedByDescending { it.created }
+        .mapNotNull { entry -> val uri = entry.published!!.toUri(); if (runCatching { rowExists(uri) }.getOrNull() == false) null else PublishedPhoto(uri, entry.created, entry.tag) }
+
+    /** A finished picture that is too large for memory, from a full-sensor capture or from post-processing. */
+    @Synchronized fun saveFile(file: File, receipt: TransferReceipt, rotation: Int, mirrored: Boolean = false, tag: String? = null): PhotoWriteResult {
+        require(tag == null || tagPattern.matches(tag))
+        val result = transfer({ FileInputStream(file) }, receipt, rotation, true, 180_000, { false }, MAX_FILE_BYTES, mirrored, tag)
+        return if (result.failure == FileFirstFailure.DISK) PhotoWriteResult(CaptureOutcome.Failed(CameraError.STORAGE_FULL), CameraError.STORAGE_FULL) else result.write
+    }
 
     /** Reconcile only our journalled rows/files; never scan/delete arbitrary user media. */
     @Synchronized fun reconcile() {
@@ -176,9 +189,15 @@ class PhotoRepository(private val context: Context) {
         if (!BuildConfig.EXPERIMENTAL_BUILD || BuildConfig.APPLICATION_ID !in setOf("com.precisioncam.app.lab", "com.precisioncam.app.lab.p23") || context.packageName != BuildConfig.APPLICATION_ID)
             return rejected(FileFirstFailure.DISABLED)
         if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return rejected(FileFirstFailure.WORKER_REQUIRED)
-        if (receipt.length !in 4..HighResolutionPolicy.MAX_LAB_FILE_BYTES || !receipt.sha256.matches(Regex("[0-9a-f]{64}")) || rotation !in setOf(0, 90, 180, 270))
+        if (publish && Build.VERSION.SDK_INT < 29) return if (receipt.length in 4..HighResolutionPolicy.MAX_LAB_FILE_BYTES) rejected(FileFirstFailure.LEGACY_PUBLICATION) else rejected(FileFirstFailure.LIMIT)
+        return transfer(openSource, receipt, rotation, publish, deadlineMillis, cancelled, HighResolutionPolicy.MAX_LAB_FILE_BYTES, false, null)
+    }
+
+    private fun transfer(openSource: () -> InputStream, receipt: TransferReceipt, rotation: Int, publish: Boolean, deadlineMillis: Long,
+        cancelled: () -> Boolean, limit: Long, mirrored: Boolean, tag: String?): FileFirstResult {
+        fun rejected(failure: FileFirstFailure) = FileFirstResult(PhotoWriteResult(CaptureOutcome.Failed(CameraError.SAVE_FAILED), CameraError.SAVE_FAILED), failure)
+        if (receipt.length !in 4..limit || !receipt.sha256.matches(Regex("[0-9a-f]{64}")) || rotation !in setOf(0, 90, 180, 270))
             return rejected(FileFirstFailure.LIMIT)
-        if (publish && Build.VERSION.SDK_INT < 29) return rejected(FileFirstFailure.LEGACY_PUBLICATION)
         // Conservative current free blocks; do not assume reclaimable caches are already reserved.
         var available = runCatching { android.os.StatFs(context.filesDir.path).availableBytes }.getOrDefault(0)
         for (size in listOf(HighResolutionPolicy.DISK_RESERVE_BYTES) + List(4) { receipt.length }) {
@@ -193,13 +212,13 @@ class PhotoRepository(private val context: Context) {
             }
         }
         var entry = Entry(UUID.randomUUID().toString().replace("-", ""), System.currentTimeMillis(), rotation = rotation,
-            capturedLength = receipt.length.toInt(), capturedSha256 = receipt.sha256, schema = 2)
+            capturedLength = receipt.length.toInt(), capturedSha256 = receipt.sha256, schema = 2, mirrored = mirrored, tag = tag)
         try {
             checkpoint(); write(entry)
             val atomic = AtomicFile(original(entry.token))
             val output = atomic.startWrite()
             try {
-                openSource().use { BoundedTransfer.copyVerified(it, output, receipt.length, receipt.sha256, HighResolutionPolicy.MAX_LAB_FILE_BYTES, checkpoint) }
+                openSource().use { BoundedTransfer.copyVerified(it, output, receipt.length, receipt.sha256, limit, checkpoint) }
                 output.fd.sync(); atomic.finishWrite(output)
             } catch (error: Throwable) {
                 // Preserve partial owned bytes, marked incomplete. Hash/length gates prevent false recovery.
@@ -437,4 +456,6 @@ class PhotoRepository(private val context: Context) {
         }
         return CameraError.SAVE_FAILED
     }
+    /** 200 MP at quality 95 stays well below this. */
+    private companion object { const val MAX_FILE_BYTES = 256L * 1024 * 1024 }
 }

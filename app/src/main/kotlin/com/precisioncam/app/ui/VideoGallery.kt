@@ -6,7 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -59,8 +59,8 @@ private enum class ThumbnailState { EMPTY, LOADING, READY, FAILED }
     })
     val reviewLabel = stringResource(R.string.video_review)
     Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(CamColors.Container)
-            .border(1.dp, CamColors.Hairline, RoundedCornerShape(12.dp))
+        Box(Modifier.size(52.dp).clip(CircleShape).background(CamColors.Elevated)
+            .border(1.dp, CamColors.HairlineStrong, CircleShape)
             .clickable(enabled = uri != null && !busy && foreground, role = Role.Button, onClick = review)
             .clearAndSetSemantics {
                 contentDescription = reviewLabel; stateDescription = description; role = Role.Button

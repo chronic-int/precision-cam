@@ -23,10 +23,10 @@ object BurstPlanner {
     fun plan(device: BurstDevice, profile: PhotoProfile, available: List<PhotoDimensions>): BurstPlan? {
         if (profile == PhotoProfile.NATURAL || device.thermal == ThermalState.SEVERE || device.thermal == ThermalState.CRITICAL) return null
         val maximum = profile == PhotoProfile.MAXIMUM_QUALITY
-        var millis = if (maximum) 8_000.0 else 2_500.0
+        var millis = if (maximum) 12_000.0 else 4_000.0
         if (device.thermal == ThermalState.MODERATE || device.thermal == ThermalState.UNKNOWN) millis /= 2
         val memory = device.freeHeapBytes / 10 * 7
-        val wanted = if (maximum) 6 else 4
+        val wanted = if (maximum) 4 else 3
         fun candidate(size: PhotoDimensions): BurstPlan? {
             var frames = if (maximum) MAX_FRAMES else 8
             while (frames >= 2 && (peakBytes(size.pixels, frames) > memory || estimate(device, size, frames) > millis)) frames--
