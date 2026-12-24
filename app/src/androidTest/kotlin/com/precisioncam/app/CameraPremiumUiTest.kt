@@ -42,11 +42,7 @@ class CameraPremiumUiTest {
             fun find(label: String, progress: Boolean = false, clickable: Boolean = false): AccessibilityNodeInfo {
                 val end = android.os.SystemClock.elapsedRealtime() + 10_000
                 while (android.os.SystemClock.elapsedRealtime() < end) {
-                    val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
-                    instrumentation.uiAutomation.rootInActiveWindow?.let(queue::add)
-                    while (queue.isNotEmpty()) {
-                        val node = queue.removeFirst()
-                        if (!node.refresh()) continue
+                    for (node in instrumentation.uiAutomation.liveNodes()) {
                         if ((node.contentDescription?.toString() == label || node.text?.toString() == label) && node.isVisibleToUser && (!progress || node.rangeInfo != null)) {
                             if (!clickable) return node
                             // Material text buttons expose their label as a child of the action node.
@@ -59,7 +55,6 @@ class CameraPremiumUiTest {
                                 }
                             }
                         }
-                        repeat(node.childCount) { node.getChild(it)?.let(queue::add) }
                     }
                     Thread.sleep(100)
                 }
@@ -84,7 +79,7 @@ class CameraPremiumUiTest {
             fun click(label: String) {
                 assertTrue("$label clickable", find(label, clickable = true).performAction(AccessibilityNodeInfo.ACTION_CLICK))
                 // Accessibility actions are queued to main. Observe completed dispatch before the next action.
-                instrumentation.waitForIdleSync()
+                UiSettle.briefly()
             }
             fun scrollSettingsTo(label: String) {
                 val deadline = android.os.SystemClock.elapsedRealtime() + 8_000
@@ -106,15 +101,7 @@ class CameraPremiumUiTest {
                 fail("Settings tray must expose its lower options by accessible scrolling")
             }
             fun partiallyScrollSheet() {
-                val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
-                instrumentation.uiAutomation.rootInActiveWindow?.let(queue::add)
-                var body: AccessibilityNodeInfo? = null
-                while (queue.isNotEmpty()) {
-                    val node = queue.removeFirst()
-                    if (!node.refresh()) continue
-                    if (node.isScrollable && node.isVisibleToUser) { body = node; break }
-                    repeat(node.childCount) { node.getChild(it)?.let(queue::add) }
-                }
+                val body = instrumentation.uiAutomation.liveNodes().firstOrNull { it.isScrollable && it.isVisibleToUser }
                 assertNotNull("The selected sheet fixture must expose its overflowing scroll body", body)
                 val bounds = Rect().also(body!!::getBoundsInScreen)
                 val density = context.resources.displayMetrics.density
@@ -129,7 +116,7 @@ class CameraPremiumUiTest {
                 inject(android.view.MotionEvent.ACTION_DOWN, start)
                 for (step in 1..8) { Thread.sleep(25); inject(android.view.MotionEvent.ACTION_MOVE, start + (end - start) * step / 8) }
                 inject(android.view.MotionEvent.ACTION_UP, end)
-                instrumentation.waitForIdleSync()
+                UiSettle.briefly()
             }
             for (orientation in listOf(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)) {
                 scenario.onActivity { it.requestedOrientation = orientation }

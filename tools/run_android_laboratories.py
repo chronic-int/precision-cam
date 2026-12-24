@@ -259,7 +259,8 @@ def failure_digest(result):
     cases = [c for c in result.get('tests', []) if c.get('status') == 'FAIL']
     case = cases[0] if cases else {}
     runtime = case.get('runtime_at_failure') or result.get('runtime_at_deadline') or {}
-    return {'reason': result.get('reason', 'test failure'), 'last_test_step': case.get('last_test_step') or result.get('last_test_step'),
+    return {'reason': result.get('reason', 'test failure'), 'case': case.get('test'),
+            'inflight': (result.get('last_inflight') or {}).get('test'), 'last_test_step': case.get('last_test_step') or result.get('last_test_step'),
             'failure_site': case.get('failure_site'), 'preview': runtime.get('preview'), 'video_error': runtime.get('video_error'),
             'binding_issues': runtime.get('binding_issues')}
 
@@ -425,6 +426,7 @@ def main():
                               'instrumentation_deadline_seconds':deadline, 'instrumentation_elapsed_ms':elapsed})
         checkpoint_report(report,args.output)
         success &= summary['status']=='PASS'
+        print(json.dumps({'suite_time':kind,'seconds':round(elapsed/1000),'deadline':deadline}),flush=True)
         if summary['status']!='PASS': print(json.dumps({'suite':kind,'status':summary['status'],'failed_or_missing':sorted({c['test'] for c in summary['tests'] if c['status']=='FAIL'}|set(missing)),'failure':failure_digest(summary)}),flush=True)
         if kind == 'lab' and args.ui_stability_repetitions:
             repeats = []

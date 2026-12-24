@@ -78,20 +78,7 @@ class ObsidianUiTest {
         val final = snapshot(scenario); failureState(final)
         throw AssertionError("UI/runtime did not reach expected state: ${final.camera}")
     }
-    private fun nodes(): List<AccessibilityNodeInfo> {
-        val queue = java.util.ArrayDeque<AccessibilityNodeInfo>(); val result = mutableListOf<AccessibilityNodeInfo>()
-        // Query the live provider, not UiAutomation's cached pre-click nodes. Re-applying the service info
-        // clears that cache once per query, so nodes arrive in prefetched batches. Refreshing every node
-        // separately cost one main-thread round trip each while the viewfinder was drawing.
-        val automation = instrument.uiAutomation
-        automation.serviceInfo = automation.serviceInfo
-        automation.rootInActiveWindow?.let(queue::add)
-        while (queue.isNotEmpty()) {
-            val n = queue.removeFirst()
-            result += n; repeat(n.childCount) { n.getChild(it)?.let(queue::add) }
-        }
-        return result
-    }
+    private fun nodes(): List<AccessibilityNodeInfo> = instrument.uiAutomation.liveNodes()
     private fun find(label: String): AccessibilityNodeInfo {
         val end = android.os.SystemClock.elapsedRealtime() + 10_000
         while (android.os.SystemClock.elapsedRealtime() < end) {

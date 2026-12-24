@@ -39,8 +39,7 @@ class VideoGalleryTest {
                 fun node(label:String, enabled:Boolean?=null):AccessibilityNodeInfo {
                     val end=android.os.SystemClock.elapsedRealtime()+10_000
                     while(android.os.SystemClock.elapsedRealtime()<end) {
-                        val queue=java.util.ArrayDeque<AccessibilityNodeInfo>();instrument.uiAutomation.rootInActiveWindow?.let(queue::add)
-                        while(queue.isNotEmpty()) {val item=queue.removeFirst();if(item.refresh() && item.isVisibleToUser && item.contentDescription?.toString()==label && (enabled==null || item.isEnabled==enabled)) return item;repeat(item.childCount) {item.getChild(it)?.let(queue::add)}}
+                        instrument.uiAutomation.liveNodes().firstOrNull {item->item.isVisibleToUser && item.contentDescription?.toString()==label && (enabled==null || item.isEnabled==enabled)}?.let {return it}
                         Thread.sleep(50)
                     };error("Missing controlled gallery action")
                 }

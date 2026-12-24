@@ -22,19 +22,14 @@ class LaboratoryUiTest {
             java.io.FileInputStream(it.fileDescriptor).use { input -> input.readBytes() }
         }
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            fun nodes(): List<AccessibilityNodeInfo> {
-                val queue = java.util.ArrayDeque<AccessibilityNodeInfo>(); val result = mutableListOf<AccessibilityNodeInfo>()
-                instrument.uiAutomation.rootInActiveWindow?.let(queue::add)
-                while (queue.isNotEmpty()) { val node = queue.removeFirst(); if (!node.refresh()) continue; result += node; repeat(node.childCount) { node.getChild(it)?.let(queue::add) } }
-                return result
-            }
+            fun nodes(): List<AccessibilityNodeInfo> = instrument.uiAutomation.liveNodes()
             fun awaitNode(label: String, scroll: Boolean = false): AccessibilityNodeInfo {
                 val end = android.os.SystemClock.elapsedRealtime() + 10_000
                 while (android.os.SystemClock.elapsedRealtime() < end) {
                     val all = nodes()
                     all.firstOrNull { it.isVisibleToUser && (it.contentDescription?.toString() == label || it.text?.toString() == label || it.text?.toString()?.startsWith(label) == true) }?.let { return it }
                     if (scroll) all.lastOrNull { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
-                    Thread.sleep(150)
+                    Thread.sleep(if (scroll) 400 else 150) // Let one animated page settle before inspecting or scrolling again.
                 }
                 var state: com.precisioncam.app.camera.CameraUiState? = null
                 scenario.onActivity { state = ViewModelProvider(it)[CameraViewModel::class.java].camera.ui }
@@ -42,15 +37,14 @@ class LaboratoryUiTest {
                 throw AssertionError("Missing lab UI state: $label; mode=${state?.camera?.mode}; preview=${state?.camera?.preview}; error=${state?.camera?.recoveryError}; visible=$visible")
             }
             fun click(label: String, scroll: Boolean = false) {
-                var node: AccessibilityNodeInfo? = awaitNode(label, scroll)
-                repeat(3) {
-                    node?.let { current ->
-                        if (current.isEnabled && current.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }) {
-                            assertTrue(current.performAction(AccessibilityNodeInfo.ACTION_CLICK)); instrument.waitForIdleSync(); return
-                        }
-                        node = current.parent
-                    }
-                }
+                // Semantics can trail an acknowledged state by a frame; wait for the action, never skip it.
+                val end = android.os.SystemClock.elapsedRealtime() + 10_000
+                do {
+                    val action = generateSequence(awaitNode(label, scroll)) { it.parent }.take(3)
+                        .firstOrNull { it.isEnabled && it.actionList.any { action -> action.id == AccessibilityNodeInfo.ACTION_CLICK } }
+                    if (action != null) { assertTrue(action.performAction(AccessibilityNodeInfo.ACTION_CLICK)); UiSettle.briefly(); return }
+                    Thread.sleep(100)
+                } while (android.os.SystemClock.elapsedRealtime() < end)
                 fail("Lab control has no action: $label")
             }
             for (orientation in listOf(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)) {

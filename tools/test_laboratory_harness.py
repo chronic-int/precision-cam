@@ -41,7 +41,8 @@ class LaboratoryHarnessTest(unittest.TestCase):
         digest=failure_digest(failed)
         self.assertEqual(('test failure','portrait:video_bind','ERROR',issue),(digest['reason'],digest['last_test_step'],digest['preview'],digest['binding_issues']))
         self.assertEqual('FAIL',failed['status'])
-        blocked=failure_digest({'status':'BLOCKED','tests':[],'reason':'instrumentation deadline','last_test_step':'landscape:resume','runtime_at_deadline':{'preview':'ACTIVE'}})
+        blocked=failure_digest({'status':'BLOCKED','tests':[],'reason':'instrumentation deadline','last_test_step':'landscape:resume','last_inflight':{'class':'c','test':'slow'},'runtime_at_deadline':{'preview':'ACTIVE'}})
+        self.assertEqual(('x',None,None,'slow'),(digest['case'],digest['inflight'],blocked['case'],blocked['inflight']))
         self.assertEqual(('instrumentation deadline','landscape:resume','ACTIVE'),(blocked['reason'],blocked['last_test_step'],blocked['preview']))
 
     def test_zoom_diagnostics_only_retain_bounded_numeric_aggregates(self):

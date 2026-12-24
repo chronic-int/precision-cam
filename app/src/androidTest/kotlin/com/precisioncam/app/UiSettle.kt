@@ -1,5 +1,7 @@
 package com.precisioncam.app
 
+import android.app.UiAutomation
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -16,4 +18,20 @@ internal object UiSettle {
         InstrumentationRegistry.getInstrumentation().waitForIdle { idle.countDown() }
         idle.await(LIMIT_SECONDS, TimeUnit.SECONDS)
     }
+}
+
+/** Current nodes of the active window, breadth first.
+ *
+ * Queries the live provider, not UiAutomation's cached pre-click nodes. Re-applying the service info
+ * clears that cache once per query, so nodes arrive in prefetched batches. Refreshing every node
+ * separately cost one main-thread round trip each while the viewfinder was drawing. */
+internal fun UiAutomation.liveNodes(): List<AccessibilityNodeInfo> {
+    val queue = java.util.ArrayDeque<AccessibilityNodeInfo>(); val result = mutableListOf<AccessibilityNodeInfo>()
+    serviceInfo = serviceInfo
+    rootInActiveWindow?.let(queue::add)
+    while (queue.isNotEmpty()) {
+        val node = queue.removeFirst()
+        result += node; repeat(node.childCount) { node.getChild(it)?.let(queue::add) }
+    }
+    return result
 }
