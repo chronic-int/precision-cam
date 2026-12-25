@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -119,6 +120,7 @@ import kotlin.math.roundToInt
             model.sensor?.let { SensorOverlay(it, ready) }
             ShutterBlink(model.captureInFlight)
             StageStatus(model, ready, Modifier.align(Alignment.TopCenter))
+            if (ready && !model.focusHeld && !model.camera.photo.busy) SceneBadges(model, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 68.dp))
             if (ready && zoom != null && zoom.maxRatio > zoom.minRatio && !(landscape && zoomOpen))
                 ZoomPills(zoom, model.zoom, controlInput, { haptic(); controller.setZoom(it) }, { zoomOpen = !zoomOpen; evOpen = false }, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
             if (ready) ViewfinderTools(model, canDispatch, { haptic(); controller.toggleTorch() }, Modifier.align(Alignment.TopEnd))
@@ -151,9 +153,10 @@ import kotlin.math.roundToInt
                     TextButton(onClick = { desiredEv = 0 }, enabled = controlInput) { Text(stringResource(R.string.ev_reset)) }
                 }
                 if ((model.shownMode == CameraMode.PRO_PHOTO || model.shownMode == CameraMode.PRO_VIDEO && !model.camera.video.busy) && !zoomOpen) ProControls(model, controller, controlInput, ev, desiredEv ?: model.ev) { desiredEv = it }
-                val note = if (model.camera.video.busy) null else modeHint(model)
+                if (model.shownMode == CameraMode.PORTRAIT && !zoomOpen) ApertureSelector(model.aperture, !model.captureInFlight && model.countdown == null) { haptic(); controller.selectAperture(it) }
+                val note = if (model.camera.video.busy || model.shownMode == CameraMode.PORTRAIT && !landscape) null else modeHint(model)
                 if (note != null) { if (!landscape) Text(note, Modifier.padding(horizontal = 24.dp).heightIn(min = 48.dp).wrapContentHeight(), color = CamColors.Secondary, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
-                else if (model.camera.mode == CameraMode.PHOTO && !(evOpen && landscape))
+                else if (model.camera.mode == CameraMode.PHOTO && model.shownMode != CameraMode.PORTRAIT && !(evOpen && landscape))
                     ProfileSelector(model.profile, !model.captureInFlight && model.countdown == null, landscape || narrowText, { haptic(); controller.selectProfile(it) })
             }
         }
@@ -202,14 +205,21 @@ import kotlin.math.roundToInt
         level, if (levelAvailable) ({ level = it; composition.write(CompositionPreferences.LEVEL, it) }) else null, if (ev == null) null else ({ evOpen = true; zoomOpen = false }),
         requestAudioPermission, { infoOpen = true }, { feedbackOpen = true }, { labOpen = true }, recoverMedia, { trayOpen = false })
     if (retainedOpen) RetainedMediaPanel(controller, model, review, save, export) { retainedOpen = false }
-    if (galleryOpen) PhotoGallery(model, controller::publishedPhotos, controller::improve, controller::edit, controller::processingThreads, share, review) { galleryOpen = false }
-    if (libraryOpen) VideoLibrary(model, controller::publishedVideos, controller::steadyVideo, share, review) { libraryOpen = false }
+    if (galleryOpen || libraryOpen) MediaGallery(model, libraryOpen, remember(controller) { GalleryActions(controller::publishedPhotos, controller::publishedVideos, controller::improve, controller::edit, controller::processingThreads, controller::steadyVideo, share, review) }) {
+        galleryOpen = false; libraryOpen = false }
     if (modesOpen) ModeLibrarySheet(model, controller::selectMode) { modesOpen = false }
     if (videosOpen) RetainedVideoPanel(model, controller, review, exportVideo) { videosOpen = false }
     if (infoOpen) TechnicalPanel(model, remember(current) { controller.previewResponsiveness() }) { infoOpen = false }
     if (feedbackOpen) FeedbackPanel(model, shareFeedback) { feedbackOpen = false }
     if (BuildConfig.EXPERIMENTAL_BUILD && labOpen) LaboratoryPanel(model, labEnabled, labTelemetry,
         enable = { labEnabled = it; if (!it) labTelemetry = false }, telemetry = { labTelemetry = it }) { labOpen = false }
+}
+
+/** How strongly the background of a portrait is blurred, in the numbers of lenses. */
+@Composable private fun ApertureSelector(chosen: Float, enabled: Boolean, choose: (Float) -> Unit) {
+    val label = stringResource(R.string.aperture_label)
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp).semantics { contentDescription = label }, Arrangement.Center) {
+        com.precisioncam.core.processing.PortraitRows.APERTURES.forEach { value -> EditorChip(stringResource(R.string.editor_aperture, "%.1f".format(Locale.ROOT, value)), value == chosen, enabled) { choose(value) } } }
 }
 
 @Composable private fun modeHint(model: CameraUiState): String? = when (model.shownMode) {
@@ -221,6 +231,16 @@ import kotlin.math.roundToInt
     CameraMode.SLOW_MOTION -> model.recording.fast?.let { stringResource(R.string.slow_motion_fast, "$it") } ?: stringResource(R.string.slow_motion_hint)
     CameraMode.PHOTO, CameraMode.PRO_PHOTO, CameraMode.VIDEO, CameraMode.PRO_VIDEO -> null
 }
+
+/** What the camera has noticed about the scene and now does about it. */
+@Composable private fun SceneBadges(model: CameraUiState, modifier: Modifier) {
+    val freezing = model.freezing
+    Column(modifier, Arrangement.spacedBy(6.dp)) {
+        if (freezing != null) SceneBadge(if (freezing > 0) stringResource(R.string.badge_motion_time, (1e9 / freezing).roundToInt()) else stringResource(R.string.badge_motion))
+        if (model.wide) SceneBadge(stringResource(R.string.badge_landscape))
+    }
+}
+@Composable private fun SceneBadge(text: String) = Text(text, Modifier.background(CamColors.Glass, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 5.dp), color = CamColors.Gold, fontSize = 12.sp)
 
 @Composable private fun StageStatus(model: CameraUiState, ready: Boolean, modifier: Modifier) {
     val failed = model.camera.photo.outcome is CaptureOutcome.Failed && model.notice == CameraNotice.CAMERA_FAILED

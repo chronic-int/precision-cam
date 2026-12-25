@@ -20,7 +20,7 @@ import java.util.concurrent.CancellationException
 import java.util.concurrent.Executors
 
 /** What the app still has to do with a recording. [viewAngle] is only needed for a panorama. */
-data class FinishJob(val source: Uri, val kind: VideoFinish, val choice: SteadyChoice, val viewAngle: Double = 65.0, /** The recording was only the means and goes when the result is safe. */ val removeSource: Boolean = false, val attempts: Int = 0)
+data class FinishJob(val source: Uri, val kind: VideoFinish, val choice: SteadyChoice, val viewAngle: Double = 65.0, /** The recording was only the means and goes when the result is safe. */ val removeSource: Boolean = false, val attempts: Int = 0, /** Sixty frames a second, calculated where there are fewer. */ val smooth: Boolean = false)
 data class FinishingState(val active: Uri? = null, val kind: VideoFinish? = null, val progress: Float = 0f, val waiting: Int = 0, /** Counts finished work, so that lists know when to look again. */ val done: Int = 0,
     val result: Uri? = null, val resultKind: VideoFinish? = null, val failed: VideoFinish? = null)
 
@@ -40,7 +40,7 @@ class VideoFinishQueue private constructor(context: Context) {
     /** The camera needs the phone for itself. */ @Volatile var busy = false
     @Volatile var thermal = ThermalState.UNKNOWN
     init { runCatching { val list = JSONArray(store.getString(JOBS, "[]")); for (i in 0 until list.length()) { val item = list.getJSONObject(i)
-        jobs += FinishJob(item.getString("source").toUri(), VideoFinish.valueOf(item.getString("kind")), SteadyChoice.valueOf(item.getString("choice")), item.getDouble("angle"), item.getBoolean("remove"), item.getInt("attempts")) } } }
+        jobs += FinishJob(item.getString("source").toUri(), VideoFinish.valueOf(item.getString("kind")), SteadyChoice.valueOf(item.getString("choice")), item.getDouble("angle"), item.getBoolean("remove"), item.getInt("attempts"), item.optBoolean("smooth")) } } }
     /** Main thread, like every other public function here. */
     fun listen(listener: ((FinishingState) -> Unit)?) { this.listener = listener; if (listener != null) { show(state.copy(waiting = waiting())); start() } }
     fun add(job: FinishJob) {
@@ -49,7 +49,7 @@ class VideoFinishQueue private constructor(context: Context) {
     }
     private fun waiting() = synchronized(jobs) { jobs.size - if (state.active != null) 1 else 0 }.coerceAtLeast(0)
     private fun show(next: FinishingState) { state = next; listener?.invoke(next) }
-    private fun save() { store.edit { putString(JOBS, JSONArray(jobs.map { JSONObject().put("source", it.source.toString()).put("kind", it.kind.name).put("choice", it.choice.name).put("angle", it.viewAngle).put("remove", it.removeSource).put("attempts", it.attempts) }).toString()) } }
+    private fun save() { store.edit { putString(JOBS, JSONArray(jobs.map { JSONObject().put("source", it.source.toString()).put("kind", it.kind.name).put("choice", it.choice.name).put("angle", it.viewAngle).put("remove", it.removeSource).put("attempts", it.attempts).put("smooth", it.smooth) }).toString()) } }
     private fun start() {
         if (running || synchronized(jobs) { jobs.isEmpty() }) return
         running = true
@@ -80,7 +80,7 @@ class VideoFinishQueue private constructor(context: Context) {
         val repository = VideoRepository(app); val size = app.contentResolver.openFileDescriptor(job.source, "r")?.use { it.statSize } ?: throw IOException("Recording unavailable")
         check(repository.availableBytes() > size * 5 / 2 + VideoAdmissionPolicy.DISK_RESERVE) { "Not enough room" }
         val made = repository.prepareFinished(job.source, job.kind); var published: Uri? = null
-        try { finisher.finish(job.source, job.kind, job.choice, made.file, progress, stopped)
+        try { finisher.finish(job.source, job.kind, job.choice, made.file, progress, stopped, job.smooth)
             published = (repository.publishFinished(made.token).result as? RecordingResult.Published)?.media?.uri?.value?.toUri() ?: throw IOException("Not published")
         } finally { if (published == null) runCatching { repository.discardFinished(made.token) } }
         removeSource(job); return published

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gallery_photos">Fotografias</string>
+    <string name="gallery_today">Hoje</string>
+    <string name="gallery_yesterday">Ontem</string>
+    <string name="gallery_grid">Todas as fotografias e vídeos</string>
+    <string name="gallery_badge_edited">Editada</string>
+    <string name="gallery_badge_night">Noite</string>
+    <string name="gallery_action_improved">Melhorada</string>
+    <string name="gallery_action_compare">Comparar</string>
+    <string name="gallery_action_again">Repetir</string>
+    <string name="gallery_compare_hint">Deslize o dedo sobre a fotografia</string>
+    <string name="gallery_info">Detalhes</string>
+    <string name="gallery_delete">Apagar</string>
+    <string name="gallery_delete_question">Apagar definitivamente?</string>
+    <string name="gallery_delete_note">Também desaparece da galeria do telefone. Não é possível desfazer.</string>
+    <string name="gallery_delete_failed">O Android não deixou a aplicação apagar isto. Use a galeria do telefone.</string>
+    <string name="gallery_open_short">Abrir em…</string>
+    <string name="video_position">Posição no vídeo</string>
+    <string name="video_play">Reproduzir</string>
+    <string name="video_cannot_play">Este telefone não consegue reproduzir o vídeo aqui.</string>
+    <string name="video_rate_made">Este telefone não dá 60 fps às aplicações neste vídeo. A Precision Cam grava a 30 e, depois da gravação, calcula um fotograma entre cada dois.</string>
+    <string name="aperture_label">Desfoque do fundo</string>
+    <string name="badge_motion">Movimento</string>
+    <string name="badge_motion_time">Movimento · 1/%1$d s</string>
+    <string name="badge_landscape">Cena inteira focada</string>
+</resources>

@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.precisioncam.app.R
 
-enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON, ARCHIVE, INFO, SUN, CLOSE, PAUSE, PLAY, TORCH, TIMER, SHARE, ADJUST }
+enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON, ARCHIVE, INFO, SUN, CLOSE, PAUSE, PLAY, TORCH, TIMER, SHARE, ADJUST, GRID, TRASH, SPARK, COMPARE }
 
 /** Small vector strokes, no icon font or bitmap assets. Labels live on the accessible parent. */
 @Composable fun CamIcon(glyph: CameraGlyph, modifier: Modifier = Modifier, color: Color = CamColors.Ink) {
@@ -79,6 +79,10 @@ enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON,
             CameraGlyph.TIMER -> { drawCircle(color, 8 * unit, point(12f, 14f), style = Stroke(1.8f * unit)); line(9f, 2f, 15f, 2f); line(12f, 14f, 12f, 9f); line(12f, 14f, 15f, 14f) }
             CameraGlyph.SHARE -> { line(12f, 3f, 12f, 15f); line(8f, 7f, 12f, 3f); line(12f, 3f, 16f, 7f); line(6f, 11f, 6f, 20f); line(6f, 20f, 18f, 20f); line(18f, 20f, 18f, 11f) }
             CameraGlyph.ADJUST -> { for ((y, knob) in listOf(6f to 15f, 12f to 8f, 18f to 13f)) { line(4f, y, 20f, y); drawCircle(color, 2.6f * unit, point(knob, y)) } }
+            CameraGlyph.GRID -> for (x in listOf(4f, 13.5f)) for (y in listOf(4f, 13.5f)) drawRoundRect(color, point(x, y), Size(6.5f * unit, 6.5f * unit), androidx.compose.ui.geometry.CornerRadius(1.5f * unit), style = Stroke(1.8f * unit))
+            CameraGlyph.TRASH -> { line(4f, 6.5f, 20f, 6.5f); line(9f, 6f, 9.5f, 3.5f); line(9.5f, 3.5f, 14.5f, 3.5f); line(14.5f, 3.5f, 15f, 6f); line(6f, 7f, 7f, 20.5f); line(7f, 20.5f, 17f, 20.5f); line(17f, 20.5f, 18f, 7f); line(10f, 10.5f, 10.3f, 17f); line(14f, 10.5f, 13.7f, 17f) }
+            CameraGlyph.SPARK -> for ((x, y, r) in listOf(Triple(10f, 13f, 8.5f), Triple(18.5f, 5.5f, 4f))) { val s = Path().apply { moveTo(x * unit, (y - r) * unit); for ((dx, dy) in listOf(r to 0f, 0f to r, -r to 0f, 0f to -r)) quadraticTo(x * unit, y * unit, (x + dx) * unit, (y + dy) * unit); close() }; drawPath(s, color, style = if (r > 5) Stroke(1.6f * unit) else androidx.compose.ui.graphics.drawscope.Fill) }
+            CameraGlyph.COMPARE -> { drawRoundRect(color, point(3f, 5f), Size(18 * unit, 14 * unit), androidx.compose.ui.geometry.CornerRadius(2.5f * unit), style = Stroke(1.8f * unit)); line(12f, 2.5f, 12f, 21.5f); drawRect(color.copy(alpha = color.alpha * 0.45f), point(4f, 6f), Size(8 * unit, 12 * unit)) }
             CameraGlyph.CLOSE -> { line(6f, 6f, 18f, 18f); line(6f, 18f, 18f, 6f) }
             CameraGlyph.PAUSE -> { line(8f, 5f, 8f, 19f); line(16f, 5f, 16f, 19f) }
             CameraGlyph.PLAY -> {

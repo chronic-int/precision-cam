@@ -1,88 +1,75 @@
 package com.precisioncam.app.ui
 
-import android.graphics.Bitmap
-import android.net.Uri
-import android.text.format.DateUtils
-import androidx.compose.foundation.Image
+import android.widget.VideoView
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.viewinterop.AndroidView
 import com.precisioncam.app.R
-import com.precisioncam.app.camera.CameraUiState
+import com.precisioncam.app.media.FinishingState
 import com.precisioncam.app.media.PublishedVideo
-import com.precisioncam.app.media.VideoThumbnail
 import com.precisioncam.core.video.VideoFinish
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 @Composable internal fun finishingText(kind: VideoFinish?): String = stringResource(when (kind) {
     VideoFinish.TIME_LAPSE -> R.string.video_finishing_lapse; VideoFinish.SLOW_MOTION -> R.string.video_finishing_slow; VideoFinish.PANORAMA -> R.string.video_finishing_panorama; VideoFinish.STEADY, null -> R.string.video_finishing_steady })
 
-/** This app's videos, newest first, and what is being done with them. Steadying always makes a new video. */
-@Composable internal fun VideoLibrary(model: CameraUiState, videos: () -> List<PublishedVideo>, steady: (Uri) -> Unit, share: (Uri) -> Unit, open: (Uri) -> Unit, dismiss: () -> Unit) {
-    var list by remember { mutableStateOf<List<PublishedVideo>?>(null) }; val finishing = model.finishing
-    LaunchedEffect(model.recording.lastPublished, finishing.done) { list = withContext(Dispatchers.IO) { runCatching(videos).getOrDefault(emptyList()) } }
-    Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Column(Modifier.fillMaxSize().background(CamColors.Base).safeDrawingPadding()) {
-            Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                CamIconButton(stringResource(R.string.close_panel), CameraGlyph.CLOSE, action = dismiss)
-                Text(stringResource(R.string.video_library), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
+/** Plays one video. The phone's own player does the work, so everything that the phone can play is played. */
+@Composable internal fun VideoViewer(video: PublishedVideo, finishing: FinishingState, steadyOffered: Boolean, actions: GalleryActions, delete: () -> Unit, back: () -> Unit) {
+    var player by remember(video.uri) { mutableStateOf<VideoView?>(null) }; var playing by remember(video.uri) { mutableStateOf(false) }; var chrome by remember(video.uri) { mutableStateOf(true) }
+    var at by remember(video.uri) { mutableIntStateOf(0) }; var length by remember(video.uri) { mutableIntStateOf(0) }; var failed by remember(video.uri) { mutableStateOf(false) }; var asked by remember(video.uri) { mutableStateOf(false) }
+    BackHandler(onBack = back)
+    LaunchedEffect(player, playing) { while (playing) { player?.let { at = it.currentPosition }; delay(100) } }
+    // A film that runs is looked at, not operated.
+    LaunchedEffect(playing, chrome) { if (playing && chrome) { delay(2_500); chrome = false } }
+    fun toggle() { val view = player ?: return; if (view.isPlaying) { view.pause(); playing = false; chrome = true } else if (length > 0) { view.start(); playing = true } }
+    val seek = stringResource(R.string.video_position); val playLabel = stringResource(if (playing) R.string.video_pause else R.string.video_play)
+    Box(Modifier.fillMaxSize().background(CamColors.Void)) {
+        key(video.uri) { AndroidView({ context -> VideoView(context).apply {
+            setOnPreparedListener { length = it.duration.coerceAtLeast(1); seekTo(1) }; setOnCompletionListener { playing = false; chrome = true }; setOnErrorListener { _, _, _ -> failed = true; playing = false; true }
+            setVideoURI(video.uri); player = this } }, Modifier.align(Alignment.Center), onRelease = { it.stopPlayback() }) }
+        Box(Modifier.matchParentSize().clickable(remember { MutableInteractionSource() }, null) { chrome = !chrome })
+        if (failed) Text(stringResource(R.string.video_cannot_play), Modifier.align(Alignment.Center).padding(24.dp), color = CamColors.Secondary)
+        AnimatedVisibility(chrome, Modifier.align(Alignment.TopCenter), enter = fadeIn(), exit = fadeOut()) {
+            Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(CamColors.Void.copy(alpha = 0.75f), Color.Transparent))).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                CamIconButton(stringResource(R.string.gallery_grid), CameraGlyph.GRID, action = back)
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) { Text(stringResource(videoKind(video.finish)), fontWeight = FontWeight.SemiBold, fontSize = 15.sp); Text(clock(video.createdMillis), color = CamColors.Secondary, fontSize = 12.sp) }
+                Spacer(Modifier.width(48.dp))
             }
-            if (finishing.active != null) Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-                Text(finishingText(finishing.kind), fontSize = 14.sp); LinearProgressIndicator({ finishing.progress }, Modifier.fillMaxWidth().padding(vertical = 8.dp), color = CamColors.Gold, trackColor = CamColors.Muted)
-                Text(stringResource(R.string.video_progress, (finishing.progress * 100).roundToInt()), color = CamColors.Secondary, fontSize = 12.sp)
-            }
-            val items = list
-            if (items == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = CamColors.Ink) }
-            else if (items.isEmpty()) Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) { Text(stringResource(R.string.video_library_empty), color = CamColors.Secondary) }
-            else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val steadied = items.filter { it.finish == VideoFinish.STEADY }.mapNotNull { it.source }.toSet()
-                items(items, key = { it.uri.toString() }) { video -> VideoRow(video, video.finish == null && video.uri !in steadied && android.os.Build.VERSION.SDK_INT >= 29, video.uri == finishing.active, steady, share, open) }
-                item { Text(stringResource(R.string.video_library_note), Modifier.padding(8.dp), color = CamColors.Secondary, fontSize = 12.sp) }
+        }
+        if (!failed && (chrome || !playing)) CamIconButton(playLabel, if (playing) CameraGlyph.PAUSE else CameraGlyph.PLAY, Modifier.align(Alignment.Center).size(68.dp)) { toggle() }
+        AnimatedVisibility(chrome, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
+            Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, CamColors.Void.copy(alpha = 0.85f), CamColors.Void)))) {
+                if (length > 1) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                    Text(minutes(at), style = CamTelemetry.copy(fontSize = 12.sp)); Slider(at.toFloat().coerceAtMost(length.toFloat()), { at = it.toInt(); player?.seekTo(at) }, Modifier.weight(1f).semantics { contentDescription = seek }, valueRange = 0f..length.toFloat()); Text(minutes(length), style = CamTelemetry.copy(fontSize = 12.sp)) }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) {
+                    ViewerAction(stringResource(R.string.gallery_share), CameraGlyph.SHARE, Modifier.weight(1f)) { actions.share(video.uri) }
+                    if (finishing.active == video.uri) ViewerAction("${(finishing.progress * 100).roundToInt()}%", CameraGlyph.SPARK, Modifier.weight(1f), false, CamColors.Gold, finishing.progress, finishingText(finishing.kind)) {}
+                    else if (steadyOffered) ViewerAction(stringResource(if (asked) R.string.video_waiting else R.string.video_make_steady), CameraGlyph.SPARK, Modifier.weight(1f), !asked, CamColors.Gold) { asked = true; actions.steady(video.uri) }
+                    ViewerAction(stringResource(R.string.gallery_open_short), CameraGlyph.GALLERY, Modifier.weight(1f), spoken = stringResource(R.string.gallery_open)) { actions.open(video.uri) }
+                    ViewerAction(stringResource(R.string.gallery_delete), CameraGlyph.TRASH, Modifier.weight(1f), enabled = finishing.active != video.uri) { player?.pause(); playing = false; delete() }
+                }
             }
         }
     }
 }
-@Composable private fun VideoRow(video: PublishedVideo, steadyOffered: Boolean, active: Boolean, steady: (Uri) -> Unit, share: (Uri) -> Unit, open: (Uri) -> Unit) {
-    val context = LocalContext.current.applicationContext; var asked by remember(video.uri) { mutableStateOf(false) }
-    val image by produceState<Bitmap?>(null, video.uri) {
-        // One small decoder serves the whole list, so a busy one is asked again.
-        for (attempt in 0 until 6) { value = VideoThumbnail.load(context, video.uri); if (value != null) break; delay(400L + 200 * attempt) }
-    }
-    Row(Modifier.fillMaxWidth().background(CamColors.Container, RoundedCornerShape(CamMetrics.CardRadius)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        val kind = stringResource(when (video.finish) { VideoFinish.STEADY -> R.string.video_kind_steady; VideoFinish.TIME_LAPSE -> R.string.video_kind_lapse; VideoFinish.SLOW_MOTION -> R.string.video_kind_slow; else -> R.string.video_kind_recording })
-        Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { open(video.uri) }.heightIn(min = 72.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(72.dp).clip(RoundedCornerShape(12.dp)).background(CamColors.Muted), contentAlignment = Alignment.Center) {
-                image?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-            }
-            Column(Modifier.padding(start = 12.dp)) {
-                Text(kind, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                Text(DateUtils.formatDateTime(context, video.createdMillis, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_ALL), color = CamColors.Secondary, fontSize = 12.sp)
-            }
-        }
-        Column(horizontalAlignment = Alignment.End) {
-            if (steadyOffered) TextButton({ asked = true; steady(video.uri) }, enabled = !asked && !active) { Text(stringResource(if (asked && !active) R.string.video_waiting else R.string.video_make_steady)) }
-            TextButton({ share(video.uri) }) { Text(stringResource(R.string.gallery_share)) }
-        }
-    }
-}
+private fun minutes(millis: Int) = "%d:%02d".format(java.util.Locale.ROOT, millis / 60_000, millis / 1_000 % 60)

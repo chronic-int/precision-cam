@@ -32,7 +32,7 @@
     <string name="video_rate_value">%1$d fps</string>
     <string name="video_steady_label">Stabilization</string>
     <string name="video_steady_on">Stabilized</string>
-    <string name="video_steady_active">The phone steadies the video while it records. The picture is slightly tighter.</string>
+    <string name="video_steady_active">The phone steadies the video while it records, and Precision Cam evens out light and colour afterwards. The picture is slightly tighter.</string>
     <string name="video_steady_off">Stabilization is off.</string>
     <string name="video_bit_rate">Up to %1$s Mbit/s</string>
     <string name="video_sound_note">Sound is recorded only with the microphone on, and the choice is remembered. A warm phone records shorter videos.</string>

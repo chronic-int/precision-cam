@@ -14,7 +14,7 @@ data class FinishedFrame(/** Frames that are averaged, or the later one of the p
 
 object VideoFinishPolicy {
     /** Largest margin on each side that the app's own stabilisation may use. */
-    fun margin(choice: SteadyChoice): Double = when (choice) { SteadyChoice.OFF -> 0.0; SteadyChoice.NORMAL -> 0.09; SteadyChoice.STRONG -> 0.15 }
+    fun margin(choice: SteadyChoice): Double = when (choice) { SteadyChoice.OFF -> 0.0; SteadyChoice.NORMAL -> 0.11; SteadyChoice.STRONG -> 0.18 }
     /** A finished time-lapse lasts about half a minute, whatever was recorded. Short recordings stay slow enough to follow. */
     fun lapseSpeed(durationMillis: Long): Int = SPEEDS.firstOrNull { durationMillis / 1000.0 / it <= 32 } ?: SPEEDS.last()
     /** From here on only the frames that stand on their own are read, one per second, which makes an hour as quick as a few minutes. */
@@ -42,7 +42,11 @@ object VideoFinishPolicy {
     }
     /** How much slower a recording may be played. Fast recordings need no invented frames; for others doubling them is convincing, more is not. */
     fun slower(framesPerSecond: Double): Int = (if (framesPerSecond >= 90) framesPerSecond / 30 else framesPerSecond * 2 / 30).roundToInt().coerceIn(2, 8)
-    fun steady(times: LongArray): List<FinishedFrame> = times.indices.map { FinishedFrame(it..it, 1f, times[it] - times[0]) }
+    /** Every frame at its own time. With [smooth], one more is calculated in the middle of every gap that is too long for 60 a second. */
+    fun steady(times: LongArray, smooth: Boolean = false): List<FinishedFrame> = buildList(times.size * if (smooth) 2 else 1) { for (i in times.indices) {
+        // After a pause there is nothing that could lie in between.
+        if (smooth && i > 0 && times[i] - times[i - 1] in 25_000L..75_000L) add(FinishedFrame(i..i, 0.5f, (times[i] + times[i - 1]) / 2 - times[0]))
+        add(FinishedFrame(i..i, 1f, times[i] - times[0])) } }
     /** Frames per second of a recording, from the middle of all intervals, so that a pause or a slow start does not count. */
     fun rate(times: LongArray): Double { if (times.size < 2) return 30.0; val gaps = LongArray(times.size - 1) { times[it + 1] - times[it] }; gaps.sort(); return 1_000_000.0 / gaps[gaps.size / 2].coerceAtLeast(1) }
     /** Whether a recording is worth steadying at all. */

@@ -8,7 +8,8 @@ import kotlin.math.roundToInt
 
 /** What the viewfinder shows, in levels from 0 to 255 and shares from 0 to 1. */
 data class SceneReading(/** Brightness of a face, or null when nobody is seen. */ val face: Int?, val middle: Int, /** Brightness in the centre of the picture. */ val centre: Int,
-    val clipped: Double, /** How crisp the crispest edges are; blur of any kind lowers it. */ val crisp: Double, /** How much changed since the reading before. */ val change: Double)
+    val clipped: Double, /** How crisp the crispest edges are; blur of any kind lowers it. */ val crisp: Double, /** How much changed since the reading before. */ val change: Double,
+    /** Share of the picture in which there are edges: high for a landscape or a room, low for one thing before a plain ground. */ val spread: Double = 0.0)
 
 /**
  * Automatic exposure measures the whole picture, so a person before a window becomes a silhouette. This moves the phone's own exposure
@@ -44,9 +45,10 @@ class LightGovernor {
         else when {
             // Nobody there: a dark subject in the middle before something bright, or a picture that burns out.
             reading.centre < 42 && reading.clipped > 0.05 && now < 0.7 -> 0.35
-            reading.clipped > 0.32 && reading.centre > 130 && now > -0.7 -> -0.35
+            // White that burnt out stays white, while the finishing of a photo opens what is only dark. So a photo gives way earlier than a video.
+            reading.clipped > (if (reach.most < 1) 0.09 else 0.24) && reading.centre > (if (reach.most < 1) 62 else 120) && now > -0.95 -> -0.35
             now > 0 && (now > 0.7 || reading.centre > 80 || reading.clipped < 0.01) -> -min(now, 0.7)
-            now < 0 && reading.clipped < 0.10 -> min(-now, 0.35)
+            now < 0 && (reading.clipped < 0.03 || reading.centre < 45) -> min(-now, 0.35)
             else -> 0.0
         }
         if (wish == 0.0) return false
@@ -108,8 +110,37 @@ class SceneMeter(private val side: Int) {
         // The most contrasting third of all edges speaks for the lens. Without edges nothing can be said.
         fun upper(counts: IntArray): Double { var left = max(1, n / 3); var sum = 0.0; val of = left; for (v in 255 downTo 0) { val take = min(left, counts[v]); sum += take.toDouble() * v; left -= take; if (left == 0) break }; return sum / of }
         val crisp = if (n < side) 1.0 else upper(near) / upper(far)
+        // Sixty-four fields, each with or without edges.
+        var filled = 0; val field = side / 8
+        for (row in 0 until 8) for (column in 0 until 8) { var edges = 0
+            for (y in row * field until row * field + field step 2) for (x in column * field until column * field + field - 2 step 2) { val at = y * side + x; if (abs(light[at + 2] - light[at]) > 14) edges++ }
+            if (edges > field * field / 4 / 12) filled++ }
         val last = before; var change = 0.0; if (last != null) { val shift = light.average() - last.average(); for (i in light.indices step 5) change += abs(light[i] - last[i] - shift); change /= (light.size + 4) / 5 }
         before = light
-        return SceneReading(face, middle(all), middle(inner), (all.drop(248).sum()).toDouble() / light.size, crisp, if (last == null) 99.0 else change)
+        return SceneReading(face, middle(all), middle(inner), (all.drop(248).sum()).toDouble() / light.size, crisp, if (last == null) 99.0 else change, filled / 64.0)
     }
+}
+
+/**
+ * Evens out the light of the viewfinder from place to place: dark corners are opened and glaring ones held back, the way the finished
+ * photo will be. Gives one factor for each of [SIDE] x [SIDE] fields, which change slowly so that nothing flickers. Not thread safe.
+ */
+class ViewfinderBalance {
+    private var gains: FloatArray? = null
+    fun reset() { gains = null }
+    fun next(pixels: IntArray, side: Int): FloatArray {
+        require(side % SIDE == 0 && pixels.size == side * side); val field = side / SIDE; val sums = FloatArray(SIDE * SIDE)
+        for (i in pixels.indices) { val p = pixels[i]; sums[i / side / field * SIDE + i % side / field] += (((p shr 16 and 255) * 77 + (p shr 8 and 255) * 150 + (p and 255) * 29) shr 8).toFloat() }
+        val dark = sums.count { it / (field * field) < 60 }.toFloat() / sums.size
+        // Night should look like night: where nearly everything is dark, little is opened.
+        val strength = 1 - ((dark - 0.6f) / 0.35f).coerceIn(0f, 1f) * 0.7f; val before = this.gains
+        // Neighbours share their light and then their gain, so that no edge of a field shows.
+        fun shared(of: FloatArray) = FloatArray(of.size) { i -> val x = i % SIDE; val y = i / SIDE; var sum = 0f; var weight = 0f
+            for (b in max(0, y - 1)..min(SIDE - 1, y + 1)) for (a in max(0, x - 1)..min(SIDE - 1, x + 1)) { val w = if (a == x && b == y) 2f else 1f; sum += of[b * SIDE + a] * w; weight += w }; sum / weight }
+        val level = shared(sums); val gains = shared(FloatArray(level.size) { i -> val v = level[i] / (field * field)
+            if (v < MIDDLE) 1 + strength * MOST * (1 - v / MIDDLE) * min(1f, v / 10f) else 1 - ((v - 200) / 55f).coerceIn(0f, 1f) * 0.10f })
+        return FloatArray(gains.size) { i -> val gain = gains[i]
+            before?.let { it[i] + (gain - it[i]) * 0.35f } ?: gain }.also { this.gains = it }
+    }
+    companion object { const val SIDE = 16; private const val MIDDLE = 100f; /** The most that a dark field gains. */ const val MOST = 0.75f }
 }

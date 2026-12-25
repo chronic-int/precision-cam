@@ -7,6 +7,7 @@ data class FrameMeasurement(
     val timestampNanos: Long, val exposureNanos: Long?, val iso: Int?,
     val afState: Int?, val aeState: Int?, val afMode: Int?, val focusDistanceDiopters: Float?,
     /** Where focus is measured when that is less than the whole picture: a touched point or a face. */ val subject: com.precisioncam.core.camera.SubjectBox? = null,
+    /** Brightening after the sensor in percent, where the phone says so. */ val boost: Int? = null,
 )
 
 /** Bounded, memory-only observations. Exact timestamp + generation matching; never live capability evidence. */

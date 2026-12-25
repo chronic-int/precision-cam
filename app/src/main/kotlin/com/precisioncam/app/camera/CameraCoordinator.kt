@@ -30,6 +30,7 @@ import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
+import androidx.camera.core.MeteringPointFactory
 import androidx.camera.core.Preview
 import androidx.camera.core.TorchState
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
@@ -79,6 +80,7 @@ private val LIVE_VIDEO = setOf(CameraMode.VIDEO, CameraMode.PRO_VIDEO)
 private const val MIRROR_SELFIES = "mirror_selfies"
 private const val PROFILE = "profile"
 private const val KEEP_ORIGINALS = "keep_originals"
+private const val APERTURE = "aperture"
 private const val ENGINE_SPEED = "nanos_per_pixel_frame"
 /** The most that the engine enlarges by itself. */
 private const val MOST_ZOOM = 8f
@@ -91,6 +93,18 @@ private const val STILLS_MILLIS = 1_500L
 /** A picture larger than its photos lives from their number, so it may take a little longer. */
 private const val LARGER_MILLIS = 2_200L
 private const val LEAST_STILLS = 3
+/** Photos for a scene that is too bright for one of them, when nobody asked for the most. */
+private const val BRIGHT_STILLS = 3
+/** Part of the viewfinder that has to be burnt out before a darker photo is worth its time. */
+private const val BURNT = 0.035
+/** From here on it is worth it even to somebody who wants a single quick photo. */
+private const val MUCH_BURNT = 0.06
+/** Light of that darker photo. */
+private const val DARKER = 0.22
+/** Modes in which the app shortens the exposure for movement. */
+private val FROZEN = setOf(CameraMode.PHOTO, CameraMode.PORTRAIT)
+/** Modes whose viewfinder shows the light of the finished photo. */
+private val EVENED = setOf(CameraMode.PHOTO, CameraMode.PORTRAIT, CameraMode.HIGH_RESOLUTION)
 /** Bursts that may wait for their processing. Their photos are files, so they cost room and not memory. */
 private const val MOST_WAITING = 3
 /** Modes whose light and focus the app leaves alone: the photographer decides, or the parts have to match. */
@@ -172,6 +186,9 @@ data class CameraUiState(
     val finishing: FinishingState = FinishingState(),
     val processing: BurstProgress? = null, val exposures: Exposures? = null,
     val pro: ProSettings = ProSettings(),
+    /** Lens opening whose blur a portrait gets. */ val aperture: Float = 2.8f,
+    /** Something fast is in the picture and the exposure is short for it: its time in nanoseconds, or 0 when the phone chooses it. */ val freezing: Long? = null,
+    /** The whole view is in focus rather than one spot. */ val wide: Boolean = false,
     /** The camera was lost and the app is opening it again by itself. */ val reopening: Boolean = false,
     /** The shutter was pressed while the previous photo was still being stored. */ val queued: Boolean = false,
 ) {
@@ -248,7 +265,14 @@ class CameraCoordinator(context: Context) : CaptureSession {
     /** Exposure that the app adds by itself so that a person stays visible. The photographer's own setting always wins. */
     private val governor = LightGovernor()
     private val focusWatch = FocusWatch()
-    private val watch = ViewfinderWatch(handler, { view }, ::watching, { ui.thermal != ThermalState.NOMINAL || state.photo.busy || ui.processing != null }, ::scene)
+    private val guide = ShutterGuide()
+    private val distant = DistantFocus()
+    private val wideScene = WideScene()
+    /** Where this lens is sharp from close by to the horizon, in dioptres, when the phone knows its distances. */ private var hyperfocal: Float? = null
+    /** Part of the last viewfinder picture that was burnt out. */ private var burnt = 0.0
+    /** Exposure of the one photo that saves what is too bright for the others. */ private var shaded: ShutterGuide.Exposure? = null
+    private val watch = ViewfinderWatch(handler, { view }, ::watching, { ui.thermal != ThermalState.NOMINAL || state.photo.busy || ui.processing != null },
+        { state.mode == CameraMode.PHOTO && ui.shownMode in FROZEN }, { state.mode == CameraMode.PHOTO && ui.shownMode in EVENED && ui.profile != PhotoProfile.NATURAL && ui.thermal == ThermalState.NOMINAL }, ::moved, ::scene)
     private var opening = false
     private var openVersion = 0L
     private var controlVersion = 0L
@@ -277,7 +301,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
     }
     var ui by mutableStateOf(CameraUiState(mirrorSelfies = capturePreferences.getBoolean(MIRROR_SELFIES, false),
         profile = capturePreferences.getString(PROFILE, null)?.let { saved -> PhotoProfile.entries.firstOrNull { it.name == saved } } ?: PhotoProfile.PRECISION_ADAPTIVE,
-        keepOriginals = capturePreferences.getBoolean(KEEP_ORIGINALS, true)))
+        keepOriginals = capturePreferences.getBoolean(KEEP_ORIGINALS, true), aperture = capturePreferences.getFloat(APERTURE, 2.8f)))
         private set
     private var reopenings = 0
     /** Somebody else had the camera when this app could not open it. */ private var taken = false
@@ -466,7 +490,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
                     }
                     val subject = result.get(CaptureResult.CONTROL_AF_REGIONS)?.firstOrNull { it.meteringWeight > 0 && it.width > 0 && it.height > 0 }?.rect?.let { SubjectBox(it.left, it.top, it.right, it.bottom) }
                     frames.add(token, FrameMeasurement(timestamp, result.get(CaptureResult.SENSOR_EXPOSURE_TIME), result.get(CaptureResult.SENSOR_SENSITIVITY),
-                        result.get(CaptureResult.CONTROL_AF_STATE), result.get(CaptureResult.CONTROL_AE_STATE), result.get(CaptureResult.CONTROL_AF_MODE), result.get(CaptureResult.LENS_FOCUS_DISTANCE), subject))
+                        result.get(CaptureResult.CONTROL_AF_STATE), result.get(CaptureResult.CONTROL_AE_STATE), result.get(CaptureResult.CONTROL_AF_MODE), result.get(CaptureResult.LENS_FOCUS_DISTANCE), subject, if (android.os.Build.VERSION.SDK_INT >= 24) result.get(CaptureResult.CONTROL_POST_RAW_SENSITIVITY_BOOST) else null))
                     val intent = request.get(CaptureRequest.CONTROL_CAPTURE_INTENT)
                     if (previewSource && (intent == CaptureRequest.CONTROL_CAPTURE_INTENT_PREVIEW || intent == CaptureRequest.CONTROL_CAPTURE_INTENT_VIDEO_RECORD)) responsiveness.previewResult(token, timestamp)
                 }
@@ -483,6 +507,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
             if (stream != null && video.ui.fast != null) previewBuilder.setResolutionSelector(ResolutionSelector.Builder().build())
             if (stream?.steadiness == Steadiness.VIEWFINDER) previewBuilder.setPreviewStabilizationEnabled(true)
             val facts = Camera2CameraInfo.from(cameraInfo)
+            hyperfocal = facts.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_HYPERFOCAL_DISTANCE)?.takeIf { it > 0 && selectedDescription.professional.afOff && selectedDescription.professional.focusCalibration != FocusCalibration.UNKNOWN }
             if ((facts.getCameraCharacteristic(CameraCharacteristics.STATISTICS_INFO_AVAILABLE_FACE_DETECT_MODES) ?: intArrayOf()).contains(CameraMetadata.STATISTICS_FACE_DETECT_MODE_SIMPLE) &&
                 // A front camera often has a fixed lens, but its light can follow a face all the same.
                 maxOf(facts.getCameraCharacteristic(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0, facts.getCameraCharacteristic(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0) > 0)
@@ -745,7 +770,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         cameraObserver?.let { boundCamera?.cameraInfo?.cameraState?.removeObserver(it) }; cameraObserver = null
         torchObserver?.let { boundCamera?.cameraInfo?.torchState?.removeObserver(it) }; torchObserver = null
         follower.reset(); followed = null; touchedUntil = 0
-        watch.stop(); governor.reset(); focusWatch.reset()
+        watch.stop(); governor.reset(); focusWatch.reset(); guide.reset(); distant.reset(); wideScene.reset(); shaded = null; burnt = 0.0; ui = ui.copy(freezing = null, wide = false)
         val oldPreview = preview; val oldCapture = imageCapture; val oldVideo = video.useCase
         preview = null; imageCapture = null; boundCamera = null
         val oldSession = fastSession; fastSession = null; sweeping = false
@@ -837,7 +862,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
             }
             CameraMode.DOCUMENT -> return takePhoto(Finish(PhotoLook.DOCUMENT, "document", document = true))
             CameraMode.RAW_DNG -> return sensorRaw()
-            CameraMode.PORTRAIT -> return takePhoto(Finish(PhotoLook.PORTRAIT, "portrait", portrait = true))
+            CameraMode.PORTRAIT -> return takePhoto(Finish(PhotoLook.PORTRAIT, "portrait", portrait = true, blur = PortraitRows.strength(ui.aperture)))
             CameraMode.PRO_PHOTO -> {
                 ui.activeResolution?.let { return sensorPhoto(it) }
                 return takePhoto(if (improved == null) null else Finish(PhotoLook.PRO))
@@ -845,7 +870,9 @@ class CameraCoordinator(context: Context) : CaptureSession {
             else -> Unit
         }
         // The running viewfinder takes the photos at once. Closing it for a session of the engine's own would cost seconds, and the moment with them.
-        if (quiet && ui.scene == CameraMode.PHOTO && PhotoWorkers.burst.availablePermits() > 0 && liveWaiting < MOST_WAITING) liveOption()?.let { option -> stillWork(option)?.takeIf(::live)?.let { return liveBurst(it) } }
+        if (quiet && ui.scene == CameraMode.PHOTO && PhotoWorkers.burst.availablePermits() > 0 && liveWaiting < MOST_WAITING) liveOption()?.let { option -> stillWork(option, most = if (ui.profile == PhotoProfile.MAXIMUM_QUALITY || option.route == SensorRoute.MERGED) MOST_STILLS else BRIGHT_STILLS)?.takeIf(::live)?.let { return liveBurst(it) } }
+        // Closing the viewfinder takes longer than somebody needs to run out of the picture.
+        if (ui.freezing != null && ui.activeResolution == null) return takePhoto(improved)
         ui.activeResolution?.let { option ->
             if (option.route == SensorRoute.STANDARD || option.route == SensorRoute.MAXIMUM_SENSOR) {
                 if (burst && ui.profile == PhotoProfile.MAXIMUM_QUALITY && option.route == SensorRoute.STANDARD && option.size.pixels <= JpegCapturePolicy.MAX_PIXELS) stillWork(option)?.let { return sensorStills(it) }
@@ -873,9 +900,9 @@ class CameraCoordinator(context: Context) : CaptureSession {
         val size: PhotoDimensions get() = area?.let { PhotoDimensions(it.outputWidth, it.outputHeight) } ?: plan.size
     }
     /** Finished photos of the full size, merged at that size or, for a MERGED option, at a larger one. Each may take a second, so they are few. */
-    private fun stillWork(option: ResolutionOption, look: PhotoLook = PhotoLook.MERGED, tag: String = if (option.route == SensorRoute.MERGED) "merged" else "burst"): BurstWork? {
+    private fun stillWork(option: ResolutionOption, look: PhotoLook = PhotoLook.MERGED, tag: String = if (option.route == SensorRoute.MERGED) "merged" else "burst", most: Int = MOST_STILLS): BurstWork? {
         val source = PhotoDimensions(option.source.width and 1.inv(), option.source.height and 1.inv()); val larger = option.route == SensorRoute.MERGED
-        val plan = BurstPlanner.plan(engineDevice(), PhotoProfile.MAXIMUM_QUALITY, listOf(source), most = MOST_STILLS, budget = 12_000) ?: return null
+        val plan = BurstPlanner.plan(engineDevice(), PhotoProfile.MAXIMUM_QUALITY, listOf(source), most = most, budget = 12_000) ?: return null
         return BurstWork(plan, look, tag, if (larger) Reconstruction(0, 0, source.width, source.height, option.size.width, option.size.height) else null, ui.zoom, option)
     }
     /** For phones whose uncompressed frames are smaller than their ordinary photo, which would otherwise never merge anything. */
@@ -1023,7 +1050,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
     /** What a burst through the viewfinder's session makes: the chosen computed size, or a cleaner photo of the ordinary one. */
     private fun liveOption(): ResolutionOption? {
         val ordinary = ui.photoDimensions ?: return null; val chosen = ui.activeResolution
-        if (chosen == null) return ResolutionOption(ordinary, SensorRoute.STANDARD, stills = true).takeIf { ui.profile == PhotoProfile.MAXIMUM_QUALITY && ownZoom() == 1f && ordinary.pixels <= JpegCapturePolicy.MAX_PIXELS }
+        if (chosen == null) return ResolutionOption(ordinary, SensorRoute.STANDARD, stills = true).takeIf { (ui.profile == PhotoProfile.MAXIMUM_QUALITY || ui.profile == PhotoProfile.PRECISION_ADAPTIVE && burnt > MUCH_BURNT && ui.freezing == null) && ownZoom() == 1f && ordinary.pixels <= JpegCapturePolicy.MAX_PIXELS }
         if (chosen.route != SensorRoute.MERGED || ordinary.pixels * 10 < chosen.source.pixels * 9) return null
         val shape = chosen.size.width.toDouble() / chosen.size.height / (ordinary.width.toDouble() / ordinary.height)
         return if (shape in 0.99..1.01) chosen.copy(source = ordinary, stills = true) else null
@@ -1055,6 +1082,23 @@ class CameraCoordinator(context: Context) : CaptureSession {
         return taken.sortedBy { it.timestamp }
     }
     private fun described(token: SessionGeneration, still: Still) = frames.exact(token, still.timestamp).let { SensorMetadata(it?.exposureNanos, it?.iso, null, null, System.currentTimeMillis()) }
+    /** One more photo with much less light, which still shows the sky or the street before a window. Null when this phone cannot take one now. */
+    private suspend fun darker(capture: ImageCapture, camera: Camera, token: SessionGeneration, file: java.io.File, like: Still, started: Long): Still? {
+        if (burnt < BURNT || guide.exposure != null || guide.hurrying || !usable(token)) return null
+        suspend fun <T> done(future: ListenableFuture<T>?): Boolean { if (future == null) return false; val end = CompletableDeferred<Boolean>(); future.addListener({ end.complete(runCatching { future.get() }.isSuccess) }, main); return withTimeoutOrNull(900) { end.await() } == true }
+        val facts = description?.professional; val range = facts?.manualExposure?.takeIf { facts.aeOff }; val frame = frames.exact(token, like.timestamp) ?: frames.latest(token); val iso = frame?.iso; val nanos = frame?.exposureNanos
+        val ready = if (range != null && iso != null && nanos != null) {
+            val light = iso.toDouble() * nanos * (frame.boost ?: 100) / 100 * DARKER; val least = (iso * DARKER).toInt().coerceIn(range.minIso, range.maxIso)
+            // Less sensitivity first: a much shorter time would show the flicker of lamps as bands.
+            shaded = ShutterGuide.Exposure(least, (light / least).toLong().coerceIn(range.minExposureNanos, range.maxExposureNanos)); done(applyRequest(camera))
+        } else {
+            val light = ui.capabilities?.controls?.exposureCompensation?.availableFor(token); val step = light?.let { it.step.numerator.toDouble() / it.step.denominator } ?: return null
+            val index = Math.round(-2 / step).toInt().coerceAtLeast(light.minIndex); if (index * step > -1.2) return null
+            holding = false; applyRequest(camera); done(camera.cameraControl.setExposureCompensationIndex(index))
+        }
+        try { return if (ready && usable(token)) exposures(capture, token, listOf(file), started).firstOrNull() else null }
+        finally { val manual = shaded != null; shaded = null; if (!manual && usable(token)) camera.cameraControl.setExposureCompensationIndex(if (ui.ev != 0) ui.ev else governor.index) }
+    }
     /** The photos of one merged picture, taken by the viewfinder's own session with one exposure and one white balance. */
     private fun liveBurst(work: BurstWork): Boolean {
         val token = state.generation ?: return false; val capture = imageCapture ?: return false; val camera = boundCamera ?: return false; val id = ui.selected ?: return false
@@ -1064,15 +1108,16 @@ class CameraCoordinator(context: Context) : CaptureSession {
         val megapixels = Math.round(work.size.pixels / 1_000_000.0).toInt(); val instead = Finish()
         ui = ui.copy(captureInFlight = true, exposures = Exposures(0, plan.frames))
         scope.launch {
-            val files = List(plan.frames) { java.io.File.createTempFile("still", ".jpg", app.cacheDir) }; var stills = emptyList<Still>()
+            val files = List(plan.frames) { java.io.File.createTempFile("still", ".jpg", app.cacheDir) }; var stills = emptyList<Still>(); val shade = java.io.File.createTempFile("shade", ".jpg", app.cacheDir); var dark: Still? = null
             try {
                 sharpen(token); ui = ui.copy(captureInFlight = true)
                 val flash = capture.flashMode; holding = true
-                try { applyRequest(camera); capture.flashMode = ImageCapture.FLASH_MODE_OFF; if (usable(token)) stills = exposures(capture, token, files, started, if (work.size.pixels > plan.size.pixels) LARGER_MILLIS else STILLS_MILLIS) { done -> ui = ui.copy(exposures = ui.exposures?.copy(done = done)) } }
+                try { applyRequest(camera); capture.flashMode = ImageCapture.FLASH_MODE_OFF; if (usable(token)) stills = exposures(capture, token, files, started, if (work.size.pixels > plan.size.pixels) LARGER_MILLIS else STILLS_MILLIS) { done -> ui = ui.copy(exposures = ui.exposures?.copy(done = done)) }
+                    if (stills.size > 1) dark = darker(capture, camera, token, shade, stills.first(), started) }
                 finally { holding = false; capture.flashMode = flash; if (usable(token)) applyRequest(camera) }
             } finally { memoryPermit.release(); ui = ui.copy(captureInFlight = false, exposures = null) }
-            files.filterNot { file -> stills.any { it.file == file } }.forEach { it.delete() }
-            if (stills.isEmpty()) { notLive += id; ordinaryInstead(instead); return@launch }
+            files.filterNot { file -> stills.any { it.file == file } }.forEach { it.delete() }; val darkest = dark; if (darkest == null) shade.delete()
+            if (stills.isEmpty()) { shade.delete(); notLive += id; ordinaryInstead(instead); return@launch }
             // Another size than promised cannot be merged as planned; the photos themselves are still good.
             if (stills.any { it.width != plan.size.width && it.width and 1.inv() != plan.size.width }) notLive += id
             liveWaiting++; ui = ui.copy(processing = ui.processing ?: BurstProgress(stills.size, megapixels))
@@ -1088,8 +1133,8 @@ class CameraCoordinator(context: Context) : CaptureSession {
                 val result = try {
                     main.execute { ui = ui.copy(processing = BurstProgress(stills.size, megapixels)) }
                     val pictures = stills.mapTo(mutableListOf()) { still -> improver.frame(still.file).also { check(it.width == plan.size.width && it.height == plan.size.height) { "Unexpected photo size" } } }
-                    finishBurst(work, SensorBurst(pictures, stills.first().rotation, metadata), mirrored, original, stills.first().atMillis to stills.maxOf { it.atMillis })
-                } catch (_: Exception) { null } catch (_: OutOfMemoryError) { null } finally { stills.forEach { it.file.delete() } }
+                    finishBurst(work, SensorBurst(pictures, stills.first().rotation, metadata), mirrored, original, stills.first().atMillis to stills.maxOf { it.atMillis }, if (darkest == null) null else ({ improver.frame(darkest.file) }))
+                } catch (_: Exception) { null } catch (_: OutOfMemoryError) { null } finally { stills.forEach { it.file.delete() }; shade.delete() }
                 val before = published(original); val after = published(result)
                 if (!keep && before != null && after != null && after != before) runCatching { app.contentResolver.delete(before, null, null) }
                 main.execute {
@@ -1175,7 +1220,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
     /** The last merge stood still for a recording, so its duration says nothing about the engine. */
     @Volatile private var waited = false
     /** [stored] is an untouched photo of the same moment that is already safe. */
-    private fun finishBurst(work: BurstWork, burst: SensorBurst, mirrored: Boolean, stored: PhotoWriteResult? = null, times: Pair<Long, Long>? = null): PhotoWriteResult? {
+    private fun finishBurst(work: BurstWork, burst: SensorBurst, mirrored: Boolean, stored: PhotoWriteResult? = null, times: Pair<Long, Long>? = null, dark: (() -> YuvFrame)? = null): PhotoWriteResult? {
         val plan = work.plan
         fun shown(value: Float) = main.execute { ui = ui.copy(processing = ui.processing?.copy(progress = value)) }
         waited = false
@@ -1185,6 +1230,8 @@ class CameraCoordinator(context: Context) : CaptureSession {
             val stored = capturePreferences.getFloat(ENGINE_SPEED, 200f).toDouble()
             capturePreferences.edit { putFloat(ENGINE_SPEED, BurstPlanner.learned(stored, report.millis * 1_000_000.0 / (plan.size.pixels * report.frames)).toFloat()) }
         }
+        // What burnt out in every photo of the burst comes from the darker one. Without it the picture is only less good.
+        if (dark != null) runCatching { val bright = checkNotNull(merged.original); val shade = dark(); HighlightRows.of(checkNotNull(merged.picture), bright, shade)?.let { merged.picture = it } }
         shown(0.5f)
         // The untouched photo is safe before the longer finishing starts.
         fun saveOriginal() = repository.save(BurstImages.withMetadata(BurstImages.jpeg(checkNotNull(merged.original)), burst.metadata, app.cacheDir), burst.rotation, mirrored = mirrored, tag = "single")
@@ -1437,9 +1484,10 @@ class CameraCoordinator(context: Context) : CaptureSession {
         if (session != state.mode) { if (!send(CameraEvent.ModeRequested(session))) return }
         else if (reopen && !send(CameraEvent.SessionInvalidated(if (lens != ui.selected) InvalidationReason.CAMERA_SWITCH else InvalidationReason.CONFIGURATION_CHANGED))) return
         beforeMacro = if (mode == CameraMode.MACRO) beforeMacro ?: ui.selected else null
+        thaw(); distant.reset(); wideScene.reset(); ui = ui.copy(wide = false)
         val manual = before == CameraMode.PRO_PHOTO || before == CameraMode.PRO_VIDEO; val near = before == CameraMode.MACRO
         ui = if (session == CameraMode.PHOTO) ui.copy(scene = mode, selected = lens, pro = ProSettings(), queued = false, largest = null) else ui.copy(videoScene = mode, selected = lens, pro = ProSettings(), queued = false)
-        if (manual) updatePro(ProSettings())
+        if (manual) updatePro(ProSettings()) else if (state.preview == PreviewLifecycle.ACTIVE) boundCamera?.let(::applyRequest)
         if (mode == CameraMode.MACRO) approach() else if (near && ui.zoom > 1f && state.preview == PreviewLifecycle.ACTIVE) setZoom(1f)
         maybeOpen()
     }
@@ -1475,20 +1523,47 @@ class CameraCoordinator(context: Context) : CaptureSession {
     }
     private fun watching() = !disposed && foreground && state.preview == PreviewLifecycle.ACTIVE && !ui.captureInFlight && !state.photo.busy && !ui.controlsBusy && ui.countdown == null && !sweeping && !state.thermalBlocked &&
         SystemClock.elapsedRealtime() >= touchedUntil && ui.shownMode !in UNWATCHED
+    fun selectAperture(value: Float) { if (value !in PortraitRows.APERTURES) return; capturePreferences.edit { putFloat(APERTURE, value) }; ui = ui.copy(aperture = value) }
+    /** The phone decides about the exposure again. */
+    private fun thaw() {
+        val hurried = guide.hurrying; if (guide.exposure == null && !hurried) return
+        guide.reset(); ui = ui.copy(freezing = null); val camera = boundCamera ?: return
+        if (state.preview == PreviewLifecycle.ACTIVE) { applyRequest(camera); if (hurried && ui.ev == 0) camera.cameraControl.setExposureCompensationIndex(governor.index) }
+    }
+    /** How fast things move, and how bright the picture is. */
+    private fun moved(speed: SceneSpeed?, level: Int) {
+        val token = state.generation ?: return; val camera = boundCamera ?: return
+        if (!usable(token) || !watching()) return
+        if (state.mode != CameraMode.PHOTO || ui.shownMode !in FROZEN || ui.flash == FlashSetting.ON || ui.torchOn || ui.ev != 0) { thaw(); return }
+        val now = SystemClock.elapsedRealtime(); val facts = description?.professional; val frame = frames.latest(token); val range = facts?.manualExposure?.takeIf { facts.aeOff }
+        // An exposure that this app asked for itself says nothing about what the phone would choose.
+        val own = frame?.takeIf { (it.aeState ?: 0) != 0 }?.let { of -> of.iso?.let { iso -> of.exposureNanos?.let { ShutterGuide.Exposure(iso * (of.boost ?: 100) / 100, it) } } }
+        if (range != null) { if (guide.next(speed, own, level, range, now)) { ui = ui.copy(freezing = guide.exposure?.nanos); applyRequest(camera) } }
+        else if (guide.hurry(speed, frame?.exposureNanos, now)) {
+            ui = ui.copy(freezing = if (guide.hurrying) 0L else null); applyRequest(camera)
+            // A picture that is asked to be darker is exposed for a shorter time; the finishing opens it again.
+            val light = ui.capabilities?.controls?.exposureCompensation?.availableFor(token) ?: return
+            camera.cameraControl.setExposureCompensationIndex(if (guide.hurrying) Math.round(-1.0 * light.step.denominator / light.step.numerator).toInt().coerceAtLeast(light.minIndex) else governor.index)
+        }
+    }
     /** What the viewfinder shows now. [head] is the middle of a face as shares of the picture. */
     private fun scene(reading: SceneReading, head: FloatArray?) {
         val token = state.generation ?: return; val camera = boundCamera ?: return
         if (!usable(token) || !watching()) return
         val now = SystemClock.elapsedRealtime(); val controls = ui.capabilities?.controls
-        val light = controls?.exposureCompensation?.availableFor(token)
-        if (light != null && ui.ev == 0 && ui.pro.iso == null && !ui.torchOn) {
+        val light = controls?.exposureCompensation?.availableFor(token); burnt = reading.clipped
+        if (light != null && guide.exposure == null && !guide.hurrying && ui.ev == 0 && ui.pro.iso == null && !ui.torchOn) {
             val reach = LightGovernor.Reach(light.minIndex, light.maxIndex, light.step.numerator.toDouble() / light.step.denominator,
                 if (state.mode == CameraMode.VIDEO) LightGovernor.VIDEO else LightGovernor.PHOTO, if (state.mode == CameraMode.VIDEO) LightGovernor.TARGET else LightGovernor.PHOTO_TARGET)
             if (governor.next(reading, reach, now)) camera.cameraControl.setExposureCompensationIndex(governor.index)
         }
         if (controls?.focus?.availableFor(token)?.supportsTapAf == true && ui.pro.focusDiopters == null) {
-            val phase = frames.newest(token)?.let { FocusPhase.of(it.afMode, it.afState) } ?: FocusPhase.SETTLED
-            if (focusWatch.next(reading, phase, state.video.busy, now)) search(camera, head)
+            val frame = frames.newest(token); val phase = frame?.let { FocusPhase.of(it.afMode, it.afState) } ?: FocusPhase.SETTLED; val person = head != null || followed != null
+            if (state.mode == CameraMode.PHOTO && ui.shownMode in EVENED) {
+                val wider = wideScene.next(reading, person, now); val further = distant.next(reading, phase, frame?.focusDistanceDiopters, hyperfocal, person, now)
+                if (wider || further) { ui = ui.copy(wide = wideScene.wide || distant.diopters != null); applyRequest(camera); if (further) focusWatch.reset() else if (wideScene.wide && distant.diopters == null) search(camera, null) }
+            }
+            if (distant.diopters == null && focusWatch.next(reading, phase, state.video.busy, now)) search(camera, head)
         }
     }
     /** One new search of the lens, on the face if there is one. The phone goes on by itself afterwards. */
@@ -1500,7 +1575,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         val fit = minOf(view.width / wide, view.height / high)
         // Only an upright phone shows the texture as it lies; otherwise the centre has to do.
         val u = if (head != null && rotation() == Surface.ROTATION_0) head[0] else 0.5f; val v = if (head != null && rotation() == Surface.ROTATION_0) head[1] else 0.5f
-        val point = view.meteringPointFactory.createPoint(view.width / 2f + (u - 0.5f) * wide * fit, view.height / 2f + (v - 0.5f) * high * fit)
+        val point = view.meteringPointFactory.createPoint(view.width / 2f + (u - 0.5f) * wide * fit, view.height / 2f + (v - 0.5f) * high * fit, if (wideScene.wide && head == null) 0.8f else MeteringPointFactory.getDefaultPointSize())
         val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF).setAutoCancelDuration(2, TimeUnit.SECONDS).build()
         if (camera.cameraInfo.isFocusMeteringSupported(action)) camera.cameraControl.startFocusAndMetering(action)
     }
@@ -1516,6 +1591,17 @@ class CameraCoordinator(context: Context) : CaptureSession {
                 setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, iso.coerceIn(range.minIso, range.maxIso))
                 setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, exposure.coerceIn(range.minExposureNanos, range.maxExposureNanos))
             }
+            val short = shaded ?: guide.exposure
+            if ((iso == null || exposure == null) && short != null && range != null && facts.aeOff) {
+                setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
+                setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, short.iso.coerceIn(range.minIso, range.maxIso))
+                setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, short.nanos.coerceIn(range.minExposureNanos, range.maxExposureNanos))
+            } else if (guide.hurrying) {
+                // Without a say in the exposure itself: the mode for sports where the phone has one, and never fewer than its even frames per second.
+                val info = Camera2CameraInfo.from(camera.cameraInfo); val scenes = info.getCameraCharacteristic(CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES) ?: intArrayOf()
+                listOf(CameraMetadata.CONTROL_SCENE_MODE_SPORTS, CameraMetadata.CONTROL_SCENE_MODE_ACTION).firstOrNull { it in scenes }?.let { setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_USE_SCENE_MODE); setCaptureRequestOption(CaptureRequest.CONTROL_SCENE_MODE, it) }
+                info.getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)?.filter { it.lower == it.upper && it.upper in 24..30 }?.maxByOrNull { it.upper }?.let { setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
+            }
             if (sweeping || holding) {
                 if (facts.aeLock) setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, true)
                 if (facts.awbLock) setCaptureRequestOption(CaptureRequest.CONTROL_AWB_LOCK, true)
@@ -1523,6 +1609,16 @@ class CameraCoordinator(context: Context) : CaptureSession {
             if (wanted.focusDiopters != null && facts.afOff) {
                 setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
                 setCaptureRequestOption(CaptureRequest.LENS_FOCUS_DISTANCE, wanted.focusDiopters.coerceIn(0f, facts.maximumFocusDiopters?.toFloat() ?: 0f))
+            }
+            val far = distant.diopters
+            if (wanted.focusDiopters == null && far != null && facts.afOff) {
+                setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+                setCaptureRequestOption(CaptureRequest.LENS_FOCUS_DISTANCE, far.coerceIn(0f, facts.maximumFocusDiopters?.toFloat() ?: 0f))
+            } else if (wanted.focusDiopters == null && wideScene.wide && followed == null) runCatching {
+                val info = Camera2CameraInfo.from(camera.cameraInfo); val whole = info.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
+                // The phone measures its focus over nearly everything instead of the spot in the middle.
+                if (whole != null && (info.getCameraCharacteristic(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0) > 0) { val x = whole.width() / 12; val y = whole.height() / 12
+                    setCaptureRequestOption(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(MeteringRectangle(x, y, whole.width() - 2 * x, whole.height() - 2 * y, MeteringRectangle.METERING_WEIGHT_MAX - 1))) }
             }
             followed?.let { face ->
                 val region = arrayOf(MeteringRectangle(face.left.coerceAtLeast(0), face.top.coerceAtLeast(0), face.width, face.height, MeteringRectangle.METERING_WEIGHT_MAX - 1))
@@ -1591,16 +1687,18 @@ class CameraCoordinator(context: Context) : CaptureSession {
     }
     /** What the mode promised happens now, after the recording is safe in the gallery. */
     private fun finishRecording(uri: Uri) {
-        val choice = ui.recording.steady
+        val phone = (ui.recording.stream?.steadiness ?: Steadiness.NONE) != Steadiness.NONE; val smooth = ui.recording.rate == FrameRate.SMOOTH && ui.recording.stream?.rate != RateRange(60, 60)
+        // What the phone steadied itself is not cropped again. Its light and colours still need to be evened out.
+        val choice = if (ui.recording.steady == SteadyChoice.NORMAL && phone) SteadyChoice.OFF else ui.recording.steady
         val kind = when (ui.videoScene) {
             CameraMode.TIME_LAPSE -> VideoFinish.TIME_LAPSE; CameraMode.SLOW_MOTION -> VideoFinish.SLOW_MOTION; CameraMode.PANORAMA -> VideoFinish.PANORAMA
-            else -> if (choice == SteadyChoice.STRONG || choice == SteadyChoice.NORMAL && (ui.recording.stream?.steadiness ?: Steadiness.NONE) == Steadiness.NONE) VideoFinish.STEADY else return
+            else -> if (ui.recording.steady != SteadyChoice.OFF || smooth) VideoFinish.STEADY else return
         }
         val angle = Math.toDegrees(2 * kotlin.math.atan(kotlin.math.tan(Math.toRadians((description ?: known.firstOrNull { it.capabilities.cameraId == ui.selected })?.viewAngle ?: 65.0) / 2) / ui.zoom.coerceAtLeast(0.3f)))
-        finishing.add(FinishJob(uri, kind, choice, angle, removeSource = kind == VideoFinish.TIME_LAPSE || kind == VideoFinish.PANORAMA || !ui.keepOriginals))
+        finishing.add(FinishJob(uri, kind, choice, angle, removeSource = kind == VideoFinish.TIME_LAPSE || kind == VideoFinish.PANORAMA || !ui.keepOriginals, smooth = smooth && kind == VideoFinish.STEADY))
     }
     /** Steadies a stored video again or for the first time. It always becomes a new video. */
-    fun steadyVideo(uri: Uri) = finishing.add(FinishJob(uri, VideoFinish.STEADY, SteadyChoice.STRONG))
+    fun steadyVideo(uri: Uri) = finishing.add(FinishJob(uri, VideoFinish.STEADY, SteadyChoice.STRONG, smooth = ui.recording.rate == FrameRate.SMOOTH))
     /** Reads the app's own journal and gallery rows; call it off the main thread. */
     fun publishedVideos(): List<PublishedVideo> = video.published()
     fun retryVideo(token: String) { if (!state.video.busy && !state.photo.busy && !ui.ioBusy) video.retry(token) }
@@ -1654,7 +1752,8 @@ class CameraCoordinator(context: Context) : CaptureSession {
         if (!camera.cameraInfo.isFocusMeteringSupported(action)) return false
         // The request for a face would otherwise outrank the touched point.
         touchedUntil = if (hold) Long.MAX_VALUE else SystemClock.elapsedRealtime() + TOUCH_SECONDS * 1_000
-        follower.reset(); if (followed != null) { followed = null; applyRequest(camera) }
+        val held = followed != null || distant.diopters != null || wideScene.wide; follower.reset(); followed = null; distant.reset(); wideScene.reset(); ui = ui.copy(wide = false)
+        thaw(); if (held) applyRequest(camera)
         // What was added for a face must not brighten the point that is measured now.
         if (descriptor.supportsTapAe) { if (governor.index != 0 && ui.ev == 0) camera.cameraControl.setExposureCompensationIndex(0); governor.reset() }
         focusWatch.reset()

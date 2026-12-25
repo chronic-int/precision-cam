@@ -424,6 +424,7 @@ private fun modeNote(mode: CameraMode) = when (mode) {
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     model.recording.rates.forEach { rate -> FilterChip(rate == model.recording.rate, { controller.selectFrameRate(rate) }, enabled = enabled, label = { Text(stringResource(R.string.video_rate_value, rate.fps)) }) }
                 }
+                if (model.recording.smoothMade) Text(stringResource(R.string.video_rate_made), style = MaterialTheme.typography.bodySmall, color = CamColors.Secondary)
             }
             Text(stringResource(R.string.video_steady_label), style = MaterialTheme.typography.titleMedium)
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

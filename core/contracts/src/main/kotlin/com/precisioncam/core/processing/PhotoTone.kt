@@ -31,15 +31,14 @@ class Overview(val width: Int, val height: Int, val luma: FloatArray, val blue: 
  */
 class PhotoTone(private val picture: Overview, look: PhotoLook, noise: Float) {
     private val slope = FloatArray(picture.luma.size); private val offset = FloatArray(picture.luma.size)
-    /** Maps a base level, in quarter steps, to the new one. */
-    private val curve = FloatArray(1025)
-    private val detailGain = FloatArray(1025)
+    /** Maps a base level to the new one, and to the strength of the texture on it. So finely divided that nothing has to be calculated in between. */
+    private val levels: FloatArray; private val details: FloatArray
     val black: Int; val white: Int; val shadowLift: Double; val highlightCut: Double
     /** Colour offsets at full brightness; they shrink with the pixel's own light, as a change of illuminant does. */
     val blueShift: Float; val redShift: Float
 
     init {
-        guided()
+        guided(); val curve = FloatArray(1025); val detailGain = FloatArray(1025)
         val sorted = picture.luma.copyOf().apply { sort() }
         fun percentile(share: Double) = sorted[((sorted.size - 1) * share).toInt()] / 255.0
         val median = percentile(0.5); val dark = sorted.count { it < 60 } / sorted.size.toDouble(); val bright = sorted.count { it > 225 } / sorted.size.toDouble()
@@ -47,7 +46,7 @@ class PhotoTone(private val picture: Overview, look: PhotoLook, noise: Float) {
         // Opening shadows also opens their noise, so a noisy picture gets less of it.
         // Against a bright window the middle of the picture says nothing about its shadows; only their share does.
         val against = ((dark - 0.06) / 0.2).coerceIn(0.0, 1.0) * ((median - 0.2) / 0.15).coerceIn(0.0, 1.0)
-        shadowLift = ((((0.42 - median) / 0.3).coerceIn(0.0, 1.0) * 0.75 + (dark - 0.15).coerceIn(0.0, 0.5) * 0.7 + against * 0.45) * light / (1 + noise / 3) + look.shadows * 0.8).coerceIn(-0.8, 1.6)
+        shadowLift = ((((0.42 - median) / 0.3).coerceIn(0.0, 1.0) * 0.75 + (dark - 0.15).coerceIn(0.0, 0.5) * 0.9 + against * 0.75) * light / (1 + noise / 3) + look.shadows * 0.8).coerceIn(-0.8, 1.6)
         // What is already clipped holds nothing to bring back, and must not darken the rest of the picture.
         val recoverable = sorted.count { it > 225 && it < 250 } / sorted.size.toDouble()
         highlightCut = ((recoverable - 0.02).coerceIn(0.0, 0.3) * 1.6 * light - look.highlights * 0.6).coerceIn(-0.6, 0.6)
@@ -79,6 +78,8 @@ class PhotoTone(private val picture: Overview, look: PhotoLook, noise: Float) {
             val local = (curve[to] - curve[from]) / ((to - from) / 1024f * 255f); val lifted = if (i < 32) 1f else (curve[i] / (i / 1024f * 255f))
             detailGain[i] = (0.5f * local + 0.5f * lifted).coerceIn(0.7f, 1.5f)
         }
+        fun fine(table: FloatArray) = FloatArray(FINE + 1) { val i = min(1023, it / 4); table[i] + (table[i + 1] - table[i]) * (it - i * 4) / 4 }
+        levels = fine(curve); details = fine(detailGain)
         val (kb, kr) = illuminant()
         blueShift = kb * look.whiteBalance.coerceAtMost(1f) - look.warmth * 26 + look.tint * -7; redShift = kr * look.whiteBalance.coerceAtMost(1f) + look.warmth * 22 + look.tint * 16
     }
@@ -95,7 +96,7 @@ class PhotoTone(private val picture: Overview, look: PhotoLook, noise: Float) {
             val w = exp(-(cb * cb + cr * cr) / 450.0); weight += w; b += cb * w; r += cr * w
         }
         if (weight < picture.luma.size * 0.12) return 0f to 0f
-        fun bounded(value: Double) = (-value / weight * 0.45).coerceIn(-5.0, 5.0).toFloat()
+        fun bounded(value: Double) = (-value / weight * 0.55).coerceIn(-7.0, 7.0).toFloat()
         return bounded(b) to bounded(r)
     }
 
@@ -121,27 +122,33 @@ class PhotoTone(private val picture: Overview, look: PhotoLook, noise: Float) {
     fun base(row: Int, width: Int, height: Int, slopes: FloatArray, offsets: FloatArray) {
         val w = picture.width; val fy = ((row + 0.5f) * picture.height / height - 0.5f).coerceIn(0f, picture.height - 1f)
         val y0 = fy.toInt(); val y1 = min(picture.height - 1, y0 + 1); val ty = fy - y0; val step = w.toFloat() / width
-        for (x in 0 until width) {
-            val fx = ((x + 0.5f) * step - 0.5f).coerceIn(0f, w - 1f); val x0 = fx.toInt(); val x1 = min(w - 1, x0 + 1); val tx = fx - x0
-            fun mix(p: FloatArray): Float { val top = p[y0 * w + x0] + (p[y0 * w + x1] - p[y0 * w + x0]) * tx; val low = p[y1 * w + x0] + (p[y1 * w + x1] - p[y1 * w + x0]) * tx; return top + (low - top) * ty }
-            slopes[x] = mix(slope); offsets[x] = mix(offset)
+        // Between two points of the overview both are straight lines, so one step to the side is one addition.
+        val a = y0 * w; val b = y1 * w; fun at(p: FloatArray, x: Int) = p[a + x] + (p[b + x] - p[a + x]) * ty
+        var x = 0
+        for (cell in 0 until w) {
+            val next = min(w - 1, cell + 1); val s = at(slope, cell); val ds = at(slope, next) - s; val o = at(offset, cell); val d = at(offset, next) - o
+            while (x < width) { val fx = (x + 0.5f) * step - 0.5f - cell; if (fx >= 1f && cell < w - 1) break; val t = if (fx < 0f) 0f else fx; slopes[x] = s + ds * t; offsets[x] = o + d * t; x++ }
         }
     }
-    fun level(base: Float): Float = lookup(curve, base)
-    fun detail(base: Float): Float = lookup(detailGain, base)
-    private fun lookup(table: FloatArray, value: Float): Float { val p = (value * (1024f / 255f)).coerceIn(0f, 1024f); val i = min(1023, p.toInt()); return table[i] + (table[i + 1] - table[i]) * (p - i) }
+    fun place(base: Float): Int { val p = (base * (FINE / 255f) + 0.5f).toInt(); return if (p < 0) 0 else if (p > FINE) FINE else p }
+    fun level(place: Int): Float = levels[place]
+    fun detail(place: Int): Float = details[place]
+    private companion object { const val FINE = 4096 }
 }
 
 /** Colour strength of one pixel, from its distance to grey. */
 internal class ColourCurve(look: PhotoLook) {
-    private val vibrance = look.vibrance; private val saturation = 1 + look.saturation
-    val active = look.vibrance != 0f || look.saturation != 0f
+    /** Cheap sensors give pale colours. What is already strong, and skin, gains little from this. */
+    private val vibrance = look.vibrance + NATURAL * look.light.coerceIn(0f, 1f); private val saturation = 1 + look.saturation
+    val active = vibrance != 0f || look.saturation != 0f
     fun gain(blue: Float, red: Float): Float {
         if (!active) return 1f
         if (saturation == 0f) return 0f
         val strength = abs(blue) + abs(red)
         // Skin of every tone lies in a narrow band of hue; extra colour there looks like sunburn.
         val skin = if (red > 4f && blue < -2f && red < -blue * 2.6f && red > -blue * 0.45f) 0.3f else 1f
-        return saturation * (1 + vibrance * skin * (1 - strength / 110f).coerceIn(0f, 1f))
+        // Close to grey there is mostly noise and the light's own colour, and neither should grow.
+        return saturation * (1 + vibrance * skin * (1 - strength / 110f).coerceIn(0f, 1f) * (strength / 14f).coerceAtMost(1f))
     }
+    private companion object { const val NATURAL = 0.22f }
 }

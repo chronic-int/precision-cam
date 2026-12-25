@@ -32,7 +32,7 @@
     <string name="video_rate_value">%1$d fps</string>
     <string name="video_steady_label">Estabilização</string>
     <string name="video_steady_on">Estabilizado</string>
-    <string name="video_steady_active">O telefone estabiliza o vídeo durante a gravação. A imagem fica um pouco mais fechada.</string>
+    <string name="video_steady_active">O telefone estabiliza o vídeo durante a gravação e a Precision Cam iguala a luz e a cor depois. A imagem fica um pouco mais fechada.</string>
     <string name="video_steady_off">A estabilização está desligada.</string>
     <string name="video_bit_rate">Até %1$s Mbit/s</string>
     <string name="video_sound_note">O som só grava com o microfone ligado, e a escolha fica guardada. Um telefone quente grava vídeos mais curtos.</string>

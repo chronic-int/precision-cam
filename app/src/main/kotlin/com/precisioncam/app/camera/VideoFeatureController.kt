@@ -34,6 +34,7 @@ data class VideoUiState(
     val mediaNotice: VideoMediaNotice = VideoMediaNotice.NONE,
     val eligibleQualities: List<String> = emptyList(),
     val rates: List<FrameRate> = listOf(FrameRate.STEADY), val rate: FrameRate = FrameRate.STEADY,
+    /** The phone gives no 60 frames a second, so the app calculates the missing ones after the recording. */ val smoothMade: Boolean = false,
     /** Whether this camera can steady video at all, whether that is wanted, and what the open session does. */
     val steadyOffered: Boolean = false, val steady: SteadyChoice = SteadyChoice.NORMAL, val stream: VideoStream? = null,
     /** Frames per second of a high-speed session, or null in an ordinary one. */ val fast: Int? = null,
@@ -113,8 +114,8 @@ class VideoFeatureController(context: Context, private val main: Executor,
         // The app's stronger way needs the whole picture, and a sweep must not be held back at all.
         val phone = if (scene == CameraMode.PANORAMA) false else ui.steady == SteadyChoice.NORMAL
         val stream = VideoStreamPolicy.select(size.width, size.height, rate, rates, phone, capabilities.isStabilizationSupported, viewfinder, plainQuality == label(choice), thermal())
-        chosen = choice
-        update(ui.copy(fast = null, rates = VideoStreamPolicy.rates(rates, thermal()), steadyOffered = viewfinder || capabilities.isStabilizationSupported, stream = stream))
+        chosen = choice; val real = VideoStreamPolicy.rates(rates, thermal()); val makes = android.os.Build.VERSION.SDK_INT >= 29 && FrameRate.SMOOTH !in real
+        update(ui.copy(fast = null, rates = if (makes) FrameRate.entries else real, smoothMade = makes, steadyOffered = viewfinder || capabilities.isStabilizationSupported, stream = stream))
         return stream
     }
     /** Four or eight times the ordinary frame rate, where the phone has a session for it. Only slow motion asks for that. */
@@ -127,7 +128,7 @@ class VideoFeatureController(context: Context, private val main: Executor,
             val (width, height) = when (quality) { Quality.FHD -> 1920 to 1080; Quality.HD -> 1280 to 720; else -> 720 to 480 }
             chosen = quality; fastRange = range; val stream = VideoStream(RateRange(range.lower, range.upper), Steadiness.NONE, VideoStreamPolicy.bitRate(width, height, range.upper))
             update(ui.copy(qualities = listOf(label(quality)), eligibleQualities = listOf(label(quality)), selectedQuality = label(quality), qualityReason = QualitySelectionReason.BALANCED_CANDIDATE, blockers = emptySet(), controlPending = false,
-                rates = listOf(FrameRate.STEADY), steadyOffered = false, stream = stream, fast = range.upper)); stream
+                rates = listOf(FrameRate.STEADY), smoothMade = false, steadyOffered = false, stream = stream, fast = range.upper)); stream
         }.getOrNull()
     }
     /** The session for [preview] and the recorder when the ordinary one is not fast enough. */

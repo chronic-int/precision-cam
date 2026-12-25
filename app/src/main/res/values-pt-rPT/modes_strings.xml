@@ -30,9 +30,9 @@
     <string name="video_steady_choice_off">Desligada</string>
     <string name="video_steady_choice_normal">Normal</string>
     <string name="video_steady_choice_strong">Forte</string>
-    <string name="video_steady_own">Este telefone não estabiliza vídeo para as aplicações, por isso a Precision Cam faz isso depois da gravação. Custa até 9% de cada margem e algum tempo em segundo plano.</string>
-    <string name="video_steady_strong">A Precision Cam estabiliza o vídeo depois da gravação, com toda a força. Custa até 15% de cada margem e algum tempo em segundo plano.</string>
-    <string name="video_finishing_steady">A estabilizar o vídeo…</string>
+    <string name="video_steady_own">Este telefone não estabiliza vídeo para as aplicações, por isso a Precision Cam faz isso depois da gravação e mantém a luz e a cor iguais. Custa até 11% de cada margem e algum tempo em segundo plano.</string>
+    <string name="video_steady_strong">A Precision Cam estabiliza o vídeo depois da gravação, com toda a força, e mantém a luz e a cor iguais. Custa até 18% de cada margem e algum tempo em segundo plano.</string>
+    <string name="video_finishing_steady">A melhorar o vídeo…</string>
     <string name="video_finishing_lapse">A fazer o vídeo rápido…</string>
     <string name="video_finishing_slow">A fazer a câmara lenta…</string>
     <string name="video_finishing_panorama">A juntar a panorâmica…</string>
@@ -42,10 +42,10 @@
     <string name="video_library_empty">Ainda não há vídeos.</string>
     <string name="video_library_note">Só os vídeos desta aplicação que ainda estão na galeria.</string>
     <string name="video_kind_recording">Gravação</string>
-    <string name="video_kind_steady">Estabilizado</string>
+    <string name="video_kind_steady">Melhorado</string>
     <string name="video_kind_lapse">Vídeo rápido</string>
     <string name="video_kind_slow">Câmara lenta</string>
-    <string name="video_make_steady">Estabilizar</string>
+    <string name="video_make_steady">Melhorar</string>
     <string name="video_progress">%1$d%% feito</string>
     <string name="video_waiting">Em espera</string>
     <string name="gallery_tag_macro">Macro</string>
