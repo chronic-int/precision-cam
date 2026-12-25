@@ -126,7 +126,8 @@ class VideoFinishLabTest {
         assertTrue("${stored.camera.video.result}", stored.camera.video.result is RecordingResult.Published)
     }
     @Test fun recordingsAreFinishedInTheBackgroundAndStored() = withCamera { scenario, _, videos ->
-        scenario.onActivity { camera(it).setVideoSteady(SteadyChoice.STRONG) }
+        scenario.onActivity { camera(it).selectMode(CameraMode.VIDEO) }; await(scenario, "Video") { it.shownMode == CameraMode.VIDEO && idle(it) }
+        scenario.onActivity { camera(it).setVideoSteady(SteadyChoice.STRONG); assertEquals(SteadyChoice.STRONG, camera(it).ui.recording.steady) }
         for ((mode, finish) in listOf(CameraMode.VIDEO to VideoFinish.STEADY, CameraMode.SLOW_MOTION to VideoFinish.SLOW_MOTION, CameraMode.TIME_LAPSE to VideoFinish.TIME_LAPSE)) {
             record(scenario, mode)
             await(scenario, "$mode finished") { state -> check(state.finishing.failed == null) { "${state.finishing}" }; state.finishing.active == null && state.finishing.waiting == 0 && videos().any { it.finish == finish } }

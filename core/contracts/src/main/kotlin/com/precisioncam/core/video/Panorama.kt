@@ -83,9 +83,16 @@ class PanoramaCanvas(val length: Int, val breadth: Int) {
     fun picture(upright: Boolean): PixelRows? {
         val count = filled - begun; if (begun < 0 || count < 32) return null
         val tops = IntArray(count) { column -> var row = 0; while (row < breadth && pixels[row * length + begun + column] ushr 24 == 0) row++; row }; val ends = IntArray(count) { column -> var row = breadth; while (row > 0 && pixels[(row - 1) * length + begun + column] ushr 24 == 0) row--; row }
-        // A single bad column must not cost the height of the whole picture.
-        val top = tops.sortedArray()[(count * 0.99).toInt().coerceAtMost(count - 1)]; val end = ends.sortedArray()[(count * 0.01).roundToInt()]
-        var first = 0; while (first < count && (tops[first] > top || ends[first] < end)) first++; var last = count; while (last > first && (tops[last - 1] > top || ends[last - 1] < end)) last--
+        var first = 0; var last = 0; var top = 0; var end = 0; var best = 0L
+        // The lens leaves the outer corners empty: either the ends go or some height does, whichever keeps more. A single bad column must not cost the height of the whole picture.
+        val high = tops.sortedArray(); val low = ends.sortedArray()
+        for (share in SHARES) {
+            val t = high[((count - 1) * share).toInt()]; val e = low[((count - 1) * (1 - share)).toInt()]
+            var a = 0; while (a < count && (tops[a] > t || ends[a] < e)) a++; var b = count; while (b > a && (tops[b - 1] > t || ends[b - 1] < e)) b--
+            if (b - a < 32) continue
+            val inner = ((b - a - 1) * 0.99).toInt(); val from = tops.copyOfRange(a, b).also { it.sort() }[inner]; val until = ends.copyOfRange(a, b).also { it.sort() }[b - a - 1 - inner]
+            val area = (until - from).coerceAtLeast(0).toLong() * (b - a); if (area > best) { best = area; first = a; last = b; top = from; end = until }
+        }
         if (end - top < 32 || last - first < 32) return null
         val start = top; val begin = begun + first; val finish = begun + last
         return if (upright) object : PixelRows { override val width = end - start; override val height = finish - begin
@@ -93,5 +100,5 @@ class PanoramaCanvas(val length: Int, val breadth: Int) {
         else object : PixelRows { override val width = finish - begin; override val height = end - start
             override fun read(top: Int, rows: Int, into: IntArray) { for (r in 0 until rows) for (x in 0 until width) into[r * width + x] = pixels[(start + top + r) * length + begin + x] or (255 shl 24) } }
     }
-    private companion object { const val SOFT = 6 }
+    private companion object { const val SOFT = 6; val SHARES = doubleArrayOf(0.99, 0.97, 0.94, 0.9, 0.85, 0.8, 0.7, 0.6) }
 }

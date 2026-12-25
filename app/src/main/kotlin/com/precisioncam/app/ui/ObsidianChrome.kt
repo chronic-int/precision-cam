@@ -165,8 +165,8 @@ internal val photoProfiles = listOf(PhotoProfile.NATURAL to R.string.profile_nat
 
 /** Modes that take pictures, in the order in which a swipe goes through them. */
 private val carouselCore = listOf(CameraMode.NIGHT, CameraMode.PORTRAIT, CameraMode.PHOTO, CameraMode.VIDEO, CameraMode.PRO_PHOTO)
-/** A mode from the catalogue takes a place beside Photo or Video while it is in use, so that both always stay one touch away. */
-internal fun carouselModes(shown: CameraMode): List<CameraMode> = if (shown in carouselCore) carouselCore else carouselCore.toMutableList().apply { add(if (shown.session == CameraMode.PHOTO) indexOf(CameraMode.PHOTO) else indexOf(CameraMode.VIDEO) + 1, shown) }
+/** A mode from the catalogue stands between Photo and Video while it is in use, so that both always stay one touch away. */
+internal fun carouselModes(shown: CameraMode): List<CameraMode> = if (shown in carouselCore) carouselCore else carouselCore.toMutableList().apply { add(indexOf(CameraMode.VIDEO), shown) }
 /** Names that fit under the viewfinder; screen readers get the full one. */
 @Composable private fun modeShort(mode: CameraMode) = when (mode) {
     CameraMode.DOCUMENT -> stringResource(R.string.mode_short_document); CameraMode.TIME_LAPSE -> stringResource(R.string.mode_short_time_lapse); CameraMode.SLOW_MOTION -> stringResource(R.string.mode_short_slow_motion)

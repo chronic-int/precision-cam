@@ -97,4 +97,10 @@ class SteadyVideoTest {
         val picture = checkNotNull(canvas.picture(false)); val row = IntArray(200); picture.read(45, 1, row); val bright = row.count { it and 255 > 200 }
         assertTrue("$bright", bright <= 2 || bright >= 8); assertEquals(200, picture.width); assertEquals(100, picture.height)
     }
+    /** What a lens leaves at the ends of a real sweep: some columns without any picture and corners that get lower towards them. */
+    @Test fun emptyCornersCostTheEndsAndNotThePicture() {
+        val canvas = PanoramaCanvas(1_000, 200); val strip = IntArray(1_000 * 200) { i -> val x = i % 1_000; val y = i / 1_000; val edge = minOf(x, 999 - x); val missing = if (edge < 30) 200 else (120 - edge).coerceAtLeast(0) / 6
+            if (y < missing || y >= 200 - missing) 0 else (255 shl 24) or 0x406080 }
+        canvas.add(strip, 1_000, 0); val picture = checkNotNull(canvas.picture(false)); assertTrue("${picture.width} x ${picture.height}", picture.width in 850..940 && picture.height >= 170)
+    }
 }
