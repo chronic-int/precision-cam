@@ -215,7 +215,7 @@ manufacturer's finished JPEG; that second comparison is required before any clai
 
 ## The person's light
 
-- `ViewfinderWatch` reads the picture on the screen about three times a second at 256 x 256, needs no further camera stream, and finds a person with the same small network. A slow or warm phone looks less often; one that needs over four seconds stops looking for people.
+- `ViewfinderWatch` reads the picture on the screen about three times a second at 256 x 256, needs no further camera stream, and finds a person with the same small network. A slow or warm phone looks less often; one that needs over four seconds three times in a row stops looking for people.
 - `LightGovernor` moves the phone's own exposure compensation until the head can be seen: at most +2 stops in video, +1.4 in photos and -1 down. It never acts against the photographer's own exposure, ISO, touched point or Pro settings, nor in Document, Panorama and RAW.
 - A photo that the engine finishes gets more shadow light if the face in it is dark. The editor's own settings are not touched.
 - A steadied or slowed recording is opened frame by frame: the head's brightness over the whole recording gives a gain of at most 3.3, smoothed over about a second, and `LightField` keeps bright windows as they are. Light that the camera never recorded cannot come back; very dark faces stay noisy.

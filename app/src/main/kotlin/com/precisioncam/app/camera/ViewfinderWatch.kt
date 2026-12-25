@@ -22,7 +22,9 @@ import kotlin.math.max
  * A slow phone is asked less often. Runs on the main thread except for the judging.
  */
 internal class ViewfinderWatch(private val handler: Handler, private val view: () -> PreviewView?, private val wanted: () -> Boolean, private val gentle: () -> Boolean, private val seen: (SceneReading, FloatArray?) -> Unit) {
-    private val worker = Executors.newSingleThreadExecutor { task -> Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); task.run() }, "viewfinder-watch") }
+    private val worker = Executors.newSingleThreadExecutor { task -> Thread({
+        // Below the camera and the screen, but not in the background group, which some phones leave almost without processor time.
+        Process.setThreadPriority(QUIET); task.run() }, "viewfinder-watch") }
     private var bitmap: Bitmap? = null
     private var running = false
     private var busy = false
@@ -34,7 +36,7 @@ internal class ViewfinderWatch(private val handler: Handler, private val view: (
     private var person: PersonMap? = null
     private var lookedAt = 0L
     private var lookMillis = 0L
-    private var useless = false
+    private var slowLooks = 0
     private val tick = Runnable { if (running) { look(); next() } }
     private fun next() { handler.postDelayed(tick, max(EVERY_MILLIS, (copyMillis * 25).toLong())) }
 
@@ -61,12 +63,12 @@ internal class ViewfinderWatch(private val handler: Handler, private val view: (
         val pixels = IntArray(SIDE * SIDE); picture.getPixels(pixels, 0, SIDE, 0, 0, SIDE, SIDE); val small = Reduced(SIDE, SIDE, pixels)
         val first = meter.read(pixels, null); val now = SystemClock.elapsedRealtime()
         // Finding a person costs a fraction of a second. In between the brightness is read where the person was.
-        val rest = max(900L, lookMillis * if (gentle()) 20 else 8); val soon = max(350L, lookMillis * 3)
-        if (!useless && (now - lookedAt > rest || first.change > 20 && now - lookedAt > soon)) {
+        val rest = max(900L, lookMillis * if (gentle()) 15 else 6); val soon = max(350L, lookMillis * 2)
+        if (slowLooks < 3 && (now - lookedAt > rest || first.change > 20 && now - lookedAt > soon)) {
             val found = (finder ?: PersonFinder().also { finder = it }); val began = SystemClock.elapsedRealtime()
             person = found.find(small, turn, ratio = ratio); lookedAt = SystemClock.elapsedRealtime(); lookMillis = lookedAt - began
-            // On such a phone the answer would always be about a moment long gone. The first run also loads the network.
-            if (lookMillis > 4_000) { useless = true; person = null }
+            // On such a phone the answer would always be about a moment long gone. One slow look may have another reason.
+            slowLooks = if (lookMillis > 4_000) slowLooks + 1 else 0; if (slowLooks == 3) person = null
         }
         val known = person; val level = known?.let { finder?.level(small, it, turn) }
         return first.copy(face = level) to known?.takeIf { level != null }?.let { centre(it, turn) }
@@ -77,5 +79,5 @@ internal class ViewfinderWatch(private val handler: Handler, private val view: (
         if (n == 0) return null; val u = (x.toFloat() / n + 0.5f) / person.side; val v = (y.toFloat() / n + 0.5f) / person.side
         return when (turn) { 90 -> floatArrayOf(v, 1 - u); 180 -> floatArrayOf(1 - u, 1 - v); 270 -> floatArrayOf(1 - v, u); else -> floatArrayOf(u, v) }
     }
-    private companion object { const val SIDE = 256; const val EVERY_MILLIS = 330L }
+    private companion object { const val SIDE = 256; const val EVERY_MILLIS = 330L; const val QUIET = 5 }
 }
