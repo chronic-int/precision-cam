@@ -26,6 +26,8 @@ class ObsidianUiTest {
     private var activeScenario: ActivityScenario<MainActivity>? = null
     private val instrument = InstrumentationRegistry.getInstrumentation()
     private val context = instrument.targetContext
+    /** The recording itself is judged here. What the app makes of it later has its own test. */
+    @org.junit.Before fun recordingsStayAsTheyAre() { context.getSharedPreferences("video", android.content.Context.MODE_PRIVATE).edit().putInt("steady_choice", com.precisioncam.core.video.SteadyChoice.OFF.ordinal).commit() }
     private fun progress(direction: String, step: String) {
         // Fixed test phases only. No UI labels, media locators or device identifiers.
         instrument.sendStatus(2, android.os.Bundle().apply { putString("p24_step", "$direction:$step") })
@@ -226,15 +228,13 @@ class ObsidianUiTest {
                     find("Camera modes"); find(context.getString(R.string.mode_active)); find(context.getString(R.string.mode_switch))
                     assertFalse("Route implementation is not session evidence", nodes().any { it.text?.toString() == "Session required" })
                     EmulatedUiEvidence.capture("mode-library-$direction")
-                    progress(direction, "planned_info")
-                    // Working modes come first, so on a low screen the planned ones start below the fold.
-                    scrollSheetTo("About Panorama — Planned"); find(context.getString(R.string.mode_planned))
-                    click("About Panorama — Planned")
-                    find("Panorama — Planned")
-                    assertEquals("Planned information must never activate capture", CameraMode.PHOTO, snapshot(scenario).camera.mode)
-                    click("Back to catalog")
-                    assertEquals(CameraMode.PHOTO, snapshot(scenario).camera.mode)
-                    click(context.getString(R.string.close_panel))
+                    progress(direction, "every_mode")
+                    // Everything in the catalogue leads to a working mode, also what starts below the fold of a low screen.
+                    scrollSheetTo(context.getString(R.string.mode_document)); click(context.getString(R.string.mode_document))
+                    val document = await(scenario) { ready(it) && it.shownMode == CameraMode.DOCUMENT }
+                    assertEquals("A photo mode needs no other session", CameraMode.PHOTO, document.camera.mode)
+                    target(context.getString(R.string.take_photo)); target("Photo"); target("Video"); target("Modes")
+                    modeAction("Switch to Photo"); await(scenario) { ready(it) && it.shownMode == CameraMode.PHOTO }
                 }
                 scenario.onActivity { assertReleaseProvenance(camera(it).bindingTrace()) }
                 failureState(snapshot(scenario), captureFailure = false)

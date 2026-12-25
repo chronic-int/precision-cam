@@ -123,6 +123,9 @@ original with reason. Never mark processing complete with an empty frame. A save
 RAW stays a sensor original; enhanced JPEG is a separate labelled derivative.
 Optional original preservation must explain storage cost and retention to the user.
 
+A scene is treated as almost dark when its colour noise is more than twice as strong in lit parts as in the quietest places. Noise is
+then judged by brightness, single specks are removed and the finest detail is not strengthened. Fine texture in such photos is lost.
+
 ## Shutter routes
 
 | Choice | What happens |
@@ -131,23 +134,35 @@ Optional original preservation must explain storage cost and retention to the us
 | Adaptive (default) | The same photo at once; `PhotoEnhancer` then writes an improved copy in the background. |
 | Maximum | Several full-size frames through `SensorCapture`, merged by `BurstFusion`. If this phone cannot do that now, Adaptive. |
 | Night | Up to 12 frames within a 15-second processing budget, finished with a look that opens shadows. If that is not possible, one photo with the same look. |
-| Portrait | One photo. In the background the person's outline is found and what lies behind is blurred. If nobody is found, nothing is blurred and the app says so. |
+| Portrait | One photo. In the background the person's outline is found (the network sees the picture and its mirror image; near the edge the surrounding colours decide) and what lies behind is blurred. If nobody is found, nothing is blurred and the app says so. |
 | Pro | One photo with the photographer's ISO, exposure time, focus and white balance, each offered only if the camera reports it. |
+| High Resolution | The largest size of the list below, chosen at once. |
+| Macro | Up to 8 frames of a close subject, from the lens that focuses closest. Where that lens cannot come near, 2x zoom gives distance. |
+| Document | One photo. `DocumentScan` finds the page's four corners, straightens it and evens the light. Without a clear page the photo keeps its shape. |
+| RAW | One exposure stored twice: the sensor's data as DNG and the phone's JPEG. Offered only if the camera gives apps RAW. |
 | A larger size | One photo at that size through `SensorCapture`, or a size computed from several frames (see below). |
 
 `ResolutionCatalog` offers the sizes that the phone's own Camera2 tables list, up to 220 MP, including the slow
 high-resolution list and the maximum-resolution sensor mode of Android 12. Where the phone's largest JPEG is smaller than
 its YUV frames, those frames give a larger photo. Where neither is large, a size can be **computed from several photos** by
-`BurstFusion.Reconstruction`; that is not a sensor size and is stored under its own tag. The app cannot unlock a mode that
+`BurstFusion.Reconstruction`: at 1.5 times the frame's width, where a handheld burst really resolves more, and at twice the width, which is
+a larger and smoother picture with about the same detail. The limit is 52 MP (8 MP frames give 18 and 32 MP, 12.5 MP frames 28 and 50 MP).
+Rows are computed while the file is written, so a larger picture costs time, not memory.
+Some phones keep YUV frames small and give their full picture only as a JPEG; there up to 6 finished JPEGs with locked exposure are
+decoded and merged instead, for a computed size and also for Maximum and Night. If merging them fails, the first one is kept. Phones often describe
+only the reduced size they hand to apps, so their stated sensor size is no limit here. A computed size is not a sensor size and is stored under its own tag. The app cannot unlock a mode that
 the maker withholds. A size that is advertised but refused is dropped for the session and the ordinary photo is taken instead.
+Some makers mention larger sizes only in their own Camera2 tables or on camera entries that the list of cameras leaves out. `UnlistedSizes` reads both.
+Such a size is marked as uncertain, tried when chosen, and remembered as withdrawn if the phone refuses it.
 A larger size applies at 1x only.
 
 The live session asks for the largest ordinary JPEG with a viewfinder no larger than the display, because a larger viewfinder
 may cost photo pixels. If the phone still delivers less than 80% of the request, the session reopens once with a 640x480
 viewfinder; if it cannot open at all, it returns to the ordinary size list. Both outcomes are remembered per camera.
 
-With zoom in Maximum and Night, a camera without a second lens zooms by up to 1.5x less than asked and the engine rebuilds the
-middle of the frames at full size from their sub-pixel differences.
+With zoom in Maximum and Night, a camera without a second lens takes whole frames and measures light and focus in the zoomed part.
+The engine keeps that part, merges it and only then enlarges it (up to 8x), so noise is averaged away before it can grow.
+If the phone could have zoomed by reading more sensor pixels, that gain is not used here.
 
 A burst releases the camera as soon as its frames are copied. Merging and finishing run in the background, one burst at a
 time; a photo taken meanwhile is an ordinary one. A press while a photo is being stored is remembered and taken next.
@@ -155,9 +170,11 @@ time; a photo taken meanwhile is an ordinary one. A press while a photo is being
 `SensorCapture` needs the camera to itself, so the viewfinder shows its last frame and then reopens. Its JPEG
 goes from the camera buffer to a file and never through the heap.
 
-`PhotoEnhancer` reads a JPEG in bands and writes a new one in strips: measured noise reduction at three scales, so the coarse noise of
-zoomed photos is reached too, edge detail, local light (a guided filter, so edges get no glow), a bounded correction of the
-remaining colour cast, and colour that spares skin and what is already strong. `PhotoLook` sets the strength of each step;
+`PhotoEnhancer` reads a JPEG in bands and writes a new one in strips: measured noise reduction at three scales, edge detail, local light (a guided filter, so edges get no glow), a bounded correction of the
+remaining colour cast, and colour that spares skin and what is already strong. Colour noise is judged separately for every brightness.
+A photo that digital zoom stretched has coarser grain: it is cleaned at one or two more scales, detail is raised one scale higher, and grains without
+support on both sides are flattened. The zoom is known at capture; for other photos the growth of noise with scale tells. Unzoomed photos keep three
+scales, because more would smooth skin. `PhotoLook` sets the strength of each step;
 every mode and gallery style is one such set. It adds no content. The strip size follows free memory and the work uses the available cores. The
 source is only read. It is removed after an automatic improvement only if the user turned originals off and the
 improved photo is already published. The gallery offers the same step and an editor with styles, single adjustments and background blur
@@ -186,3 +203,44 @@ is not registered as a qualified recipe. The Maximum shutter calls it directly.
 Unit tests use synthetic scenes with known truth and the emulator uses a virtual camera. Neither is evidence
 of photographic quality. The before/after comparison for Maximum is against one frame of the same burst, not against the
 manufacturer's finished JPEG; that second comparison is required before any claim to beat the phone's camera.
+
+## Light, texture and outline
+
+- Against a bright window the median says nothing about the shadows, so their own share opens them and neither the black point nor the contrast curve closes them again.
+- Clipped areas are not counted as light that can be brought back, and receive no colour correction.
+- The strong cleaning of almost lightless scenes needs a dark picture, not only dark, noisy parts. Outside such scenes a small share of the finest structure always stays.
+- In Portrait, thin things that touch the person before a calm background, such as glasses, stay with the person. If the network is unsure over much of the subject, the blur gets weaker or the photo is stored without it.
+
+## Focus
+
+- An ordinary photo waits at most 0.7 s for a lens that is still moving. If the phone reports that it found nothing sharp, one more search of at most 1.3 s follows.
+- Maximum, Night and merged zoom lock the lens before the first frame, at the touched point or face that the viewfinder used.
+- Where the camera reports faces, focus and light follow the largest one. A touched point has priority for 8 seconds, and a long press keeps it until another point is touched.
+
+None of this has been measured for sharpness on a physical phone yet.
+
+## Video
+
+- The highest advertised quality is chosen: up to 4K on a cool phone with enough memory, up to 1080p on a warm phone or one that reports no temperature.
+- A fixed 30 frames per second is requested where advertised; 60 is an option on phones that advertise a fixed 60.
+- The phone's own video stabilization is on where offered, for the viewfinder too if possible. Without it, or when Strong is chosen, the app steadies the stored recording itself (see below).
+- The requested data rate is 20 Mbit/s for 1080p at 30 frames and scales with size and rate. The encoder may use less.
+- If a session refuses these extras, it opens once more at the same quality without them; the settings say so.
+- A recording may last 60 minutes, or 20 on a warm phone, and at most 3.8 GB or a third of the free space, because the gallery needs its own copy.
+
+### Finishing a recording
+
+`VideoFinishQueue` works on stored recordings one after the other, in the background, and goes on after a restart. It waits while the camera records or the
+phone is hot. `VideoFinisher` decodes, draws with OpenGL ES 2 and encodes again; the sound of a steadied video is copied unchanged. The source is only read. It is removed after the
+result was published and read back, and only if originals are turned off, or if it was merely the means to a time-lapse or panorama.
+
+- **Steadying.** `MotionMeter` follows about a hundred places between small grey pictures and takes the one movement most of them share. No gyroscope is needed.
+  `SteadyPath` plans a calm path inside a margin of at most 9% of each side (Normal) or 15% (Strong), less if less is enough, and corrects the skew of the rolling shutter.
+  Frames are averaged with the steadied frame before where they agree, which removes noise. A slow graphics processor gets a lighter program.
+  What cannot be repaired: blur inside a single frame, and shaking wider than the margin.
+- **Time-lapse.** The speed is chosen so that about half a minute remains. Neighbouring frames are averaged.
+- **Slow motion.** A high-speed session where CameraX offers one. Otherwise `BetweenFlow` calculates the frames in between, which can go wrong around fast objects.
+- **Panorama.** A slow sweep is recorded, `PanoramaPlanner` places its frames and `PanoramaCanvas` joins narrow strips along the least visible seam. Its detail is that of video frames, not of photos.
+- **Pro Video.** The Pro controls during a recording session.
+
+The emulator runs a synthetic shaking film through the real codecs and graphics and compares its movement before and after. That proves the calculation, not how a recording looks on a phone.

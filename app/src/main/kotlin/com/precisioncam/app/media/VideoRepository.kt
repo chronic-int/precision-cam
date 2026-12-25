@@ -32,9 +32,10 @@ private object VideoPublishedReceipts {
     @Synchronized fun remember(appId:String,uri:String) {
         if(uri.length>4096) return
         val key=appId to uri;values.remove(key)
-        if(values.size==16) values.remove(values.first())
+        if(values.size==MOST) values.remove(values.first())
         values.add(key)
     }
+    private const val MOST=80
     @Synchronized fun contains(appId:String,uri:String)=appId to uri in values
 }
 private object VideoProcess { val nonce = UUID.randomUUID().toString() }
@@ -42,6 +43,8 @@ private object VideoProcess { val nonce = UUID.randomUUID().toString() }
 data class VideoMeasurement(val width: Int, val height: Int, val rotation: Int, val durationMillis: Long,
     val bytes: Long, val hasAudio: Boolean, val videoMime: String)
 data class RetainedVideo(val token: String, val displayName: String, val decodable: Boolean, val error: RecordingError?)
+/** A video of this app in the gallery. [finish] says what the app did with it after recording, and [source] is that recording. */
+data class PublishedVideo(val uri: Uri, val createdMillis: Long, val finish: VideoFinish?, val source: Uri?)
 data class PreparedVideo(val token: String, val file: File)
 data class VideoWriteResult(val result: RecordingResult, val measurement: VideoMeasurement? = null,
     val storageProfile: VideoStorageProfile? = null)
@@ -70,7 +73,8 @@ class VideoRepository(context: Context) {
     }
     private fun tokens(): List<String> = journal.listFiles().orEmpty().map { it.name.removeSuffix(".bak").removeSuffix(".new").removeSuffix(".json") }
         .filter { tokenPattern.matches(it) }.distinct()
-    private fun name(token: String) = (if (BuildConfig.EXPERIMENTAL_BUILD) "PCVID_LAB_" else "PCVID_") + token + ".mp4"
+    private fun name(token: String, finish: VideoFinish? = null) = (if (BuildConfig.EXPERIMENTAL_BUILD) "PCVID_LAB_" else "PCVID_") + token + (if (finish == null) "" else "_" + finish.name) + ".mp4"
+    private fun JSONObject.finish() = optString("finish").let { value -> VideoFinish.entries.firstOrNull { it.name == value } }
     private fun retained(token: String, valid: Boolean) = RecoverableMedia(token, MediaKind.VIDEO, RetentionLocation.APP_PRIVATE_DURABLE, valid)
     fun prepare(audio: Boolean): PreparedVideo {
         worker(); val token = UUID.randomUUID().toString()
@@ -78,6 +82,25 @@ class VideoRepository(context: Context) {
             .put("audioRequested", audio).put("finalized", false).put("writer", VideoProcess.nonce))
         return PreparedVideo(token, file(token))
     }
+    /** Room for a video that the app makes from [source]. It becomes a gallery video like a recording, through the same checks. */
+    fun prepareFinished(source: Uri, finish: VideoFinish): PreparedVideo {
+        worker(); val token = UUID.randomUUID().toString()
+        write(JSONObject().put("schema", 1).put("token", token).put("created", System.currentTimeMillis()).put("audioRequested", false).put("finalized", false)
+            .put("writer", VideoProcess.nonce).put("finish", finish.name).put("source", source.toString()))
+        return PreparedVideo(token, file(token))
+    }
+    fun publishFinished(token: String): VideoWriteResult {
+        worker(); val measured = inspectFile(token)
+        write(read(token).put("audioRequested", measured.hasAudio).put("finalized", true).put("valid", true))
+        return finish(token, null)
+    }
+    /** An unfinished product is worth nothing, because the recording is still there. */
+    fun discardFinished(token: String) { worker(); if (read(token).let { it.finish() != null && !it.has("published") }) { file(token).delete(); record(token).delete() } }
+    /** Newest first; videos that were deleted from the gallery are left out. */
+    fun published(most: Int = 60): List<PublishedVideo> { worker()
+        return tokens().mapNotNull { token -> runCatching { read(token) }.getOrNull() }.filter { it.has("published") && !it.optBoolean("exported") }.sortedByDescending { it.optLong("created") }.asSequence()
+            .map { PublishedVideo(it.getString("published").toUri(), it.optLong("created"), it.finish(), it.optString("source").takeIf(String::isNotEmpty)?.toUri()) }
+            .filter { rowState(it.uri) != RowState.ABSENT }.take(most).toList().onEach { VideoPublishedReceipts.remember(app.packageName, it.uri.toString()) } }
     fun availableBytes(): Long { worker(); return android.os.StatFs(directory.path).availableBytes }
     private fun digest(input: InputStream): Pair<Long, String> = input.use {
         val hash = MessageDigest.getInstance("SHA-256"); val buffer = ByteArray(64 * 1024); var count = 0L
@@ -172,7 +195,7 @@ class VideoRepository(context: Context) {
                 entry.remove("pending"); write(entry)
             }
             val values = ContentValues().apply {
-                put(MediaStore.Video.Media.DISPLAY_NAME, name(token)); put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                put(MediaStore.Video.Media.DISPLAY_NAME, name(token, entry.finish())); put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
                 put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/${BuildConfig.MEDIA_ALBUM}")
                 put(MediaStore.Video.Media.IS_PENDING, 1)
             }
@@ -229,7 +252,7 @@ class VideoRepository(context: Context) {
         worker()
         return tokens().mapNotNull { token -> runCatching {
             val entry = read(token)
-            if (entry.has("published") || !file(token).exists()) null else RetainedVideo(token, name(token), entry.optBoolean("finalized") && runCatching { inspectFile(token) }.isSuccess,
+            if (entry.has("published") || !file(token).exists()) null else if (entry.finish() != null && !entry.optBoolean("finalized")) null else RetainedVideo(token, name(token, entry.finish()), entry.optBoolean("finalized") && runCatching { inspectFile(token) }.isSuccess,
                 entry.optString("error").let { value -> RecordingError.entries.firstOrNull { it.name == value } })
         }.getOrNull() }
     }
@@ -238,7 +261,8 @@ class VideoRepository(context: Context) {
         worker()
         for (token in tokens()) runCatching {
             val entry = read(token)
-            if (!entry.has("published") && !entry.optBoolean("finalized") && entry.optString("writer") != VideoProcess.nonce && file(token).exists()) {
+            if (!entry.has("published") && !entry.optBoolean("finalized") && entry.finish() != null && entry.optString("writer") != VideoProcess.nonce) discardFinished(token)
+            else if (!entry.has("published") && !entry.optBoolean("finalized") && entry.optString("writer") != VideoProcess.nonce && file(token).exists()) {
                 val playable = runCatching { inspectFile(token) }.isSuccess
                 write(entry.put("finalized", playable).put("valid", playable)
                     .put("error", if (playable) RecordingError.LIFECYCLE_INTERRUPTED.name else RecordingError.NO_VALID_DATA.name))

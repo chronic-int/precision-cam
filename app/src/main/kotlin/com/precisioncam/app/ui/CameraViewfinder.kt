@@ -134,6 +134,12 @@ private data class MeteringPointUi(val generation: com.precisioncam.core.device.
                             }
                             return true
                         }
+                        override fun onLongPress(event: MotionEvent) {
+                            if (latestInteractive.value && controller.focus(event.x, event.y, hold = true)) {
+                                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                                meteringPoint = MeteringPointUi(latestModel.value.camera.generation, Offset(event.x, event.y)); tapSequence++
+                            }
+                        }
                         override fun onFling(first: MotionEvent?, last: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
                             if (first != null && first.y < height / 2 && last.y - first.y > 80 * resources.displayMetrics.density && kotlin.math.abs(last.x - first.x) < last.y - first.y) {
                                 latestSettings.value(); return true
@@ -200,6 +206,8 @@ private data class MeteringPointUi(val generation: com.precisioncam.core.device.
                 }
             }
             if (level && ready) HorizonLevelOverlay(owner, Modifier.align(Alignment.Center))
+            if (model.focusHeld && ready) Text(stringResource(R.string.focus_held_label), color = CamColors.Void, fontSize = 12.sp, modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp)
+                .background(CamColors.Gold, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite })
             model.countdown?.let { CountdownOverlay(it, Modifier.align(Alignment.Center)) }
             if (reticleVisible && point != null && ev != null && ready) {
                 val x = with(density) { point.x.toDp() + 32.dp }.coerceIn(0.dp, maxOf(0.dp, stageWidth - 56.dp))

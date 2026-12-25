@@ -15,7 +15,7 @@ object FeedbackReport {
             .put("stage", if (photoFailure != null) "capture" else when (model.notice.name) {
                 "PERMISSION" -> "permission"
                 "SAVE_FAILED", "STORAGE_FULL", "RETAINED" -> "storage"
-                "CONTROL_FAILED", "FOCUSED", "FOCUS_NOT_LOCKED", "METERED" -> "controls"
+                "CONTROL_FAILED", "FOCUSED", "FOCUS_NOT_LOCKED", "FOCUS_HELD", "METERED" -> "controls"
                 else -> "camera"
             }).put("status_code", photoFailure?.let { "PHOTO_${it.error.name}" } ?: model.notice.name).put("description", description.take(2_000))
         if (includeMeasurements) model.measurements?.let { value ->

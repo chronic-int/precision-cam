@@ -7,12 +7,16 @@ data class VideoLimits(val maximumBytes: Long, val maximumDurationMillis: Long)
 data class VideoAdmission(val limits: VideoLimits?, val blockers: Set<VideoAdmissionBlock>)
 object VideoAdmissionPolicy {
     const val DISK_RESERVE = 32L * 1024 * 1024
-    const val MAXIMUM_BYTES = 256L * 1024 * 1024
-    fun continuationFailure(thermal: ThermalState, elapsedNanos: Long, configuredDurationMillis: Long = 600_000): RecordingError? = when {
+    /** Below the 4 GB that many file systems and MP4 players accept. */
+    const val MAXIMUM_BYTES = 3_800L * 1024 * 1024
+    const val MAXIMUM_MILLIS = 60 * 60_000L
+    /** A phone that is already warm, or that cannot say how warm it is, gets shorter recordings, not worse ones. */
+    const val CAUTIOUS_MILLIS = 20 * 60_000L
+    fun continuationFailure(thermal: ThermalState, elapsedNanos: Long, configuredDurationMillis: Long = MAXIMUM_MILLIS): RecordingError? = when {
         thermal == ThermalState.CRITICAL -> RecordingError.THERMAL_CRITICAL
         thermal == ThermalState.SEVERE -> RecordingError.THERMAL_THROTTLED
         elapsedNanos < 0 -> RecordingError.RESOURCE_LIMIT
-        thermal in setOf(ThermalState.UNKNOWN, ThermalState.MODERATE) && configuredDurationMillis > 60_000 && elapsedNanos >= 60_000_000_000 -> RecordingError.RESOURCE_LIMIT
+        thermal in setOf(ThermalState.UNKNOWN, ThermalState.MODERATE) && configuredDurationMillis > CAUTIOUS_MILLIS && elapsedNanos >= CAUTIOUS_MILLIS * 1_000_000 -> RecordingError.RESOURCE_LIMIT
         else -> null
     }
     /** Baseline encoder experiment, not a claim of measured encoder or thermal qualification. */
@@ -29,8 +33,8 @@ object VideoAdmissionPolicy {
         }
         if (reasons.isNotEmpty()) return VideoAdmission(null, reasons)
         val conservative = thermal in setOf(ThermalState.UNKNOWN, ThermalState.MODERATE)
-        // Subtract before dividing: no multiplying untrusted free-space figures or overflowing.
-        val bytes = minOf((freeDiskBytes - DISK_RESERVE) / 3, if (conservative) 64L * 1024 * 1024 else MAXIMUM_BYTES)
-        return VideoAdmission(VideoLimits(bytes, if (conservative) 60_000 else 600_000), emptySet())
+        // Room for the recording and its copy in the gallery. Subtract before dividing: untrusted figures must not overflow.
+        val bytes = minOf((freeDiskBytes - DISK_RESERVE) / 3, MAXIMUM_BYTES)
+        return VideoAdmission(VideoLimits(bytes, if (conservative) CAUTIOUS_MILLIS else MAXIMUM_MILLIS), emptySet())
     }
 }

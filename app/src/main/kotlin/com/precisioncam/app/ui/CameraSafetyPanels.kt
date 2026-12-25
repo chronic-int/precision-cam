@@ -89,11 +89,14 @@ import com.precisioncam.core.camera.*
         CameraNotice.CONTROL_FAILED -> R.string.control_failed_status
         CameraNotice.FOCUSED -> R.string.focused_status
         CameraNotice.FOCUS_NOT_LOCKED -> R.string.focus_not_locked_status
+        CameraNotice.FOCUS_HELD -> R.string.focus_held_status
         CameraNotice.METERED -> R.string.metered_status
         CameraNotice.TIMER_MISSED -> R.string.timer_missed_status
         CameraNotice.IMPROVED -> R.string.improved_status
         CameraNotice.IMPROVE_FAILED -> R.string.improve_failed_status
         CameraNotice.SENSOR_FALLBACK -> R.string.sensor_fallback_status
         CameraNotice.NO_PERSON -> R.string.no_person_status
+        CameraNotice.VIDEO_FINISHED -> R.string.video_finished_status
+        CameraNotice.VIDEO_UNFINISHED -> R.string.video_unfinished_status
     }
 })

@@ -28,6 +28,12 @@ data class PhotoLook(
         val FULL_SENSOR = PhotoLook(denoise = 1.2f, detail = 1.2f)
         /** Manual exposure is a decision of the photographer: only noise and detail are touched. */
         val PRO = PhotoLook(light = 0f, whiteBalance = 0f, clarity = 0.1f, vibrance = 0f)
+        /** Frames of a video, already averaged where they overlap and sharpened by the phone. */
+        val PANORAMA = PhotoLook(denoise = 1f, detail = 0.7f, light = 0.8f, clarity = 0.2f, vibrance = 0.15f)
+        /** Writing on evened paper: crisp edges and quiet paper, with nothing left for light or colour to do. */
+        val DOCUMENT = PhotoLook(denoise = 1.3f, detail = 1.6f, light = 0f, whiteBalance = 0f, clarity = 0.15f, vibrance = 0f)
+        /** Close subjects: fine structure is the point of the picture. */
+        val MACRO = PhotoLook(denoise = 0.9f, detail = 1.5f, light = 1.05f, clarity = 0.4f, vibrance = 0.3f)
         /** Starting point of the editor: the picture exactly as it is. */
         val NONE = PhotoLook(0f, 0f, 0f, 0f, 0f, 0f)
     }

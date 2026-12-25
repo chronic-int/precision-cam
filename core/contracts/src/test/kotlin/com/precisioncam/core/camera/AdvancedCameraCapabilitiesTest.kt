@@ -33,7 +33,6 @@ class AdvancedCameraCapabilitiesTest {
         val current = F.generation
         assertThrows(IllegalArgumentException::class.java) { ExtensionInventory(current, mapOf(OemExtension.NIGHT to ExtensionObservation(current.copy(cameraId = "other"), OemExtension.NIGHT, ExtensionAvailability.UNSUPPORTED))) }
         assertNull(ExtensionRoutePolicy.plan(null, current, false, true, true))
-        assertEquals(ModeImplementation.PLANNED, ModeCatalog.modes.single { it.identity == CameraMode.PANORAMA }.implementation)
     }
     @Test fun manualBoundsAndFrameDurationAreIndependentlyRequired() {
         val inventory = ProfessionalCameraInventory(F.generation, ManualExposure(100, 800, 1_000, 1_000_000), true, true,

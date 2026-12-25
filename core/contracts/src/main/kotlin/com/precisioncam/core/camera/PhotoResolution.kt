@@ -5,8 +5,11 @@ package com.precisioncam.core.camera
  * uncompressed frames that the app encodes itself. MERGED is computed from several slightly shifted frames.
  */
 enum class SensorRoute { STANDARD, MAXIMUM_SENSOR, FRAMES, MERGED }
-/** [source] is the frame size that a MERGED picture is computed from. */
-data class ResolutionOption(val size: PhotoDimensions, val route: SensorRoute, val source: PhotoDimensions = size) {
+/**
+ * [source] is the frame size that a MERGED picture is computed from, and [stills] says that only finished JPEG photos have that size.
+ * [unproven] sizes are mentioned by the phone but not promised to apps: they are tried once, and [camera] is the entry that has them.
+ */
+data class ResolutionOption(val size: PhotoDimensions, val route: SensorRoute, val source: PhotoDimensions = size, val stills: Boolean = false, val unproven: Boolean = false, val camera: String? = null) {
     val megapixels: Int get() = Math.round(size.pixels / 1_000_000.0).toInt()
 }
 
@@ -14,9 +17,10 @@ data class ResolutionOption(val size: PhotoDimensions, val route: SensorRoute, v
 object ResolutionCatalog {
     /** Largest accepted still. It bounds malformed descriptions while leaving room above 200 MP sensors. */
     const val MAX_PIXELS = 220_000_000L
-    /** Merged pictures stop here: beyond 1.5 times the frame's width a handheld burst adds pixels but hardly any detail. */
-    const val MAX_MERGED_PIXELS = 24_500_000L
-    const val MAX_MERGED_SCALE = 1.5
+    /** Largest computed picture. Its rows are made while the file is written, so it costs time and not memory. */
+    const val MAX_MERGED_PIXELS = 52_000_000L
+    /** Up to 1.5 times the frame's width a handheld burst resolves more. At twice the width it is a smoother, larger picture with about the same detail. */
+    val MERGED_SCALES = listOf(1.5, 2.0)
 
     /** [delivered] is what the live session really negotiated, which may be less than the phone's lists promise. */
     fun larger(inventory: JpegResolutionInventory?, delivered: PhotoDimensions? = null): List<ResolutionOption> {
@@ -24,7 +28,9 @@ object ResolutionCatalog {
         val ordinary = (delivered ?: JpegCapturePolicy.preferred(inventory.live))?.pixels ?: 0
         val real = distinctSizes(captured(inventory).filter { it.size.pixels <= MAX_PIXELS && it.size.pixels > ordinary * 23 / 20 })
         val best = maxOf(ordinary, real.maxOfOrNull { it.size.pixels } ?: 0)
-        return (real + listOfNotNull(merged(inventory, best))).sortedBy { it.size.pixels }
+        val unlisted = distinctSizes(inventory.unlisted.filter { it.size.pixels > best * 23 / 20 }.map { ResolutionOption(it.size, it.route, unproven = true, camera = it.camera) })
+        // A real exposure of about the same size is worth more than a computed one, but only one that is certain replaces it.
+        return (real + merged(inventory, best) + unlisted).sortedWith(compareBy({ it.size.pixels }, { it.unproven }))
     }
     private fun captured(inventory: JpegResolutionInventory): List<ResolutionOption> =
         ((inventory.normal + inventory.slowHighResolution.orEmpty()).map { ResolutionOption(it, SensorRoute.STANDARD) } +
@@ -37,13 +43,19 @@ object ResolutionCatalog {
         .fold(emptyList<ResolutionOption>()) { kept, next ->
             if (kept.any { next.size.pixels in it.size.pixels * 7 / 10..it.size.pixels * 13 / 10 }) kept else kept + next
         }
-    private fun merged(inventory: JpegResolutionInventory, best: Long): ResolutionOption? {
-        val sensor = inventory.sensorPixels ?: return null
-        val source = JpegCapturePolicy.preferred(inventory.frames) ?: return null
-        val target = minOf(sensor, MAX_MERGED_PIXELS, (source.pixels * MAX_MERGED_SCALE * MAX_MERGED_SCALE).toLong())
-        if (target <= best * 5 / 4) return null
-        val scale = Math.sqrt(target.toDouble() / source.pixels)
-        return ResolutionOption(PhotoDimensions((source.width * scale).toInt() / 2 * 2, (source.height * scale).toInt() / 2 * 2), SensorRoute.MERGED, source)
+    /**
+     * The phone's own statement of its sensor is no limit here: phones often describe only the reduced size they hand to apps,
+     * and movement between frames samples places that no single frame has.
+     */
+    private fun merged(inventory: JpegResolutionInventory, best: Long): List<ResolutionOption> {
+        val frames = JpegCapturePolicy.preferred(inventory.frames)
+        // Some phones keep uncompressed frames small and give their full picture only as a JPEG. Several of those merge as well.
+        val photos = JpegCapturePolicy.preferred(inventory.normal + inventory.slowHighResolution.orEmpty())
+        val stills = photos != null && (frames == null || photos.pixels * 9 / 10 > frames.pixels)
+        val source = (if (stills) photos else frames) ?: return emptyList()
+        return MERGED_SCALES.map { minOf(MAX_MERGED_PIXELS, (source.pixels * it * it).toLong()) }.distinct().filter { it > best * 5 / 4 }.map { target ->
+            val scale = Math.sqrt(target.toDouble() / source.pixels)
+            ResolutionOption(PhotoDimensions((source.width * scale + 0.01).toInt() / 2 * 2, (source.height * scale + 0.01).toInt() / 2 * 2), SensorRoute.MERGED, source, stills) }
     }
     /** Megapixels on the sensor that no route delivers as one exposure, or null when nothing is withheld. */
     fun withheldMegapixels(inventory: JpegResolutionInventory?): Int? {

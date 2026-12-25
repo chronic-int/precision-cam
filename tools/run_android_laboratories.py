@@ -17,7 +17,7 @@ VIDEO_STEPS={'ENTRY','PHOTO_BASELINE','VIDEO_BIND','START','ZOOM','FOCUS','PAUSE
 PROBE_CASES={'immediateStopAndRepeatedTapsNeverStartAfterCancellation','silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions','lifecycleInterruptsRecordingAndPreservesRecoverableOutputWithoutFalseSuccess','deniedMicrophoneDoesNotActivateAudioOrStartRecording','zzExplicitAudioOptInRecordsAnActualAudioTrack','carouselCapsuleRecordingAndSheetsStayTruthfulInBothOrientations','doubleFontScaleKeepsShutterAndSheetDismissAccessible'}
 
 # Fixed vocabulary: test progress only, never screen text.
-UI_STEP = re.compile(r'(portrait|landscape):(layout|photo|settings|video_bind|recording|pause|resume|finalize|photo_return|catalog|planned_info'
+UI_STEP = re.compile(r'(portrait|landscape):(layout|photo|settings|video_bind|recording|pause|resume|finalize|photo_return|catalog|every_mode'
                      r'|lab_open|lab_enable|lab_telemetry|lab_blocked|lab_overlay)')
 
 
@@ -385,7 +385,7 @@ def main():
             # before starting instrumentation, never from its running test process.
             command('shell','pm','revoke',package,'android.permission.RECORD_AUDIO')
         runner=['shell','am','instrument','-w','-r']
-        if kind == 'lab': runner += ['-e','notClass','com.precisioncam.app.ManualCameraLabTest,com.precisioncam.app.RawCameraLabTest,com.precisioncam.app.BurstCameraLabTest']
+        if kind == 'lab': runner += ['-e','notClass','com.precisioncam.app.ManualCameraLabTest,com.precisioncam.app.RawCameraLabTest,com.precisioncam.app.BurstCameraLabTest,com.precisioncam.app.VideoFinishLabTest']
         if kind == 'lab' and args.capture_ui: runner += ['-e','captureEmulatorUi','true']
         if kind == 'lab' and args.storage_only:
             runner += ['-e','class','com.precisioncam.app.LabFileFirstTest,com.precisioncam.app.PhotoRepositoryTest,com.precisioncam.app.FeedbackReportTest,com.precisioncam.app.VideoRepositoryTest']

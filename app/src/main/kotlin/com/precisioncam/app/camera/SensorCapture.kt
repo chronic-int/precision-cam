@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import android.view.Surface
+import androidx.exifinterface.media.ExifInterface
 import com.precisioncam.app.burst.BurstImages
 import com.precisioncam.core.camera.*
 import com.precisioncam.core.media.TransferReceipt
@@ -30,10 +31,15 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 /** What the photographer had set in the viewfinder when the shutter was pressed. */
-data class SensorSettings(val cameraId: String, val displayDegrees: Int, val zoom: Float, val exposureIndex: Int, val flash: FlashSetting, val torch: Boolean)
+data class SensorSettings(val cameraId: String, val displayDegrees: Int, val zoom: Float, val exposureIndex: Int, val flash: FlashSetting, val torch: Boolean,
+    /** How much of the middle is kept afterwards: light and focus are measured there. */ val interest: Float = 1f,
+    /** The touched point or face that the viewfinder focused on, on the sensor as it was shown with [subjectZoom]. */ val subject: SubjectBox? = null, val subjectZoom: Float = 1f)
 /** Written into processed pictures, which otherwise would carry no capture data at all. */
 data class SensorMetadata(val exposureNanos: Long?, val iso: Int?, val aperture: Float?, val focalLength: Float?, val takenMillis: Long)
 class SensorPhoto(val file: File, val receipt: TransferReceipt, val rotation: Int)
+/** One exposure as the sensor's own data and as the phone's finished photo. */
+class SensorRaw(val photo: SensorPhoto, val negative: File)
+class SensorStills(val files: List<File>, val rotation: Int, val metadata: SensorMetadata)
 class SensorBurst(val frames: MutableList<YuvFrame>, val rotation: Int, val metadata: SensorMetadata)
 
 /**
@@ -96,7 +102,7 @@ class SensorCapture(private val context: Context, private val settings: SensorSe
     }
 
     private fun reader(size: PhotoDimensions, format: Int, images: Int) = ImageReader.newInstance(size.width, size.height, format, images).also(readers::add)
-    private fun configure(metering: Surface, still: Surface?, maximum: Boolean) {
+    private fun configure(metering: Surface, still: Surface?, maximum: Boolean, raw: Surface? = null) {
         val answer = ArrayBlockingQueue<Any>(1)
         val callback = object : CameraCaptureSession.StateCallback() {
             override fun onConfigured(value: CameraCaptureSession) { answer.offer(value) }
@@ -106,17 +112,18 @@ class SensorCapture(private val context: Context, private val settings: SensorSe
         if (Build.VERSION.SDK_INT >= 28) {
             val outputs = listOfNotNull(OutputConfiguration(metering), still?.let { OutputConfiguration(it).apply {
                 if (maximum && Build.VERSION.SDK_INT >= 31) addSensorPixelModeUsed(CameraMetadata.SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION)
-            } })
+            } }, raw?.let(::OutputConfiguration))
             camera.createCaptureSession(SessionConfiguration(SessionConfiguration.SESSION_REGULAR, outputs, executor, callback))
-        } else @Suppress("DEPRECATION") camera.createCaptureSession(listOfNotNull(metering, still), callback, handler)
+        } else @Suppress("DEPRECATION") camera.createCaptureSession(listOfNotNull(metering, still, raw), callback, handler)
         session = await(answer, 6_000, "Session") as? CameraCaptureSession ?: error("This phone refused the requested size")
     }
 
+    /** Automatic focus until [holdFocus] had to change it. */
+    private var focusMode = CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE
     private fun modes(key: CameraCharacteristics.Key<IntArray>) = facts.get(key) ?: intArrayOf()
     private fun builder(template: Int) = checkNotNull(device).createCaptureRequest(template).apply {
         set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO)
-        if (CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE in modes(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES))
-            set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+        if (focusMode in modes(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)) set(CaptureRequest.CONTROL_AF_MODE, focusMode)
         set(CaptureRequest.CONTROL_AE_MODE, when {
             settings.torch || facts.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) != true -> CameraMetadata.CONTROL_AE_MODE_ON
             settings.flash == FlashSetting.ON -> CameraMetadata.CONTROL_AE_MODE_ON_ALWAYS_FLASH
@@ -128,6 +135,18 @@ class SensorCapture(private val context: Context, private val settings: SensorSe
         // The slowest lower bound lets the camera expose longer in the dark instead of raising noise.
         facts.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)?.filter { it.upper in 15..30 }
             ?.sortedWith(compareByDescending<android.util.Range<Int>> { it.upper }.thenBy { it.lower })?.firstOrNull()?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
+        val subject = subjectRegion()
+        if (subject != null) {
+            if ((facts.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0) > 0) set(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(subject))
+            if ((facts.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0) > 0) set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(subject))
+        } else if (settings.interest > 1.05f) facts.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)?.let { array ->
+            // Without the ratio control, regions refer to the same array that the crop is taken from.
+            val shown = settings.interest * if (Build.VERSION.SDK_INT >= 30 && facts.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE) != null) 1f else settings.zoom.coerceAtLeast(1f)
+            val w = (array.width() / shown).toInt(); val h = (array.height() / shown).toInt()
+            val region = arrayOf(android.hardware.camera2.params.MeteringRectangle((array.width() - w) / 2, (array.height() - h) / 2, w, h, android.hardware.camera2.params.MeteringRectangle.METERING_WEIGHT_MAX - 1))
+            if ((facts.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0) > 0) set(CaptureRequest.CONTROL_AE_REGIONS, region)
+            if ((facts.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0) > 0) set(CaptureRequest.CONTROL_AF_REGIONS, region)
+        }
         if (settings.zoom !in 0.99f..1.01f) {
             val range = if (Build.VERSION.SDK_INT >= 30) facts.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE) else null
             if (range != null && Build.VERSION.SDK_INT >= 30) set(CaptureRequest.CONTROL_ZOOM_RATIO, range.clamp(settings.zoom))
@@ -137,6 +156,34 @@ class SensorCapture(private val context: Context, private val settings: SensorSe
                 set(CaptureRequest.SCALER_CROP_REGION, Rect(x, y, x + w, y + h))
             }
         }
+    }
+    private fun subjectRegion(): android.hardware.camera2.params.MeteringRectangle? {
+        val box = settings.subject ?: return null; val array = facts.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE) ?: return null
+        // With the ratio control, positions refer to what the zoom shows; this session may show more than the viewfinder did.
+        val scale = if (Build.VERSION.SDK_INT >= 30 && facts.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE) != null) settings.zoom / settings.subjectZoom.coerceAtLeast(0.1f) else 1f
+        fun at(value: Int, size: Int) = ((value - size / 2f) * scale + size / 2f).toInt().coerceIn(0, size)
+        val left = at(box.left, array.width()); val top = at(box.top, array.height()); val width = at(box.right, array.width()) - left; val height = at(box.bottom, array.height()) - top
+        if (width < 8 || height < 8) return null
+        return android.hardware.camera2.params.MeteringRectangle(left, top, width, height, android.hardware.camera2.params.MeteringRectangle.METERING_WEIGHT_MAX - 1)
+    }
+    /**
+     * Stops the lens where the picture is sharp, so that it cannot start to search again between the frames of one photograph.
+     * Where the phone's continuous focus found nothing, one full search follows. A scene without contrast is photographed anyway.
+     */
+    private fun holdFocus(active: CameraCaptureSession, repeating: CaptureRequest.Builder) {
+        val available = modes(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)
+        if (CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE !in available) return
+        fun trigger(value: Int) { repeating.set(CaptureRequest.CONTROL_AF_TRIGGER, value); active.capture(repeating.build(), watcher, handler); repeating.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_IDLE) }
+        fun state() = latest.get()?.get(CaptureResult.CONTROL_AF_STATE)
+        val ended = setOf(CameraMetadata.CONTROL_AF_STATE_FOCUSED_LOCKED, CameraMetadata.CONTROL_AF_STATE_NOT_FOCUSED_LOCKED)
+        trigger(CameraMetadata.CONTROL_AF_TRIGGER_START)
+        settle(900, 0) { it.get(CaptureResult.CONTROL_AF_STATE) in ended }
+        if (state() != CameraMetadata.CONTROL_AF_STATE_NOT_FOCUSED_LOCKED || CameraMetadata.CONTROL_AF_MODE_AUTO !in available) return
+        focusMode = CameraMetadata.CONTROL_AF_MODE_AUTO; repeating.set(CaptureRequest.CONTROL_AF_MODE, focusMode)
+        active.setRepeatingRequest(repeating.build(), watcher, handler)
+        settle(400, 0) { it.get(CaptureResult.CONTROL_AF_MODE) == focusMode }
+        trigger(CameraMetadata.CONTROL_AF_TRIGGER_START)
+        settle(1_500, 200) { it.get(CaptureResult.CONTROL_AF_STATE) in ended }
     }
     private val watcher = object : CameraCaptureSession.CaptureCallback() {
         override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) { latest.set(result) }
@@ -156,7 +203,10 @@ class SensorCapture(private val context: Context, private val settings: SensorSe
         (it == CameraMetadata.CONTROL_AF_STATE_INACTIVE && result.get(CaptureResult.CONTROL_AF_MODE) == CameraMetadata.CONTROL_AF_MODE_OFF) }
 
     /** The phone's own finished JPEG at [option]'s size, streamed to [file] so that it never occupies the app's heap. */
-    fun photo(option: ResolutionOption, file: File, exposing: () -> Unit): SensorPhoto {
+    fun photo(option: ResolutionOption, file: File, exposing: () -> Unit): SensorPhoto = expose(option, file, null, exposing)
+    /** The same exposure also as a DNG in [negative], with everything that a raw developer needs. */
+    fun raw(option: ResolutionOption, file: File, negative: File, exposing: () -> Unit): SensorRaw = SensorRaw(expose(option, file, negative, exposing), negative)
+    private fun expose(option: ResolutionOption, file: File, negative: File?, exposing: () -> Unit): SensorPhoto {
         val map = checkNotNull(facts.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP))
         val small = map.getOutputSizes(ImageFormat.YUV_420_888).filter { it.width <= 1280 }.maxByOrNull { if (it.width * 3 == it.height * 4 && it.width <= 640) 10_000 + it.width else -it.width } ?: error("No metering size")
         val metering = reader(PhotoDimensions(small.width, small.height), ImageFormat.YUV_420_888, 3)
@@ -167,11 +217,15 @@ class SensorCapture(private val context: Context, private val settings: SensorSe
             runCatching { source.acquireNextImage().use { answer.offer(store(it, file)) } }.onFailure { answer.offer(it) }
         }, handler)
         val maximum = option.route == SensorRoute.MAXIMUM_SENSOR
-        configure(metering.surface, still.surface, maximum)
+        val images = ArrayBlockingQueue<Any>(1); val results = ArrayBlockingQueue<Any>(1)
+        val sensor = if (negative == null) null else reader(checkNotNull(map.getOutputSizes(ImageFormat.RAW_SENSOR)?.maxByOrNull { it.width.toLong() * it.height }).let { PhotoDimensions(it.width, it.height) }, ImageFormat.RAW_SENSOR, 1)
+        sensor?.setOnImageAvailableListener({ source -> runCatching { images.offer(source.acquireNextImage()) } }, handler)
+        configure(metering.surface, still.surface, maximum, sensor?.surface)
         val active = checkNotNull(session)
         val repeating = builder(CameraDevice.TEMPLATE_PREVIEW).apply { addTarget(metering.surface) }
         active.setRepeatingRequest(repeating.build(), watcher, handler)
         settle(2_500) { exposed(it) && focused(it) }
+        holdFocus(active, repeating)
         val flash = settings.flash == FlashSetting.ON || (settings.flash == FlashSetting.AUTO && latest.get()?.get(CaptureResult.CONTROL_AE_STATE) == CameraMetadata.CONTROL_AE_STATE_FLASH_REQUIRED)
         if (flash && !settings.torch) {
             // The metering flash decides how strong the real one must be.
@@ -182,13 +236,20 @@ class SensorCapture(private val context: Context, private val settings: SensorSe
         exposing()
         val request = builder(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
             addTarget(still.surface); set(CaptureRequest.JPEG_QUALITY, JpegCapturePolicy.JPEG_QUALITY.toByte())
+            sensor?.let { addTarget(it.surface); set(CaptureRequest.STATISTICS_LENS_SHADING_MAP_MODE, CameraMetadata.STATISTICS_LENS_SHADING_MAP_MODE_ON) }
             if (maximum && Build.VERSION.SDK_INT >= 31) set(CaptureRequest.SENSOR_PIXEL_MODE, CameraMetadata.SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION)
         }
         active.capture(request.build(), object : CameraCaptureSession.CaptureCallback() {
+            override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) { results.offer(result) }
             override fun onCaptureFailed(session: CameraCaptureSession, request: CaptureRequest, failure: CaptureFailure) { answer.offer(IllegalStateException("Capture failed ${failure.reason}")) }
         }, handler)
         val stored = await(answer, 25_000, "Photo")
         if (stored is Throwable) throw stored
+        if (negative != null) {
+            val turned = when (rotation) { 90 -> ExifInterface.ORIENTATION_ROTATE_90; 180 -> ExifInterface.ORIENTATION_ROTATE_180; 270 -> ExifInterface.ORIENTATION_ROTATE_270; else -> ExifInterface.ORIENTATION_NORMAL }
+            (await(images, 10_000, "Raw data") as Image).use { image -> DngCreator(facts, await(results, 5_000, "Raw description") as TotalCaptureResult).use { creator -> creator.setOrientation(turned)
+                FileOutputStream(negative).use { creator.writeImage(it, image); it.fd.sync() } } }
+        }
         return SensorPhoto(file, stored as TransferReceipt, rotation)
     }
     private fun store(image: Image, file: File): TransferReceipt {
@@ -227,6 +288,7 @@ class SensorCapture(private val context: Context, private val settings: SensorSe
         }
         active.setRepeatingRequest(request.build(), watcher, handler)
         settle(2_500) { exposed(it) && focused(it) }
+        holdFocus(active, request)
         // One exposure and white balance for the whole burst; frames that still differ are rejected by the engine.
         if (facts.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE) == true) request.set(CaptureRequest.CONTROL_AE_LOCK, true)
         if (facts.get(CameraCharacteristics.CONTROL_AWB_LOCK_AVAILABLE) == true) request.set(CaptureRequest.CONTROL_AWB_LOCK, true)
@@ -239,10 +301,49 @@ class SensorCapture(private val context: Context, private val settings: SensorSe
         }, handler)
         val answer = await(done, 15_000, "Burst")
         if (answer is Throwable) throw answer
-        val result = locked.get()
-        return SensorBurst(frames, rotation, SensorMetadata(result?.get(CaptureResult.SENSOR_EXPOSURE_TIME), result?.get(CaptureResult.SENSOR_SENSITIVITY),
-            result?.get(CaptureResult.LENS_APERTURE), result?.get(CaptureResult.LENS_FOCAL_LENGTH), System.currentTimeMillis()))
+        return SensorBurst(frames, rotation, metadata(locked.get()))
     }
+
+    /**
+     * Several finished photos with one exposure, for phones that give their full picture only as a JPEG. They go to files,
+     * because a phone may need a second for each and compressed they take little room.
+     */
+    fun stills(size: PhotoDimensions, files: List<File>, exposing: () -> Unit): SensorStills {
+        val map = checkNotNull(facts.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP))
+        val small = map.getOutputSizes(ImageFormat.YUV_420_888).filter { it.width <= 1280 }.maxByOrNull { if (it.width * 3 == it.height * 4 && it.width <= 640) 10_000 + it.width else -it.width } ?: error("No metering size")
+        val metering = reader(PhotoDimensions(small.width, small.height), ImageFormat.YUV_420_888, 3)
+        metering.setOnImageAvailableListener({ runCatching { it.acquireLatestImage()?.close() } }, handler)
+        val still = reader(size, ImageFormat.JPEG, 2); val answers = ArrayBlockingQueue<Any>(files.size * 2); val count = AtomicInteger()
+        still.setOnImageAvailableListener({ source ->
+            runCatching { source.acquireNextImage().use { store(it, files[count.getAndIncrement()]) } }.onSuccess { answers.offer(Unit) }.onFailure { answers.offer(it) }
+        }, handler)
+        configure(metering.surface, still.surface, false)
+        val active = checkNotNull(session)
+        val repeating = builder(CameraDevice.TEMPLATE_PREVIEW).apply { addTarget(metering.surface) }
+        active.setRepeatingRequest(repeating.build(), watcher, handler)
+        settle(2_500) { exposed(it) && focused(it) }
+        holdFocus(active, repeating)
+        fun lock(request: CaptureRequest.Builder) {
+            if (facts.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE) == true) request.set(CaptureRequest.CONTROL_AE_LOCK, true)
+            if (facts.get(CameraCharacteristics.CONTROL_AWB_LOCK_AVAILABLE) == true) request.set(CaptureRequest.CONTROL_AWB_LOCK, true)
+        }
+        lock(repeating); active.setRepeatingRequest(repeating.build(), watcher, handler)
+        exposing()
+        val request = builder(CameraDevice.TEMPLATE_STILL_CAPTURE).apply { addTarget(still.surface); lock(this); set(CaptureRequest.JPEG_QUALITY, 97.toByte()) }.build()
+        val first = AtomicReference<TotalCaptureResult?>(null)
+        // One after the other: a queue of full-size photos would exceed what such phones can hold.
+        for (index in files.indices) {
+            active.capture(request, object : CameraCaptureSession.CaptureCallback() {
+                override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) { first.compareAndSet(null, result) }
+                override fun onCaptureFailed(session: CameraCaptureSession, request: CaptureRequest, failure: CaptureFailure) { answers.offer(IllegalStateException("Capture failed ${failure.reason}")) }
+            }, handler)
+            val answer = await(answers, 12_000, "Photo ${index + 1}")
+            if (answer is Throwable) throw answer
+        }
+        return SensorStills(files, rotation, metadata(first.get()))
+    }
+    private fun metadata(result: TotalCaptureResult?) = SensorMetadata(result?.get(CaptureResult.SENSOR_EXPOSURE_TIME), result?.get(CaptureResult.SENSOR_SENSITIVITY),
+        result?.get(CaptureResult.LENS_APERTURE), result?.get(CaptureResult.LENS_FOCAL_LENGTH), System.currentTimeMillis())
 
     /** Returns only after the camera is free again, so that the viewfinder can reopen it. */
     override fun close() {

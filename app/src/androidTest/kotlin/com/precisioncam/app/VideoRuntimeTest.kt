@@ -56,8 +56,8 @@ class VideoRuntimeTest {
             await(scenario, "Initial preview", ::ready)
             scenario.onActivity { controller(it).selectMode(CameraMode.VIDEO) }
             val first = await(scenario, "Video preview") { ready(it) && it.camera.mode == CameraMode.VIDEO }
-            // One more failure than there are safe profiles: every profile has then failed at least once.
-            repeat(first.recording.eligibleQualities.size + 1) { index ->
+            // Every profile fails with its extras and without them, and once more.
+            repeat(first.recording.eligibleQualities.size * 2 + 1) { index ->
                 scenario.onActivity { controller(it).run { video.bindingFailed(ui.selected!!); selectMode(CameraMode.PHOTO) } }
                 await(scenario, "Photo after failure $index") { ready(it) && it.camera.mode == CameraMode.PHOTO }
                 scenario.onActivity { controller(it).selectMode(CameraMode.VIDEO) }
@@ -68,6 +68,8 @@ class VideoRuntimeTest {
     }
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
+    /** The recording itself is judged here. What the app makes of it later has its own test. */
+    @org.junit.Before fun recordingsStayAsTheyAre() { context.getSharedPreferences("video", android.content.Context.MODE_PRIVATE).edit().putInt("steady_choice", com.precisioncam.core.video.SteadyChoice.OFF.ordinal).commit() }
     private fun shell(command: String) = instrumentation.uiAutomation.executeShellCommand(command).use {
         java.io.FileInputStream(it.fileDescriptor).use { input -> input.readBytes().toString(Charsets.UTF_8) }
     }
@@ -108,6 +110,7 @@ class VideoRuntimeTest {
                 assertNull(video.capabilities!!.baselineStillSession(com.precisioncam.core.device.OutputFormat.JPEG, video.camera.generation!!))
                 assertTrue(video.capabilities.sessions.single().configuration.isBaselineVideo())
                 assertFalse(video.recording.audioRequested); assertTrue(video.recording.qualities.isNotEmpty())
+                assertTrue("${video.recording.stream}", video.recording.stream!!.bitRate >= 2_000_000)
                 probe?.step("START")
                 scenario.onActivity { controller(it).startVideo() }
                 await(scenario, "Actual Recorder start") { it.camera.video.phase == RecordingState.RECORDING && it.recording.elapsedNanos > 500_000_000 }
@@ -249,6 +252,7 @@ class VideoRuntimeTest {
                 assertTrue(result.hasAudio)
                 val uri = Uri.parse(result.media.uri.value); uris += uri
                 assertTrue(VideoRepository(context).inspect(uri).hasAudio)
+                scenario.onActivity { controller(it).setVideoAudio(false) } // The choice is remembered, and other tests expect silence.
             }
         } finally {
             val added = java.io.File(context.filesDir, "video-journal").listFiles().orEmpty().filterNot { it.name in before }.map { it.name.removeSuffix(".json") }.toSet()

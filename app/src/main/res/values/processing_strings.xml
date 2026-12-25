@@ -17,7 +17,7 @@
     <string name="improving_status">Improving the photo…</string>
     <string name="improved_status">Improved photo saved</string>
     <string name="improve_failed_status">The photo could not be improved · the original is safe</string>
-    <string name="sensor_fallback_status">That mode did not work · ordinary photo taken</string>
+    <string name="sensor_fallback_status">Not possible this time · ordinary photo taken</string>
     <string name="sensor_preparing">Preparing %1$d MP</string>
     <string name="sensor_exposing">Taking %1$d MP</string>
     <string name="sensor_saving">Saving</string>
@@ -62,10 +62,8 @@
     <string name="mode_carousel">Camera mode carousel</string>
     <string name="mode_open_library">Open camera modes</string>
     <string name="mode_switch_to">Switch to %1$s</string>
-    <string name="mode_about">About %1$s — Planned</string>
-    <string name="mode_planned_title">%1$s — Planned</string>
-    <string name="mode_library_note">Planned modes do not take photos yet.</string>
-    <string name="mode_planned_detail">This mode is not built yet, so it takes nothing. Higher resolutions are already available in Photo, by touching the megapixels.</string>
+    <string name="mode_about">About %1$s: not on this phone</string>
+    <string name="mode_library_note">Every mode takes pictures or videos on this phone, except those marked as unavailable.</string>
     <string name="mode_back">Back to catalog</string>
     <string name="mode_night_note">Joins up to 12 photos</string>
     <string name="mode_portrait_note">Blurs behind people</string>

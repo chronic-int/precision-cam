@@ -43,14 +43,18 @@ class PhotoTone(private val picture: Overview, look: PhotoLook, noise: Float) {
         val median = percentile(0.5); val dark = sorted.count { it < 60 } / sorted.size.toDouble(); val bright = sorted.count { it > 225 } / sorted.size.toDouble()
         val light = look.light.toDouble()
         // Opening shadows also opens their noise, so a noisy picture gets less of it.
-        shadowLift = ((((0.42 - median) / 0.3).coerceIn(0.0, 1.0) * 0.75 + (dark - 0.15).coerceIn(0.0, 0.5) * 0.7) * light / (1 + noise / 3) + look.shadows * 0.8).coerceIn(-0.8, 1.6)
-        highlightCut = ((bright - 0.02).coerceIn(0.0, 0.3) * 1.6 * light - look.highlights * 0.6).coerceIn(-0.6, 0.6)
+        // Against a bright window the middle of the picture says nothing about its shadows; only their share does.
+        val against = ((dark - 0.06) / 0.2).coerceIn(0.0, 1.0) * ((median - 0.2) / 0.15).coerceIn(0.0, 1.0)
+        shadowLift = ((((0.42 - median) / 0.3).coerceIn(0.0, 1.0) * 0.75 + (dark - 0.15).coerceIn(0.0, 0.5) * 0.7 + against * 0.45) * light / (1 + noise / 3) + look.shadows * 0.8).coerceIn(-0.8, 1.6)
+        // What is already clipped holds nothing to bring back, and must not darken the rest of the picture.
+        val recoverable = sorted.count { it > 225 && it < 250 } / sorted.size.toDouble()
+        highlightCut = ((recoverable - 0.02).coerceIn(0.0, 0.3) * 1.6 * light - look.highlights * 0.6).coerceIn(-0.6, 0.6)
         val open = (1 - ((0.36 - median) / 0.24)).coerceIn(0.0, 1.0)
-        val lowest = min(percentile(0.004), 0.06 * open) * min(1.0, light); 
+        val lowest = min(percentile(0.004), 0.04 * open * (1 - against)) * min(1.0, light)
         // A picture that already has large bright areas must not have them pushed further.
         val highest = 1 - (1 - max(percentile(0.998), 0.9)) * min(1.0, light) * (1 - bright / 0.05).coerceIn(0.0, 1.0)
         black = (lowest * 255).toInt(); white = (highest * 255).toInt()
-        val exposure = 2.0.pow(look.exposure * 1.5); val contrast = look.contrast * 0.9 + 0.12 * light * open
+        val exposure = 2.0.pow(look.exposure * 1.5); val automatic = 0.12 * light * open; val contrast = look.contrast * 0.9 + automatic
         fun map(level: Double): Double {
             var v = ((level - lowest) / (highest - lowest)).coerceIn(0.0, 1.0)
             // Exposure acts on light, not on the encoded value, and rolls off instead of clipping.
@@ -62,7 +66,7 @@ class PhotoTone(private val picture: Overview, look: PhotoLook, noise: Float) {
             v += shadowLift * v * r * r * r
             v -= highlightCut * v * v * v * r
             // An S curve around the middle, zero at both ends.
-            v += contrast * v * (1 - v) * (v - 0.5) * 1.6
+            v += (if (v < 0.5) contrast - automatic * (0.5 + 0.5 * against) else contrast) * v * (1 - v) * (v - 0.5) * 1.6
             return v.coerceIn(0.0, 1.0)
         }
         var last = 0.0

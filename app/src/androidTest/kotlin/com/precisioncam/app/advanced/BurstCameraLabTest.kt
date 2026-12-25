@@ -89,4 +89,18 @@ class BurstCameraLabTest {
         scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
         await(scenario, "Viewfinder after the sensor route", ::idle)
     }
+    /** Phones with small uncompressed frames give several finished photos instead, which must decode to frames of the same size. */
+    @Test fun severalFinishedPhotosBecomeFramesOfTheirFullSize() = run(PhotoProfile.NATURAL) { scenario ->
+        val ready = state(scenario); val id = ready.camera.generation!!.cameraId; val size = ready.photoDimensions!!
+        scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        val files = List(2) { java.io.File.createTempFile("still", ".jpg", context.cacheDir) }
+        try {
+            val settings = com.precisioncam.app.camera.SensorSettings(id, 0, 1f, 0, com.precisioncam.core.camera.FlashSetting.OFF, false)
+            com.precisioncam.app.camera.SensorCapture(context, settings) { false }.use { it.open(); it.stills(size, files) {} }
+            val improver = com.precisioncam.app.media.PhotoImprover(context, com.precisioncam.app.media.PhotoRepository(context))
+            for (file in files) { val frame = improver.frame(file); assertEquals((size.width and 1.inv()) to (size.height and 1.inv()), frame.width to frame.height) }
+        } finally { files.forEach { it.delete() } }
+        scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        await(scenario, "Viewfinder after several photos", ::idle)
+    }
 }

@@ -18,16 +18,17 @@ object VideoQualityPolicy {
     }
     fun select(advertised: Set<RecordingQuality>, requested: RecordingQuality?, thermal: ThermalState,
         managedHeadroom: Long): QualitySelection {
-        val constrained = thermal in setOf(ThermalState.UNKNOWN, ThermalState.MODERATE) || managedHeadroom < 48L * 1024 * 1024
+        // Frames go from the camera to the encoder without passing through the app's memory; the thresholds only keep the app itself alive.
+        val short = managedHeadroom < 48L * 1024 * 1024
+        val constrained = short || thermal in setOf(ThermalState.UNKNOWN, ThermalState.MODERATE)
         val eligible = RecordingQuality.entries.filter { it in advertised && when {
             thermal in setOf(ThermalState.SEVERE, ThermalState.CRITICAL) || managedHeadroom < 16L * 1024 * 1024 -> false
-            constrained -> it in setOf(RecordingQuality.SD, RecordingQuality.HD)
+            short -> it in setOf(RecordingQuality.SD, RecordingQuality.HD)
+            constrained -> it <= RecordingQuality.FHD
             it in setOf(RecordingQuality.QHD, RecordingQuality.UHD) -> managedHeadroom >= 96L * 1024 * 1024
             else -> true
         } }
-        val balanced = listOf(RecordingQuality.FHD, RecordingQuality.HD, RecordingQuality.SD).firstOrNull { it in eligible }
-        // Do not automatically choose an ultra-high profile if it is the only advertised choice.
-        val choice = requested?.takeIf { it in eligible } ?: balanced
+        val choice = requested?.takeIf { it in eligible } ?: eligible.maxOrNull()
         return QualitySelection(choice, eligible, when {
             choice == null -> QualitySelectionReason.NO_SAFE_CANDIDATE
             requested == choice -> QualitySelectionReason.EXPLICIT

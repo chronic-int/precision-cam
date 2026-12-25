@@ -7,10 +7,13 @@ import android.net.Uri
 import android.os.SystemClock
 import androidx.camera.core.CameraInfo
 import androidx.camera.core.DynamicRange
+import androidx.camera.core.Preview
 import androidx.camera.video.*
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import com.precisioncam.app.media.*
 import com.precisioncam.core.camera.CameraEvent
+import com.precisioncam.core.camera.CameraMode
 import com.precisioncam.core.device.SessionGeneration
 import com.precisioncam.core.video.*
 import java.util.concurrent.Executor
@@ -30,6 +33,10 @@ data class VideoUiState(
     val measurement: VideoMeasurement? = null,
     val mediaNotice: VideoMediaNotice = VideoMediaNotice.NONE,
     val eligibleQualities: List<String> = emptyList(),
+    val rates: List<FrameRate> = listOf(FrameRate.STEADY), val rate: FrameRate = FrameRate.STEADY,
+    /** Whether this camera can steady video at all, whether that is wanted, and what the open session does. */
+    val steadyOffered: Boolean = false, val steady: SteadyChoice = SteadyChoice.NORMAL, val stream: VideoStream? = null,
+    /** Frames per second of a high-speed session, or null in an ordinary one. */ val fast: Int? = null,
     val qualityReason: QualitySelectionReason? = null,
     val timings: RecordingTimings? = null,
     val storageProfile: VideoStorageProfile? = null,
@@ -59,27 +66,38 @@ class VideoFeatureController(context: Context, private val main: Executor,
     private var qualityCamera: String? = null
     private var requestedQuality: String? = null
     private val rejectedQualities = mutableSetOf<RecordingQuality>()
-    var ui = VideoUiState()
+    /** The session refused the extras at this quality, so it opens without them. */
+    private var plainQuality: String? = null
+    private var chosen: Quality? = null
+    /** Which mode of the video session is open. It changes only between sessions. */ var scene = CameraMode.VIDEO
+    /** Cameras whose high-speed session failed although it was advertised. */ private val slowOnly = mutableSetOf<String>()
+    private var fastRange: android.util.Range<Int>? = null
+    private val preferences = app.getSharedPreferences("video", Context.MODE_PRIVATE)
+    var ui = VideoUiState(rate = FrameRate.entries.getOrElse(preferences.getInt(RATE, 0)) { FrameRate.STEADY }, steady = SteadyChoice.entries.getOrElse(preferences.getInt(CHOICE, -1)) { if (preferences.getBoolean(STEADY, true)) SteadyChoice.NORMAL else SteadyChoice.OFF },
+        audioRequested = preferences.getBoolean(AUDIO, false) && ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
         private set
     private fun update(next: VideoUiState) { ui = next; changed(next) }
     private fun label(quality: Quality) = when (quality) {
         Quality.UHD -> "UHD"; Quality.FHD -> "FHD"; Quality.HD -> "HD"; Quality.SD -> "SD"
         else -> "Device quality"
     }
-    fun build(info: CameraInfo, rotation: Int, cameraId: String): VideoCapture<Recorder> {
+    /** Chooses quality, frame rate, steadiness and data rate from what this camera advertises. */
+    fun plan(info: CameraInfo, cameraId: String): VideoStream {
         check(activeId == null)
         val preferred = requestedQuality.takeIf { qualityCamera == cameraId }
         val previousError = ui.error.takeIf { phase() == RecordingState.FAILED }
-        if (qualityCamera != cameraId) { rejectedQualities.clear(); requestedQuality = null }
+        if (qualityCamera != cameraId) { rejectedQualities.clear(); requestedQuality = null; plainQuality = null }
         qualityCamera = cameraId
         update(ui.copy(qualities = emptyList(), eligibleQualities = emptyList(), selectedQuality = null, error = previousError, mediaNotice = VideoMediaNotice.NONE))
-        val qualities = Recorder.getVideoCapabilities(info).getSupportedQualities(DynamicRange.SDR)
+        fast(info, cameraId)?.let { return it }
+        val capabilities = Recorder.getVideoCapabilities(info); val qualities = capabilities.getSupportedQualities(DynamicRange.SDR)
         if (qualities.isEmpty()) update(ui.copy(error = RecordingError.CAMERA_UNAVAILABLE))
         check(qualities.isNotEmpty()) { "No advertised SDR recorder quality" }
         val runtime = Runtime.getRuntime()
         val available = qualities.mapNotNull { runCatching { RecordingQuality.valueOf(label(it)) }.getOrNull() }.toSet()
         val selection = VideoQualityPolicy.selectAvoiding(rejectedQualities, available,
-            preferred?.let { runCatching { RecordingQuality.valueOf(it) }.getOrNull() }, thermal(),
+            // A sweep or an hour of time-lapse needs no more than full HD, and slow motion needs speed before size.
+            if (scene in WORKED && RecordingQuality.FHD in available) RecordingQuality.FHD else preferred?.let { runCatching { RecordingQuality.valueOf(it) }.getOrNull() }, thermal(),
             runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory()))
         // Trying a failed profile again means that every alternative is exhausted: start a new round.
         if (selection.selected in rejectedQualities) rejectedQualities.clear()
@@ -88,17 +106,60 @@ class VideoFeatureController(context: Context, private val main: Executor,
             ?: error("No resource-admitted advertised SDR quality")
         update(ui.copy(qualities = qualities.map(::label), selectedQuality = label(choice),
             error = previousError, blockers = emptySet(), controlPending = false))
-        val recorder = Recorder.Builder().setQualitySelector(QualitySelector.from(choice)).setExecutor(VideoWorkers.encoder).build()
+        val rates = info.supportedFrameRateRanges.map { RateRange(it.lower, it.upper) }.toSet()
+        val size = when (choice) { Quality.UHD -> android.util.Size(3840, 2160); Quality.HD -> android.util.Size(1280, 720); Quality.SD -> android.util.Size(720, 480); else -> android.util.Size(1920, 1080) }
+        val viewfinder = Preview.getPreviewCapabilities(info).isStabilizationSupported
+        val rate = when (scene) { CameraMode.SLOW_MOTION -> FrameRate.SMOOTH; CameraMode.TIME_LAPSE, CameraMode.PANORAMA -> FrameRate.STEADY; else -> ui.rate }
+        // The app's stronger way needs the whole picture, and a sweep must not be held back at all.
+        val phone = if (scene == CameraMode.PANORAMA) false else ui.steady == SteadyChoice.NORMAL
+        val stream = VideoStreamPolicy.select(size.width, size.height, rate, rates, phone, capabilities.isStabilizationSupported, viewfinder, plainQuality == label(choice), thermal())
+        chosen = choice
+        update(ui.copy(fast = null, rates = VideoStreamPolicy.rates(rates, thermal()), steadyOffered = viewfinder || capabilities.isStabilizationSupported, stream = stream))
+        return stream
+    }
+    /** Four or eight times the ordinary frame rate, where the phone has a session for it. Only slow motion asks for that. */
+    private fun fast(info: CameraInfo, cameraId: String): VideoStream? {
+        fastRange = null; if (scene != CameraMode.SLOW_MOTION || cameraId in slowOnly) return null
+        return runCatching {
+            val offered = Recorder.getHighSpeedVideoCapabilities(info)?.getSupportedQualities(DynamicRange.SDR).orEmpty(); val quality = listOf(Quality.FHD, Quality.HD, Quality.SD).firstOrNull { it in offered } ?: return null
+            val trial = HighSpeedVideoSessionConfig(VideoCapture.withOutput(Recorder.Builder().setQualitySelector(QualitySelector.from(quality)).build()), Preview.Builder().build())
+            val range = info.getSupportedFrameRateRanges(trial).filter { it.lower == it.upper && it.upper >= 90 }.minByOrNull { it.upper } ?: return null
+            val (width, height) = when (quality) { Quality.FHD -> 1920 to 1080; Quality.HD -> 1280 to 720; else -> 720 to 480 }
+            chosen = quality; fastRange = range; val stream = VideoStream(RateRange(range.lower, range.upper), Steadiness.NONE, VideoStreamPolicy.bitRate(width, height, range.upper))
+            update(ui.copy(qualities = listOf(label(quality)), eligibleQualities = listOf(label(quality)), selectedQuality = label(quality), qualityReason = QualitySelectionReason.BALANCED_CANDIDATE, blockers = emptySet(), controlPending = false,
+                rates = listOf(FrameRate.STEADY), steadyOffered = false, stream = stream, fast = range.upper)); stream
+        }.getOrNull()
+    }
+    /** The session for [preview] and the recorder when the ordinary one is not fast enough. */
+    fun fastSession(preview: Preview): androidx.camera.core.SessionConfig? = fastRange?.let { HighSpeedVideoSessionConfig(checkNotNull(useCase), preview, it, false) }
+    fun build(stream: VideoStream, rotation: Int): VideoCapture<Recorder> {
+        check(activeId == null)
+        val recorder = Recorder.Builder().setQualitySelector(QualitySelector.from(checkNotNull(chosen))).setTargetVideoEncodingBitRate(stream.bitRate).setExecutor(VideoWorkers.encoder).build()
         this.recorder = recorder
-        return VideoCapture.Builder(recorder).setDynamicRange(DynamicRange.SDR).setTargetRotation(rotation).build().also { useCase = it }
+        return VideoCapture.Builder(recorder).setDynamicRange(DynamicRange.SDR).setTargetRotation(rotation).apply {
+            if (fastRange == null) stream.rate?.let { setTargetFrameRate(android.util.Range(it.lower, it.upper)) }
+            // A steady viewfinder steadies the recording as well; saying it twice, or denying it here, would undo that.
+            if (stream.steadiness == Steadiness.VIDEO) setVideoStabilizationEnabled(true)
+        }.build().also { useCase = it }
+    }
+    fun selectRate(rate: FrameRate): Boolean {
+        if (activeId != null || ui.storageBusy || rate == ui.rate || rate !in ui.rates) return false
+        preferences.edit { putInt(RATE, rate.ordinal) }; plainQuality = null; update(ui.copy(rate = rate)); return true
+    }
+    /** True when the open session has to change for it. */
+    fun selectSteady(steady: SteadyChoice): Boolean {
+        if (activeId != null || ui.storageBusy || steady == ui.steady) return false
+        val phone = ui.steadyOffered && (steady == SteadyChoice.NORMAL || ui.steady == SteadyChoice.NORMAL)
+        preferences.edit { putInt(CHOICE, steady.ordinal) }; if (phone) plainQuality = null; update(ui.copy(steady = steady)); return phone
     }
     fun selectQuality(label: String): Boolean {
         if (activeId != null || ui.storageBusy || label !in ui.eligibleQualities || label == ui.selectedQuality) return false
-        requestedQuality = label; update(ui.copy(selectedQuality = label)); return true
+        requestedQuality = label; plainQuality = null; update(ui.copy(selectedQuality = label)); return true
     }
     fun setAudio(requested: Boolean) {
         if (activeId != null || ui.storageBusy) return
         val allowed = !requested || ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (allowed) preferences.edit { putBoolean(AUDIO, requested) }
         update(ui.copy(audioRequested = requested && allowed, error = if (allowed) null else RecordingError.AUDIO_PERMISSION_DENIED))
     }
     fun blocked(reasons: Set<VideoAdmissionBlock>) { update(ui.copy(blockers = reasons, storageBusy = false)) }
@@ -118,7 +179,8 @@ class VideoFeatureController(context: Context, private val main: Executor,
         if (activeId != id || finishing) return
         if (stopping || !canStart(id, generation)) { terminal(id, RecordingError.CANCELLED); return }
         durationLimitMillis = limits.maximumDurationMillis
-        val audio = ui.audioRequested
+        // What is played faster, slower or as a picture has no use for its sound.
+        val audio = ui.audioRequested && scene !in WORKED
         VideoWorkers.storage.execute {
             val output = runCatching { repository.prepare(audio) }
             main.execute {
@@ -240,9 +302,14 @@ class VideoFeatureController(context: Context, private val main: Executor,
         runCatching { active?.resume() }.onFailure { update(ui.copy(controlPending = false, error = RecordingError.CAMERA_UNAVAILABLE)) }
     }
     fun unbound() { check(activeId == null); useCase = null; recorder = null }
-    fun alternativeBindingCandidate() = ui.eligibleQualities.any { label -> label != ui.selectedQuality && rejectedQualities.none { it.name == label } }
+    private fun extras() = ui.stream?.let { it.rate != null || it.steadiness != Steadiness.NONE } == true && plainQuality != ui.selectedQuality
+    fun alternativeBindingCandidate() = fastRange != null || extras() || ui.eligibleQualities.any { label -> label != ui.selectedQuality && rejectedQualities.none { it.name == label } }
     fun bindingFailed(cameraId: String) {
-        if (qualityCamera == cameraId && activeId == null) ui.selectedQuality?.let { label -> RecordingQuality.entries.firstOrNull { it.name == label }?.let(rejectedQualities::add) }
+        if (qualityCamera != cameraId || activeId != null) return
+        if (fastRange != null) { slowOnly += cameraId; fastRange = null; return }
+        // The size alone may work where size, frame rate and steadiness together did not.
+        if (extras()) { plainQuality = ui.selectedQuality; return }
+        ui.selectedQuality?.let { label -> RecordingQuality.entries.firstOrNull { it.name == label }?.let(rejectedQualities::add) }
     }
     fun checkPermissions() {
         val id = activeId ?: return
@@ -270,6 +337,9 @@ class VideoFeatureController(context: Context, private val main: Executor,
                 mediaNotice = if (result.result is RecordingResult.Published) { if (destination == null) VideoMediaNotice.PUBLISHED else VideoMediaNotice.EXPORTED } else VideoMediaNotice.NONE)) }
         }
     }
+    private companion object { const val RATE = "frame_rate"; const val STEADY = "steady"; const val CHOICE = "steady_choice"; val WORKED = setOf(CameraMode.TIME_LAPSE, CameraMode.SLOW_MOTION, CameraMode.PANORAMA); const val AUDIO = "audio" }
+    /** This app's videos, newest first. Reads its journal, so call it off the main thread. */
+    fun published(): List<PublishedVideo> = repository.published()
     fun privateUri(token: String): Uri = repository.privateViewUri(token)
     fun diskAndStart(action: (Long) -> Unit) {
         update(ui.copy(storageBusy = true))

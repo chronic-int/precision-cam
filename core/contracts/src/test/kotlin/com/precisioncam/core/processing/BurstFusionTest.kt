@@ -4,6 +4,10 @@ import com.precisioncam.core.camera.PhotoDimensions
 import com.precisioncam.core.performance.ThermalState
 import org.junit.Assert.*
 import org.junit.Test
+import javax.imageio.ImageIO
+import java.io.ByteArrayOutputStream
+import java.io.ByteArrayInputStream
+import java.awt.image.BufferedImage
 import java.util.Random
 import java.util.concurrent.CancellationException
 import kotlin.math.log10
@@ -145,6 +149,38 @@ class BurstFusionTest {
         println("SR one frame enlarged $one, fusion enlarged $fused, rebuilt $rebuilt dB")
         assertEquals(truth.width to truth.height, out.output.width to out.output.height)
         assertTrue("Rebuilding must beat enlarging the merged picture", rebuilt > fused + 1.0); assertTrue(rebuilt > one + 2.0)
+    }
+    /** Strong zoom: cleaning the frames before they grow must beat cleaning what the phone stretched. */
+    @Test fun zoomMergesFirstAndEnlargesAfterwards() {
+        val random = Random(11); val w = 800; val h = 600; val zoom = 4f
+        // Edges about as soft as a lens leaves them.
+        fun side(v: Double) = kotlin.math.tanh(sin(v) * 9)
+        fun scene(x: Double, y: Double) = 80 + 25 * sin(x / 9) * sin(y / 7) + 20 * side(x / 9.0) * side(y / 8.0)
+        val hand = listOf(0.0 to 0.0, 1.3 to -0.6, -2.4 to 1.7, 0.45 to 2.55, 3.1 to 0.8, -1.65 to -2.2)
+        val frames = hand.map { (dx, dy) -> YuvFrame.allocate(w, h).also { f -> f.u.fill(-128); f.v.fill(-128); for (i in f.y.indices) f.y[i] = (scene(i % w + 0.5 - dx, i / w + 0.5 - dy) + random.nextGaussian() * 7).toInt().coerceIn(0, 255).toByte() } }
+        val area = Reconstruction.zoomed(w, h, zoom, w, h); assertEquals(Reconstruction(300, 224, 200, 150, 800, 600), area)
+        val cut = frames.map { it.part(area.left - 64, area.top - 64, area.width + 128, area.height + 128) }
+        assertEquals(frames[1].y[(area.top - 60) * w + area.left - 50], cut[1].y[4 * cut[1].width + 14])
+        val local = area.copy(left = 64, top = 64)
+        fun clean(frame: YuvFrame, stretched: Float) = ByteArrayOutputStream().also { out -> PhotoEnhancer(4).use { it.enhance(frame, out, look = PhotoLook.NONE.copy(denoise = 1f), enlarged = stretched) } }.toByteArray().let { ImageIO.read(ByteArrayInputStream(it)) }
+        BurstFusion(4).use { engine ->
+            val merged = engine.fuse(cut, FinishSettings.NONE, local) as BurstOutcome.Fused; val anchor = hand[merged.report.anchor]
+            fun quality(image: BufferedImage): Double { var e = 0.0
+                for (y in 0 until h) for (x in 0 until w) { val d = (image.getRGB(x, y) and 255) - scene(area.left + (x + 0.5) / zoom - anchor.first, area.top + (y + 0.5) / zoom - anchor.second); e += d * d }; return 10 * log10(65025.0 * w * h / e) }
+            val stretched = engine.enlarge(merged.anchor, local)
+            val before = quality(clean(stretched, 1f)); val single = quality(clean(stretched, zoom)); val burst = quality(clean(merged.output, zoom / Reconstruction.RESOLVED))
+            println("zoom one frame $before, with coarse cleaning $single, burst $burst dB")
+            assertTrue("Coarse grain", single > before); assertTrue("Burst", burst > before + 3 && burst > single + 3)
+        }
+    }
+    @Test fun aDecodedPhotoBecomesAFrame() {
+        val pixels = IntArray(67 * 101) { i -> val x = i % 67; val y = i / 67; (255 shl 24) or (x * 3 shl 16) or (y * 2 shl 8) or 90 }
+        val source = object : PixelRows { override val width = 67; override val height = 101; override fun read(top: Int, rows: Int, into: IntArray) { pixels.copyInto(into, 0, top * 67, (top + rows) * 67) } }
+        val frame = YuvFrame.of(source, 16); assertEquals(66 to 100, frame.width to frame.height)
+        val x = 40; val y = 70; val expected = 0.299 * x * 3 + 0.587 * y * 2 + 0.114 * 90
+        assertEquals(expected, (frame.y[y * 66 + x].toInt() and 255).toDouble(), 0.6)
+        assertEquals(128 + 0.5 * (x + .5) * 3 - 0.418688 * (y + .5) * 2 - 0.081312 * 90, (frame.v[y / 2 * 33 + x / 2].toInt() and 255).toDouble(), 1.0)
+        assertArrayEquals(frame.y, YuvFrame.of(source, 64).y)
     }
     @Test fun speedOfAFullSizeBurst() {
         val w = 2592; val h = 1944; val random = Random(4)
