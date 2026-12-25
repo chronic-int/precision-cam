@@ -17,7 +17,7 @@ data class SceneReading(/** Brightness of a face, or null when nobody is seen. *
  */
 class LightGovernor {
     /** Range and step of the phone's compensation. [most] is the brightening, in exposure steps, that the mode allows. */
-    data class Reach(val lowest: Int, val highest: Int, val step: Double, val most: Double) { init { require(step > 0 && lowest <= highest) } }
+    data class Reach(val lowest: Int, val highest: Int, val step: Double, val most: Double, /** Brightness that a face should reach. */ val target: Double = TARGET) { init { require(step > 0 && lowest <= highest) } }
     /** Index that is wanted now; 0 is the phone's own decision. */
     var index = 0; private set
     private var changedAt = Long.MIN_VALUE / 2
@@ -29,13 +29,15 @@ class LightGovernor {
         // A phone needs a moment until its picture shows what was asked for.
         if (nowMillis - changedAt < SETTLE_MILLIS) return false
         val now = index * reach.step; val face = reading.face
+        // White that is gone cannot be brought back, while a face that is a little dark can still be opened afterwards. So the more of the picture burns, the less is asked.
+        val target = reach.target * (1 - 0.35 * ((reading.clipped - 0.12) / 0.14).coerceIn(0.0, 1.0)); val dark = target * 0.75; val bright = target * 1.34
         val wish = if (face != null) { seenAt = nowMillis
             when {
-                face < DARK -> min(MOST_AT_ONCE, log2(TARGET / max(4, face)) * 1.1)
+                face < dark -> min(MOST_AT_ONCE, log2(target / max(4, face)) * 1.1)
                 face > BURNT -> -min(MOST_AT_ONCE, log2(face / 185.0) * 2.2 + 0.2)
                 // Good again with help: take back only what is too much.
-                now > 0 && face > BRIGHT -> -min(now, log2(face / TARGET) * 0.9)
-                now < 0 && face < TARGET -> min(-now, 0.4)
+                now > 0 && face > bright -> -min(now, log2(face / target) * 0.9)
+                now < 0 && face < target -> min(-now, 0.4)
                 else -> 0.0
             }
         } else if (nowMillis - seenAt < LOST_MILLIS) 0.0
@@ -48,8 +50,8 @@ class LightGovernor {
             else -> 0.0
         }
         if (wish == 0.0) return false
-        val target = (now + wish).coerceIn(-1.0, reach.most)
-        var next = (target / reach.step).roundToInt().coerceIn(max(reach.lowest, -99), reach.highest)
+        val wanted = (now + wish).coerceIn(-1.0, reach.most)
+        var next = (wanted / reach.step).roundToInt().coerceIn(max(reach.lowest, -99), max(reach.lowest, min(reach.highest, (reach.most / reach.step + 1e-9).toInt())))
         // Coarse steps must not swallow a wish that is still too small for one.
         if (next == index && abs(wish) >= reach.step * 0.5) next = (index + if (wish > 0) 1 else -1).takeIf { it * reach.step <= reach.most + 1e-9 && it * reach.step >= -1.0 - 1e-9 && it in reach.lowest..reach.highest } ?: index
         if (next == index) return false
@@ -58,7 +60,8 @@ class LightGovernor {
     companion object {
         const val DARK = 66; const val BRIGHT = 118; const val BURNT = 205; const val TARGET = 88.0
         const val SETTLE_MILLIS = 380L; const val LOST_MILLIS = 1_200L; private const val MOST_AT_ONCE = 0.8
-        const val VIDEO = 2.0; const val PHOTO = 1.4
+        const val VIDEO = 2.0
+        /** A photo is finished right afterwards, where the shadows are opened without costing the sky, so less is needed at the camera. */ const val PHOTO = 0.8; const val PHOTO_TARGET = 74.0
     }
 }
 

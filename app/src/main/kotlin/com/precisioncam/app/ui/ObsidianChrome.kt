@@ -16,6 +16,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,11 +65,12 @@ private fun flashDescription(value: FlashSetting) = when (value) {
 }
 
 @Composable internal fun TopInstrumentCapsule(model: CameraUiState, interactive: Boolean, flash: Boolean,
-    toggleFlash: () -> Unit, cycleResolution: () -> Unit, settings: () -> Unit) {
+    toggleFlash: () -> Unit, cycleTimer: () -> Unit, cycleResolution: () -> Unit, settings: () -> Unit) {
     if (model.camera.mode == CameraMode.VIDEO && model.camera.video.busy && model.camera.preview != PreviewLifecycle.ERROR) { VideoRecordingHud(model); return }
     val active = model.camera.preview == PreviewLifecycle.ACTIVE
     val telemetry = when {
         model.sensor != null -> "${model.sensor.megapixels} MP"
+        model.reopening -> stringResource(R.string.session_connecting)
         model.camera.preview == PreviewLifecycle.ERROR -> stringResource(R.string.session_error)
         model.camera.preview == PreviewLifecycle.AWAITING_PERMISSION -> stringResource(R.string.session_permission)
         model.camera.preview in setOf(PreviewLifecycle.BINDING, PreviewLifecycle.DISCOVERING) -> stringResource(R.string.session_connecting)
@@ -73,19 +80,33 @@ private fun flashDescription(value: FlashSetting) = when (value) {
     }
     val lab = stringResource(R.string.lab_build_label)
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).heightIn(min = CamMetrics.TouchTarget), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp)) {
+        Row(Modifier.weight(1f)) {
             if (flash) CamIconButton(stringResource(flashDescription(model.flash)),
                 when (model.flash) { FlashSetting.OFF -> CameraGlyph.FLASH_OFF; FlashSetting.AUTO -> CameraGlyph.FLASH_AUTO; FlashSetting.ON -> CameraGlyph.FLASH },
                 enabled = interactive, color = if (model.flash == FlashSetting.OFF) CamColors.Ink else CamColors.Gold, action = toggleFlash)
+            if (active && model.camera.mode == CameraMode.PHOTO) TimerButton(model.selfTimer, interactive, cycleTimer)
         }
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             if (active && model.camera.mode == CameraMode.PHOTO) ResolutionChip(model, interactive, cycleResolution)
             else Text(telemetry, color = CamColors.Secondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            // The laboratory build stays recognisable without competing with the picture.
-            if (BuildConfig.EXPERIMENTAL_BUILD) Box(Modifier.padding(start = 8.dp).size(6.dp).background(CamColors.Amber, CircleShape).semantics { contentDescription = lab })
         }
-        CamIconButton(stringResource(R.string.quick_settings), CameraGlyph.CHEVRON,
-            enabled = !model.camera.video.busy && !model.captureInFlight && model.countdown == null, action = settings)
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            // The laboratory build says what it is without competing with the picture.
+            if (BuildConfig.EXPERIMENTAL_BUILD) Text("LAB", Modifier.padding(end = 4.dp).semantics { contentDescription = lab }, color = CamColors.Muted, fontSize = badgeText(10), letterSpacing = 0.8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            CamIconButton(stringResource(R.string.quick_settings), CameraGlyph.ADJUST,
+                enabled = !model.camera.video.busy && !model.captureInFlight && model.countdown == null, action = settings)
+        }
+    }
+}
+
+/** One touch goes from no delay to the next one; the seconds stand inside the clock's place while it is set. */
+@Composable private fun TimerButton(timer: SelfTimer, enabled: Boolean, cycle: () -> Unit) {
+    val title = stringResource(R.string.timer_label); val state = if (timer == SelfTimer.OFF) stringResource(R.string.timer_off) else stringResource(R.string.timer_seconds, timer.seconds)
+    Box(Modifier.size(48.dp).clip(CircleShape).background(CamColors.Glass).clickable(enabled = enabled, role = Role.Button, onClick = cycle)
+        .semantics(mergeDescendants = true) { contentDescription = title; stateDescription = state; if (!enabled) disabled() }, contentAlignment = Alignment.Center) {
+        val shade = if (enabled) 1f else 0.4f
+        if (timer == SelfTimer.OFF) CamIcon(CameraGlyph.TIMER, color = CamColors.Ink.copy(alpha = shade))
+        else Text("${timer.seconds}s", Modifier.clearAndSetSemantics {}, color = CamColors.Gold.copy(alpha = shade), fontSize = badgeText(15), fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -112,14 +133,18 @@ internal val photoProfiles = listOf(PhotoProfile.NATURAL to R.string.profile_nat
             .semantics { contentDescription = title; stateDescription = name }, contentAlignment = Alignment.Center) {
             Text(name, Modifier.background(CamColors.Elevated, CircleShape).padding(horizontal = 12.dp, vertical = 7.dp), color = CamColors.Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
-    } else Row(Modifier.padding(horizontal = 12.dp).semantics { contentDescription = title }.drawBehind {
-        val inset = 7.dp.toPx(); drawRoundRect(CamColors.Elevated, Offset(0f, inset), Size(size.width, size.height - 2 * inset), CornerRadius(size.height))
-    }, verticalAlignment = Alignment.CenterVertically) {
-        for ((value, name) in photoProfiles) {
-            val active = value == profile
-            Box(Modifier.weight(1f, fill = false).heightIn(min = 48.dp).selectable(active, enabled = enabled, role = Role.RadioButton) { select(value) }, contentAlignment = Alignment.Center) {
-                Text(stringResource(name), Modifier.background(if (active) CamColors.Muted else CamColors.Elevated, CircleShape).padding(horizontal = 14.dp, vertical = 6.dp),
-                    color = if (active) CamColors.Ink else CamColors.Secondary, fontSize = 13.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+    } else {
+        val chosen = photoProfiles.indexOfFirst { it.first == profile }.coerceAtLeast(0); val place by animateFloatAsState(chosen.toFloat(), spring(dampingRatio = 0.85f, stiffness = 700f), label = "Profile")
+        // One track and one thumb that slides: the parts are equally wide, so nothing can overlap whatever the language.
+        Row(Modifier.padding(horizontal = 12.dp).widthIn(max = 340.dp).semantics { contentDescription = title }.drawBehind {
+            val inset = 7.dp.toPx(); val gap = 2.dp.toPx(); val part = size.width / photoProfiles.size; val high = size.height - 2 * inset
+            drawRoundRect(CamColors.Elevated, Offset(0f, inset), Size(size.width, high), CornerRadius(high / 2))
+            drawRoundRect(CamColors.Muted, Offset(part * place + gap, inset + gap), Size(part - 2 * gap, high - 2 * gap), CornerRadius(high / 2 - gap))
+        }, verticalAlignment = Alignment.CenterVertically) {
+            for ((value, name) in photoProfiles) { val active = value == profile
+                Box(Modifier.weight(1f).heightIn(min = 48.dp).selectable(active, interactionSource = null, indication = null, enabled = enabled, role = Role.RadioButton) { select(value) }, contentAlignment = Alignment.Center) {
+                    Text(stringResource(name), Modifier.padding(horizontal = 8.dp), color = if (active) CamColors.Ink else CamColors.Secondary, fontSize = 13.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     }
@@ -222,7 +247,11 @@ internal fun carouselModes(shown: CameraMode): List<CameraMode> = if (shown in c
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            LazyRow(Modifier.width(row), state = state, flingBehavior = rememberSnapFlingBehavior(state), userScrollEnabled = enabled,
+            // A name that does not fit fades out instead of being cut in the middle of a letter.
+            LazyRow(Modifier.width(row).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+                drawContent(); val edge = (36.dp.toPx() / size.width).coerceAtMost(0.4f)
+                drawRect(Brush.horizontalGradient(0f to Color.Transparent, edge to Color.Black, 1 - edge to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+            }, state = state, flingBehavior = rememberSnapFlingBehavior(state), userScrollEnabled = enabled,
                 contentPadding = PaddingValues(start = start, end = (row - start - itemWidth).coerceAtLeast(0.dp)), verticalAlignment = Alignment.CenterVertically) {
                 items(carouselModes.size, key = { index -> "$index-$enabledLatest" }) { index ->
                     val mode = carouselModes[index]

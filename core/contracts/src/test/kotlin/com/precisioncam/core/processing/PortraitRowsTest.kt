@@ -50,6 +50,17 @@ class PortraitRowsTest {
         assertTrue("Far rim ${found[295 * w + 421]}", found[295 * w + 421] > 0.6f); assertTrue("Lens ${found[295 * w + 410]}", found[295 * w + 410] > 0.6f)
         assertTrue("Wall above ${found[250 * w + 412]}", found[250 * w + 412] < 0.05f); assertTrue("Loose ${found[295 * w + 502]}", found[295 * w + 502] < 0.05f)
     }
+    /** Before a boarded wall the hinge of the glasses is still recognised, because it ends beside the face; before leaves nothing can be told apart. */
+    @Test fun aHingeStaysWithTheFaceBeforeABusyWallButLeavesDoNot() {
+        val w = 1000; val h = 1000; val person = 0xff6a4634.toInt(); val metal = 0xffe4e6e0.toInt(); val outline = FloatArray(w * h) { i -> if (i % w in 200 until 500 && i / w >= 200) 1f else 0f }
+        fun found(wall: (Int, Int) -> Int): FloatArray { val source = Rows(w, h, IntArray(w * h) { i -> val x = i % w; val y = i / w; if (x in 200 until 500 && y >= 200) person else if (x in 502 until 517 && y in 400 until 413) metal else wall(x, y) })
+            return PortraitRows(source, source.reduced(1000), outline, 1f) { count, block -> block(0, count) }.person }
+        val boards = found { _, y -> if (y / 30 % 2 == 0) 0xffb49082.toInt() else 0xff8c6a60.toInt() }
+        assertTrue("Hinge ${boards[406 * w + 508]}", boards[406 * w + 508] > 0.9f); assertTrue("Wall beside it ${boards[430 * w + 508]}", boards[430 * w + 508] < 0.05f); assertTrue("Wall behind it ${boards[406 * w + 530]}", boards[406 * w + 530] < 0.05f)
+        val leaves = found { x, y -> if ((x / 13 + y / 13) % 2 == 0) 0xff4f7a3c.toInt() else 0xffa8c078.toInt() }
+        val kept = (210 until 990).sumOf { y -> (505 until 530).count { x -> leaves[y * w + x] > 0.5f } }
+        assertTrue("Leaves kept sharp: $kept", kept < 100)
+    }
     /** A white shirt before a white window: colours cannot tell the two apart, so the network's outline has to count. */
     @Test fun aShirtAsWhiteAsTheWindowIsNotEaten() {
         val w = 600; val h = 600; val skin = 0xff5a3c2e.toInt(); val shirt = 0xfff0f1f2.toInt(); val window = 0xfff3f3f2.toInt()

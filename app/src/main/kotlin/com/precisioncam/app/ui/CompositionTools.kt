@@ -98,14 +98,5 @@ internal fun torchAvailable(model: CameraUiState) =
         if (torchAvailable(model) && (model.camera.mode == CameraMode.VIDEO || model.torchOn))
             CamIconButton(stringResource(if (model.torchOn) R.string.torch_turn_off else R.string.torch_turn_on), CameraGlyph.TORCH,
                 enabled = enabled, color = if (model.torchOn) CamColors.Amber else CamColors.Ink, action = toggleTorch)
-        if (model.camera.mode == CameraMode.PHOTO && model.selfTimer != SelfTimer.OFF && model.countdown == null) {
-            val label = pluralStringResource(R.plurals.timer_active, model.selfTimer.seconds, model.selfTimer.seconds)
-            Row(Modifier.background(CamColors.Glass, RoundedCornerShape(16.dp)).padding(horizontal = 10.dp, vertical = 6.dp)
-                .clearAndSetSemantics { contentDescription = label }, verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                CamIcon(CameraGlyph.TIMER, Modifier.size(18.dp), CamColors.Gold)
-                Text(stringResource(R.string.timer_seconds, model.selfTimer.seconds), color = CamColors.Gold, style = CamTelemetry.copy(fontSize = 12.sp))
-            }
-        }
     }
 }

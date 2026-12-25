@@ -21,4 +21,8 @@ class BindingErrorPolicyTest {
             assertEquals(preview == PreviewLifecycle.BINDING, BindingErrorPolicy.awaitExistingDeadline(preview, true))
         }
     }
+    @Test fun aLostCameraIsOpenedAgainEverMorePatientlyAndNotForEver() {
+        val waits = generateSequence(0) { it + 1 }.map(Reopening::wait).takeWhile { it != null }.map { it!! }.toList()
+        assertEquals(waits.sorted(), waits); assertTrue(waits.size in 3..6 && waits.sum() < 20_000)
+    }
 }

@@ -84,9 +84,11 @@ def summarize(output):
             if match:
                 failure_site = dict(zip(('class', 'method', 'source_file', 'line'), match.groups()))
                 failure_site['line'] = int(failure_site['line'])
+    crash = re.search(r'^INSTRUMENTATION_RESULT: shortMsg=((?:java|kotlin|android|androidx)\.[A-Za-z0-9_.$]{1,120}|Process crashed\.?)\s*$', output, re.M)
     complete = bool(expected) and len(cases) == expected and bool(re.search(r'OK \(\d+ tests?\)', output))
     failed = sum(c['status'] == 'FAIL' for c in cases)
     return {'tests': cases, 'total': len(cases), 'declared': expected, 'complete': complete,
+            **({'process_crash': crash.group(1)} if crash else {}),
             'passed': sum(c['status'] == 'PASS' for c in cases), 'failed': failed,
             'not_run': sum(c['status'] == 'NOT RUN' for c in cases), 'status': 'PASS' if complete and not failed else 'FAIL'}
 
@@ -264,7 +266,7 @@ def failure_digest(result):
     cases = [c for c in result.get('tests', []) if c.get('status') == 'FAIL']
     case = cases[0] if cases else {}
     runtime = case.get('runtime_at_failure') or result.get('runtime_at_deadline') or {}
-    return {'reason': result.get('reason', 'test failure'), 'case': case.get('test'),
+    return {'reason': result.get('reason', 'test failure'), 'case': case.get('test'), 'process_crash': result.get('process_crash'),
             'inflight': (result.get('last_inflight') or {}).get('test'), 'last_test_step': case.get('last_test_step') or result.get('last_test_step'),
             'failure_site': case.get('failure_site'), 'preview': runtime.get('preview'), 'video_error': runtime.get('video_error'),
             'binding_issues': runtime.get('binding_issues'),
@@ -337,6 +339,18 @@ def observations(raw):
     return result
 
 
+def fixture_memory(props, meminfo):
+    """Sizes of the emulator itself, as numbers only: a fixture that booted too small fails unrelated tests."""
+    found = {}
+    for key in ('heapgrowthlimit', 'heapsize'):
+        match = re.search(r'\[dalvik\.vm\.' + key + r'\]: \[(\d{1,5})m\]', props)
+        found[key + '_mb'] = int(match.group(1)) if match else None
+    for key in ('MemTotal', 'MemAvailable'):
+        match = re.search(r'^' + key + r':\s+(\d{1,10}) kB', meminfo, re.M)
+        found[key + '_mb'] = int(match.group(1)) // 1024 if match else None
+    return found
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--serial', required=True)
@@ -370,6 +384,8 @@ def main():
               'storage_only':args.storage_only,'public_publication':False,'runs':[]}
     if report['android_api'] < 24: raise ValueError('CPU laboratory requires API24; camera baseline minSdk remains 23')
     aapt = args.sdk / 'build-tools' / BUILD_TOOLS / ('aapt2.exe' if os.name == 'nt' else 'aapt2')
+    report['fixture_memory'] = fixture_memory(command('shell','getprop'), command('shell','cat','/proc/meminfo'))
+    print(json.dumps({'fixture_memory': report['fixture_memory']}), flush=True)
     success = True
     for kind, apk, test_apk, package in [
         ('lab',Path('app/build/outputs/apk/lab/app-lab.apk'),Path('app/build/outputs/apk/androidTest/lab/app-lab-androidTest.apk'),'com.precisioncam.app.lab'),

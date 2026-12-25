@@ -132,7 +132,7 @@ internal class Outline(private val small: Reduced, private val parallel: (Int, (
         for (k in 0..2) for (at in 0 until n) slopes[k][at] /= 0.6f
         for (at in 0 until n) offsets[at] = (offsets[at] - 0.2f) / 0.6f
         val edge = FloatArray(n) { PortraitRows.eased(slopes[0][it] * guide[0][it] + slopes[1][it] * guide[1][it] + slopes[2][it] * guide[2][it] + offsets[it]) }
-        val person = attached(small, whole(edge))
+        val person = pieces(attached(small, whole(edge)))
         return PortraitRows.Cut(person, slopes, offsets, FloatArray(n) { if (abs(person[it] - edge[it]) < 0.03f) 1f else 0f }, ground(person, turn))
     }
     /**
@@ -167,6 +167,57 @@ internal class Outline(private val small: Reduced, private val parallel: (Int, (
         val gaps = patches(FloatArray(n) { if (out[it] < 0.5f) 1f else 0f }, max(1, n / 300))
         for (at in 0 until n) if (out[at] < 0.5f && gaps[at] == 0f) out[at] = 1f
         val soft = box(out, 1); return FloatArray(n) { max(person[it], if (out[it] > person[it] || soft[it] < 1f && person[it] < 0.5f) soft[it] else 0f) }
+    }
+    /**
+     * The hinge of a pair of glasses or an earring before a busy background: a small patch of one colour that touches the outline, ends close to
+     * it and differs from what is around it. A wall's own pattern goes on further out. Where the surroundings are full of such patches
+     * themselves, as leaves are, nothing is concluded.
+     */
+    private fun pieces(person: FloatArray): FloatArray {
+        val n = w * h; val side = max(w, h); val area = side.toFloat() * side; val least = max(6, (area * 2.2e-5f).toInt()); val most = max(20, (area * 2.8e-4f).toInt())
+        val limit = max(4, side * 4 / 100); val touching = max(3, side / 180)
+        // Steps from the person, as far as they matter.
+        val depth = IntArray(n) { if (person[it] > 0.5f) 0 else Int.MAX_VALUE }; var ring = (0 until n).filter { depth[it] == 0 }.toIntArray()
+        for (step in 1..limit * 2) { val next = ArrayList<Int>(); for (at in ring) for (k in 0..3) { val to = beside(at, k); if (to >= 0 && depth[to] == Int.MAX_VALUE) { depth[to] = step; next.add(to) } }; ring = next.toIntArray() }
+        val pixels = small.pixels
+        fun step(a: Int, b: Int): Int { val p = pixels[a]; val q = pixels[b]; return max(abs((p shr 16 and 255) - (q shr 16 and 255)), max(abs((p shr 8 and 255) - (q shr 8 and 255)), abs((p and 255) - (q and 255)))) }
+        fun near(at: Int) = depth[at] in 1..limit * 2
+        val steps = intArrayOf(5, 8, 12, 18, 26); val finds = Array(steps.size) { ArrayList<IntArray>() }; val others = Array(steps.size) { ArrayList<IntArray>() }
+        parallel(steps.size) { start, end -> val queue = IntArray(n); for (pass in start until end) { val same = steps[pass]; val seen = BooleanArray(n)
+            for (first in 0 until n) {
+                if (seen[first] || !near(first)) continue
+                var from = 0; var until = 0; queue[until++] = first; seen[first] = true; var close = Int.MAX_VALUE; var far = 0; var left = w; var right = 0
+                while (from < until) { val at = queue[from++]; close = min(close, depth[at]); far = max(far, depth[at]); left = min(left, at % w); right = max(right, at % w)
+                    for (k in 0..3) { val to = beside(at, k); if (to >= 0 && !seen[to] && near(to) && step(at, to) < same) { seen[to] = true; queue[until++] = to } } }
+                if (until !in least..most) continue
+                val patch = queue.copyOf(until); if (contrast(patch, depth) <= 32f) continue
+                // A long thin strip is a joint of the wall or the edge of a shelf.
+                val long = max(right - left, patch.maxOf { it / w } - patch.minOf { it / w }) + 1
+                if (long >= 3.2f * sqrt(until.toFloat())) continue
+                if (close > touching) others[pass].add(patch) else if (far < limit) finds[pass].add(patch)
+            } } }
+        val loose = FloatArray(n); val found = finds.flatMap { it }; for (list in others) for (patch in list) for (at in patch) loose[at] = 1f
+        if (found.isEmpty()) return person
+        val reach = limit * 2; val busy = box(loose, reach); val open = box(FloatArray(n) { if (near(it) && depth[it] > touching) 1f else 0f }, reach)
+        val added = FloatArray(n); var any = false
+        for (patch in found) { val middle = patch[patch.size / 2]; if (busy[middle] <= open[middle] * 0.09f) { any = true; for (at in patch) added[at] = 1f } }
+        if (!any) return person
+        // The dark lines between the parts of a hinge, and between it and the face, belong to it too.
+        val both = FloatArray(n) { max(added[it], if (person[it] > 0.5f) 1f else 0f) }; val close = max(1, side / 350)
+        val wide = box(both, close).let { v -> FloatArray(n) { if (v[it] > 0.001f) 1f else 0f } }; val shut = box(wide, close); val around = box(added, close * 2)
+        val hard = FloatArray(n) { if (both[it] == 1f || shut[it] > 0.999f && around[it] > 0f) 1f else 0f }; val soft = box(hard, 1)
+        return FloatArray(n) { if (around[it] > 0f) max(person[it], soft[it]) else person[it] }
+    }
+    /** How far the colour of [patch] lies from that of the background just around it. */
+    private fun contrast(patch: IntArray, depth: IntArray): Float {
+        val inside = LongArray(3); val outside = LongArray(3); var count = 0; var left = w; var right = 0; var top = h; var bottom = 0; val members = patch.copyOf().also { it.sort() }
+        fun add(to: LongArray, at: Int) { val p = small.pixels[at]; to[0] += (p shr 16 and 255).toLong(); to[1] += (p shr 8 and 255).toLong(); to[2] += (p and 255).toLong() }
+        for (at in patch) { add(inside, at); left = min(left, at % w); right = max(right, at % w); top = min(top, at / w); bottom = max(bottom, at / w) }
+        fun member(x: Int, y: Int) = x in left..right && y in top..bottom && members.binarySearch(y * w + x) >= 0
+        for (y in max(0, top - 3)..min(h - 1, bottom + 3)) for (x in max(0, left - 3)..min(w - 1, right + 3)) { val at = y * w + x
+            if (depth[at] == 0 || member(x, y) || member(x - 1, y) || member(x + 1, y) || member(x, y - 1) || member(x, y + 1)) continue
+            if (member(x - 3, y) || member(x + 3, y) || member(x, y - 3) || member(x, y + 3) || member(x - 2, y) || member(x + 2, y) || member(x, y - 2) || member(x, y + 2)) { add(outside, at); count++ } }
+        return if (count == 0) 0f else (0..2).maxOf { abs(inside[it].toFloat() / patch.size - outside[it].toFloat() / count) }
     }
     private fun beside(at: Int, side: Int): Int = when (side) { 0 -> if (at % w > 0) at - 1 else -1; 1 -> if (at % w < w - 1) at + 1 else -1; 2 -> at - w; else -> if (at < w * h - w) at + w else -1 }
     /**

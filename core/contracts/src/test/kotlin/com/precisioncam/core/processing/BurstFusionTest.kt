@@ -67,6 +67,41 @@ class BurstFusionTest {
         println("largest structured error $worst levels")
         assertTrue("Ghost of $worst levels", worst <= 8)
     }
+    /**
+     * A hand that moves while the background stands still: smooth skin with folds, a soft outline and coarse noise, as a phone's own frames have it.
+     * Everything in it looks a little like everything else, so parts of the wrong place are easily taken for noise.
+     */
+    private fun hand(step: Int, sigma: Double): YuvFrame {
+        val random = Random(step * 7L + 1); val result = YuvFrame.allocate(width, height); val cx = 200.0 + step * 9; val cy = 190.0 - step * 6; val turn = step * 0.03
+        fun coarse(w: Int, h: Int): (Int, Int) -> Double { val grid = DoubleArray((w + 2) * (h + 2)) { random.nextGaussian() }
+            return { x, y -> val a = y * (w + 2) + x; (grid[a] + grid[a + 1] + grid[a + w + 2] + grid[a + w + 3]) / 2 } }
+        fun inside(x: Double, y: Double): Double { val r = kotlin.math.hypot((x - cx) / 150, (y - cy) / 115); return 1 / (1 + kotlin.math.exp((r - 1) * 28)) }
+        fun skin(x: Double, y: Double): Double { val c = kotlin.math.cos(turn); val s = sin(turn); val px = (x - cx) * c + (y - cy) * s; val py = (y - cy) * c - (x - cx) * s
+            return 165 + 14 * sin(px / 37) * sin(py / 29) - 60 * kotlin.math.exp(-(py - px * 0.4) * (py - px * 0.4) / 160) - 35 * kotlin.math.exp(-((px + 60) * (px + 60) + (py + 30) * (py + 30)) / 300) }
+        fun clip(v: Double) = (v + 0.5).toInt().coerceIn(0, 255).toByte()
+        val light = coarse(width, height); val tint = coarse(width / 2, height / 2)
+        for (y in 0 until height) for (x in 0 until width) { val part = inside(x.toDouble(), y.toDouble())
+            result.y[y * width + x] = clip(part * skin(x.toDouble(), y.toDouble()) + (1 - part) * (scene(x.toDouble(), y.toDouble()) * 0.4 + 90) + light(x, y) * sigma) }
+        for (y in 0 until height / 2) for (x in 0 until width / 2) { val part = inside(x * 2.0, y * 2.0)
+            result.u[y * width / 2 + x] = clip(126 - 16 * part + tint(x, y) * sigma / 2); result.v[y * width / 2 + x] = clip(130 + 22 * part - tint(x, y) * sigma / 3) }
+        return result
+    }
+    @Test fun aMovingHandShowsNoTilesAndNoTornOutline() {
+        val result = fuse((0 until 7).map { hand(it, 6.0) }) as BurstOutcome.Fused; val clean = hand(result.report.anchor, 0.0); val w = width
+        fun error(of: YuvFrame, x: Int, y: Int, wide: Int, tall: Int): Double { var sum = 0; for (j in 0 until tall) for (i in 0 until wide) { val at = (y + j) * w + x + i; sum += (of.y[at].toInt() and 255) - (clean.y[at].toInt() and 255) }; return sum.toDouble() / wide / tall }
+        // Steps of the error along lines of 24 pixels: where tiles meet and, for comparison, in their middle.
+        fun steps(of: YuvFrame, offset: Int): List<Double> { val all = ArrayList<Double>()
+            for (y in 40 until 340 step 24) for (x in 32 + offset until 460 step 32) { all += kotlin.math.abs(error(of, x, y, 3, 24) - error(of, x - 3, y, 3, 24)); if (y + offset < 340 && x < 440) all += kotlin.math.abs(error(of, x, y / 32 * 32 + offset, 24, 3) - error(of, x, y / 32 * 32 + offset - 3, 24, 3)) }
+            return all.sortedDescending() }
+        fun blocks(of: YuvFrame) = (40 until 340 step 8).flatMap { y -> (24 until 480 step 8).map { x -> kotlin.math.abs(error(of, x, y, 8, 8)) } }.sortedDescending()
+        val edges = steps(result.output, 0); val middles = steps(result.output, 16); val own = steps(result.anchor, 0); val errors = blocks(result.output); val before = blocks(result.anchor)
+        println("moving hand: tile edges ${edges.take(5).map { "%.1f".format(it) }}, tile middles ${middles.take(3).map { "%.1f".format(it) }}, single photo ${own.take(3).map { "%.1f".format(it) }}; areas ${errors.take(5).map { "%.1f".format(it) }} against ${before.take(3).map { "%.1f".format(it) }}; ${result.report}")
+        println("moving hand dB ${psnr(result.anchor.y, clean.y, w, height)} -> ${psnr(result.output.y, clean.y, w, height)}")
+        assertTrue("Tiles show: ${edges.take(5)}", edges.take(5).average() < 5.0)
+        assertTrue("Parts of the wrong place: ${errors.take(5)}", errors.take(5).average() < 4.8)
+        // What moved is still cleaned, so that it does not stand out beside the rest.
+        assertTrue(psnr(result.output.y, clean.y, w, height) > psnr(result.anchor.y, clean.y, w, height) + 6.5)
+    }
     @Test fun unrelatedFramesFallBackToTheOriginal() {
         // Two exposures of different pictures: nothing consistent may be averaged.
         val first = frame(); val other = YuvFrame.allocate(width, height).also { it.y.fill(20); it.u.fill(60); it.v.fill(60) }
