@@ -17,7 +17,7 @@ VIDEO_STEPS={'ENTRY','PHOTO_BASELINE','VIDEO_BIND','START','ZOOM','FOCUS','PAUSE
 PROBE_CASES={'immediateStopAndRepeatedTapsNeverStartAfterCancellation','silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions','lifecycleInterruptsRecordingAndPreservesRecoverableOutputWithoutFalseSuccess','deniedMicrophoneDoesNotActivateAudioOrStartRecording','zzExplicitAudioOptInRecordsAnActualAudioTrack','carouselCapsuleRecordingAndSheetsStayTruthfulInBothOrientations','doubleFontScaleKeepsShutterAndSheetDismissAccessible'}
 
 # Fixed vocabulary: test progress only, never screen text.
-UI_STEP = re.compile(r'(portrait|landscape):(layout|photo|settings|video_bind|recording|pause|resume|finalize|photo_return|catalog|planned_info'
+UI_STEP = re.compile(r'(portrait|landscape):(layout|photo|settings|video_bind|recording|pause|resume|finalize|photo_return|catalog|every_mode'
                      r'|lab_open|lab_enable|lab_telemetry|lab_blocked|lab_overlay)')
 
 

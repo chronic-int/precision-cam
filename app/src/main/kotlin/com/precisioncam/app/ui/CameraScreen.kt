@@ -112,7 +112,7 @@ import kotlin.math.roundToInt
             CameraViewfinder(controller, owner, model, landscape, ready, interactive, grid, gridCross, level && levelAvailable, zoom, ev,
                 zoomRequest = { if (controlInput) controller.setZoom(it) }, evRequest = { if (controlInput) desiredEv = it },
                 openSettings = { if (!model.camera.video.busy) trayOpen = true },
-                swipeMode = { step -> if (navigationEnabled(model)) carouselModes(model).let { modes -> modes.getOrNull(modes.indexOf(model.shownMode) + if (step > 0) 1 else -1) }?.let { haptic(); controller.selectMode(it) } },
+                swipeMode = { step -> if (navigationEnabled(model)) carouselModes(model.shownMode).let { modes -> modes.getOrNull(modes.indexOf(model.shownMode) + if (step > 0) 1 else -1) }?.let { haptic(); controller.selectMode(it) } },
                 recovery = {
                 if (model.sensor == null) CameraRecovery(model, requestPermission, settings, controller::retry)
             }) {

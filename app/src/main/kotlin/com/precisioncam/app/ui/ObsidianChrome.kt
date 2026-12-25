@@ -164,9 +164,9 @@ internal val photoProfiles = listOf(PhotoProfile.NATURAL to R.string.profile_nat
 }
 
 /** Modes that take pictures, in the order in which a swipe goes through them. */
-private val carouselOrder = listOf(CameraMode.DOCUMENT, CameraMode.MACRO, CameraMode.PANORAMA, CameraMode.NIGHT, CameraMode.PORTRAIT, CameraMode.PHOTO, CameraMode.VIDEO, CameraMode.PRO_PHOTO, CameraMode.PRO_VIDEO,
-    CameraMode.SLOW_MOTION, CameraMode.TIME_LAPSE, CameraMode.HIGH_RESOLUTION, CameraMode.RAW_DNG)
-internal fun carouselModes(model: CameraUiState) = carouselOrder.filter(model::offered)
+private val carouselCore = listOf(CameraMode.NIGHT, CameraMode.PORTRAIT, CameraMode.PHOTO, CameraMode.VIDEO, CameraMode.PRO_PHOTO)
+/** A mode from the catalogue takes a place beside Photo or Video while it is in use, so that both always stay one touch away. */
+internal fun carouselModes(shown: CameraMode): List<CameraMode> = if (shown in carouselCore) carouselCore else carouselCore.toMutableList().apply { add(if (shown.session == CameraMode.PHOTO) indexOf(CameraMode.PHOTO) else indexOf(CameraMode.VIDEO) + 1, shown) }
 /** Names that fit under the viewfinder; screen readers get the full one. */
 @Composable private fun modeShort(mode: CameraMode) = when (mode) {
     CameraMode.DOCUMENT -> stringResource(R.string.mode_short_document); CameraMode.TIME_LAPSE -> stringResource(R.string.mode_short_time_lapse); CameraMode.SLOW_MOTION -> stringResource(R.string.mode_short_slow_motion)
@@ -182,7 +182,7 @@ internal fun carouselModes(model: CameraUiState) = carouselOrder.filter(model::o
 
 /** Modes snap to the middle, above the shutter. The full list always has its own complete target beside them. */
 @Composable internal fun ModeCarousel(model: CameraUiState, select: (CameraMode) -> Unit, library: () -> Unit) {
-    val enabled = navigationEnabled(model); val carouselModes = remember(model.rawOffered) { carouselModes(model) }; val modesLatest by rememberUpdatedState(carouselModes)
+    val enabled = navigationEnabled(model); val carouselModes = remember(model.shownMode) { carouselModes(model.shownMode) }; val modesLatest by rememberUpdatedState(carouselModes)
     val libraryEnabled = model.countdown == null && !model.camera.video.busy && !model.camera.photo.busy && !model.captureInFlight && !model.ioBusy && !model.recording.storageBusy
     val state = rememberLazyListState(carouselModes.indexOf(model.shownMode).coerceAtLeast(0))
     val view = LocalView.current
@@ -206,7 +206,7 @@ internal fun carouselModes(model: CameraUiState) = carouselOrder.filter(model::o
         val start = (if (maxWidth / 2 + itemWidth * 1.5f <= row) (maxWidth - itemWidth) / 2 else (row - itemWidth) / 2).coerceAtLeast(0.dp)
         LaunchedEffect(model.shownMode) {
             programmatic = true
-            try { state.animateScrollToItem(carouselModes.indexOf(model.shownMode).coerceAtLeast(0)) } finally { programmatic = false }
+            try { state.animateScrollToItem(modesLatest.indexOf(model.shownMode).coerceAtLeast(0)) } finally { programmatic = false }
         }
         LaunchedEffect(state) {
             var dragged = false

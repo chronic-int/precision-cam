@@ -726,7 +726,10 @@ class CameraCoordinator(context: Context) : CaptureSession {
     fun pressShutter() {
         if (ui.countdown != null) { cancelCountdown(); return }
         if (ui.selfTimer == SelfTimer.OFF) {
-            if (!shoot() && state.mode == CameraMode.PHOTO && state.preview == PreviewLifecycle.ACTIVE && (ui.captureInFlight || ui.ioBusy || state.photo.busy)) ui = ui.copy(queued = true)
+            if (shoot() || state.mode != CameraMode.PHOTO) return
+            if (state.preview == PreviewLifecycle.ACTIVE && (ui.captureInFlight || ui.ioBusy || state.photo.busy)) ui = ui.copy(queued = true)
+            // A press while the zoom is still arriving counts too.
+            else if (ui.controlsBusy || zoomController.hasWork()) { val token = state.generation; scope.launch { repeat(20) { delay(50); if (state.generation != token || shoot()) return@launch } } }
             return
         }
         val token = state.generation ?: return
@@ -950,7 +953,8 @@ class CameraCoordinator(context: Context) : CaptureSession {
         }, store = { photo, mirrored -> try { repository.saveFile(photo.file, photo.receipt, photo.rotation, mirrored, "sensor") } finally { photo.file.delete() } })
     /** The sensor's own data for a raw developer, and the photo of the same moment for everyone else. */
     private fun sensorRaw(): Boolean { val option = ResolutionOption(ui.photoDimensions ?: return false, SensorRoute.STANDARD)
-        return withSensor(SensorWork(SensorStage.PREPARING, option.megapixels, 1, null), option, ui.zoom, if (ui.profile == PhotoProfile.NATURAL) null else Finish(),
+        // A refusal says nothing about this size without the sensor's data, so it is not remembered against it.
+        return withSensor(SensorWork(SensorStage.PREPARING, option.megapixels, 1, null), null, ui.zoom, if (ui.profile == PhotoProfile.NATURAL) null else Finish(),
             capture = { sensor, exposing ->
                 val file = java.io.File.createTempFile("sensor", ".jpg", app.cacheDir); val negative = java.io.File.createTempFile("negative", ".dng", app.cacheDir)
                 try { sensor.raw(option, file, negative, exposing) } catch (error: Throwable) { file.delete(); negative.delete(); throw error }

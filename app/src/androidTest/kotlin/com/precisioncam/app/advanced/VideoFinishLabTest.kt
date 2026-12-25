@@ -23,6 +23,13 @@ import kotlin.math.sqrt
 @RunWith(AndroidJUnit4::class)
 class VideoFinishLabTest {
     private val context = advancedLabContext()
+    private var last: CameraUiState? = null
+    /** The public log shows no messages, so a failure leaves its place and the camera's state as numbers. */
+    @JvmField @org.junit.Rule val report = object : org.junit.rules.TestWatcher() {
+        override fun failed(error: Throwable, description: org.junit.runner.Description) { advancedLabLog(org.json.JSONObject().put("kind", "VIDEO").put("camera_ordinal", 0).put("status", "FAILED")
+            .put("failed_line", error.stackTrace.lastOrNull { it.className.startsWith(VideoFinishLabTest::class.java.name) }?.lineNumber ?: 0).put("mode_ordinal", last?.shownMode?.ordinal ?: 99).put("notice_ordinal", last?.notice?.ordinal ?: 99)
+            .put("preview_ordinal", last?.camera?.preview?.ordinal ?: 99).put("finish_ordinal", last?.finishing?.kind?.ordinal ?: 99)) }
+    }
     private val width = 480; private val height = 368; private val span = 1_700; private val tall = 460
     /** One wide scene with detail of several sizes, of which every frame shows a part. */
     private val scene = ByteArray(span * tall).also { scene ->
@@ -76,7 +83,7 @@ class VideoFinishLabTest {
             val fast = finisher.finish(source.toUri(), VideoFinish.TIME_LAPSE, SteadyChoice.NORMAL, result, {}, { false }); assertTrue(fast.speed > 1); assertEquals(length / fast.speed.toDouble(), finisher.recorded(result.toUri()).durationMillis.toDouble(), 200.0)
             val slow = finisher.finish(source.toUri(), VideoFinish.SLOW_MOTION, SteadyChoice.NORMAL, result, {}, { false }); assertEquals(2, slow.speed); val seen = finisher.moves(result); assertEquals(length * 2.0, finisher.recorded(result.toUri()).durationMillis.toDouble(), 200.0)
             // Made pictures lie halfway: the scene keeps moving and does not stand still on every second one.
-            val steps = seen.motions.drop(8).dropLast(4).map { -it.x * width }; assertTrue("$steps", steps.count { it in 0.5..2.8 } > steps.size * 0.8)
+            val steps = seen.motions.drop(8).dropLast(4).map { kotlin.math.abs(it.x) * width }; assertTrue("$steps", steps.count { it in 0.5..2.8 } > steps.size * 0.8)
         } finally { source.delete(); result.delete() }
     }
     @Test fun aSweepBecomesOneWidePicture() {
@@ -88,7 +95,7 @@ class VideoFinishLabTest {
     private fun camera(activity: MainActivity) = ViewModelProvider(activity)[CameraViewModel::class.java].camera
     private fun await(scenario: ActivityScenario<MainActivity>, what: String, check: (CameraUiState) -> Boolean): CameraUiState {
         val end = SystemClock.elapsedRealtime() + 90_000; var now: CameraUiState? = null
-        while (SystemClock.elapsedRealtime() < end) { scenario.onActivity { now = camera(it).ui }; if (check(now!!)) return now!!; Thread.sleep(100) }
+        while (SystemClock.elapsedRealtime() < end) { scenario.onActivity { now = camera(it).ui }; last = now; if (check(now!!)) return now!!; Thread.sleep(100) }
         throw AssertionError("$what: preview=${now!!.camera.preview} mode=${now!!.shownMode} notice=${now!!.notice} finishing=${now!!.finishing.kind} recording=${now!!.recording.error}")
     }
     private fun idle(s: CameraUiState) = s.camera.preview == PreviewLifecycle.ACTIVE && !s.controlsBusy && !s.ioBusy && !s.captureInFlight && s.sensor == null && s.processing == null && s.improvement.active == null && s.improvement.waiting == 0 && !s.recording.storageBusy && !s.camera.video.busy
@@ -104,7 +111,8 @@ class VideoFinishLabTest {
             var offered = false; scenario.onActivity { offered = camera(it).ui.offered(mode); if (offered) camera(it).selectMode(mode) }
             if (!offered) { assertEquals("Only RAW depends on the maker", CameraMode.RAW_DNG, mode); continue }
             await(scenario, "$mode chosen") { it.shownMode == mode && idle(it) }; val before = photos(); val negatives = negatives()
-            scenario.onActivity { assertTrue("$mode shoots", camera(it).shoot()) }
+            // Macro has just asked for its zoom, and the shutter waits for the lens.
+            await(scenario, "$mode shoots") { var taken = false; scenario.onActivity { taken = camera(it).shoot() }; taken }
             await(scenario, "$mode stored") { idle(it) && photos().size > before.size }
             if (mode == CameraMode.RAW_DNG) { val made = negatives() - negatives; try { assertEquals("A DNG beside the photo", 1, made.size) } finally { made.forEach { context.contentResolver.delete(it, null, null) } } }
         }

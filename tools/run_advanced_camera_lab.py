@@ -7,9 +7,9 @@ from apk_install_preflight import inspect
 
 
 def controlled_observation(value):
-    keys={'kind','camera_ordinal','status','requested_iso','observed_iso','requested_exposure_ns','observed_exposure_ns','requested_frame_duration_ns','observed_frame_duration_ns','focus_calibration','auto_restored','raw_size_count','raw_bytes','dng_bytes','width','height','header_matches','sensor_copy_sha_verified','frames','effective_hundredths','noise_hundredths','processing_ms','threads','shaking_before_millionths','shaking_after_millionths'}
+    keys={'kind','camera_ordinal','status','requested_iso','observed_iso','requested_exposure_ns','observed_exposure_ns','requested_frame_duration_ns','observed_frame_duration_ns','focus_calibration','auto_restored','raw_size_count','raw_bytes','dng_bytes','width','height','header_matches','sensor_copy_sha_verified','frames','effective_hundredths','noise_hundredths','processing_ms','threads','shaking_before_millionths','shaking_after_millionths','failed_line','mode_ordinal','notice_ordinal','preview_ordinal','finish_ordinal'}
     if not isinstance(value,dict) or not set(value)<=keys or type(value.get('kind')) is not str or value.get('kind') not in {'MANUAL','RAW','BURST','VIDEO'}:raise ValueError('Unknown diagnostic schema')
-    if type(value.get('status')) is not str or value.get('status') not in {'UNSUPPORTED','MATCHED','ADJUSTED','NO_SAFE_SIZE','PRIVATE_DNG_WRITTEN','FUSED','ORIGINAL_KEPT','FINISHED'}:raise ValueError('Unknown laboratory status')
+    if type(value.get('status')) is not str or value.get('status') not in {'UNSUPPORTED','MATCHED','ADJUSTED','NO_SAFE_SIZE','PRIVATE_DNG_WRITTEN','FUSED','ORIGINAL_KEPT','FINISHED','FAILED'}:raise ValueError('Unknown laboratory status')
     if type(value.get('camera_ordinal')) is not int or not 0<=value['camera_ordinal']<32:raise ValueError('Invalid ephemeral camera ordinal')
     for key,item in value.items():
         if key in {'kind','status','camera_ordinal'}:continue
@@ -74,6 +74,8 @@ def main():
     args.output.parent.mkdir(parents=True,exist_ok=True);args.output.write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
     for item in lines:
         if item['kind'] in {'BURST','VIDEO'}:print(json.dumps(item))
+    for case in result['tests']:
+        if case['status']=='FAIL':print(json.dumps({key:case[key] for key in ('test','failure_site') if key in case}))
     print(json.dumps({'status':report['status'],'passed':result['passed'],'not_run':result['not_run'],'failed':result['failed']}))
     return 0 if success else 1
 
