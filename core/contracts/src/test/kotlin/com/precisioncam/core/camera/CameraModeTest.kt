@@ -22,11 +22,16 @@ class CameraModeTest {
     private fun step(s: CameraState, e: CameraEvent) = (CameraReducer.reduce(s, e) as CameraTransition.Accepted).state
     private fun active(mode: CameraMode = CameraMode.PHOTO) = CameraState(mode = mode, foreground = true, permissionGranted = true, preview = PreviewLifecycle.ACTIVE, generation = F.generation)
     private fun rejects(s: CameraState, mode: CameraMode) = assertTrue(CameraReducer.reduce(s, CameraEvent.ModeRequested(mode)) is CameraTransition.Rejected)
-    @Test fun `all thirteen identities remain explicit and only real modes enter`() {
+    @Test fun `all thirteen identities are real and only sessions are transitions`() {
         assertEquals(13, ModeCatalog.modes.size)
-        assertEquals(setOf(CameraMode.PHOTO, CameraMode.PORTRAIT, CameraMode.VIDEO, CameraMode.PRO_PHOTO, CameraMode.NIGHT), ModeCatalog.modes.filter { it.implementation == ModeImplementation.IMPLEMENTED }.map { it.identity }.toSet())
+        assertEquals(setOf(CameraMode.PHOTO, CameraMode.VIDEO), CameraMode.entries.map { it.session }.toSet())
+        val camera = F.camera().copy(features = emptyMap())
+        assertEquals("Only what a maker keeps is missing", listOf(CameraMode.RAW_DNG), CameraMode.entries.filterNot { ModeCatalog.offered(it, camera) })
+        assertTrue(ModeBlock.NOT_OFFERED in ModePolicy.blockers(CameraMode.RAW_DNG, active(), camera, ThermalState.NOMINAL))
+        val raw = camera.copy(features = mapOf(Feature.RAW to CapabilityEvidence(Support.ADVERTISED, "fixture")))
+        assertTrue(ModeCatalog.offered(CameraMode.RAW_DNG, raw)); assertFalse(ModeCatalog.offered(CameraMode.RAW_DNG, raw.copy(features = mapOf(Feature.RAW to CapabilityEvidence(Support.UNSUPPORTED, "fixture")))))
         // Scenes use the photo session; only a change of session is a transition.
-        rejects(active(), CameraMode.NIGHT); rejects(active(CameraMode.VIDEO), CameraMode.PORTRAIT); rejects(active(), CameraMode.RAW_DNG)
+        rejects(active(), CameraMode.NIGHT); rejects(active(CameraMode.VIDEO), CameraMode.PORTRAIT); rejects(active(), CameraMode.RAW_DNG); rejects(active(), CameraMode.SLOW_MOTION)
     }
     @Test fun `mode transition invalidates evidence and cannot manufacture ready state`() {
         val transition = CameraReducer.reduce(active(), CameraEvent.ModeRequested(CameraMode.VIDEO)) as CameraTransition.Accepted

@@ -1,11 +1,11 @@
 package com.precisioncam.core.camera
 
-enum class ModeReadiness { ACTIVE, BINDING, READY_TO_SWITCH, BLOCKED, UNAVAILABLE, PLANNED }
+enum class ModeReadiness { ACTIVE, BINDING, READY_TO_SWITCH, BLOCKED, UNAVAILABLE }
 object ModeReadinessPolicy {
-    /** [scene] is the photo mode in use while the photo session is open. */
-    fun resolve(mode: CameraMode, state: CameraState, controlsBusy: Boolean, scene: CameraMode = CameraMode.PHOTO): ModeReadiness {
-        val session = mode.session ?: return ModeReadiness.PLANNED
-        val current = state.mode == session && (session != CameraMode.PHOTO || mode == scene)
+    /** [scene] is the mode in use, or the one kept for the photo session while video is open. */
+    fun resolve(mode: CameraMode, state: CameraState, controlsBusy: Boolean, scene: CameraMode = CameraMode.PHOTO, offered: Boolean = true): ModeReadiness {
+        if (!offered) return ModeReadiness.UNAVAILABLE
+        val shown = if (scene.session == state.mode) scene else state.mode; val current = mode == shown
         if (!state.foreground || !state.permissionGranted || state.thermalBlocked || state.photo.busy || state.video.busy) return ModeReadiness.BLOCKED
         if (current && state.preview in setOf(PreviewLifecycle.DISCOVERING, PreviewLifecycle.BINDING)) return ModeReadiness.BINDING
         if (controlsBusy) return ModeReadiness.BLOCKED

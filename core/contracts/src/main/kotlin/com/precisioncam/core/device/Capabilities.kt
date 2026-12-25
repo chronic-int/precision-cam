@@ -98,6 +98,8 @@ data class CameraCapabilities(
     val controls: ControlCapabilities = ControlCapabilities(),
 ) {
     init { require(cameraId.isNotBlank() && generation.cameraId == cameraId) }
+    /** The phone says that it has this. That it works is only known once it did. */
+    fun advertises(feature: Feature): Boolean = features[feature]?.support.let { it == Support.ADVERTISED || it == Support.VERIFIED }
     fun supports(feature: Feature, current: SessionGeneration): Boolean =
         generation == current && features[feature]?.isVerifiedFor(current) == true
     fun sessionFor(requested: SessionConfiguration, current: SessionGeneration): SessionCombination? =
