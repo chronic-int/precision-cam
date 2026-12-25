@@ -1,0 +1,112 @@
+package com.precisioncam.core.camera
+
+import kotlin.math.abs
+import kotlin.math.log2
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** What the viewfinder shows, in levels from 0 to 255 and shares from 0 to 1. */
+data class SceneReading(/** Brightness of a face, or null when nobody is seen. */ val face: Int?, val middle: Int, /** Brightness in the centre of the picture. */ val centre: Int,
+    val clipped: Double, /** How crisp the crispest edges are; blur of any kind lowers it. */ val crisp: Double, /** How much changed since the reading before. */ val change: Double)
+
+/**
+ * Automatic exposure measures the whole picture, so a person before a window becomes a silhouette. This moves the phone's own exposure
+ * compensation step by step until the person can be seen, and gives it back as soon as it is no longer needed. It only looks at the result,
+ * so it works on every phone that has the compensation, whatever that phone does with it. Not thread safe.
+ */
+class LightGovernor {
+    /** Range and step of the phone's compensation. [most] is the brightening, in exposure steps, that the mode allows. */
+    data class Reach(val lowest: Int, val highest: Int, val step: Double, val most: Double) { init { require(step > 0 && lowest <= highest) } }
+    /** Index that is wanted now; 0 is the phone's own decision. */
+    var index = 0; private set
+    private var changedAt = Long.MIN_VALUE / 2
+    private var seenAt = Long.MIN_VALUE / 2
+    fun reset() { index = 0; changedAt = Long.MIN_VALUE / 2; seenAt = Long.MIN_VALUE / 2 }
+
+    /** Returns true when [index] changed. */
+    fun next(reading: SceneReading, reach: Reach, nowMillis: Long): Boolean {
+        // A phone needs a moment until its picture shows what was asked for.
+        if (nowMillis - changedAt < SETTLE_MILLIS) return false
+        val now = index * reach.step; val face = reading.face
+        val wish = if (face != null) { seenAt = nowMillis
+            when {
+                face < DARK -> min(MOST_AT_ONCE, log2(TARGET / max(4, face)) * 1.1)
+                face > BURNT -> -min(MOST_AT_ONCE, log2(face / 185.0) * 2.2 + 0.2)
+                // Good again with help: take back only what is too much.
+                now > 0 && face > BRIGHT -> -min(now, log2(face / TARGET) * 0.9)
+                now < 0 && face < TARGET -> min(-now, 0.4)
+                else -> 0.0
+            }
+        } else if (nowMillis - seenAt < LOST_MILLIS) 0.0
+        else when {
+            // Nobody there: a dark subject in the middle before something bright, or a picture that burns out.
+            reading.centre < 42 && reading.clipped > 0.05 && now < 0.7 -> 0.35
+            reading.clipped > 0.32 && reading.centre > 130 && now > -0.7 -> -0.35
+            now > 0 && (now > 0.7 || reading.centre > 80 || reading.clipped < 0.01) -> -min(now, 0.7)
+            now < 0 && reading.clipped < 0.10 -> min(-now, 0.35)
+            else -> 0.0
+        }
+        if (wish == 0.0) return false
+        val target = (now + wish).coerceIn(-1.0, reach.most)
+        var next = (target / reach.step).roundToInt().coerceIn(max(reach.lowest, -99), reach.highest)
+        // Coarse steps must not swallow a wish that is still too small for one.
+        if (next == index && abs(wish) >= reach.step * 0.5) next = (index + if (wish > 0) 1 else -1).takeIf { it * reach.step <= reach.most + 1e-9 && it * reach.step >= -1.0 - 1e-9 && it in reach.lowest..reach.highest } ?: index
+        if (next == index) return false
+        index = next; changedAt = nowMillis; return true
+    }
+    companion object {
+        const val DARK = 66; const val BRIGHT = 118; const val BURNT = 205; const val TARGET = 88.0
+        const val SETTLE_MILLIS = 380L; const val LOST_MILLIS = 1_200L; private const val MOST_AT_ONCE = 0.8
+        const val VIDEO = 2.0; const val PHOTO = 1.4
+    }
+}
+
+/**
+ * Notices that the lens stays wrong after the camera was turned to something else, which many phones do not notice themselves while the
+ * light changes at the same moment, and asks for one new search. Not thread safe.
+ */
+class FocusWatch {
+    private var softSince: Long? = null
+    private var searchedAt = Long.MIN_VALUE / 2
+    private var best = 0.0
+    private var moved = true
+    fun reset() { softSince = null; best = 0.0; moved = true }
+    /** True when a new search should start. A [recording] shows every search, so it gets fewer. */
+    fun next(reading: SceneReading, phase: FocusPhase, recording: Boolean, nowMillis: Long): Boolean {
+        // While the camera moves, blur says nothing about the lens.
+        if (reading.change > STILL) { softSince = null; moved = true; best = 0.0; return false }
+        best = max(best * 0.995, reading.crisp)
+        val soft = phase == FocusPhase.MISSED || phase != FocusPhase.SEARCHING && moved && reading.crisp < SOFT || phase != FocusPhase.SEARCHING && best > SOFT && reading.crisp < best * 0.62
+        if (!soft) { softSince = null; if (reading.crisp >= SOFT) moved = false; return false }
+        val since = softSince ?: nowMillis.also { softSince = it }
+        if (nowMillis - since < PATIENCE_MILLIS || nowMillis - searchedAt < if (recording) 6_000 else 3_000) return false
+        // One search per view: if it finds nothing sharp, there is nothing sharp to find.
+        searchedAt = nowMillis; softSince = null; moved = false; best = 0.0; return true
+    }
+    companion object { const val STILL = 9.0; const val SOFT = 0.42; const val PATIENCE_MILLIS = 700L }
+}
+
+/** Reads one small upright picture of the viewfinder. */
+class SceneMeter(private val side: Int) {
+    private var before: IntArray? = null
+    fun reset() { before = null }
+    fun read(pixels: IntArray, face: Int?): SceneReading {
+        require(pixels.size == side * side)
+        val light = IntArray(pixels.size) { val p = pixels[it]; ((p shr 16 and 255) * 77 + (p shr 8 and 255) * 150 + (p and 255) * 29) shr 8 }
+        val all = IntArray(256); val inner = IntArray(256); val low = side / 4; val high = side - low
+        for (i in light.indices) { all[light[i]]++; if (i % side in low until high && i / side in low until high) inner[light[i]]++ }
+        fun middle(counts: IntArray): Int { val half = counts.sum() / 2; var sum = 0; for (v in 0..255) { sum += counts[v]; if (sum > half) return v }; return 255 }
+        // Edges: the step to the next pixel compared with the step across four. A crisp edge is all in one step.
+        val near = IntArray(256); val far = IntArray(256); var n = 0
+        for (y in 2 until side - 6 step 2) for (x in 2 until side - 6) { val at = y * side + x
+            val wide = abs(light[at + 4] - light[at]); if (wide < 24) continue
+            near[maxOf(abs(light[at + 1] - light[at]), abs(light[at + 2] - light[at + 1]), abs(light[at + 3] - light[at + 2]), abs(light[at + 4] - light[at + 3])).coerceAtMost(255)]++; far[wide]++; n++ }
+        // The most contrasting third of all edges speaks for the lens. Without edges nothing can be said.
+        fun upper(counts: IntArray): Double { var left = max(1, n / 3); var sum = 0.0; val of = left; for (v in 255 downTo 0) { val take = min(left, counts[v]); sum += take.toDouble() * v; left -= take; if (left == 0) break }; return sum / of }
+        val crisp = if (n < side) 1.0 else upper(near) / upper(far)
+        val last = before; var change = 0.0; if (last != null) { val shift = light.average() - last.average(); for (i in light.indices step 5) change += abs(light[i] - last[i] - shift); change /= (light.size + 4) / 5 }
+        before = light
+        return SceneReading(face, middle(all), middle(inner), (all.drop(248).sum()).toDouble() / light.size, crisp, if (last == null) 99.0 else change)
+    }
+}

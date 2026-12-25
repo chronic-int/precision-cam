@@ -67,23 +67,24 @@ private class BitmapRows(bitmap: Bitmap) : PixelRows {
 }
 
 /** Changes are shown on a small copy by the same engine that then works on the whole file. The photo itself is never changed. */
-@Composable internal fun PhotoEditor(uri: Uri, threads: () -> Int, save: (PhotoLook, Boolean) -> Unit, cancel: () -> Unit) {
+@Composable internal fun PhotoEditor(uri: Uri, threads: () -> Int, save: (PhotoLook, Float) -> Unit, cancel: () -> Unit) {
     val original = rememberPhoto(uri, 1024)
     var look by remember(uri) { mutableStateOf(PhotoLook.AUTOMATIC) }
     var style by remember(uri) { mutableStateOf<PhotoStyle?>(PhotoStyle.AUTO) }
     var blurred by remember(uri) { mutableStateOf(false) }
+    var blur by remember(uri) { mutableFloatStateOf(PortraitRows.USUAL) }
     var nobody by remember(uri) { mutableStateOf(false) }
     var adjustment by remember(uri) { mutableStateOf(Adjustment.LIGHT) }
     var shown by remember(uri) { mutableStateOf<Bitmap?>(null) }
     var holding by remember(uri) { mutableStateOf(false) }
     val source = remember(original) { original?.let(::BitmapRows) }
     var portrait by remember(source) { mutableStateOf<PortraitRows?>(null) }
-    LaunchedEffect(source, look, blurred) {
+    LaunchedEffect(source, look, blurred, blur) {
         val rows = source ?: return@LaunchedEffect
         delay(60) // A moving slider asks many times; only where it rests is worth computing.
         val result = withContext(Dispatchers.Default) {
             try {
-                val behind = if (blurred) portrait ?: PortraitRows.of(rows, 0) else null
+                val behind = if (blurred) portrait?.let { if (it.strength == blur) it else it.blurred(blur) } ?: PortraitRows.of(rows, 0, blur) else null
                 val out = ByteArrayOutputStream(512 * 1024)
                 PhotoEnhancer(threads()).use { it.enhance(behind ?: rows, out, look = look, cancelled = { !coroutineContext[kotlinx.coroutines.Job]!!.isActive }) }
                 ensureActive()
@@ -98,7 +99,7 @@ private class BitmapRows(bitmap: Bitmap) : PixelRows {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 64.dp, end = 12.dp).heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.gallery_edit), Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            TextButton(onClick = { look = PhotoLook.AUTOMATIC; style = PhotoStyle.AUTO; blurred = false; nobody = false }) { Text(stringResource(R.string.editor_reset)) }
+            TextButton(onClick = { look = PhotoLook.AUTOMATIC; style = PhotoStyle.AUTO; blurred = false; blur = PortraitRows.USUAL; nobody = false }) { Text(stringResource(R.string.editor_reset)) }
         }
         Box(Modifier.weight(1f).fillMaxWidth().semantics { contentDescription = compare; role = Role.Image }
             .pointerInput(uri) { awaitEachGesture { awaitFirstDown(); holding = true; waitForUpOrCancellation(); holding = false } }, contentAlignment = Alignment.Center) {
@@ -116,6 +117,15 @@ private class BitmapRows(bitmap: Bitmap) : PixelRows {
         LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp)) {
             items(Adjustment.entries) { value -> EditorChip(stringResource(value.title), adjustment == value) { adjustment = value } }
         }
+        if (blurred) {
+            val title = stringResource(R.string.editor_blur)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(title, fontSize = 13.sp, color = CamColors.Secondary)
+                Slider(blur, { blur = (it * 20).roundToInt() / 20f }, Modifier.weight(1f).semantics { contentDescription = title }, valueRange = 0.2f..2f)
+                // The way photographers know it: a small number is a wide lens and a soft background.
+                Text(stringResource(R.string.editor_aperture, "%.1f".format(java.util.Locale.ROOT, 2.1f / blur)), Modifier.widthIn(min = 48.dp), style = CamTelemetry.copy(fontSize = 13.sp), color = CamColors.Gold)
+            }
+        }
         val name = stringResource(adjustment.title); val value = adjustment.read(look)
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Slider(value, { look = adjustment.write(look, (it * 50).roundToInt() / 50f); style = null }, Modifier.weight(1f).semantics { contentDescription = name }, valueRange = adjustment.range)
@@ -123,7 +133,7 @@ private class BitmapRows(bitmap: Bitmap) : PixelRows {
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = cancel) { Text(stringResource(R.string.editor_cancel)) }
-            GalleryAction(stringResource(R.string.editor_save), source != null, Modifier.weight(1f)) { save(look, blurred) }
+            GalleryAction(stringResource(R.string.editor_save), source != null, Modifier.weight(1f)) { save(look, if (blurred) blur else 0f) }
         }
     }
 }

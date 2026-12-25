@@ -1,6 +1,7 @@
 package com.precisioncam.core.processing
 
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -8,34 +9,96 @@ import kotlin.math.sqrt
 
 /**
  * A portrait: the people stay as they were photographed, and everything else is blurred the way a wide lens would,
- * as discs in linear light. The outline and the blur are computed on a small copy; full-size rows are mixed on demand.
+ * as discs in linear light. The outline and the blur are computed on a small copy; full-size rows are mixed on demand,
+ * and there every pixel of the photo decides again on which side of the outline it lies, so that hair stays hair.
  */
-class PortraitRows internal constructor(private val source: PixelRows, small: Reduced, outline: FloatArray, strength: Float, private val parallel: (Int, (Int, Int) -> Unit) -> Unit) : PixelRows {
+class PortraitRows private constructor(private val source: PixelRows, private val small: Reduced, private val cut: Cut, val strength: Float, private val parallel: (Int, (Int, Int) -> Unit) -> Unit) : PixelRows {
+    /** The outline with what a full-size pixel needs to refine it. [ground] is how far everything lies behind the person, from 0 to 1, or null when no floor is seen. */
+    internal class Cut(val person: FloatArray, val slopes: Array<FloatArray>, val offset: FloatArray, /** 1 where nothing but the picture's own edges drew the outline. */ val plain: FloatArray, val ground: FloatArray?)
+    internal constructor(source: PixelRows, small: Reduced, outline: FloatArray, strength: Float, turn: Int = 0, parallel: (Int, (Int, Int) -> Unit) -> Unit) : this(source, small, Outline(small, parallel).follow(outline, turn), strength, parallel)
     override val width = source.width; override val height = source.height
     private val w = small.width; private val h = small.height
     /** 0 is background and 1 a person, already following the picture's edges. */
-    internal val person: FloatArray = follow(small, outline)
-    private val blurred: Array<FloatArray> = blur(small, strength)
+    internal val person: FloatArray get() = cut.person
+    private val radius = max(2f, max(w, h) * 0.024f * strength)
+    private val blurred: Array<FloatArray> = blur()
+    /** Where the lens would still be sharp because the floor lies as near as the feet on it. */
+    private val near: FloatArray? = cut.ground?.let { far -> FloatArray(far.size) { val v = (far[it] * radius / 2.5f).coerceIn(0f, 1f); 1 - v * v * (3 - 2 * v) } }
     override fun measure(top: Int, rows: Int, into: IntArray) = source.measure(top, rows, into)
+    /** The same people before a background that is blurred more or less. */
+    fun blurred(strength: Float) = PortraitRows(source, small, cut, strength, parallel)
 
     override fun read(top: Int, rows: Int, into: IntArray) {
         source.read(top, rows, into)
         val columnAt = IntArray(width); val columnPart = FloatArray(width)
         for (x in 0 until width) { val p = ((x + 0.5f) * w / width - 0.5f).coerceIn(0f, w - 1f); columnAt[x] = min(p.toInt(), max(0, w - 2)); columnPart[x] = if (w == 1) 0f else p - columnAt[x] }
+        val (s0, s1, s2) = cut.slopes
         parallel(rows) { start, end -> for (line in start until end) {
             val p = ((top + line + 0.5f) * h / height - 0.5f).coerceIn(0f, h - 1f); val y = min(p.toInt(), max(0, h - 2)); val ty = if (h == 1) 0f else p - y
             val a = y * w; val b = min(h - 1, y + 1) * w; val row = line * width; val step = if (w == 1) 0 else 1
             for (x in 0 until width) {
                 val c = columnAt[x]; val tx = columnPart[x]
                 fun at(plane: FloatArray) = (plane[a + c] * (1 - tx) + plane[a + c + step] * tx) * (1 - ty) + (plane[b + c] * (1 - tx) + plane[b + c + step] * tx) * ty
-                val keep = at(person); if (keep > 0.996f) continue
-                val pixel = into[row + x]; val other = 1 - keep
+                var keep = at(cut.person); if (keep > 0.996f) continue
+                val pixel = into[row + x]
+                if (keep > 0.004f) { val own = at(cut.plain)
+                    if (own > 0.01f) keep += (eased((at(s0) * (pixel shr 16 and 255) + at(s1) * (pixel shr 8 and 255) + at(s2) * (pixel and 255)) / 255f + at(cut.offset)) - keep) * own }
+                if (near != null) keep = max(keep, at(near))
+                if (keep > 0.996f) continue; val other = 1 - keep
                 val r = (pixel shr 16 and 255) * keep + at(blurred[0]) * other; val g = (pixel shr 8 and 255) * keep + at(blurred[1]) * other; val l = (pixel and 255) * keep + at(blurred[2]) * other
                 into[row + x] = (255 shl 24) or ((r + 0.5f).toInt() shl 16) or ((g + 0.5f).toInt() shl 8) or (l + 0.5f).toInt()
             }
         } }
     }
+    /** Every disc collects only background, so people never glow into it. Running sums keep the cost independent of a disc's width. */
+    private fun blur(): Array<FloatArray> {
+        val linear = FloatArray(256) { (it / 255f).toDouble().pow(2.2).toFloat() }; val person = cut.person
+        val sums = Array(4) { DoubleArray((w + 1) * h) }
+        parallel(h) { start, end -> for (y in start until end) for (x in 0 until w) {
+            val p = small.pixels[y * w + x]; val r = linear[p shr 16 and 255]; val g = linear[p shr 8 and 255]; val b = linear[p and 255]
+            // Clipped lamps were far brighter than the file can say; without some of that back their discs would vanish.
+            val lamp = max(r, max(g, b)).let { it * it }.let { it * it }; val far = 1 - person[y * w + x]; val weight = far * far * (1 + 2.5f * lamp) + 1e-5f
+            val at = y * (w + 1) + x
+            sums[0][at + 1] = sums[0][at] + r * weight; sums[1][at + 1] = sums[1][at] + g * weight; sums[2][at + 1] = sums[2][at] + b * weight; sums[3][at + 1] = sums[3][at] + weight
+        } }
+        // The floor grows softer step by step with its distance; everything else has the full disc.
+        val sizes = if (cut.ground == null) 1 else FLOOR_STEPS
+        val halves = Array(sizes) { k -> val r = radius * (k + 1) / sizes; val reach = r.toInt(); IntArray(reach * 2 + 1) { val d = it - reach; sqrt(r * r - d * d).toInt() } }
+        val out = Array(3) { FloatArray(w * h) }
+        parallel(h) { start, end -> val total = DoubleArray(4); for (y in start until end) for (x in 0 until w) {
+            if (person[y * w + x] > 0.999f) continue
+            total.fill(0.0); val half = halves[cut.ground?.let { (it[y * w + x] * sizes).toInt().coerceAtMost(sizes - 1) } ?: 0]; val reach = half.size / 2
+            for (j in max(0, y - reach)..min(h - 1, y + reach)) { val span = half[j - y + reach]; val from = j * (w + 1) + max(0, x - span); val to = j * (w + 1) + min(w, x + span + 1)
+                for (k in 0..3) total[k] += sums[k][to] - sums[k][from] }
+            for (k in 0..2) out[k][y * w + x] = ((total[k] / total[3]).coerceIn(0.0, 1.0).pow(1 / 2.2) * 255).toFloat()
+        } }
+        return out
+    }
 
+    companion object {
+        /** Long side of the copy on which outline and blur are computed. */
+        const val SIDE = 1024
+        /** Blur of an ordinary portrait lens. */ const val USUAL = 0.75f
+        private const val FLOOR_STEPS = 24
+        internal fun eased(value: Float): Float { val v = value.coerceIn(0f, 1f); return v * v * (3 - 2 * v) }
+        /** Null when no person was found: a portrait without a subject would only be a blurred photo. [turn] is the clockwise turn, in degrees, that sets the picture upright. */
+        fun of(source: PixelRows, turn: Int, strength: Float = USUAL, network: SmallNetwork = SmallNetwork.person(), parallel: (Int, (Int, Int) -> Unit) -> Unit = { count, block -> block(0, count) }): PortraitRows? {
+            val small = source.reduced(SIDE); val w = small.width; val h = small.height; val upright = turn.mod(360)
+            // Blur would cut through a subject that the network has not understood.
+            val person = PersonFinder(network, parallel).find(small, turn, careful = true, doubt = 0.18f) ?: return null
+            val outline = FloatArray(w * h)
+            parallel(h) { start, end -> for (y in start until end) for (x in 0 until w) {
+                val p = (x + 0.5f) / w; val q = (y + 0.5f) / h
+                outline[y * w + x] = person.at(when (upright) { 90 -> 1 - q; 180 -> 1 - p; 270 -> q; else -> p }, when (upright) { 90 -> p; 180 -> 1 - q; 270 -> 1 - p; else -> q })
+            } }
+            return PortraitRows(source, small, outline, strength * (1 - ((person.unsure - 0.1f) / 0.08f).coerceIn(0f, 1f) * 0.5f), upright, parallel)
+        }
+    }
+}
+
+/** From a coarse answer to an outline that follows the picture. */
+internal class Outline(private val small: Reduced, private val parallel: (Int, (Int, Int) -> Unit) -> Unit) {
+    private val w = small.width; private val h = small.height
     private fun box(from: FloatArray, radius: Int, w: Int = this.w, h: Int = this.h): FloatArray {
         val across = FloatArray(from.size); val to = FloatArray(from.size)
         parallel(h) { start, end -> for (y in start until end) { val row = y * w; var sum = 0.0; for (x in 0 until min(w, radius)) sum += from[row + x]
@@ -48,7 +111,7 @@ class PortraitRows internal constructor(private val source: PixelRows, small: Re
      * The coarse outline moves onto the edges that the picture itself has, such as hair and shoulders. All three colours
      * guide it, because a dark curtain can be as dark as hair. What stays apart from the person is background again.
      */
-    private fun follow(small: Reduced, coarse: FloatArray): FloatArray {
+    fun follow(coarse: FloatArray, turn: Int): PortraitRows.Cut {
         val n = w * h; val radius = max(2, max(w, h) / 150); val outline = box(judge(small, coarse), 1)
         val guide = Array(3) { c -> val shift = 16 - c * 8; FloatArray(n) { (small.pixels[it] shr shift and 255) / 255f } }
         val mean = Array(3) { box(guide[it], radius) }; val target = box(outline, radius)
@@ -65,8 +128,23 @@ class PortraitRows internal constructor(private val source: PixelRows, small: Re
             along[0][at] = s0; along[1][at] = s1; along[2][at] = s2; offset[at] = target[at] - s0 * mean[0][at] - s1 * mean[1][at] - s2 * mean[2][at]
         } }
         val slopes = Array(3) { box(along[it], radius) }; val offsets = box(offset, radius)
-        val edge = FloatArray(n) { val v = ((slopes[0][it] * guide[0][it] + slopes[1][it] * guide[1][it] + slopes[2][it] * guide[2][it] + offsets[it] - 0.2f) / 0.6f).coerceIn(0f, 1f); v * v * (3 - 2 * v) }
-        return attached(small, whole(edge))
+        // Kept so that a full-size pixel can be put in and gives its own share of the outline.
+        for (k in 0..2) for (at in 0 until n) slopes[k][at] /= 0.6f
+        for (at in 0 until n) offsets[at] = (offsets[at] - 0.2f) / 0.6f
+        val edge = FloatArray(n) { PortraitRows.eased(slopes[0][it] * guide[0][it] + slopes[1][it] * guide[1][it] + slopes[2][it] * guide[2][it] + offsets[it]) }
+        val person = attached(small, whole(edge))
+        return PortraitRows.Cut(person, slopes, offsets, FloatArray(n) { if (abs(person[it] - edge[it]) < 0.03f) 1f else 0f }, ground(person, turn))
+    }
+    /**
+     * When the lower end of a person is seen, the floor there is as near as the person, and lies further away the higher it is in the
+     * picture. A lens would show exactly that. Null for a person who is cut off by the picture's lower edge.
+     */
+    private fun ground(person: FloatArray, turn: Int): FloatArray? {
+        val sideways = turn.mod(180) == 90; val high = if (sideways) w else h; val wide = if (sideways) h else w
+        fun down(at: Int) = when (turn.mod(360)) { 90 -> at % w; 180 -> h - 1 - at / w; 270 -> w - 1 - at % w; else -> at / w }
+        val rows = IntArray(high); for (at in person.indices) if (person[at] > 0.5f) rows[down(at)]++
+        val foot = rows.indexOfLast { it > wide / 60 }; if (foot < 0 || foot > high * 0.96) return null
+        return FloatArray(person.size) { (abs(down(it) - foot) / (high * 0.24f) - 0.04f).coerceIn(0.02f, 1f) }
     }
     /**
      * Glasses, a pencil or a strand of hair stand out from the outline that a coarse network draws. Over a calm background
@@ -96,7 +174,7 @@ class PortraitRows internal constructor(private val source: PixelRows, small: Re
      * those of the certain person and of the certain background around it. The network's own opinion counts as well.
      */
     private fun judge(small: Reduced, coarse: FloatArray): FloatArray {
-        val n = w * h; val side = max(w, h); val band = max(2, side * 22 / 1000)
+        val n = w * h; val side = max(w, h); val band = max(2, side * 24 / 1000)
         val inside = box(FloatArray(n) { if (coarse[it] > 0.8f) 1f else 0f }, band); val touched = box(FloatArray(n) { if (coarse[it] > 0.2f) 1f else 0f }, band)
         // 1 is certainly a person, 0 certainly background, 2 open.
         val state = ByteArray(n) { if (inside[it] > 0.999f) 1 else if (touched[it] < 0.001f) 0 else 2 }
@@ -113,12 +191,39 @@ class PortraitRows internal constructor(private val source: PixelRows, small: Re
         fun trust(seen: Float): Float { val v = seen.coerceIn(0f, 1f); val firm = v * v * (3 - 2 * v); return firm * 0.96f + 0.02f }
         val people = around(1, 0, n); val places = around(0, 0, n)
         val out = FloatArray(n) { if (state[it].toInt() == 1) 1f else 0f }
+        val fromPerson = path(calm, state, 1); val fromPlace = path(calm, state, 0)
         for (k in 0 until 512) { val from = first[k]; val until = first[k + 1]
             if ((from until until).none { state[order[it]].toInt() == 2 }) continue
             val person = around(1, from, until); val place = around(0, from, until)
             for (i in from until until) { val at = order[i]; if (state[at].toInt() != 2) continue; val c = cell(at)
                 val own = person[c] / (people[c] + 1e-4f) + 0.002f; val other = place[c] / (places[c] + 1e-4f) + 0.002f; val prior = trust(coarse[at])
-                out[at] = own * prior / (own * prior + other * (1 - prior)) } }
+                // A white shirt before a white window: a colour that both sides have says little, however unevenly it is shared.
+                val shared = (min(own, other) / 0.06f).coerceIn(0f, 1f); val hint = (own / other).coerceIn(1 / 40f, 40f).pow(1 - 0.7f * shared) *
+                    exp(((fromPlace[at] - fromPerson[at]) / 14f).coerceIn(-2.4f, 2.4f))
+                out[at] = hint * prior / (hint * prior + 1 - prior) } }
+        return out
+    }
+    /**
+     * How many steps of brightness and colour lie on the easiest way from every open place to the nearest certain one of [kind].
+     * Cloth goes on without a step to where it is surely the person's, while its border with a window as white as itself is one.
+     */
+    private fun path(calm: Array<FloatArray>, state: ByteArray, kind: Int): FloatArray {
+        val far = 1e6f; val out = FloatArray(w * h) { if (state[it].toInt() == kind) 0f else far }
+        fun step(a: Int, b: Int) = max(abs(calm[0][a] - calm[0][b]), max(abs(calm[1][a] - calm[1][b]), abs(calm[2][a] - calm[2][b])))
+        repeat(2) {
+            for (y in 0 until h) { val row = y * w
+                for (x in 0 until w) { val at = row + x; if (state[at].toInt() != 2) continue; var best = out[at]
+                    if (x > 0) best = min(best, out[at - 1] + step(at, at - 1) + 0.35f); if (y > 0) { best = min(best, out[at - w] + step(at, at - w) + 0.35f)
+                        if (x > 0) best = min(best, out[at - w - 1] + step(at, at - w - 1) + 0.5f); if (x < w - 1) best = min(best, out[at - w + 1] + step(at, at - w + 1) + 0.5f) }
+                    out[at] = best }
+                for (x in w - 2 downTo 0) { val at = row + x; if (state[at].toInt() == 2) out[at] = min(out[at], out[at + 1] + step(at, at + 1) + 0.35f) } }
+            for (y in h - 1 downTo 0) { val row = y * w
+                for (x in w - 1 downTo 0) { val at = row + x; if (state[at].toInt() != 2) continue; var best = out[at]
+                    if (x < w - 1) best = min(best, out[at + 1] + step(at, at + 1) + 0.35f); if (y < h - 1) { best = min(best, out[at + w] + step(at, at + w) + 0.35f)
+                        if (x > 0) best = min(best, out[at + w - 1] + step(at, at + w - 1) + 0.5f); if (x < w - 1) best = min(best, out[at + w + 1] + step(at, at + w + 1) + 0.5f) }
+                    out[at] = best }
+                for (x in 1 until w) { val at = row + x; if (state[at].toInt() == 2) out[at] = min(out[at], out[at - 1] + step(at, at - 1) + 0.35f) } }
+        }
         return out
     }
     /** Fragments beside a person and holes inside one come from surroundings of the same colour. Neither is real. */
@@ -142,66 +247,8 @@ class PortraitRows internal constructor(private val source: PixelRows, small: Re
             if (until >= least) for (k in 0 until until) out[queue[k]] = 1f }
         return out
     }
-    /** Every disc collects only background, so people never glow into it. Running sums keep the cost independent of a disc's width. */
-    private fun blur(small: Reduced, strength: Float): Array<FloatArray> {
-        val linear = FloatArray(256) { (it / 255f).toDouble().pow(2.2).toFloat() }
-        val radius = max(2f, max(w, h) * 0.024f * strength); val reach = radius.toInt()
-        val sums = Array(4) { DoubleArray((w + 1) * h) }
-        parallel(h) { start, end -> for (y in start until end) for (x in 0 until w) {
-            val p = small.pixels[y * w + x]; val r = linear[p shr 16 and 255]; val g = linear[p shr 8 and 255]; val b = linear[p and 255]
-            // Clipped lamps were far brighter than the file can say; without some of that back their discs would vanish.
-            val lamp = max(r, max(g, b)).let { it * it }.let { it * it }; val far = 1 - person[y * w + x]; val weight = far * far * (1 + 2.5f * lamp) + 1e-5f
-            val at = y * (w + 1) + x
-            sums[0][at + 1] = sums[0][at] + r * weight; sums[1][at + 1] = sums[1][at] + g * weight; sums[2][at + 1] = sums[2][at] + b * weight; sums[3][at + 1] = sums[3][at] + weight
-        } }
-        val half = IntArray(reach * 2 + 1) { val d = it - reach; sqrt(radius * radius - d * d).toInt() }
-        val out = Array(3) { FloatArray(w * h) }
-        parallel(h) { start, end -> val total = DoubleArray(4); for (y in start until end) for (x in 0 until w) {
-            if (person[y * w + x] > 0.999f) continue
-            total.fill(0.0)
-            for (j in max(0, y - reach)..min(h - 1, y + reach)) { val span = half[j - y + reach]; val from = j * (w + 1) + max(0, x - span); val to = j * (w + 1) + min(w, x + span + 1)
-                for (k in 0..3) total[k] += sums[k][to] - sums[k][from] }
-            for (k in 0..2) out[k][y * w + x] = ((total[k] / total[3]).coerceIn(0.0, 1.0).pow(1 / 2.2) * 255).toFloat()
-        } }
-        return out
-    }
-
-    companion object {
-        /** Long side of the copy on which outline and blur are computed. */
-        const val SIDE = 1024
+    private companion object {
         /** Colour differences whose square is below this do not draw an outline. */
-        private const val SMOOTH = 0.0004f
-        /** Null when no person was found: a portrait without a subject would only be a blurred photo. [turn] is the clockwise turn, in degrees, that sets the picture upright. */
-        fun of(source: PixelRows, turn: Int, strength: Float = 1f, network: SmallNetwork = SmallNetwork.person(), parallel: (Int, (Int, Int) -> Unit) -> Unit = { count, block -> block(0, count) }): PortraitRows? {
-            val small = source.reduced(SIDE); val w = small.width; val h = small.height; val side = network.width
-            val upright = turn.mod(360)
-            // Position in the lying picture of a position in the upright one, both from 0 to 1.
-            fun lying(u: Float, v: Float, x: Boolean) = when (upright) { 90 -> if (x) v else 1 - u; 180 -> if (x) 1 - u else 1 - v; 270 -> if (x) 1 - v else u; else -> if (x) u else v }
-            val half = max(1, max(w, h) / side / 2)
-            // The network also sees the mirrored picture. Where its two answers differ it is guessing, and the colours decide.
-            val found = FloatArray(side * side)
-            for (mirrored in listOf(false, true)) {
-                val input = FloatArray(side * side * 3)
-                for (y in 0 until side) for (x in 0 until side) {
-                    val u = ((if (mirrored) side - 1 - x else x) + 0.5f) / side; val v = (y + 0.5f) / side; val cx = (lying(u, v, true) * w).toInt(); val cy = (lying(u, v, false) * h).toInt(); var r = 0; var g = 0; var b = 0; var n = 0
-                    for (j in max(0, cy - half)..min(h - 1, cy + half)) for (i in max(0, cx - half)..min(w - 1, cx + half)) { val p = small.pixels[j * w + i]; r += p shr 16 and 255; g += p shr 8 and 255; b += p and 255; n++ }
-                    val at = (y * side + x) * 3; val scale = 1f / (255 * max(1, n)); input[at] = r * scale; input[at + 1] = g * scale; input[at + 2] = b * scale
-                }
-                val answer = network.run(input, parallel)
-                for (y in 0 until side) for (x in 0 until side) found[y * side + x] += answer[y * side + if (mirrored) side - 1 - x else x] / 2
-            }
-            if (found.count { it > 0.6f } < found.size / 50) return null
-            // A network that is guessing over much of the subject has not understood it. Blur would cut through the subject there.
-            val unsure = found.count { it in 0.2f..0.8f }.toFloat() / found.count { it > 0.5f }
-            if (unsure > 0.18f) return null
-            val outline = FloatArray(w * h)
-            for (y in 0 until h) for (x in 0 until w) {
-                val p = (x + 0.5f) / w; val q = (y + 0.5f) / h
-                val u = when (upright) { 90 -> 1 - q; 180 -> 1 - p; 270 -> q; else -> p }; val v = when (upright) { 90 -> p; 180 -> 1 - q; 270 -> 1 - p; else -> q }
-                val fx = (u * side - 0.5f).coerceIn(0f, side - 1.001f); val fy = (v * side - 0.5f).coerceIn(0f, side - 1.001f); val i = fx.toInt(); val j = fy.toInt(); val tx = fx - i; val ty = fy - j
-                outline[y * w + x] = (found[j * side + i] * (1 - tx) + found[j * side + i + 1] * tx) * (1 - ty) + (found[(j + 1) * side + i] * (1 - tx) + found[(j + 1) * side + i + 1] * tx) * ty
-            }
-            return PortraitRows(source, small, outline, strength * (1 - ((unsure - 0.1f) / 0.08f).coerceIn(0f, 1f) * 0.5f), parallel)
-        }
+        const val SMOOTH = 0.0004f
     }
 }

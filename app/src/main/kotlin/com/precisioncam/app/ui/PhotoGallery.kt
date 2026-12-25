@@ -59,7 +59,7 @@ import kotlin.math.roundToInt
 
 /** This app's photos, newest first, with the improvement step. Nothing here changes an original. */
 @Composable internal fun PhotoGallery(model: CameraUiState, photos: () -> List<PublishedPhoto>, improve: (Uri) -> Unit,
-    edit: (Uri, PhotoLook, Boolean) -> Unit, threads: () -> Int, share: (Uri) -> Unit, open: (Uri) -> Unit, dismiss: () -> Unit) {
+    edit: (Uri, PhotoLook, Float) -> Unit, threads: () -> Int, share: (Uri) -> Unit, open: (Uri) -> Unit, dismiss: () -> Unit) {
     var items by remember { mutableStateOf<List<PublishedPhoto>?>(null) }
     LaunchedEffect(model.lastPublished, model.improvement.pairs) { items = withContext(Dispatchers.IO) { runCatching(photos).getOrDefault(emptyList()) } }
     Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -76,7 +76,7 @@ import kotlin.math.roundToInt
 }
 
 @Composable private fun GalleryPages(items: List<PublishedPhoto>, improvement: ImprovementState, improve: (Uri) -> Unit,
-    edit: (Uri, PhotoLook, Boolean) -> Unit, threads: () -> Int, share: (Uri) -> Unit, open: (Uri) -> Unit) {
+    edit: (Uri, PhotoLook, Float) -> Unit, threads: () -> Int, share: (Uri) -> Unit, open: (Uri) -> Unit) {
     val pager = rememberPagerState { items.size }
     val scope = rememberCoroutineScope()
     var requested by remember { mutableStateOf<Uri?>(null) }
@@ -92,7 +92,7 @@ import kotlin.math.roundToInt
     val current = items[pager.currentPage.coerceIn(items.indices)]
     val before = improvement.pairs[current.uri]
     editing?.let { uri ->
-        PhotoEditor(uri, threads, { look, blurred -> editing = null; requested = uri; edit(uri, look, blurred) }) { editing = null }
+        PhotoEditor(uri, threads, { look, blur -> editing = null; requested = uri; edit(uri, look, blur) }) { editing = null }
         return
     }
     Column(Modifier.fillMaxSize()) {

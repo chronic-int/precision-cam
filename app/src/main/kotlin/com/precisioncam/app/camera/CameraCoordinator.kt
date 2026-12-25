@@ -85,6 +85,8 @@ private const val MOST_ZOOM = 8f
 private const val SURROUNDINGS = 64
 /** Finished photos taken for one merged picture. */
 private const val MOST_STILLS = 6
+/** Modes whose light and focus the app leaves alone: the photographer decides, or the parts have to match. */
+private val UNWATCHED = setOf(CameraMode.PRO_PHOTO, CameraMode.PRO_VIDEO, CameraMode.RAW_DNG, CameraMode.DOCUMENT, CameraMode.PANORAMA)
 private const val RESOLUTION = "megapixels_camera_"
 private const val WITHDRAWN = "refused_sizes_"
 private const val LIVE_LIMIT = "live_sizes_camera_"
@@ -112,7 +114,10 @@ data class BurstProgress(val frames: Int, val megapixels: Int, val progress: Flo
 data class ProSettings(val iso: Int? = null, val exposureNanos: Long? = null, val focusDiopters: Float? = null, val whiteBalance: WhiteBalancePreset = WhiteBalancePreset.AUTO)
 /** What happens to an ordinary photo after it is stored. */
 data class Finish(val look: PhotoLook = PhotoLook.AUTOMATIC, val tag: String = PhotoImprover.TAG, val portrait: Boolean = false, /** Only the sheet of paper is kept, seen from above. */ val document: Boolean = false,
-    /** How many times digital zoom stretched the photo, or null when only the photo itself can tell. */ val enlarged: Float? = null)
+    /** How many times digital zoom stretched the photo, or null when only the photo itself can tell. */ val enlarged: Float? = null,
+    /** How strongly a portrait's background is blurred. */ val blur: Float = PortraitRows.USUAL) {
+    /** Whether the engine may decide about the light itself; the editor's settings are the photographer's own. */ val automatic get() = tag != "edited"
+}
 data class BurstSummary(val size: PhotoDimensions, val plannedFrames: Int, val threads: Int, val report: BurstReport?, val fallback: BurstFallback?, val saved: List<Uri>)
 /** [active] is null when nothing runs. [pairs] maps an improved photo to the one it came from. */
 data class ImprovementState(val active: Uri? = null, val progress: Float = 0f, val waiting: Int = 0, val pairs: Map<Uri, Uri> = emptyMap(), val failed: Uri? = null)
@@ -228,6 +233,10 @@ class CameraCoordinator(context: Context) : CaptureSession {
     private var followed: SubjectBox? = null
     /** Until when a touched point has priority over faces. */
     private var touchedUntil = 0L
+    /** Exposure that the app adds by itself so that a person stays visible. The photographer's own setting always wins. */
+    private val governor = LightGovernor()
+    private val focusWatch = FocusWatch()
+    private val watch = ViewfinderWatch(handler, { view }, ::watching, { ui.thermal != ThermalState.NOMINAL || state.photo.busy || ui.processing != null }, ::scene)
     private var opening = false
     private var openVersion = 0L
     private var controlVersion = 0L
@@ -438,7 +447,8 @@ class CameraCoordinator(context: Context) : CaptureSession {
             if (stream?.steadiness == Steadiness.VIEWFINDER) previewBuilder.setPreviewStabilizationEnabled(true)
             val facts = Camera2CameraInfo.from(cameraInfo)
             if ((facts.getCameraCharacteristic(CameraCharacteristics.STATISTICS_INFO_AVAILABLE_FACE_DETECT_MODES) ?: intArrayOf()).contains(CameraMetadata.STATISTICS_FACE_DETECT_MODE_SIMPLE) &&
-                (facts.getCameraCharacteristic(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0) > 0)
+                // A front camera often has a fixed lens, but its light can follow a face all the same.
+                maxOf(facts.getCameraCharacteristic(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0, facts.getCameraCharacteristic(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0) > 0)
                 Camera2Interop.Extender(previewBuilder).setCaptureRequestOption(CaptureRequest.STATISTICS_FACE_DETECT_MODE, CameraMetadata.STATISTICS_FACE_DETECT_MODE_SIMPLE)
             Camera2Interop.Extender(previewBuilder).setSessionCaptureCallback(measurementCallback(true))
             Camera2Interop.Extender(previewBuilder).setDeviceStateCallback(object : android.hardware.camera2.CameraDevice.StateCallback() {
@@ -583,6 +593,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
             photoDimensions = if (state.mode == CameraMode.PHOTO) PhotoDimensions(output.width, output.height) else null)
         if (state.mode == CameraMode.PHOTO) offerResolutions(token.cameraId, description?.resolutions, PhotoDimensions(output.width, output.height))
         if (send(CameraEvent.PreviewStarted(token))) {
+            watch.start()
             if (!sensorActive) ui = ui.copy(sensor = null)
             ui = ui.copy(professional = description?.professional)
             provider?.let { currentProvider -> extensionDiscovery.discover(currentProvider, token) { inventory ->
@@ -621,7 +632,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         if (exposure.isExposureCompensationSupported && exposure.exposureCompensationStep.numerator > 0) {
             val descriptor = ExposureCompensation(exposure.exposureCompensationRange.lower, exposure.exposureCompensationRange.upper,
                 EvStep(exposure.exposureCompensationStep.numerator, exposure.exposureCompensationStep.denominator))
-            qualify(camera.cameraControl.setExposureCompensationIndex(exposure.exposureCompensationIndex)) { actual ->
+            qualify(camera.cameraControl.setExposureCompensationIndex(0)) { actual ->
                 controls { it.copy(exposureCompensation = VerifiedControl(descriptor, evidence(token, "Bound CameraX exposure range and acknowledged neutral index"))) }
                 ui = ui.copy(ev = actual)
             }
@@ -694,6 +705,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         cameraObserver?.let { boundCamera?.cameraInfo?.cameraState?.removeObserver(it) }; cameraObserver = null
         torchObserver?.let { boundCamera?.cameraInfo?.torchState?.removeObserver(it) }; torchObserver = null
         follower.reset(); followed = null; touchedUntil = 0
+        watch.stop(); governor.reset(); focusWatch.reset()
         val oldPreview = preview; val oldCapture = imageCapture; val oldVideo = video.useCase
         preview = null; imageCapture = null; boundCamera = null
         val oldSession = fastSession; fastSession = null; sweeping = false
@@ -881,7 +893,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
             ui.capabilities == null || !memoryPermit.tryAcquire()) return false
         if (merging && !PhotoWorkers.burst.tryAcquire()) { memoryPermit.release(); return false }
         val degrees = when (rotation()) { Surface.ROTATION_90 -> 90; Surface.ROTATION_180 -> 180; Surface.ROTATION_270 -> 270; else -> 0 }
-        val settings = SensorSettings(refusal?.camera ?: id, degrees, zoom, ui.ev, if (merging) FlashSetting.OFF else ui.flash, ui.torchOn, interest, frames.newest(current)?.subject, ui.zoom)
+        val settings = SensorSettings(refusal?.camera ?: id, degrees, zoom, ui.ev + if (ui.ev == 0) governor.index else 0, if (merging) FlashSetting.OFF else ui.flash, ui.torchOn, interest, frames.newest(current)?.subject, ui.zoom)
         val mirrored = ui.capabilities?.facing == Facing.FRONT && ui.mirrorSelfies
         val enlarged = if (description?.logical != false) null else zoom
         val instead = finish ?: Finish().takeIf { ui.profile != PhotoProfile.NATURAL }
@@ -1039,7 +1051,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
     /** Post-processing of a stored photo, on every usable core and in bounded memory. The camera stays usable. */
     fun improve(uri: Uri) = improvePhoto(uri, automatic = false, Finish())
     /** The gallery's editor. It always writes a new photo. */
-    fun edit(uri: Uri, look: PhotoLook, blurred: Boolean) = improvePhoto(uri, automatic = false, Finish(look, "edited", portrait = blurred))
+    fun edit(uri: Uri, look: PhotoLook, blur: Float) = improvePhoto(uri, automatic = false, Finish(look, "edited", portrait = blur > 0, blur = blur))
     fun processingThreads(): Int = BurstPlanner.threads(engineDevice())
     /** Between strips the improvement gives way to a recording, which cannot catch up on lost time. */
     private fun improvementStopped(): Boolean {
@@ -1306,6 +1318,36 @@ class CameraCoordinator(context: Context) : CaptureSession {
         followed = (change as? FaceFollower.Change.Follow)?.face
         applyRequest(camera)
     }
+    private fun watching() = !disposed && foreground && state.preview == PreviewLifecycle.ACTIVE && !ui.captureInFlight && !state.photo.busy && !ui.controlsBusy && ui.countdown == null && !sweeping && !state.thermalBlocked &&
+        SystemClock.elapsedRealtime() >= touchedUntil && ui.shownMode !in UNWATCHED
+    /** What the viewfinder shows now. [head] is the middle of a face as shares of the picture. */
+    private fun scene(reading: SceneReading, head: FloatArray?) {
+        val token = state.generation ?: return; val camera = boundCamera ?: return
+        if (!usable(token) || !watching()) return
+        val now = SystemClock.elapsedRealtime(); val controls = ui.capabilities?.controls
+        val light = controls?.exposureCompensation?.availableFor(token)
+        if (light != null && ui.ev == 0 && ui.pro.iso == null && !ui.torchOn) {
+            val reach = LightGovernor.Reach(light.minIndex, light.maxIndex, light.step.numerator.toDouble() / light.step.denominator, if (state.mode == CameraMode.VIDEO) LightGovernor.VIDEO else LightGovernor.PHOTO)
+            if (governor.next(reading, reach, now)) camera.cameraControl.setExposureCompensationIndex(governor.index)
+        }
+        if (controls?.focus?.availableFor(token)?.supportsTapAf == true && ui.pro.focusDiopters == null) {
+            val phase = frames.newest(token)?.let { FocusPhase.of(it.afMode, it.afState) } ?: FocusPhase.SETTLED
+            if (focusWatch.next(reading, phase, state.video.busy, now)) search(camera, head)
+        }
+    }
+    /** One new search of the lens, on the face if there is one. The phone goes on by itself afterwards. */
+    private fun search(camera: Camera, head: FloatArray?) {
+        val view = view ?: return; val size = surfaceSize ?: return
+        if (view.width == 0 || view.height == 0) return
+        val sideways = rotation().let { it == Surface.ROTATION_90 || it == Surface.ROTATION_270 }
+        val long = maxOf(size.width, size.height).toFloat(); val short = minOf(size.width, size.height).toFloat(); val wide = if (sideways) long else short; val high = if (sideways) short else long
+        val fit = minOf(view.width / wide, view.height / high)
+        // Only an upright phone shows the texture as it lies; otherwise the centre has to do.
+        val u = if (head != null && rotation() == Surface.ROTATION_0) head[0] else 0.5f; val v = if (head != null && rotation() == Surface.ROTATION_0) head[1] else 0.5f
+        val point = view.meteringPointFactory.createPoint(view.width / 2f + (u - 0.5f) * wide * fit, view.height / 2f + (v - 0.5f) * high * fit)
+        val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF).setAutoCancelDuration(2, TimeUnit.SECONDS).build()
+        if (camera.cameraInfo.isFocusMeteringSupported(action)) camera.cameraControl.startFocusAndMetering(action)
+    }
     /** The viewfinder shows what the photo will be, because both use the same request. */
     private fun applyRequest(camera: Camera): ListenableFuture<Void?>? {
         val facts = description?.professional ?: return null
@@ -1419,6 +1461,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         val token = state.generation ?: return
         val descriptor = ui.capabilities?.controls?.exposureCompensation?.availableFor(token) ?: return
         if (!controlsAllowed()) return
+        governor.reset()
         control(boundCamera?.cameraControl?.setExposureCompensationIndex(index.coerceIn(descriptor.minIndex, descriptor.maxIndex)), token) { actual -> ui = ui.copy(ev = actual) }
     }
     fun cycleFlash() = selectFlash(ui.flash.next())
@@ -1456,6 +1499,9 @@ class CameraCoordinator(context: Context) : CaptureSession {
         // The request for a face would otherwise outrank the touched point.
         touchedUntil = if (hold) Long.MAX_VALUE else SystemClock.elapsedRealtime() + TOUCH_SECONDS * 1_000
         follower.reset(); if (followed != null) { followed = null; applyRequest(camera) }
+        // What was added for a face must not brighten the point that is measured now.
+        if (descriptor.supportsTapAe) { if (governor.index != 0 && ui.ev == 0) camera.cameraControl.setExposureCompensationIndex(0); governor.reset() }
+        focusWatch.reset()
         ui = ui.copy(focusFeedback = FocusFeedback.WORKING, focusHeld = false)
         control(camera.cameraControl.startFocusAndMetering(action), token) { result ->
             ui = ui.copy(focusHeld = hold, focusFeedback = FocusFeedbackPolicy.completed(descriptor.type, descriptor.supportsTapAf, result.isFocusSuccessful),
@@ -1487,7 +1533,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         if (disposed) return
         sensorCancelled = true; improvementCancelled = true
         finishing.listen(null); finishing.busy = false
-        detach(); disposed = true; thermal.close(); display.unregisterDisplayListener(displayListener)
+        detach(); disposed = true; watch.close(); thermal.close(); display.unregisterDisplayListener(displayListener)
         complete(CaptureOutcome.Failed(CameraError.CANCELLED)); scope.cancel()
         handler.removeCallbacksAndMessages(null)
         // Process-lifetime workers finish already acquired media; they retain no camera/surface.

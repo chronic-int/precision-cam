@@ -1,8 +1,8 @@
 # Precision Engine contract
 
-Version 0.5, 2026-12-24. Interfaces and qualification/admission policies exist. Two CPU engines,
+Version 0.6, 2026-12-25. Interfaces and qualification/admission policies exist. Two CPU engines,
 `BurstFusion` and `PhotoEnhancer`, now sit behind the main shutter (see "Shutter routes"); no native stage,
-qualified recipe or physical-device benchmark exists. One small person-outline model runs in Portrait. The rest of this contract remains the
+qualified recipe or physical-device benchmark exists. One small person-outline model serves Portrait and finds the person whose light matters. The rest of this contract remains the
 target for a qualified public route.
 
 ## Boundary and stage graph
@@ -210,12 +210,23 @@ manufacturer's finished JPEG; that second comparison is required before any clai
 - Clipped areas are not counted as light that can be brought back, and receive no colour correction.
 - The strong cleaning of almost lightless scenes needs a dark picture, not only dark, noisy parts. Outside such scenes a small share of the finest structure always stays.
 - In Portrait, thin things that touch the person before a calm background, such as glasses, stay with the person. If the network is unsure over much of the subject, the blur gets weaker or the photo is stored without it.
+- Where person and background have the same colour, such as a white shirt before a white window, colours count less and the network's outline more. The edge is refined at the photo's full size.
+- The ground at the feet stays sharp and blurs with distance. In the editor the blur can be set; its f-number describes the look and is not measured from a lens.
+
+## The person's light
+
+- `ViewfinderWatch` reads the picture on the screen about three times a second at 256 x 256, needs no further camera stream, and finds a person with the same small network. A slow or warm phone looks less often; one that needs over four seconds stops looking for people.
+- `LightGovernor` moves the phone's own exposure compensation until the head can be seen: at most +2 stops in video, +1.4 in photos and -1 down. It never acts against the photographer's own exposure, ISO, touched point or Pro settings, nor in Document, Panorama and RAW.
+- A photo that the engine finishes gets more shadow light if the face in it is dark. The editor's own settings are not touched.
+- A steadied or slowed recording is opened frame by frame: the head's brightness over the whole recording gives a gain of at most 3.3, smoothed over about a second, and `LightField` keeps bright windows as they are. Light that the camera never recorded cannot come back; very dark faces stay noisy.
 
 ## Focus
 
 - An ordinary photo waits at most 0.7 s for a lens that is still moving. If the phone reports that it found nothing sharp, one more search of at most 1.3 s follows.
 - Maximum, Night and merged zoom lock the lens before the first frame, at the touched point or face that the viewfinder used.
 - Where the camera reports faces, focus and light follow the largest one. A touched point has priority for 8 seconds, and a long press keeps it until another point is touched.
+
+- `FocusWatch` asks for one new search if the viewfinder stays soft for 0.7 s while the camera is still, at most every 6 seconds during a recording. A fixed lens cannot search.
 
 None of this has been measured for sharpness on a physical phone yet.
 

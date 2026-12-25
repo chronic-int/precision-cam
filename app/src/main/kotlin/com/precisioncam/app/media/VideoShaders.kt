@@ -21,6 +21,10 @@ vec3 take(vec2 t) { return texture2D(source, t).rgb; }
     private const val SPOT = """
 vec2 spot(vec2 p) { return vec2(p.x + 0.5, 0.5 - p.y / aspect); }
 """
+    /** A small picture in colour with rows from the top, in which people are looked for. */
+    val SMALL = HEAD + """
+void main() { vec2 d = 0.25 / 256.0 * vec2(1.0); vec2 at = vec2(unit.x, 1.0 - unit.y); gl_FragColor = vec4((take(at + d) + take(at - d) + take(at + vec2(d.x, -d.y)) + take(at + vec2(-d.x, d.y))) * 0.25, 1.0); }
+"""
     /** Four neighbouring grey values in one texel, rows from the top, so that reading them back costs a quarter. */
     private const val GREY_BODY = """
 uniform vec2 small;
@@ -71,15 +75,17 @@ void main() { vec2 c = vec2(place.x + 0.5, place.y / aspect + 0.5) * span - 0.5;
   vec3 a = take(spot(place - part * m.xy)); vec3 b = texture2D(later, spot(place + (1.0 - part) * m.xy)).rgb; vec3 d = abs(a - b);
   float agree = m.z * (1.0 - smoothstep(0.12, 0.3, max(d.r, max(d.g, d.b)))); gl_FragColor = vec4(mix(part < 0.5 ? a : b, mix(a, b, part), agree), 1.0); }
 """
-    /** Edges lost by enlarging and averaging come back within what the noise allows; deep shadows open a little in a dark recording. */
+    /** Edges lost by enlarging and averaging come back within what the noise allows. The broad light of [LightField] opens dark parts by "open" at most. */
     val SHOW = PLAIN + """
-uniform float crisp; uniform float quiet; uniform float lift; uniform float grain;
+uniform float crisp; uniform float quiet; uniform float grain; uniform sampler2D field; uniform float open;
 float light(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 void main() { vec2 e = 1.0 / size; vec3 c = take(unit); float y = light(c);
   float round = (light(take(unit + vec2(e.x, 0.0))) + light(take(unit - vec2(e.x, 0.0))) + light(take(unit + vec2(0.0, e.y))) + light(take(unit - vec2(0.0, e.y)))) * 0.25;
-  float d = y - round; float gain = d * d / (d * d + quiet * quiet); float to = clamp(y + clamp(crisp * d * gain, -0.07, 0.07), 0.0, 1.0); float dark = 1.0 - to; to += lift * to * dark * dark * dark;
+  vec4 f = texture2D(field, vec2(unit.x, 1.0 - unit.y)); float broad = dot(f.xy, vec2(256.0, 1.0)) / 257.0 * y + dot(f.zw, vec2(256.0, 1.0)) / 257.0; float dark = 1.0 - clamp(broad, 0.0, 1.0) / 0.62; dark = clamp(dark, 0.0, 1.0); float lift = pow(open, dark * sqrt(dark));
+  float d = y - round; float calm = quiet * sqrt(lift); float gain = d * d / (d * d + calm * calm); float to = clamp(y + clamp(crisp * d * gain, -0.07, 0.07), 0.0, 1.0);
+  vec3 made = c * ((to + 0.004) / (y + 0.004)) * lift; float deep = clamp((lift - 1.5) / 1.5, 0.0, 1.0) * (1.0 - smoothstep(0.02, 0.10, y)); made = mix(made, vec3(light(made)), 0.45 * deep);
   float n = fract(sin(dot(gl_FragCoord.xy + grain, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-  gl_FragColor = vec4(clamp(c * ((to + 0.004) / (y + 0.004)) + n / 255.0, 0.0, 1.0), 1.0); }
+  gl_FragColor = vec4(clamp(made + n / 255.0, 0.0, 1.0), 1.0); }
 """
     /** One strip of a panorama on a cylinder around the photographer, so that straight strips meet although the camera turned. */
     val STRIP = HEAD + SPOT + """
