@@ -173,6 +173,15 @@ class BurstFusionTest {
             assertTrue("Coarse grain", single > before); assertTrue("Burst", burst > before + 3 && burst > single + 3)
         }
     }
+    @Test fun aDecodedPhotoBecomesAFrame() {
+        val pixels = IntArray(67 * 101) { i -> val x = i % 67; val y = i / 67; (255 shl 24) or (x * 3 shl 16) or (y * 2 shl 8) or 90 }
+        val source = object : PixelRows { override val width = 67; override val height = 101; override fun read(top: Int, rows: Int, into: IntArray) { pixels.copyInto(into, 0, top * 67, (top + rows) * 67) } }
+        val frame = YuvFrame.of(source, 16); assertEquals(66 to 100, frame.width to frame.height)
+        val x = 40; val y = 70; val expected = 0.299 * x * 3 + 0.587 * y * 2 + 0.114 * 90
+        assertEquals(expected, (frame.y[y * 66 + x].toInt() and 255).toDouble(), 0.6)
+        assertEquals(128 + 0.5 * (x + .5) * 3 - 0.418688 * (y + .5) * 2 - 0.081312 * 90, (frame.v[y / 2 * 33 + x / 2].toInt() and 255).toDouble(), 1.0)
+        assertArrayEquals(frame.y, YuvFrame.of(source, 64).y)
+    }
     @Test fun speedOfAFullSizeBurst() {
         val w = 2592; val h = 1944; val random = Random(4)
         val frames = List(6) { n -> YuvFrame.allocate(w, h).also { f -> for (i in f.y.indices) f.y[i] = (90 + ((i % w + n * 2) / 5 % 9) * 9 + (i / w / 7 % 5) * 7 + (random.nextInt() and 7)).toByte(); f.u.fill(-128); f.v.fill(-128) } }

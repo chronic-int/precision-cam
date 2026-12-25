@@ -123,6 +123,9 @@ original with reason. Never mark processing complete with an empty frame. A save
 RAW stays a sensor original; enhanced JPEG is a separate labelled derivative.
 Optional original preservation must explain storage cost and retention to the user.
 
+A scene is treated as almost dark when its colour noise is more than twice as strong in lit parts as in the quietest places. Noise is
+then judged by brightness, single specks are removed and the finest detail is not strengthened. Fine texture in such photos is lost.
+
 ## Shutter routes
 
 | Choice | What happens |
@@ -138,7 +141,9 @@ Optional original preservation must explain storage cost and retention to the us
 `ResolutionCatalog` offers the sizes that the phone's own Camera2 tables list, up to 220 MP, including the slow
 high-resolution list and the maximum-resolution sensor mode of Android 12. Where the phone's largest JPEG is smaller than
 its YUV frames, those frames give a larger photo. Where neither is large, a size can be **computed from several photos** by
-`BurstFusion.Reconstruction`, at most 1.5 times the frame's width and 24.5 MP (an 8 MP frame gives 18 MP). Phones often describe
+`BurstFusion.Reconstruction`, at most 1.5 times the frame's width and 24.5 MP (an 8 MP frame gives 18 MP).
+Some phones keep YUV frames small and give their full picture only as a JPEG; there up to 6 finished JPEGs with locked exposure are
+decoded and merged instead, for a computed size and also for Maximum and Night. If merging them fails, the first one is kept. Phones often describe
 only the reduced size they hand to apps, so their stated sensor size is no limit here. A computed size is not a sensor size and is stored under its own tag. The app cannot unlock a mode that
 the maker withholds. A size that is advertised but refused is dropped for the session and the ordinary photo is taken instead.
 A larger size applies at 1x only.

@@ -35,6 +35,7 @@ data class SensorSettings(val cameraId: String, val displayDegrees: Int, val zoo
 /** Written into processed pictures, which otherwise would carry no capture data at all. */
 data class SensorMetadata(val exposureNanos: Long?, val iso: Int?, val aperture: Float?, val focalLength: Float?, val takenMillis: Long)
 class SensorPhoto(val file: File, val receipt: TransferReceipt, val rotation: Int)
+class SensorStills(val files: List<File>, val rotation: Int, val metadata: SensorMetadata)
 class SensorBurst(val frames: MutableList<YuvFrame>, val rotation: Int, val metadata: SensorMetadata)
 
 /**
@@ -248,10 +249,48 @@ class SensorCapture(private val context: Context, private val settings: SensorSe
         }, handler)
         val answer = await(done, 15_000, "Burst")
         if (answer is Throwable) throw answer
-        val result = locked.get()
-        return SensorBurst(frames, rotation, SensorMetadata(result?.get(CaptureResult.SENSOR_EXPOSURE_TIME), result?.get(CaptureResult.SENSOR_SENSITIVITY),
-            result?.get(CaptureResult.LENS_APERTURE), result?.get(CaptureResult.LENS_FOCAL_LENGTH), System.currentTimeMillis()))
+        return SensorBurst(frames, rotation, metadata(locked.get()))
     }
+
+    /**
+     * Several finished photos with one exposure, for phones that give their full picture only as a JPEG. They go to files,
+     * because a phone may need a second for each and compressed they take little room.
+     */
+    fun stills(size: PhotoDimensions, files: List<File>, exposing: () -> Unit): SensorStills {
+        val map = checkNotNull(facts.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP))
+        val small = map.getOutputSizes(ImageFormat.YUV_420_888).filter { it.width <= 1280 }.maxByOrNull { if (it.width * 3 == it.height * 4 && it.width <= 640) 10_000 + it.width else -it.width } ?: error("No metering size")
+        val metering = reader(PhotoDimensions(small.width, small.height), ImageFormat.YUV_420_888, 3)
+        metering.setOnImageAvailableListener({ runCatching { it.acquireLatestImage()?.close() } }, handler)
+        val still = reader(size, ImageFormat.JPEG, 2); val answers = ArrayBlockingQueue<Any>(files.size * 2); val count = AtomicInteger()
+        still.setOnImageAvailableListener({ source ->
+            runCatching { source.acquireNextImage().use { store(it, files[count.getAndIncrement()]) } }.onSuccess { answers.offer(Unit) }.onFailure { answers.offer(it) }
+        }, handler)
+        configure(metering.surface, still.surface, false)
+        val active = checkNotNull(session)
+        val repeating = builder(CameraDevice.TEMPLATE_PREVIEW).apply { addTarget(metering.surface) }
+        active.setRepeatingRequest(repeating.build(), watcher, handler)
+        settle(2_500) { exposed(it) && focused(it) }
+        fun lock(request: CaptureRequest.Builder) {
+            if (facts.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE) == true) request.set(CaptureRequest.CONTROL_AE_LOCK, true)
+            if (facts.get(CameraCharacteristics.CONTROL_AWB_LOCK_AVAILABLE) == true) request.set(CaptureRequest.CONTROL_AWB_LOCK, true)
+        }
+        lock(repeating); active.setRepeatingRequest(repeating.build(), watcher, handler)
+        exposing()
+        val request = builder(CameraDevice.TEMPLATE_STILL_CAPTURE).apply { addTarget(still.surface); lock(this); set(CaptureRequest.JPEG_QUALITY, 97.toByte()) }.build()
+        val first = AtomicReference<TotalCaptureResult?>(null)
+        // One after the other: a queue of full-size photos would exceed what such phones can hold.
+        for (index in files.indices) {
+            active.capture(request, object : CameraCaptureSession.CaptureCallback() {
+                override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) { first.compareAndSet(null, result) }
+                override fun onCaptureFailed(session: CameraCaptureSession, request: CaptureRequest, failure: CaptureFailure) { answers.offer(IllegalStateException("Capture failed ${failure.reason}")) }
+            }, handler)
+            val answer = await(answers, 12_000, "Photo ${index + 1}")
+            if (answer is Throwable) throw answer
+        }
+        return SensorStills(files, rotation, metadata(first.get()))
+    }
+    private fun metadata(result: TotalCaptureResult?) = SensorMetadata(result?.get(CaptureResult.SENSOR_EXPOSURE_TIME), result?.get(CaptureResult.SENSOR_SENSITIVITY),
+        result?.get(CaptureResult.LENS_APERTURE), result?.get(CaptureResult.LENS_FOCAL_LENGTH), System.currentTimeMillis())
 
     /** Returns only after the camera is free again, so that the viewfinder can reopen it. */
     override fun close() {

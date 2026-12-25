@@ -113,4 +113,17 @@ class PhotoEnhancerTest {
     @Test fun speedOnATwelveMegapixelPicture() {
         val source = picture(4000, 3000, 4.0); val (_, report) = enhance(source, 4, 8_000_000); println("speed $report")
     }
+    /** Black clips its own noise, so a lit wall in a dark room is far noisier than the quietest places suggest. */
+    @Test fun aDarkSceneIsCleanedByWhatItsLitPartsShow() {
+        val random = java.util.Random(5); val w = 900; val h = 700
+        fun truth(x: Int, y: Int) = if (x in 60 until 260) 70.0 else if (x in 600 until 620 && y in 300 until 320) 200.0 else 9.0
+        val pixels = IntArray(w * h) { i -> val t = truth(i % w, i / w); val c = IntArray(3) { (t + random.nextGaussian() * (0.8 + t * 0.25).coerceAtMost(20.0)).toInt().coerceIn(0, 255) }
+            (255 shl 24) or (c[0] shl 16) or (c[1] shl 8) or c[2] }
+        val source = object : PixelRows { override val width = w; override val height = h; override fun read(top: Int, rows: Int, into: IntArray) { pixels.copyInto(into, 0, top * w, (top + rows) * w) } }
+        val out = java.io.ByteArrayOutputStream(); PhotoEnhancer(4).use { it.enhance(source, out, look = PhotoLook.NONE.copy(denoise = 1f)) }
+        val image = javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(out.toByteArray()))
+        fun spread(shift: Int, get: (Int, Int) -> Int): Double { val v = (100 until 600).flatMap { y -> (100 until 220).map { x -> (get(x, y) shr shift and 255).toDouble() } }; val m = v.average(); return kotlin.math.sqrt(v.sumOf { (it - m) * (it - m) } / v.size) }
+        for (shift in listOf(16, 0)) { val before = spread(shift) { x, y -> pixels[y * w + x] }; val after = spread(shift) { x, y -> image.getRGB(x, y) }; assertTrue("Lit wall $before -> $after", after < before / 4) }
+        assertTrue("A small lamp stays", (605 until 615).flatMap { x -> (305 until 315).map { y -> image.getRGB(x, y) and 255 } }.average() > 150)
+    }
 }

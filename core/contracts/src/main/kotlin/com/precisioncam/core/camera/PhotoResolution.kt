@@ -5,8 +5,8 @@ package com.precisioncam.core.camera
  * uncompressed frames that the app encodes itself. MERGED is computed from several slightly shifted frames.
  */
 enum class SensorRoute { STANDARD, MAXIMUM_SENSOR, FRAMES, MERGED }
-/** [source] is the frame size that a MERGED picture is computed from. */
-data class ResolutionOption(val size: PhotoDimensions, val route: SensorRoute, val source: PhotoDimensions = size) {
+/** [source] is the frame size that a MERGED picture is computed from, and [stills] says that only finished JPEG photos have that size. */
+data class ResolutionOption(val size: PhotoDimensions, val route: SensorRoute, val source: PhotoDimensions = size, val stills: Boolean = false) {
     val megapixels: Int get() = Math.round(size.pixels / 1_000_000.0).toInt()
 }
 
@@ -42,11 +42,15 @@ object ResolutionCatalog {
      * and movement between frames samples places that no single frame has.
      */
     private fun merged(inventory: JpegResolutionInventory, best: Long): ResolutionOption? {
-        val source = JpegCapturePolicy.preferred(inventory.frames) ?: return null
+        val frames = JpegCapturePolicy.preferred(inventory.frames)
+        // Some phones keep uncompressed frames small and give their full picture only as a JPEG. Several of those merge as well.
+        val photos = JpegCapturePolicy.preferred(inventory.normal + inventory.slowHighResolution.orEmpty())
+        val stills = photos != null && (frames == null || photos.pixels * 9 / 10 > frames.pixels)
+        val source = (if (stills) photos else frames) ?: return null
         val target = minOf(MAX_MERGED_PIXELS, (source.pixels * MAX_MERGED_SCALE * MAX_MERGED_SCALE).toLong())
         if (target <= best * 5 / 4) return null
         val scale = Math.sqrt(target.toDouble() / source.pixels)
-        return ResolutionOption(PhotoDimensions((source.width * scale).toInt() / 2 * 2, (source.height * scale).toInt() / 2 * 2), SensorRoute.MERGED, source)
+        return ResolutionOption(PhotoDimensions((source.width * scale).toInt() / 2 * 2, (source.height * scale).toInt() / 2 * 2), SensorRoute.MERGED, source, stills)
     }
     /** Megapixels on the sensor that no route delivers as one exposure, or null when nothing is withheld. */
     fun withheldMegapixels(inventory: JpegResolutionInventory?): Int? {

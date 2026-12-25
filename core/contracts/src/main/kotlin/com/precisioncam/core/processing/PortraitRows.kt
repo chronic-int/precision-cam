@@ -85,13 +85,15 @@ class PortraitRows internal constructor(private val source: PixelRows, small: Re
         val cw = (w + 3) / 4; val ch = (h + 3) / 4; val reach = max(2, side * 7 / 400)
         fun cell(at: Int) = at / w / 4 * cw + at % w / 4
         fun around(value: Int, from: Int, until: Int): FloatArray { val count = FloatArray(cw * ch); for (k in from until until) if (state[order[k]].toInt() == value) count[cell(order[k])]++; return box(count, reach, cw, ch) }
+        // A sure network needs far more contradiction than a wavering one.
+        fun trust(seen: Float): Float { val v = seen.coerceIn(0f, 1f); val firm = v * v * (3 - 2 * v); return firm * 0.96f + 0.02f }
         val people = around(1, 0, n); val places = around(0, 0, n)
         val out = FloatArray(n) { if (state[it].toInt() == 1) 1f else 0f }
         for (k in 0 until 512) { val from = first[k]; val until = first[k + 1]
             if ((from until until).none { state[order[it]].toInt() == 2 }) continue
             val person = around(1, from, until); val place = around(0, from, until)
             for (i in from until until) { val at = order[i]; if (state[at].toInt() != 2) continue; val c = cell(at)
-                val own = person[c] / (people[c] + 1e-4f) + 0.002f; val other = place[c] / (places[c] + 1e-4f) + 0.002f; val prior = coarse[at].coerceIn(0f, 1f) * 0.8f + 0.1f
+                val own = person[c] / (people[c] + 1e-4f) + 0.002f; val other = place[c] / (places[c] + 1e-4f) + 0.002f; val prior = trust(coarse[at])
                 out[at] = own * prior / (own * prior + other * (1 - prior)) } }
         return out
     }

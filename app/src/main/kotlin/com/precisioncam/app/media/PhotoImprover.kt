@@ -21,10 +21,9 @@ import com.precisioncam.core.processing.PixelRows
 import com.precisioncam.core.processing.PlanarRows
 import com.precisioncam.core.processing.PortraitRows
 import com.precisioncam.core.processing.Reduced
+import com.precisioncam.core.processing.YuvFrame
 import java.io.File
-import java.io.FileInputStream
 import java.io.IOException
-import java.security.MessageDigest
 
 /** Decodes a JPEG in bands, so a 200 MP photo needs no more memory than one band. */
 internal class JpegRows(private val decoder: BitmapRegionDecoder, bandPixels: Int, private val small: (Int) -> Reduced?) : PixelRows, AutoCloseable {
@@ -79,6 +78,11 @@ class PhotoImprover(private val context: Context, private val repository: PhotoR
             return Improved(store(file, placed.first, placed.second, finish.tag) { exif -> for (tag in COPIED) source.getAttribute(tag)?.let { exif.setAttribute(tag, it) } }, report, person)
         } finally { file.delete() }
     }
+    /** A stored photo as planes for the burst engine. Its orientation mark is not applied, as for frames from the camera. */
+    fun frame(file: File): YuvFrame {
+        @Suppress("DEPRECATION") val decoder = BitmapRegionDecoder.newInstance(file.path, false)
+        return JpegRows(decoder, 2_000_000) { null }.use { YuvFrame.of(it) }
+    }
     /** Finishes a merged burst straight from its planes, so nothing is lost to an intermediate file. */
     fun finish(picture: PlanarRows, look: PhotoLook, metadata: SensorMetadata, rotation: Int, mirrored: Boolean, tag: String, threads: Int, enlarged: Float, progress: (Float) -> Unit, cancelled: () -> Boolean): PhotoWriteResult {
         val file = File.createTempFile("merged", ".jpg", context.cacheDir)
@@ -91,10 +95,7 @@ class PhotoImprover(private val context: Context, private val repository: PhotoR
         val exif = ExifInterface(file); describe(exif)
         exif.setAttribute(ExifInterface.TAG_COLOR_SPACE, ExifInterface.COLOR_SPACE_S_RGB.toString())
         exif.saveAttributes()
-        val digest = MessageDigest.getInstance("SHA-256")
-        FileInputStream(file).use { input -> val buffer = ByteArray(64 * 1024); while (true) { val count = input.read(buffer); if (count < 0) break; digest.update(buffer, 0, count) } }
-        val receipt = TransferReceipt(file.length(), digest.digest().joinToString("") { "%02x".format(it) })
-        return repository.saveFile(file, receipt, rotation, mirrored, tag)
+        return repository.saveFile(file, TransferReceipt.of(file), rotation, mirrored, tag)
     }
     /** The decoder shrinks while it decodes, which is far faster than reading every row. */
     private fun small(uri: Uri, side: Int): Reduced? {

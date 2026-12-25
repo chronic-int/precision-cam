@@ -48,6 +48,19 @@ class YuvFrame(override val width: Int, override val height: Int, val y: ByteArr
     companion object {
         fun allocate(width: Int, height: Int) =
             YuvFrame(width, height, ByteArray(width * height), ByteArray(width * height / 4), ByteArray(width * height / 4))
+        /** The same planes from a decoded photo, read in bands of [band] rows. An odd last row or column is left out. */
+        fun of(source: PixelRows, band: Int = 64): YuvFrame {
+            require(band >= 2 && band % 2 == 0)
+            val width = source.width and 1.inv(); val height = source.height and 1.inv(); val out = allocate(width, height); val pixels = IntArray(source.width * band)
+            fun byte(value: Float) = (value + 0.5f).toInt().coerceIn(0, 255).toByte()
+            for (top in 0 until height step band) { val rows = min(band, height - top); source.read(top, rows, pixels)
+                for (line in 0 until rows step 2) for (x in 0 until width step 2) { var r = 0; var g = 0; var b = 0
+                    for (j in 0..1) for (i in 0..1) { val p = pixels[(line + j) * source.width + x + i]; val pr = p shr 16 and 255; val pg = p shr 8 and 255; val pb = p and 255; r += pr; g += pg; b += pb
+                        out.y[(top + line + j) * width + x + i] = byte(0.299f * pr + 0.587f * pg + 0.114f * pb) }
+                    val at = (top + line) / 2 * (width / 2) + x / 2
+                    out.u[at] = byte(128 + (-0.168736f * r - 0.331264f * g + 0.5f * b) / 4); out.v[at] = byte(128 + (0.5f * r - 0.418688f * g - 0.081312f * b) / 4) } }
+            return out
+        }
     }
 }
 

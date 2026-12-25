@@ -73,6 +73,8 @@ private const val ENGINE_SPEED = "nanos_per_pixel_frame"
 private const val MOST_ZOOM = 8f
 /** Pixels kept around the zoomed part, so that a moving hand does not leave it. */
 private const val SURROUNDINGS = 64
+/** Finished photos taken for one merged picture. */
+private const val MOST_STILLS = 6
 private const val RESOLUTION = "megapixels_camera_"
 private const val LIVE_LIMIT = "live_sizes_camera_"
 
@@ -696,6 +698,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         when (ui.scene) {
             CameraMode.NIGHT -> {
                 if (burst) burstWork(BurstPlanner.MAX_FRAMES, 15_000, PhotoLook.NIGHT, "night")?.let { return sensorBurst(it) }
+                if (burst) ordinaryStills(PhotoLook.NIGHT, "night")?.let { return sensorStills(it) }
                 return takePhoto(Finish(PhotoLook.NIGHT, "night"))
             }
             CameraMode.PORTRAIT -> return takePhoto(Finish(PhotoLook.PORTRAIT, "portrait", portrait = true))
@@ -706,19 +709,41 @@ class CameraCoordinator(context: Context) : CaptureSession {
             else -> Unit
         }
         ui.activeResolution?.let { option ->
-            if (option.route == SensorRoute.STANDARD || option.route == SensorRoute.MAXIMUM_SENSOR) return sensorPhoto(option)
+            if (option.route == SensorRoute.STANDARD || option.route == SensorRoute.MAXIMUM_SENSOR) {
+                if (burst && ui.profile == PhotoProfile.MAXIMUM_QUALITY && option.route == SensorRoute.STANDARD && option.size.pixels <= JpegCapturePolicy.MAX_PIXELS) stillWork(option)?.let { return sensorStills(it) }
+                return sensorPhoto(option)
+            }
+            if (option.stills) {
+                if (burst) stillWork(option)?.let { return sensorStills(it) }
+                // One of those photos is still the largest that is possible now.
+                return sensorPhoto(ResolutionOption(option.source, SensorRoute.STANDARD)).also { taken -> if (taken) ui = ui.copy(notice = CameraNotice.SENSOR_FALLBACK) }
+            }
             if (burst) frameWork(option)?.let { return sensorBurst(it) }
             // Too little memory, too much heat or the flash: the photo is taken at the ordinary size, and the app says so.
             return takePhoto(improved).also { taken -> if (taken) ui = ui.copy(notice = CameraNotice.SENSOR_FALLBACK) }
         }
-        if (burst && ui.profile == PhotoProfile.MAXIMUM_QUALITY)
+        if (burst && ui.profile == PhotoProfile.MAXIMUM_QUALITY) {
             burstWork(BurstPlanner.usefulFrames(state.generation?.let(frames::latestIso)), BurstPlanner.MAXIMUM_MILLIS, PhotoLook.MERGED, "burst")?.let { return sensorBurst(it) }
+            ordinaryStills(PhotoLook.MERGED, "burst")?.let { return sensorStills(it) }
+        }
         return takePhoto(improved)
     }
     /** One burst: what is taken and what becomes of it. [area] rebuilds a part of the frames at another size, and [zoom] is what the camera itself does. */
     private class BurstWork(val plan: BurstPlan, val look: PhotoLook, val tag: String, val area: Reconstruction? = null, val zoom: Float, val option: ResolutionOption? = null) {
         /** What is kept of each frame. */ val interest: Float get() = area?.let { plan.size.width.toFloat() / it.width } ?: 1f
         val size: PhotoDimensions get() = area?.let { PhotoDimensions(it.outputWidth, it.outputHeight) } ?: plan.size
+    }
+    /** Finished photos of the full size, merged at that size or, for a MERGED option, at a larger one. Each may take a second, so they are few. */
+    private fun stillWork(option: ResolutionOption, look: PhotoLook = PhotoLook.MERGED, tag: String = if (option.route == SensorRoute.MERGED) "merged" else "burst"): BurstWork? {
+        val source = PhotoDimensions(option.source.width and 1.inv(), option.source.height and 1.inv()); val larger = option.route == SensorRoute.MERGED
+        val plan = BurstPlanner.plan(engineDevice(), PhotoProfile.MAXIMUM_QUALITY, listOf(source), most = MOST_STILLS, budget = 12_000, rebuiltPixels = if (larger) option.size.pixels else 0) ?: return null
+        return BurstWork(plan, look, tag, if (larger) Reconstruction(0, 0, source.width, source.height, option.size.width, option.size.height) else null, ui.zoom, option)
+    }
+    /** For phones whose uncompressed frames are smaller than their ordinary photo, which would otherwise never merge anything. */
+    private fun ordinaryStills(look: PhotoLook, tag: String): BurstWork? {
+        val ordinary = ui.photoDimensions ?: return null; val option = ResolutionOption(ordinary, SensorRoute.STANDARD)
+        if (description?.burstSizes?.any { it.pixels >= ordinary.pixels * 9 / 10 } != false || ordinary.pixels > JpegCapturePolicy.MAX_PIXELS || (ui.selected.orEmpty() to option) in refused) return null
+        return stillWork(option, look, tag)
     }
     private fun frameWork(option: ResolutionOption): BurstWork? {
         if (option.route == SensorRoute.FRAMES) {
@@ -840,6 +865,23 @@ class CameraCoordinator(context: Context) : CaptureSession {
             val file = java.io.File.createTempFile("sensor", ".jpg", app.cacheDir)
             try { sensor.photo(option, file, exposing) } catch (error: Throwable) { file.delete(); throw error }
         }, store = { photo, mirrored -> try { repository.saveFile(photo.file, photo.receipt, photo.rotation, mirrored, "sensor") } finally { photo.file.delete() } })
+    private fun sensorStills(work: BurstWork): Boolean {
+        val plan = work.plan
+        return withSensor(SensorWork(SensorStage.PREPARING, Math.round(work.size.pixels / 1_000_000.0).toInt(), plan.frames, null), work.option, work.zoom, null, work.interest,
+            capture = { sensor, exposing ->
+                val files = mutableListOf<java.io.File>()
+                try { repeat(plan.frames) { files += java.io.File.createTempFile("still", ".jpg", app.cacheDir) }; sensor.stills(checkNotNull(work.option).source, files, exposing) }
+                catch (error: Throwable) { files.forEach { it.delete() }; throw error }
+            },
+            store = { stills, mirrored -> try {
+                val frames = stills.files.mapTo(mutableListOf()) { file -> improver.frame(file).also { check(it.width == plan.size.width && it.height == plan.size.height) { "Unexpected photo size" } } }
+                finishBurst(work, SensorBurst(frames, stills.rotation, stills.metadata), mirrored)
+            } catch (error: Throwable) {
+                // The photos exist, so one of them is kept whatever happens to the rest.
+                if (error !is Exception && error !is OutOfMemoryError) throw error
+                val file = stills.files.first(); repository.saveFile(file, com.precisioncam.core.media.TransferReceipt.of(file), stills.rotation, mirrored, "sensor")
+            } finally { stills.files.forEach { it.delete() } } })
+    }
     private fun sensorBurst(work: BurstWork): Boolean {
         val plan = work.plan; val megapixels = Math.round(work.size.pixels / 1_000_000.0).toInt()
         return withSensor(SensorWork(SensorStage.PREPARING, megapixels, plan.frames, null), work.option, work.zoom, null, work.interest,

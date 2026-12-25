@@ -7,7 +7,15 @@ import java.security.MessageDigest
 
 enum class TransferFailure { LIMIT, LENGTH, INTEGRITY, CANCELLED, DEADLINE }
 class TransferAborted(val failure: TransferFailure) : IOException(failure.name)
-data class TransferReceipt(val length: Long, val sha256: String)
+data class TransferReceipt(val length: Long, val sha256: String) {
+    companion object {
+        fun of(file: java.io.File): TransferReceipt {
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input -> val buffer = ByteArray(BoundedTransfer.BUFFER_BYTES); while (true) { val count = input.read(buffer); if (count < 0) break; digest.update(buffer, 0, count) } }
+            return TransferReceipt(file.length(), digest.digest().joinToString("") { "%02x".format(it) })
+        }
+    }
+}
 
 /** One 64KiB buffer regardless of payload size. Caller owns/retains the source until durable acknowledgement. */
 object BoundedTransfer {
