@@ -195,3 +195,27 @@ is not registered as a qualified recipe. The Maximum shutter calls it directly.
 Unit tests use synthetic scenes with known truth and the emulator uses a virtual camera. Neither is evidence
 of photographic quality. The before/after comparison for Maximum is against one frame of the same burst, not against the
 manufacturer's finished JPEG; that second comparison is required before any claim to beat the phone's camera.
+
+## Light, texture and outline
+
+- Against a bright window the median says nothing about the shadows, so their own share opens them and neither the black point nor the contrast curve closes them again.
+- Clipped areas are not counted as light that can be brought back, and receive no colour correction.
+- The strong cleaning of almost lightless scenes needs a dark picture, not only dark, noisy parts. Outside such scenes a small share of the finest structure always stays.
+- In Portrait, thin things that touch the person before a calm background, such as glasses, stay with the person. If the network is unsure over much of the subject, the blur gets weaker or the photo is stored without it.
+
+## Focus
+
+- An ordinary photo waits at most 0.7 s for a lens that is still moving. If the phone reports that it found nothing sharp, one more search of at most 1.3 s follows.
+- Maximum, Night and merged zoom lock the lens before the first frame, at the touched point or face that the viewfinder used.
+- Where the camera reports faces, focus and light follow the largest one. A touched point has priority for 8 seconds, and a long press keeps it until another point is touched.
+
+None of this has been measured for sharpness on a physical phone yet.
+
+## Video
+
+- The highest advertised quality is chosen: up to 4K on a cool phone with enough memory, up to 1080p on a warm phone or one that reports no temperature.
+- A fixed 30 frames per second is requested where advertised; 60 is an option on phones that advertise a fixed 60.
+- The phone's own video stabilization is on where offered, for the viewfinder too if possible. The app has no stabilization of its own.
+- The requested data rate is 20 Mbit/s for 1080p at 30 frames and scales with size and rate. The encoder may use less.
+- If a session refuses these extras, it opens once more at the same quality without them; the settings say so.
+- A recording may last 60 minutes, or 20 on a warm phone, and at most 3.8 GB or a third of the free space, because the gallery needs its own copy.

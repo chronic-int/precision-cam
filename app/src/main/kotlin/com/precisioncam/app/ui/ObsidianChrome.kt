@@ -40,6 +40,7 @@ import com.precisioncam.app.BuildConfig
 import com.precisioncam.app.R
 import com.precisioncam.app.camera.CameraCoordinator
 import com.precisioncam.app.camera.CameraUiState
+import com.precisioncam.core.video.Steadiness
 import com.precisioncam.core.camera.*
 import com.precisioncam.core.device.Facing
 import com.precisioncam.core.device.Feature
@@ -66,7 +67,7 @@ private fun flashDescription(value: FlashSetting) = when (value) {
         model.camera.preview == PreviewLifecycle.AWAITING_PERMISSION -> stringResource(R.string.session_permission)
         model.camera.preview in setOf(PreviewLifecycle.BINDING, PreviewLifecycle.DISCOVERING) -> stringResource(R.string.session_connecting)
         !active -> stringResource(R.string.session_not_ready)
-        model.camera.mode == CameraMode.VIDEO -> "VIDEO · ${model.recording.selectedQuality ?: "SDR"}"
+        model.camera.mode == CameraMode.VIDEO -> "VIDEO · ${model.recording.selectedQuality ?: "SDR"}${model.recording.stream?.rate?.let { " · ${it.upper}" } ?: ""}"
         else -> ""
     }
     val lab = stringResource(R.string.lab_build_label)
@@ -150,7 +151,7 @@ internal val photoProfiles = listOf(PhotoProfile.NATURAL to R.string.profile_nat
             RecordingDot(phase == RecordingState.RECORDING)
             Column(Modifier.weight(1f, fill = false)) {
                 Text(title, style = CamTelemetry.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), color = CamColors.Ink)
-                Text("${model.recording.selectedQuality ?: "SDR"} · SDR", style = CamTelemetry.copy(fontSize = 10.sp), color = CamColors.Secondary)
+                Text("${model.recording.selectedQuality ?: "SDR"} · SDR${if ((model.recording.stream?.steadiness ?: Steadiness.NONE) != Steadiness.NONE) " · " + stringResource(R.string.video_steady_on) else ""}", style = CamTelemetry.copy(fontSize = 10.sp), color = CamColors.Secondary)
             }
             Text(if (model.recording.audioRequested) "Audio requested" else "SILENT", style = MaterialTheme.typography.bodySmall,
                 color = if (model.recording.audioRequested) CamColors.Sage else CamColors.Amber,
@@ -378,12 +379,28 @@ internal val carouselModes = listOf(CameraMode.NIGHT, CameraMode.PORTRAIT, Camer
                 null -> R.string.video_quality_pending
             }), style = MaterialTheme.typography.bodySmall, color = CamColors.Secondary)
             Text(stringResource(R.string.video_quality_disclaimer), style = MaterialTheme.typography.bodySmall, color = CamColors.Secondary)
+            if (model.recording.rates.size > 1) {
+                Text(stringResource(R.string.video_rate_label), style = MaterialTheme.typography.titleMedium)
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    model.recording.rates.forEach { rate -> FilterChip(rate == model.recording.rate, { controller.selectFrameRate(rate) }, enabled = enabled, label = { Text(stringResource(R.string.video_rate_value, rate.fps)) }) }
+                }
+            }
+            if (model.recording.steadyOffered) SettingSwitch(stringResource(R.string.video_steady_label), model.recording.steadyWanted, enabled) { controller.setVideoSteady(it) }
+            val stream = model.recording.stream
+            Text(stringResource(when {
+                stream == null -> R.string.video_quality_pending
+                !model.recording.steadyOffered -> R.string.video_steady_missing
+                stream.steadiness != Steadiness.NONE -> R.string.video_steady_active
+                model.recording.steadyWanted -> R.string.video_steady_refused
+                else -> R.string.video_steady_off
+            }), style = MaterialTheme.typography.bodySmall, color = CamColors.Secondary)
+            stream?.let { Text(stringResource(R.string.video_bit_rate, "${it.bitRate / 1_000_000}"), style = MaterialTheme.typography.bodySmall, color = CamColors.Secondary) }
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Microphone", Modifier.weight(1f))
                 Switch(model.recording.audioRequested, { if (it) requestAudio() else controller.setVideoAudio(false) }, enabled = enabled,
                     modifier = Modifier.semantics { contentDescription = "Record audio" })
             }
-            Text("Off by default. Permission does not start recording. Unknown/moderate thermal information limits clips to 60 seconds.", color = CamColors.Secondary, style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.video_sound_note), color = CamColors.Secondary, style = MaterialTheme.typography.bodySmall)
         }
         HorizontalDivider(color = CamColors.Hairline)
         if (model.retained.isNotEmpty() || model.recording.retained.isNotEmpty()) TextButton(onClick = { dismiss(); retained() }) {

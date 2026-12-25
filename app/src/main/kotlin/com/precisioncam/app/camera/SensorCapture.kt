@@ -31,7 +31,8 @@ import java.util.concurrent.atomic.AtomicReference
 
 /** What the photographer had set in the viewfinder when the shutter was pressed. */
 data class SensorSettings(val cameraId: String, val displayDegrees: Int, val zoom: Float, val exposureIndex: Int, val flash: FlashSetting, val torch: Boolean,
-    /** How much of the middle is kept afterwards: light and focus are measured there. */ val interest: Float = 1f)
+    /** How much of the middle is kept afterwards: light and focus are measured there. */ val interest: Float = 1f,
+    /** The touched point or face that the viewfinder focused on, on the sensor as it was shown with [subjectZoom]. */ val subject: SubjectBox? = null, val subjectZoom: Float = 1f)
 /** Written into processed pictures, which otherwise would carry no capture data at all. */
 data class SensorMetadata(val exposureNanos: Long?, val iso: Int?, val aperture: Float?, val focalLength: Float?, val takenMillis: Long)
 class SensorPhoto(val file: File, val receipt: TransferReceipt, val rotation: Int)
@@ -114,11 +115,12 @@ class SensorCapture(private val context: Context, private val settings: SensorSe
         session = await(answer, 6_000, "Session") as? CameraCaptureSession ?: error("This phone refused the requested size")
     }
 
+    /** Automatic focus until [holdFocus] had to change it. */
+    private var focusMode = CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE
     private fun modes(key: CameraCharacteristics.Key<IntArray>) = facts.get(key) ?: intArrayOf()
     private fun builder(template: Int) = checkNotNull(device).createCaptureRequest(template).apply {
         set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO)
-        if (CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE in modes(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES))
-            set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+        if (focusMode in modes(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)) set(CaptureRequest.CONTROL_AF_MODE, focusMode)
         set(CaptureRequest.CONTROL_AE_MODE, when {
             settings.torch || facts.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) != true -> CameraMetadata.CONTROL_AE_MODE_ON
             settings.flash == FlashSetting.ON -> CameraMetadata.CONTROL_AE_MODE_ON_ALWAYS_FLASH
@@ -130,7 +132,11 @@ class SensorCapture(private val context: Context, private val settings: SensorSe
         // The slowest lower bound lets the camera expose longer in the dark instead of raising noise.
         facts.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)?.filter { it.upper in 15..30 }
             ?.sortedWith(compareByDescending<android.util.Range<Int>> { it.upper }.thenBy { it.lower })?.firstOrNull()?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
-        if (settings.interest > 1.05f) facts.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)?.let { array ->
+        val subject = subjectRegion()
+        if (subject != null) {
+            if ((facts.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0) > 0) set(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(subject))
+            if ((facts.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0) > 0) set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(subject))
+        } else if (settings.interest > 1.05f) facts.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)?.let { array ->
             // Without the ratio control, regions refer to the same array that the crop is taken from.
             val shown = settings.interest * if (Build.VERSION.SDK_INT >= 30 && facts.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE) != null) 1f else settings.zoom.coerceAtLeast(1f)
             val w = (array.width() / shown).toInt(); val h = (array.height() / shown).toInt()
@@ -147,6 +153,34 @@ class SensorCapture(private val context: Context, private val settings: SensorSe
                 set(CaptureRequest.SCALER_CROP_REGION, Rect(x, y, x + w, y + h))
             }
         }
+    }
+    private fun subjectRegion(): android.hardware.camera2.params.MeteringRectangle? {
+        val box = settings.subject ?: return null; val array = facts.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE) ?: return null
+        // With the ratio control, positions refer to what the zoom shows; this session may show more than the viewfinder did.
+        val scale = if (Build.VERSION.SDK_INT >= 30 && facts.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE) != null) settings.zoom / settings.subjectZoom.coerceAtLeast(0.1f) else 1f
+        fun at(value: Int, size: Int) = ((value - size / 2f) * scale + size / 2f).toInt().coerceIn(0, size)
+        val left = at(box.left, array.width()); val top = at(box.top, array.height()); val width = at(box.right, array.width()) - left; val height = at(box.bottom, array.height()) - top
+        if (width < 8 || height < 8) return null
+        return android.hardware.camera2.params.MeteringRectangle(left, top, width, height, android.hardware.camera2.params.MeteringRectangle.METERING_WEIGHT_MAX - 1)
+    }
+    /**
+     * Stops the lens where the picture is sharp, so that it cannot start to search again between the frames of one photograph.
+     * Where the phone's continuous focus found nothing, one full search follows. A scene without contrast is photographed anyway.
+     */
+    private fun holdFocus(active: CameraCaptureSession, repeating: CaptureRequest.Builder) {
+        val available = modes(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)
+        if (CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE !in available) return
+        fun trigger(value: Int) { repeating.set(CaptureRequest.CONTROL_AF_TRIGGER, value); active.capture(repeating.build(), watcher, handler); repeating.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_IDLE) }
+        fun state() = latest.get()?.get(CaptureResult.CONTROL_AF_STATE)
+        val ended = setOf(CameraMetadata.CONTROL_AF_STATE_FOCUSED_LOCKED, CameraMetadata.CONTROL_AF_STATE_NOT_FOCUSED_LOCKED)
+        trigger(CameraMetadata.CONTROL_AF_TRIGGER_START)
+        settle(900, 0) { it.get(CaptureResult.CONTROL_AF_STATE) in ended }
+        if (state() != CameraMetadata.CONTROL_AF_STATE_NOT_FOCUSED_LOCKED || CameraMetadata.CONTROL_AF_MODE_AUTO !in available) return
+        focusMode = CameraMetadata.CONTROL_AF_MODE_AUTO; repeating.set(CaptureRequest.CONTROL_AF_MODE, focusMode)
+        active.setRepeatingRequest(repeating.build(), watcher, handler)
+        settle(400, 0) { it.get(CaptureResult.CONTROL_AF_MODE) == focusMode }
+        trigger(CameraMetadata.CONTROL_AF_TRIGGER_START)
+        settle(1_500, 200) { it.get(CaptureResult.CONTROL_AF_STATE) in ended }
     }
     private val watcher = object : CameraCaptureSession.CaptureCallback() {
         override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) { latest.set(result) }
@@ -182,6 +216,7 @@ class SensorCapture(private val context: Context, private val settings: SensorSe
         val repeating = builder(CameraDevice.TEMPLATE_PREVIEW).apply { addTarget(metering.surface) }
         active.setRepeatingRequest(repeating.build(), watcher, handler)
         settle(2_500) { exposed(it) && focused(it) }
+        holdFocus(active, repeating)
         val flash = settings.flash == FlashSetting.ON || (settings.flash == FlashSetting.AUTO && latest.get()?.get(CaptureResult.CONTROL_AE_STATE) == CameraMetadata.CONTROL_AE_STATE_FLASH_REQUIRED)
         if (flash && !settings.torch) {
             // The metering flash decides how strong the real one must be.
@@ -237,6 +272,7 @@ class SensorCapture(private val context: Context, private val settings: SensorSe
         }
         active.setRepeatingRequest(request.build(), watcher, handler)
         settle(2_500) { exposed(it) && focused(it) }
+        holdFocus(active, request)
         // One exposure and white balance for the whole burst; frames that still differ are rejected by the engine.
         if (facts.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE) == true) request.set(CaptureRequest.CONTROL_AE_LOCK, true)
         if (facts.get(CameraCharacteristics.CONTROL_AWB_LOCK_AVAILABLE) == true) request.set(CaptureRequest.CONTROL_AWB_LOCK, true)
@@ -270,6 +306,7 @@ class SensorCapture(private val context: Context, private val settings: SensorSe
         val repeating = builder(CameraDevice.TEMPLATE_PREVIEW).apply { addTarget(metering.surface) }
         active.setRepeatingRequest(repeating.build(), watcher, handler)
         settle(2_500) { exposed(it) && focused(it) }
+        holdFocus(active, repeating)
         fun lock(request: CaptureRequest.Builder) {
             if (facts.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE) == true) request.set(CaptureRequest.CONTROL_AE_LOCK, true)
             if (facts.get(CameraCharacteristics.CONTROL_AWB_LOCK_AVAILABLE) == true) request.set(CaptureRequest.CONTROL_AWB_LOCK, true)

@@ -89,6 +89,7 @@ import com.precisioncam.core.camera.*
         CameraNotice.CONTROL_FAILED -> R.string.control_failed_status
         CameraNotice.FOCUSED -> R.string.focused_status
         CameraNotice.FOCUS_NOT_LOCKED -> R.string.focus_not_locked_status
+        CameraNotice.FOCUS_HELD -> R.string.focus_held_status
         CameraNotice.METERED -> R.string.metered_status
         CameraNotice.TIMER_MISSED -> R.string.timer_missed_status
         CameraNotice.IMPROVED -> R.string.improved_status

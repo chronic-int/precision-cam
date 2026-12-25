@@ -40,6 +40,16 @@ class PortraitRowsTest {
         assertTrue("Loose fragment ${found[110 * w + 490]}", found[110 * w + 490] < 0.05f)
         assertTrue("Inside", found[400 * w + 300] > 0.99f)
     }
+    /** The frame of a pair of glasses sticks out beyond a face, where a coarse outline never reaches. A loose picture on the wall is left alone. */
+    @Test fun thinThingsThatTouchThePersonStayWithThemBeforeACalmWall() {
+        val w = 1000; val h = 1000; val person = 0xff6a4634.toInt(); val wall = 0xffd0cfcc.toInt(); val metal = 0xff403a38.toInt()
+        fun wire(x: Int, y: Int) = x in 400 until 422 && (y in 280 until 282 || y in 311 until 313) || x in 420 until 422 && y in 280 until 313
+        val source = Rows(w, h, IntArray(w * h) { i -> val x = i % w; val y = i / w; if (x in 200 until 400 && y >= 200) person else if (wire(x, y) || x in 500 until 504 && y in 280 until 310) metal else wall })
+        val outline = FloatArray(w * h) { i -> if (i % w in 200 until 400 && i / w >= 200) 1f else 0f }
+        val found = PortraitRows(source, source.reduced(1000), outline, 1f) { count, block -> block(0, count) }.person
+        assertTrue("Far rim ${found[295 * w + 421]}", found[295 * w + 421] > 0.6f); assertTrue("Lens ${found[295 * w + 410]}", found[295 * w + 410] > 0.6f)
+        assertTrue("Wall above ${found[250 * w + 412]}", found[250 * w + 412] < 0.05f); assertTrue("Loose ${found[295 * w + 502]}", found[295 * w + 502] < 0.05f)
+    }
     /** The outline must land on the same place whichever way the phone was held. */
     @Test fun theOutlineTurnsWithThePicture() {
         val upright = drawnPerson(480, 640); val a = PortraitRows.of(upright, 0) ?: return fail("Nobody found")

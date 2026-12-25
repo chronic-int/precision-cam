@@ -232,7 +232,7 @@ import kotlin.math.roundToInt
             Text("${model.camera.mode} · ${model.camera.preview} · ${model.capabilities?.facing ?: "unknown"}")
             Text("Preview ${model.previewDimensions ?: "unknown"}; bound still ${model.photoDimensions ?: "unknown"}. FIT_CENTER.")
             Text("Thermal ${model.thermal}; applied zoom ${String.format(Locale.ROOT, "%.1f", model.zoom)}×. No verified optical lens routing.")
-            if (model.camera.mode == CameraMode.VIDEO) Text("Selected SDR candidate ${model.recording.selectedQuality ?: "unknown"}; no FPS/stabilization qualification.")
+            if (model.camera.mode == CameraMode.VIDEO) Text("Selected SDR candidate ${model.recording.selectedQuality ?: "unknown"}; requested ${model.recording.stream}; not measured.")
             responsiveness?.let { Text(FeedbackReport.previewCadence(it).toString(2), style = CamTelemetry.copy(fontSize = 11.sp)) }
             model.professional?.takeIf { it.generation == model.camera.generation }?.let { pro ->
                 Text("Advertised only, not applied: ISO ${pro.manualExposure?.minIso}–${pro.manualExposure?.maxIso}; AF OFF ${pro.afOff}; focus calibration ${pro.focusCalibration}; RAW sizes ${pro.rawSizes.size}.")

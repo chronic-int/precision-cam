@@ -1,5 +1,6 @@
 package com.precisioncam.core.processing
 
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -65,8 +66,31 @@ class PortraitRows internal constructor(private val source: PixelRows, small: Re
         } }
         val slopes = Array(3) { box(along[it], radius) }; val offsets = box(offset, radius)
         val edge = FloatArray(n) { val v = ((slopes[0][it] * guide[0][it] + slopes[1][it] * guide[1][it] + slopes[2][it] * guide[2][it] + offsets[it] - 0.2f) / 0.6f).coerceIn(0f, 1f); v * v * (3 - 2 * v) }
-        return whole(edge)
+        return attached(small, whole(edge))
     }
+    /**
+     * Glasses, a pencil or a strand of hair stand out from the outline that a coarse network draws. Over a calm background
+     * whatever differs from it and touches the person belongs to the person. Over a busy one nothing can be said, and nothing changes.
+     */
+    private fun attached(small: Reduced, person: FloatArray): FloatArray {
+        val n = w * h; val reach = max(3, max(w, h) * 45 / 1000)
+        val away = FloatArray(n) { if (person[it] < 0.02f) 1f else 0f }; val room = box(away, reach)
+        val planes = Array(3) { c -> FloatArray(n) { (small.pixels[it] shr (16 - c * 8) and 255).toFloat() } }
+        val usual = Array(3) { c -> box(FloatArray(n) { planes[c][it] * away[it] }, reach) }
+        val apart = FloatArray(n) { at -> if (room[at] < 0.08f) 0f else (0..2).maxOf { abs(planes[it][at] - usual[it][at] / room[at]) } }
+        val odd = box(FloatArray(n) { if (away[it] > 0 && apart[it] > 16f) 1f else 0f }, reach)
+        val out = person.copyOf(); var ring = (0 until n).filter { person[it] > 0.5f && (0..3).any { k -> beside(it, k).let { b -> b >= 0 && person[b] <= 0.5f } } }.toIntArray()
+        repeat(reach) {
+            val next = ArrayList<Int>()
+            for (at in ring) for (k in 0..3) { val to = beside(at, k); if (to < 0 || out[to] > 0.5f || room[to] < 0.08f || apart[to] < 22f || odd[to] > room[to] * 0.08f) continue; out[to] = 1f; next.add(to) }
+            ring = next.toIntArray()
+        }
+        // What the frame of a pair of glasses encloses belongs to it as well.
+        val gaps = patches(FloatArray(n) { if (out[it] < 0.5f) 1f else 0f }, max(1, n / 300))
+        for (at in 0 until n) if (out[at] < 0.5f && gaps[at] == 0f) out[at] = 1f
+        val soft = box(out, 1); return FloatArray(n) { max(person[it], if (out[it] > person[it] || soft[it] < 1f && person[it] < 0.5f) soft[it] else 0f) }
+    }
+    private fun beside(at: Int, side: Int): Int = when (side) { 0 -> if (at % w > 0) at - 1 else -1; 1 -> if (at % w < w - 1) at + 1 else -1; 2 -> at - w; else -> if (at < w * h - w) at + w else -1 }
     /**
      * Near the coarse outline, and wherever the network was unsure, every pixel goes to the side whose colours it shares:
      * those of the certain person and of the certain background around it. The network's own opinion counts as well.
@@ -167,6 +191,9 @@ class PortraitRows internal constructor(private val source: PixelRows, small: Re
                 for (y in 0 until side) for (x in 0 until side) found[y * side + x] += answer[y * side + if (mirrored) side - 1 - x else x] / 2
             }
             if (found.count { it > 0.6f } < found.size / 50) return null
+            // A network that is guessing over much of the subject has not understood it. Blur would cut through the subject there.
+            val unsure = found.count { it in 0.2f..0.8f }.toFloat() / found.count { it > 0.5f }
+            if (unsure > 0.18f) return null
             val outline = FloatArray(w * h)
             for (y in 0 until h) for (x in 0 until w) {
                 val p = (x + 0.5f) / w; val q = (y + 0.5f) / h
@@ -174,7 +201,7 @@ class PortraitRows internal constructor(private val source: PixelRows, small: Re
                 val fx = (u * side - 0.5f).coerceIn(0f, side - 1.001f); val fy = (v * side - 0.5f).coerceIn(0f, side - 1.001f); val i = fx.toInt(); val j = fy.toInt(); val tx = fx - i; val ty = fy - j
                 outline[y * w + x] = (found[j * side + i] * (1 - tx) + found[j * side + i + 1] * tx) * (1 - ty) + (found[(j + 1) * side + i] * (1 - tx) + found[(j + 1) * side + i + 1] * tx) * ty
             }
-            return PortraitRows(source, small, outline, strength, parallel)
+            return PortraitRows(source, small, outline, strength * (1 - ((unsure - 0.1f) / 0.08f).coerceIn(0f, 1f) * 0.5f), parallel)
         }
     }
 }

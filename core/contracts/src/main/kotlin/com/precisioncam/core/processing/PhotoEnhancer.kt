@@ -153,9 +153,9 @@ class PhotoEnhancer(private val threads: Int, private val stripPixels: Int = 8_0
         fun level(plane: Int, scale: Int) = samples[plane][scale].level
         /**
          * Almost without light, black hides noise and everything else is full of it, so the quietest places say nothing about
-         * the rest. Colour noise proves it, because texture has none. Its grains are also single and far stronger than its average.
+         * the rest. Colour noise proves it, because texture has none. A daylight picture with noisy shadows is not such a scene. Its grains are also single and far stronger than its average.
          */
-        val dark = (1..2).all { plane -> samples[plane][0].let { it.level > 0.04f && it.byLight(6f).max() > it.level * 2 } } && samples[0][0].byLight(6f).max() > level(0, 0) * 2
+        val dark = samples[0][0].light.let { seen -> seen.count { it < 48f } > seen.size / 2 } && (1..2).all { plane -> samples[plane][0].let { it.level > 0.04f && it.byLight(6f).max() > it.level * 2 } } && samples[0][0].byLight(6f).max() > level(0, 0) * 2
         val rough = dark || level(1, 1) + level(2, 1) > 2.6f
         /** Fine texture and noise look alike at one brightness, so only colour and enlarged pictures are judged by brightness. */
         val tables = Array(3) { plane -> Array(scales) { scale -> if (plane > 0 || shift > 0 || dark) samples[plane][scale].byLight(if (dark) 6f else 2.5f) else FloatArray(256) { level(0, scale) } } }
@@ -212,7 +212,7 @@ class PhotoEnhancer(private val threads: Int, private val stripPixels: Int = 8_0
      * energy of its neighbourhood against the measured noise: edges and texture stand together, noise stands alone.
      * [noise] gives the noise for each brightness, which is read from [light].
      */
-    private fun shrink(current: FloatArray, smooth: FloatArray, band: FloatArray, into: FloatArray, width: Int, height: Int, step: Int, noise: FloatArray, light: FloatArray, strength: Float, boost: Float, lone: Boolean = false) {
+    private fun shrink(current: FloatArray, smooth: FloatArray, band: FloatArray, into: FloatArray, width: Int, height: Int, step: Int, noise: FloatArray, light: FloatArray, strength: Float, boost: Float, lone: Boolean = false, rest: Float = 0f) {
         rows(height) { start, end -> for (i in start * width until end * width) { band[i] = current[i] - smooth[i]; current[i] = smooth[i] } }
         val floors = FloatArray(256) { noise[it] * noise[it] * strength }
         rows(height) { start, end ->
@@ -224,9 +224,9 @@ class PhotoEnhancer(private val threads: Int, private val stripPixels: Int = 8_0
                     val value = if (lone) supported(band, width, height, x, y, step) else band[row + x]; val floor = floors[light[row + x].toInt().coerceIn(0, 255)]
                     if (floor == 0f) { into[row + x] += value + (boost * value).coerceIn(-12f, 12f); continue }
                     val energy = (columns[if (x < step) 0 else x - step] + 2 * columns[x] + columns[if (x + step >= width) width - 1 else x + step]) * 0.0625f + 0.01f
-                    val keep = if (energy <= floor) 0f else (energy - floor) / energy
+                    val keep = if (energy <= floor) 0f else (energy - floor) / energy; val kept = rest + (1 - rest) * keep
                     // Extra contrast uses only detail that clearly rises above the noise, and is bounded against halos.
-                    into[row + x] += value * keep + (boost * value * keep * keep).coerceIn(-12f, 12f)
+                    into[row + x] += value * kept + (boost * value * keep * keep).coerceIn(-12f, 12f)
                 }
             }
         }
@@ -257,7 +257,7 @@ class PhotoEnhancer(private val threads: Int, private val stripPixels: Int = 8_0
             blur(strip.current, strip.next, strip.scratch, width, depth, 1 shl scale)
             // Below the finest scale that holds real detail there is only stretched noise and the smoothness of edges.
             shrink(strip.current, strip.next, strip.scratch, strip.clean, width, depth, 1 shl scale, grain.tables[0][scale], strip.current,
-                (if (scale < shift) STRETCHED else LUMA_FLOOR[scale - shift]) * look.denoise * (if (grain.dark) DARK else 1f), if (scale < shift || grain.dark && scale == 0) 0f else DETAIL[scale - shift] * look.detail, lone = shift > 0 && scale <= shift || grain.rough && scale < 2)
+                (if (scale < shift) STRETCHED else LUMA_FLOOR[scale - shift]) * look.denoise * (if (grain.dark) DARK else 1f), if (scale < shift || grain.dark && scale == 0) 0f else DETAIL[scale - shift] * look.detail, lone = shift > 0 && scale <= shift || grain.rough && scale < 2, rest = if (shift > 0 || grain.rough) 0f else REST * look.denoise.coerceAtMost(1f))
         }
         halve(strip.current, strip.light, width, depth)
         val half = (width + 1) / 2; val halfDepth = (depth + 1) / 2
@@ -283,7 +283,7 @@ class PhotoEnhancer(private val threads: Int, private val stripPixels: Int = 8_0
             data.copyInto(strip.current, 0, 0, area); data.fill(0f, 0, area)
             for (scale in 0 until grain.scales) {
                 blur(strip.current, strip.next, strip.luma, half, halfDepth, 1 shl scale)
-                shrink(strip.current, strip.next, strip.luma, data, half, halfDepth, 1 shl scale, grain.tables[plane + 1][scale], strip.light, CHROMA_FLOOR[max(0, scale - shift)] * look.denoise * (if (grain.dark) DARK else 1f), 0f, lone = shift > 0 && scale <= shift || grain.rough)
+                shrink(strip.current, strip.next, strip.luma, data, half, halfDepth, 1 shl scale, grain.tables[plane + 1][scale], strip.light, CHROMA_FLOOR[max(0, scale - shift)] * look.denoise * (if (grain.dark) DARK else if (grain.rough) 1.2f else 1f), 0f, lone = shift > 0 && scale <= shift || grain.rough)
             }
             for (i in 0 until area) data[i] += strip.current[i]
         }
@@ -294,7 +294,9 @@ class PhotoEnhancer(private val threads: Int, private val stripPixels: Int = 8_0
                 val before = strip.scratch[above + x * 2]; val after = strip.clean[above + x * 2]
                 // Colour follows the light, a little less than proportionally.
                 val gain = if (before < 4f) 1f else (1 + (after / before - 1) * 0.8f).coerceIn(0.6f, 1.8f)
-                val b = blue[row + x] - 128; val r = red[row + x] - 128; val strength = gain * colour.gain(b, r) * (if (grain.dark) (strip.light[row + x] / 28f).coerceIn(0.25f, 1f) else 1f); val share = if (look.saturation == -1f) 0f else before / 255f
+                val b = blue[row + x] - 128; val r = red[row + x] - 128; val strength = gain * colour.gain(b, r) * (if (grain.dark) (strip.light[row + x] / 28f).coerceIn(0.25f, 1f) else 1f); 
+                // A clipped light has no colour left to correct: shifting it would only tint it.
+                val share = if (look.saturation == -1f) 0f else before / 255f * ((250f - before) / 30f).coerceIn(0f, 1f)
                 blue[row + x] = (128 + b * strength + tone.blueShift * share).coerceIn(0f, 255f); red[row + x] = (128 + r * strength + tone.redShift * share).coerceIn(0f, 255f)
             }
         } }
@@ -306,13 +308,15 @@ class PhotoEnhancer(private val threads: Int, private val stripPixels: Int = 8_0
         /** Covers the filters' reach with three, four and five scales: twice every step and the last one again, doubled for half-size chroma. */
         val MARGIN = intArrayOf(48, 80, 160)
         const val BANDS = 8
+        /** Share of the finest structure that always stays: without any, cloth and skin look like plastic. */
+        const val REST = 0.18f
         const val STRETCHED = 3f
         const val DARK = 2f
         /** Half of the ring two steps away; the other half is opposite. */
         val ACROSS = intArrayOf(2, 2, 2, 1, 0, -1, -2, -2); val DOWN = intArrayOf(0, 1, 2, 2, 2, 2, 2, 1)
         /** Digital zoom and the phone's own smoothing move noise to coarser scales, so each scale is measured and cleaned. */
         val LUMA_FLOOR = floatArrayOf(1.6f, 1.4f, 1.2f)
-        val CHROMA_FLOOR = floatArrayOf(3.4f, 3.2f, 2.8f)
+        val CHROMA_FLOOR = floatArrayOf(2.8f, 2.6f, 2.2f)
         val DETAIL = floatArrayOf(0.55f, 0.35f, 0.12f)
     }
 }

@@ -6,10 +6,12 @@ import org.junit.Test
 
 class VideoQualityPolicyTest {
     private val all = RecordingQuality.entries.toSet()
-    @Test fun balancedPrefersFhdButNeverInventsIt() {
-        assertEquals(RecordingQuality.FHD, VideoQualityPolicy.select(all, null, ThermalState.NOMINAL, Long.MAX_VALUE).selected)
+    @Test fun theBestAdvertisedQualityIsChosenAndNeverInvented() {
+        assertEquals(RecordingQuality.UHD, VideoQualityPolicy.select(all, null, ThermalState.NOMINAL, Long.MAX_VALUE).selected)
+        assertEquals(RecordingQuality.FHD, VideoQualityPolicy.select(all, null, ThermalState.NOMINAL, 64L shl 20).selected)
+        assertEquals(RecordingQuality.HD, VideoQualityPolicy.select(all, null, ThermalState.NOMINAL, 32L shl 20).selected)
         assertEquals(RecordingQuality.HD, VideoQualityPolicy.select(setOf(RecordingQuality.HD, RecordingQuality.SD), null, ThermalState.LIGHT, Long.MAX_VALUE).selected)
-        assertNull(VideoQualityPolicy.select(setOf(RecordingQuality.UHD), null, ThermalState.NOMINAL, Long.MAX_VALUE).selected)
+        assertNull(VideoQualityPolicy.select(emptySet(), null, ThermalState.NOMINAL, Long.MAX_VALUE).selected)
     }
     @Test fun failedProfilesAreAvoidedWhileASafeAlternativeExists() {
         fun next(failed: Set<RecordingQuality>, advertised: Set<RecordingQuality>) =
@@ -23,8 +25,7 @@ class VideoQualityPolicyTest {
             VideoQualityPolicy.selectAvoiding(failed, advertised, null, thermal, Long.MAX_VALUE).selected
         val hd = setOf(RecordingQuality.HD)
         assertEquals(RecordingQuality.HD, next(hd, hd))
-        // Ultra-high is never chosen automatically, so it is not an alternative either.
-        assertEquals(RecordingQuality.HD, next(hd, setOf(RecordingQuality.HD, RecordingQuality.UHD)))
+        assertEquals("A phone that cannot open its largest size records in the next one", RecordingQuality.HD, next(setOf(RecordingQuality.UHD), setOf(RecordingQuality.HD, RecordingQuality.UHD)))
         assertNull("Resource limits still apply", next(hd, hd, ThermalState.CRITICAL))
         assertNull(next(emptySet(), emptySet()))
     }
@@ -33,7 +34,7 @@ class VideoQualityPolicyTest {
             val result = VideoQualityPolicy.select(all, RecordingQuality.UHD, thermal, memory)
             assertTrue(result.selected == null || result.selected in result.eligible)
             if (thermal in setOf(ThermalState.SEVERE, ThermalState.CRITICAL) || memory < 16L shl 20) assertNull(result.selected)
-            if (thermal in setOf(ThermalState.UNKNOWN, ThermalState.MODERATE) && result.selected != null) assertTrue(result.selected in setOf(RecordingQuality.HD, RecordingQuality.SD))
+            if (thermal in setOf(ThermalState.UNKNOWN, ThermalState.MODERATE) && result.selected != null) assertTrue(result.selected <= RecordingQuality.FHD)
         }
     }
     @Test fun explicitHighProfileNeedsAdvertisedProfileAndExtraHeadroom() {

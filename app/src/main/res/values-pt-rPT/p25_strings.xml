@@ -15,7 +15,7 @@
     <string name="video_quality_fallback">Perfil pedido indisponível; alternativa admitida</string>
     <string name="video_quality_none">Sem candidato anunciado seguro</string>
     <string name="video_quality_pending">A aguardar capacidades</string>
-    <string name="video_quality_disclaimer">Os perfis anunciados exigem uma sessão válida. A cadência e a estabilização não estão qualificadas.</string>
+    <string name="video_quality_disclaimer">Os perfis anunciados exigem uma sessão válida.</string>
     <string name="zoom_ratio_state">%1$s vezes</string>
     <string name="live_telemetry">Sessão actual da câmara</string>
     <string name="capture_history">Medições históricas de captura</string>
@@ -29,4 +29,16 @@
     <string name="video_published">Vídeo publicado</string>
     <string name="video_private">Vídeo privado retido; publicação não confirmada</string>
     <string name="video_working">Gravação ou finalização em curso; nova publicação não confirmada</string>
+    <string name="video_rate_label">Fotogramas por segundo</string>
+    <string name="video_rate_value">%1$d fps</string>
+    <string name="video_steady_label">Estabilizar vídeo</string>
+    <string name="video_steady_on">Estabilizado</string>
+    <string name="video_steady_active">A estabilização do telefone está pedida. A imagem fica um pouco mais fechada.</string>
+    <string name="video_steady_missing">Esta câmara não oferece estabilização de vídeo. Segure o telefone com as duas mãos.</string>
+    <string name="video_steady_refused">O telefone recusou a estabilização com esta qualidade. Experimente uma qualidade mais baixa.</string>
+    <string name="video_steady_off">Estabilização desligada.</string>
+    <string name="video_bit_rate">Até %1$s Mbit/s</string>
+    <string name="video_sound_note">O som só grava com o microfone ligado, e a escolha fica guardada. Um telefone quente grava vídeos mais curtos.</string>
+    <string name="focus_held_label">FOCO E LUZ TRANCADOS</string>
+    <string name="focus_held_status">Foco e luz trancados · toque noutro ponto para soltar</string>
 </resources>

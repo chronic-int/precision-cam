@@ -5,9 +5,12 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.ImageFormat
 import android.hardware.camera2.CameraCaptureSession
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
+import android.hardware.camera2.params.MeteringRectangle
 import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Handler
@@ -77,6 +80,8 @@ private const val SURROUNDINGS = 64
 private const val MOST_STILLS = 6
 private const val RESOLUTION = "megapixels_camera_"
 private const val LIVE_LIMIT = "live_sizes_camera_"
+/** How long a touched point keeps focus and light before the phone takes over again. */
+private const val TOUCH_SECONDS = 8L
 
 /** Process-lifetime photo workers; no Activity, surface or camera is retained in this object. */
 private object PhotoWorkers {
@@ -89,7 +94,7 @@ private object PhotoWorkers {
     val burst = Semaphore(1)
 }
 
-enum class CameraNotice { STARTING, READY, SAVED, RETAINED, STORAGE_FULL, SAVE_FAILED, EXPORTED, PERMISSION, NO_CAMERA, CAMERA_FAILED, COOLING, CONTROL_FAILED, FOCUSED, FOCUS_NOT_LOCKED, METERED, TIMER_MISSED, IMPROVED, IMPROVE_FAILED, SENSOR_FALLBACK, NO_PERSON }
+enum class CameraNotice { STARTING, READY, SAVED, RETAINED, STORAGE_FULL, SAVE_FAILED, EXPORTED, PERMISSION, NO_CAMERA, CAMERA_FAILED, COOLING, CONTROL_FAILED, FOCUSED, FOCUS_NOT_LOCKED, FOCUS_HELD, METERED, TIMER_MISSED, IMPROVED, IMPROVE_FAILED, SENSOR_FALLBACK, NO_PERSON }
 enum class SensorStage { PREPARING, EXPOSING, PROCESSING, SAVING }
 /** A capture that needed the camera for itself. The viewfinder shows [frozen] until it is live again. */
 data class SensorWork(val stage: SensorStage, val megapixels: Int, val frames: Int, val frozen: android.graphics.Bitmap?)
@@ -118,6 +123,7 @@ data class CameraUiState(
     val lastPublished: Uri? = null, val thermal: ThermalState = ThermalState.UNKNOWN,
     val notice: CameraNotice = CameraNotice.STARTING,
     val focusFeedback: FocusFeedback = FocusFeedback.IDLE,
+    /** Focus and light stay at the touched point until another one is touched. */ val focusHeld: Boolean = false,
     val previewDimensions: PhotoDimensions? = null,
     val photoDimensions: PhotoDimensions? = null,
     val measurements: CaptureMeasurements? = null,
@@ -198,6 +204,10 @@ class CameraCoordinator(context: Context) : CaptureSession {
     private var cameraObserver: Observer<androidx.camera.core.CameraState>? = null
     private var torchObserver: Observer<Int>? = null
     private var countdownJob: Job? = null
+    private val follower = FaceFollower()
+    private var followed: SubjectBox? = null
+    /** Until when a touched point has priority over faces. */
+    private var touchedUntil = 0L
     private var opening = false
     private var openVersion = 0L
     private var controlVersion = 0L
@@ -368,8 +378,13 @@ class CameraCoordinator(context: Context) : CaptureSession {
             fun measurementCallback(previewSource: Boolean) = object : CameraCaptureSession.CaptureCallback() {
                 override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
                     val timestamp = result.get(CaptureResult.SENSOR_TIMESTAMP) ?: return
+                    if (previewSource) result.get(CaptureResult.STATISTICS_FACES)?.let { faces ->
+                        val boxes = faces.filter { it.score >= 50 && !it.bounds.isEmpty }.map { SubjectBox(it.bounds.left, it.bounds.top, it.bounds.right, it.bounds.bottom) }
+                        main.execute { faces(token, boxes) }
+                    }
+                    val subject = result.get(CaptureResult.CONTROL_AF_REGIONS)?.firstOrNull { it.meteringWeight > 0 && it.width > 0 && it.height > 0 }?.rect?.let { SubjectBox(it.left, it.top, it.right, it.bottom) }
                     frames.add(token, FrameMeasurement(timestamp, result.get(CaptureResult.SENSOR_EXPOSURE_TIME), result.get(CaptureResult.SENSOR_SENSITIVITY),
-                        result.get(CaptureResult.CONTROL_AF_STATE), result.get(CaptureResult.CONTROL_AE_STATE), result.get(CaptureResult.CONTROL_AF_MODE), result.get(CaptureResult.LENS_FOCUS_DISTANCE)))
+                        result.get(CaptureResult.CONTROL_AF_STATE), result.get(CaptureResult.CONTROL_AE_STATE), result.get(CaptureResult.CONTROL_AF_MODE), result.get(CaptureResult.LENS_FOCUS_DISTANCE), subject))
                     val intent = request.get(CaptureRequest.CONTROL_CAPTURE_INTENT)
                     if (previewSource && (intent == CaptureRequest.CONTROL_CAPTURE_INTENT_PREVIEW || intent == CaptureRequest.CONTROL_CAPTURE_INTENT_VIDEO_RECORD)) responsiveness.previewResult(token, timestamp)
                 }
@@ -379,6 +394,13 @@ class CameraCoordinator(context: Context) : CaptureSession {
             trace("REQUEST_PREVIEW", token, code = 34, width = previewRequest.width, height = previewRequest.height)
             val previewBuilder = Preview.Builder().setDynamicRange(DynamicRange.SDR).setTargetRotation(rotation())
                 .setResolutionSelector(selector(previewRequest, state.mode == CameraMode.VIDEO))
+            val cameraInfo = provider.availableCameraInfos.first { Camera2CameraInfo.from(it).cameraId == selected.id }
+            val stream = if (state.mode == CameraMode.VIDEO) video.plan(cameraInfo, selected.id) else null
+            if (stream?.steadiness == Steadiness.VIEWFINDER) previewBuilder.setPreviewStabilizationEnabled(true)
+            val facts = Camera2CameraInfo.from(cameraInfo)
+            if ((facts.getCameraCharacteristic(CameraCharacteristics.STATISTICS_INFO_AVAILABLE_FACE_DETECT_MODES) ?: intArrayOf()).contains(CameraMetadata.STATISTICS_FACE_DETECT_MODE_SIMPLE) &&
+                (facts.getCameraCharacteristic(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0) > 0)
+                Camera2Interop.Extender(previewBuilder).setCaptureRequestOption(CaptureRequest.STATISTICS_FACE_DETECT_MODE, CameraMetadata.STATISTICS_FACE_DETECT_MODE_SIMPLE)
             Camera2Interop.Extender(previewBuilder).setSessionCaptureCallback(measurementCallback(true))
             Camera2Interop.Extender(previewBuilder).setDeviceStateCallback(object : android.hardware.camera2.CameraDevice.StateCallback() {
                 override fun onOpened(camera: android.hardware.camera2.CameraDevice) { main.execute { trace("DEVICE_OPENED", token) } }
@@ -416,8 +438,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
             val capture = captureBuilder.build()
             imageCapture = capture; useCases += capture
             } else {
-                val info = provider.availableCameraInfos.first { Camera2CameraInfo.from(it).cameraId == selected.id }
-                useCases += video.build(info, rotation(), selected.id)
+                useCases += video.build(checkNotNull(stream), rotation())
                 trace("REQUEST_VIDEO", token, candidate = video.ui.eligibleQualities.indexOf(video.ui.selectedQuality).takeIf { it >= 0 })
                 ui = ui.copy(resolutionInventory = description!!.resolutions, requestedPhotoDimensions = null)
             }
@@ -578,7 +599,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
                 }
             }
         }
-        if (ui.scene == CameraMode.PRO_PHOTO && state.mode == CameraMode.PHOTO) applyPro(camera)?.let { qualify(it) {} }
+        if (ui.scene == CameraMode.PRO_PHOTO && state.mode == CameraMode.PHOTO) applyRequest(camera)?.let { qualify(it) {} }
         if (remaining == 0) ui = ui.copy(controlsBusy = false)
         handler.postDelayed({ accepting = false; if (usable(token)) ui = ui.copy(controlsBusy = false) }, 4_000)
     }
@@ -626,13 +647,14 @@ class CameraCoordinator(context: Context) : CaptureSession {
         streamObserver?.let { view?.previewStreamState?.removeObserver(it) }; streamObserver = null
         cameraObserver?.let { boundCamera?.cameraInfo?.cameraState?.removeObserver(it) }; cameraObserver = null
         torchObserver?.let { boundCamera?.cameraInfo?.torchState?.removeObserver(it) }; torchObserver = null
+        follower.reset(); followed = null; touchedUntil = 0
         val oldPreview = preview; val oldCapture = imageCapture; val oldVideo = video.useCase
         preview = null; imageCapture = null; boundCamera = null
         val unbound = runCatching { provider?.unbind(*listOfNotNull(oldPreview, oldCapture, oldVideo).toTypedArray()) }.isSuccess
         trace(if (unbound) "UNBIND_RETURN" else "UNBIND_FAILED", releasedGeneration)
         video.unbound()
         frames.reset(null); responsiveness.stop()
-        ui = ui.copy(capabilities = null, controlsBusy = false, flash = FlashSetting.OFF, torchOn = false, previewDimensions = null, photoDimensions = null, focusFeedback = FocusFeedback.IDLE, resolutionInventory = null, requestedPhotoDimensions = null, extensions = null, professional = null)
+        ui = ui.copy(capabilities = null, controlsBusy = false, flash = FlashSetting.OFF, torchOn = false, previewDimensions = null, photoDimensions = null, focusFeedback = FocusFeedback.IDLE, focusHeld = false, resolutionInventory = null, requestedPhotoDimensions = null, extensions = null, professional = null)
     }
     private fun send(event: CameraEvent): Boolean {
         val transition = CameraReducer.reduce(state, event) as? CameraTransition.Accepted ?: return false
@@ -798,7 +820,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
             ui.capabilities == null || !memoryPermit.tryAcquire()) return false
         if (merging && !PhotoWorkers.burst.tryAcquire()) { memoryPermit.release(); return false }
         val degrees = when (rotation()) { Surface.ROTATION_90 -> 90; Surface.ROTATION_180 -> 180; Surface.ROTATION_270 -> 270; else -> 0 }
-        val settings = SensorSettings(id, degrees, zoom, ui.ev, if (merging) FlashSetting.OFF else ui.flash, ui.torchOn, interest)
+        val settings = SensorSettings(id, degrees, zoom, ui.ev, if (merging) FlashSetting.OFF else ui.flash, ui.torchOn, interest, frames.newest(current)?.subject, ui.zoom)
         val mirrored = ui.capabilities?.facing == Facing.FRONT && ui.mirrorSelfies
         val enlarged = if (description?.logical != false) null else zoom
         val instead = finish ?: Finish().takeIf { ui.profile != PhotoProfile.NATURAL }
@@ -984,11 +1006,39 @@ class CameraCoordinator(context: Context) : CaptureSession {
             WorkloadBudget(0, 1, 0, ui.thermal, false)) as? PhotoDecision.Available ?: return false
         scope.launch {
             val enlarged = if (description?.logical != false) null else ui.zoom
+            sharpen(current)
             val outcome = capture(decision) {}
             if (finish != null && outcome is CaptureOutcome.Published) improvePhoto(outcome.media.uri.value.toUri(), automatic = true, finish.copy(enlarged = enlarged))
             shootQueued()
         }
         return true
+    }
+    /** Waits, for a moment only, while the lens is still moving, and tries once more where the phone found nothing sharp. */
+    private suspend fun sharpen(token: SessionGeneration) {
+        fun phase() = frames.newest(token)?.let { FocusPhase.of(it.afMode, it.afState) } ?: FocusPhase.SETTLED
+        val tap = ui.capabilities?.controls?.focus?.availableFor(token)?.supportsTapAf == true
+        val started = SystemClock.elapsedRealtime(); var swept = !tap || started < touchedUntil // A touched point is the photographer's own choice.
+        if (ShutterFocus.step(phase(), 0, swept) == ShutterFocus.Step.SHOOT) return
+        ui = ui.copy(captureInFlight = true)
+        try {
+            while (usable(token)) {
+                when (ShutterFocus.step(phase(), SystemClock.elapsedRealtime() - started, swept)) {
+                    ShutterFocus.Step.SHOOT -> return
+                    ShutterFocus.Step.WAIT -> delay(20)
+                    ShutterFocus.Step.SWEEP -> {
+                        swept = true
+                        val camera = boundCamera ?: return; val view = view ?: return
+                        val point = view.meteringPointFactory.createPoint(view.width / 2f, view.height / 2f)
+                        val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF).setAutoCancelDuration(TOUCH_SECONDS, TimeUnit.SECONDS).build()
+                        if (!camera.cameraInfo.isFocusMeteringSupported(action)) return
+                        val done = CompletableDeferred<Unit>()
+                        camera.cameraControl.startFocusAndMetering(action).addListener({ done.complete(Unit) }, main)
+                        withTimeoutOrNull(ShutterFocus.SWEEP_MILLIS) { done.await() }
+                        return
+                    }
+                }
+            }
+        } finally { ui = ui.copy(captureInFlight = false) }
     }
     /** A press during storage is not lost: the photo is taken as soon as the camera is free. */
     private fun shootQueued() {
@@ -1153,12 +1203,20 @@ class CameraCoordinator(context: Context) : CaptureSession {
         val token = state.generation ?: return
         val camera = boundCamera ?: return
         if (state.mode != CameraMode.PHOTO || state.preview != PreviewLifecycle.ACTIVE) return
-        applyPro(camera)?.addListener({ if (usable(token) && !granted()) send(CameraEvent.PermissionRevoked) }, main)
+        applyRequest(camera)?.addListener({ if (usable(token) && !granted()) send(CameraEvent.PermissionRevoked) }, main)
+    }
+    /** Focus and light follow the nearest face, unless the photographer touched a point or set the distance. */
+    private fun faces(token: SessionGeneration, boxes: List<SubjectBox>) {
+        val camera = boundCamera ?: return
+        if (!usable(token) || state.preview != PreviewLifecycle.ACTIVE || state.photo.busy || ui.captureInFlight || SystemClock.elapsedRealtime() < touchedUntil || ui.pro.focusDiopters != null) return
+        val change = follower.seen(boxes, SystemClock.elapsedRealtime()) ?: return
+        followed = (change as? FaceFollower.Change.Follow)?.face
+        applyRequest(camera)
     }
     /** The viewfinder shows what the photo will be, because both use the same request. */
-    private fun applyPro(camera: Camera): ListenableFuture<Void?>? {
+    private fun applyRequest(camera: Camera): ListenableFuture<Void?>? {
         val facts = description?.professional ?: return null
-        val wanted = ui.pro; val iso = wanted.iso; val exposure = wanted.exposureNanos; val range = facts.manualExposure
+        val wanted = if (state.mode == CameraMode.PHOTO) ui.pro else ProSettings(); val iso = wanted.iso; val exposure = wanted.exposureNanos; val range = facts.manualExposure
         val options = CaptureRequestOptions.Builder().apply {
             if (iso != null && exposure != null && range != null && facts.aeOff) {
                 setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
@@ -1168,6 +1226,12 @@ class CameraCoordinator(context: Context) : CaptureSession {
             if (wanted.focusDiopters != null && facts.afOff) {
                 setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
                 setCaptureRequestOption(CaptureRequest.LENS_FOCUS_DISTANCE, wanted.focusDiopters.coerceIn(0f, facts.maximumFocusDiopters?.toFloat() ?: 0f))
+            }
+            followed?.let { face ->
+                val region = arrayOf(MeteringRectangle(face.left.coerceAtLeast(0), face.top.coerceAtLeast(0), face.width, face.height, MeteringRectangle.METERING_WEIGHT_MAX - 1))
+                fun most(key: CameraCharacteristics.Key<Int>) = runCatching { Camera2CameraInfo.from(camera.cameraInfo).getCameraCharacteristic(key) }.getOrNull() ?: 0
+                if (wanted.focusDiopters == null && most(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) > 0) setCaptureRequestOption(CaptureRequest.CONTROL_AF_REGIONS, region)
+                if (wanted.iso == null && most(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) > 0) setCaptureRequestOption(CaptureRequest.CONTROL_AE_REGIONS, region)
             }
             whiteBalanceMode(wanted.whiteBalance)?.takeIf { wanted.whiteBalance in facts.whiteBalancePresets }?.let { setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, it) }
         }.build()
@@ -1182,6 +1246,12 @@ class CameraCoordinator(context: Context) : CaptureSession {
     fun selectVideoQuality(quality: String) {
         if (state.mode != CameraMode.VIDEO || state.photo.busy || state.video.busy || ui.ioBusy || ui.captureInFlight) return
         if (video.selectQuality(quality) && send(CameraEvent.SessionInvalidated(InvalidationReason.CONFIGURATION_CHANGED))) maybeOpen()
+    }
+    fun selectFrameRate(rate: FrameRate) = reopenVideo { video.selectRate(rate) }
+    fun setVideoSteady(steady: Boolean) = reopenVideo { video.selectSteady(steady) }
+    private fun reopenVideo(change: () -> Boolean) {
+        if (state.mode != CameraMode.VIDEO || state.photo.busy || state.video.busy || ui.ioBusy || ui.captureInFlight) return
+        if (change() && send(CameraEvent.SessionInvalidated(InvalidationReason.CONFIGURATION_CHANGED))) maybeOpen()
     }
     fun setVideoAudio(enabled: Boolean) { if (!state.video.busy) video.setAudio(enabled) }
     fun startVideo() {
@@ -1254,7 +1324,8 @@ class CameraCoordinator(context: Context) : CaptureSession {
         if (enabled) { imageCapture?.flashMode = ImageCapture.FLASH_MODE_OFF; ui = ui.copy(flash = FlashSetting.OFF) }
         control(camera.cameraControl.enableTorch(enabled), token) { ui = ui.copy(torchOn = camera.cameraInfo.torchState.value == TorchState.ON) }
     }
-    fun focus(x: Float, y: Float): Boolean {
+    /** [hold] keeps focus and light there until another point is touched; otherwise the phone takes over again after a while. */
+    fun focus(x: Float, y: Float, hold: Boolean = false): Boolean {
         val token = state.generation ?: return false
         val descriptor = ui.capabilities?.controls?.focus?.availableFor(token) ?: return false
         val view = view ?: return false
@@ -1262,12 +1333,16 @@ class CameraCoordinator(context: Context) : CaptureSession {
         val flags = (if (descriptor.supportsTapAf) FocusMeteringAction.FLAG_AF else 0) or (if (descriptor.supportsTapAe) FocusMeteringAction.FLAG_AE else 0)
         if (flags == 0) return false
         val point = view.meteringPointFactory.createPoint(x.coerceIn(0f, view.width.toFloat()), y.coerceIn(0f, view.height.toFloat()))
-        val action = FocusMeteringAction.Builder(point, flags).setAutoCancelDuration(3, TimeUnit.SECONDS).build()
-        if (boundCamera?.cameraInfo?.isFocusMeteringSupported(action) != true) return false
-        ui = ui.copy(focusFeedback = FocusFeedback.WORKING)
-        control(boundCamera?.cameraControl?.startFocusAndMetering(action), token) { result ->
-            ui = ui.copy(focusFeedback = FocusFeedbackPolicy.completed(descriptor.type, descriptor.supportsTapAf, result.isFocusSuccessful),
-                notice = if (!descriptor.supportsTapAf) CameraNotice.METERED else if (result.isFocusSuccessful) CameraNotice.FOCUSED else CameraNotice.FOCUS_NOT_LOCKED)
+        val action = FocusMeteringAction.Builder(point, flags).run { if (hold) disableAutoCancel() else setAutoCancelDuration(TOUCH_SECONDS, TimeUnit.SECONDS) }.build()
+        val camera = boundCamera ?: return false
+        if (!camera.cameraInfo.isFocusMeteringSupported(action)) return false
+        // The request for a face would otherwise outrank the touched point.
+        touchedUntil = if (hold) Long.MAX_VALUE else SystemClock.elapsedRealtime() + TOUCH_SECONDS * 1_000
+        follower.reset(); if (followed != null) { followed = null; applyRequest(camera) }
+        ui = ui.copy(focusFeedback = FocusFeedback.WORKING, focusHeld = false)
+        control(camera.cameraControl.startFocusAndMetering(action), token) { result ->
+            ui = ui.copy(focusHeld = hold, focusFeedback = FocusFeedbackPolicy.completed(descriptor.type, descriptor.supportsTapAf, result.isFocusSuccessful),
+                notice = if (hold) CameraNotice.FOCUS_HELD else if (!descriptor.supportsTapAf) CameraNotice.METERED else if (result.isFocusSuccessful) CameraNotice.FOCUSED else CameraNotice.FOCUS_NOT_LOCKED)
         }
         return true
     }
@@ -1281,7 +1356,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         ui = ui.copy(controlsBusy = true)
         future.addListener({
             if (!usable(token) || operation != controlVersion) return@addListener
-            runCatching { success(future.get()) }.onFailure { ui = ui.copy(notice = CameraNotice.CONTROL_FAILED, focusFeedback = if (ui.focusFeedback == FocusFeedback.WORKING) FocusFeedback.FAILED else ui.focusFeedback); if (!granted()) send(CameraEvent.PermissionRevoked) }
+            runCatching { success(future.get()) }.onFailure { ui = ui.copy(notice = CameraNotice.CONTROL_FAILED, focusFeedback = if (ui.focusFeedback == FocusFeedback.WORKING) FocusFeedback.FAILED else ui.focusFeedback, focusHeld = false); if (!granted()) send(CameraEvent.PermissionRevoked) }
             ui = ui.copy(controlsBusy = false)
         }, main)
         handler.postDelayed({ if (usable(token) && operation == controlVersion && ui.controlsBusy) {

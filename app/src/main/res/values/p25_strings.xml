@@ -15,7 +15,7 @@
     <string name="video_quality_fallback">Requested profile unavailable; using an admitted alternative</string>
     <string name="video_quality_none">No safe advertised candidate</string>
     <string name="video_quality_pending">Awaiting capabilities</string>
-    <string name="video_quality_disclaimer">Advertised profiles need a successful session. Frame rate and stabilization are not qualified.</string>
+    <string name="video_quality_disclaimer">Advertised profiles need a successful session.</string>
     <string name="zoom_ratio_state">%1$s times</string>
     <string name="live_telemetry">Current camera session</string>
     <string name="capture_history">Historical capture measurements</string>
@@ -29,4 +29,16 @@
     <string name="video_published">Published video</string>
     <string name="video_private">Private retained media; publication not confirmed</string>
     <string name="video_working">Recording or finalizing; no new publication confirmed</string>
+    <string name="video_rate_label">Frames per second</string>
+    <string name="video_rate_value">%1$d fps</string>
+    <string name="video_steady_label">Stabilize video</string>
+    <string name="video_steady_on">Stabilized</string>
+    <string name="video_steady_active">The phone\'s stabilization is requested. The picture is slightly tighter.</string>
+    <string name="video_steady_missing">This camera offers no video stabilization. Hold the phone with both hands.</string>
+    <string name="video_steady_refused">The phone refused stabilization at this quality. Try a lower quality.</string>
+    <string name="video_steady_off">Stabilization is off.</string>
+    <string name="video_bit_rate">Up to %1$s Mbit/s</string>
+    <string name="video_sound_note">Sound is recorded only with the microphone on, and the choice is remembered. A warm phone records shorter videos.</string>
+    <string name="focus_held_label">FOCUS AND LIGHT LOCKED</string>
+    <string name="focus_held_status">Focus and light locked · touch another point to release</string>
 </resources>

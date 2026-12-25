@@ -88,6 +88,31 @@ class PhotoEnhancerTest {
         println("room clarity ${edge(100)} near edge ${edge(392)}, window ${edge(700)} near edge ${edge(408)}")
         assertEquals("Clarity draws no glow in the dark", edge(100), edge(392), 7.0); assertEquals("Clarity draws no glow in the light", edge(700), edge(408), 7.0)
     }
+    @Test fun againstABrightWindowShadowsOpenAndTheClippedGlassStaysNeutral() {
+        val w = 800; val h = 600; val random = java.util.Random(4)
+        // A quarter window, a quarter dark leaves and a slightly yellowish wall between them.
+        val scene = Picture(w, h, IntArray(w * h) { i -> val x = i % w; val n = (random.nextGaussian() * 1.2).toInt()
+            val (r, g, b) = if (x < 200) Triple(255, 255, 255) else if (x < 400) (14 + (i / w / 6 % 3) * 5 + n).let { Triple(it, it + 2, it) } else Triple(152 + n, 148 + n, 138 + n)
+            (255 shl 24) or (r shl 16) or (g shl 8) or b.coerceAtLeast(0) })
+        val image = decode(enhance(scene).first)
+        fun mean(from: Int, until: Int, get: (Int, Int) -> Int): Double { var sum = 0.0; for (y in 0 until h) for (x in from until until) sum += get(x, y) shr 8 and 255; return sum / h / (until - from) }
+        fun black(get: (Int, Int) -> Int) = (0 until h).sumOf { y -> (220 until 380).count { get(it, y) shr 8 and 255 < 16 } }
+        val source = { x: Int, y: Int -> scene.pixels[y * w + x] }
+        assertTrue("Shadows were closed", mean(220, 380, image::getRGB) > mean(220, 380, source) * 1.15)
+        assertTrue(black(image::getRGB) <= black(source))
+        val glass = image.getRGB(80, 300); assertTrue("Tinted window", listOf(16, 8, 0).map { glass shr it and 255 }.let { it.max() - it.min() } <= 2)
+    }
+    @Test fun noisyShadowsOfADaylightPictureDoNotCostItsTexture() {
+        val w = 900; val h = 700; val random = java.util.Random(8)
+        fun cloth(x: Int, y: Int) = 130.0 + (if ((x / 3 + y / 3) % 2 == 0) 5 else -5)
+        val scene = Picture(w, h, IntArray(w * h) { i -> val x = i % w; val y = i / w; val shade = x < 200; val calm = x > 500
+            val base = if (shade) 30.0 else if (calm) 200.0 else cloth(x, y); val sigma = if (shade) 6.0 else if (calm) 0.6 else 1.2
+            fun c() = (base + random.nextGaussian() * sigma).toInt().coerceIn(0, 255)
+            (255 shl 24) or (c() shl 16) or (c() shl 8) or c() })
+        val image = decode(enhance(scene).first)
+        fun weave(get: (Int, Int) -> Int): Double { var sum = 0.0; var count = 0; for (y in 100 until 600) for (x in 260 until 440) { sum += (get(x, y) shr 8 and 255) * (if ((x / 3 + y / 3) % 2 == 0) 1 else -1); count++ }; return sum / count }
+        assertTrue("${weave(image::getRGB)}", weave(image::getRGB) > 4.0)
+    }
     @Test fun aColourCastIsReducedButAColouredSceneIsNot() {
         fun flat(r: Int, g: Int, b: Int) = Picture(320, 240, IntArray(76_800) { i -> val k = 0.6 + 0.4 * ((i % 320) / 320.0); (255 shl 24) or ((r * k).toInt() shl 16) or ((g * k).toInt() shl 8) or (b * k).toInt() })
         fun cast(p: Picture): Int { val c = decode(enhance(p, look = PhotoLook.NONE.copy(whiteBalance = 1f)).first).getRGB(200, 120); return (c shr 16 and 255) - (c and 255) }
