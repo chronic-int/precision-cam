@@ -62,10 +62,8 @@
     <string name="mode_carousel">Camera mode carousel</string>
     <string name="mode_open_library">Open camera modes</string>
     <string name="mode_switch_to">Switch to %1$s</string>
-    <string name="mode_about">About %1$s — Planned</string>
-    <string name="mode_planned_title">%1$s — Planned</string>
-    <string name="mode_library_note">Planned modes do not take photos yet.</string>
-    <string name="mode_planned_detail">This mode is not built yet, so it takes nothing. Higher resolutions are already available in Photo, by touching the megapixels.</string>
+    <string name="mode_about">About %1$s: not on this phone</string>
+    <string name="mode_library_note">Every mode takes pictures or videos on this phone, except those marked as unavailable.</string>
     <string name="mode_back">Back to catalog</string>
     <string name="mode_night_note">Joins up to 12 photos</string>
     <string name="mode_portrait_note">Blurs behind people</string>

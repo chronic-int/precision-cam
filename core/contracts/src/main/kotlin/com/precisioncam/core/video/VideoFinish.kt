@@ -40,8 +40,8 @@ object VideoFinishPolicy {
             n++ }
         return list
     }
-    /** How much slower a recording may be played: doubling its frames by calculation is convincing, more is not. */
-    fun slower(framesPerSecond: Double): Int = (framesPerSecond * 2 / 30).roundToInt().coerceIn(2, 8)
+    /** How much slower a recording may be played. Fast recordings need no invented frames; for others doubling them is convincing, more is not. */
+    fun slower(framesPerSecond: Double): Int = (if (framesPerSecond >= 90) framesPerSecond / 30 else framesPerSecond * 2 / 30).roundToInt().coerceIn(2, 8)
     fun steady(times: LongArray): List<FinishedFrame> = times.indices.map { FinishedFrame(it..it, 1f, times[it] - times[0]) }
     /** Frames per second of a recording, from the middle of all intervals, so that a pause or a slow start does not count. */
     fun rate(times: LongArray): Double { if (times.size < 2) return 30.0; val gaps = LongArray(times.size - 1) { times[it + 1] - times[it] }; gaps.sort(); return 1_000_000.0 / gaps[gaps.size / 2].coerceAtLeast(1) }

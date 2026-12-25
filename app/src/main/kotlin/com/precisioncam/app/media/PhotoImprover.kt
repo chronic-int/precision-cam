@@ -8,12 +8,16 @@ import android.graphics.ColorSpace
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
+import androidx.core.net.toUri
 import androidx.exifinterface.media.ExifInterface
 import com.precisioncam.app.burst.BurstImages
 import com.precisioncam.app.camera.Finish
 import com.precisioncam.app.camera.SensorMetadata
+import com.precisioncam.core.camera.CaptureOutcome
 import com.precisioncam.core.camera.PhotoOrientation
 import com.precisioncam.core.media.TransferReceipt
+import com.precisioncam.core.processing.DocumentRows
+import com.precisioncam.core.processing.DocumentScan
 import com.precisioncam.core.processing.EnhanceReport
 import com.precisioncam.core.processing.PhotoEnhancer
 import com.precisioncam.core.processing.PhotoLook
@@ -71,11 +75,32 @@ class PhotoImprover(private val context: Context, private val repository: PhotoR
                 // From Android 8 decoded bands live outside the app's own memory allowance.
                 val strip = stripPixels()
                 JpegRows(decoder, if (Build.VERSION.SDK_INT >= 26) maxOf(strip, 24_000_000) else strip / 2) { side -> small(uri, side) }.use { rows ->
-                    val portrait = if (finish.portrait) PortraitRows.of(rows, placed.first).also { person = it != null } else null
-                    PhotoEnhancer(threads, strip).use { engine -> file.outputStream().buffered(256 * 1024).use { engine.enhance(portrait ?: rows, it, look = finish.look, enlarged = finish.enlarged ?: source.getAttributeDouble(ExifInterface.TAG_DIGITAL_ZOOM_RATIO, 0.0).takeIf { ratio -> ratio >= 1 }?.toFloat(), progress = progress, cancelled = cancelled) } }
+                    val page = if (finish.document) document(uri, rows) else null
+                    val portrait = page ?: if (finish.portrait) PortraitRows.of(rows, placed.first).also { person = it != null } else null
+                    PhotoEnhancer(threads, if (page != null) strip / 2 else strip).use { engine -> file.outputStream().buffered(256 * 1024).use { engine.enhance(portrait ?: rows, it, look = finish.look, enlarged = finish.enlarged ?: source.getAttributeDouble(ExifInterface.TAG_DIGITAL_ZOOM_RATIO, 0.0).takeIf { ratio -> ratio >= 1 }?.toFloat(), progress = progress, cancelled = cancelled) } }
                 }
             } ?: throw IOException("Photo unavailable")
             return Improved(store(file, placed.first, placed.second, finish.tag) { exif -> for (tag in COPIED) source.getAttribute(tag)?.let { exif.setAttribute(tag, it) } }, report, person)
+        } finally { file.delete() }
+    }
+    /** The page alone, seen from above. The photo is read at the largest size whose pixels fit into memory twice. */
+    private fun document(uri: Uri, rows: JpegRows): DocumentRows {
+        val runtime = Runtime.getRuntime(); val free = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory()); val corners = DocumentScan.find(rows.reduced(DocumentScan.SIDE))
+        var sample = 1; while (rows.width.toLong() / sample * (rows.height / sample) * 4 > minOf(free / 5 * 2, 100_000_000)) sample *= 2
+        val width = rows.width / sample; val height = rows.height / sample; val pixels = IntArray(width * height)
+        if (sample == 1) { val band = IntArray(width * 64); for (top in 0 until height step 64) { val count = minOf(64, height - top); rows.read(top, count, band); band.copyInto(pixels, top * width, 0, count * width) } }
+        else { val options = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888; if (Build.VERSION.SDK_INT >= 26) inPreferredColorSpace = ColorSpace.get(ColorSpace.Named.SRGB) }
+            val bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) } ?: throw IOException("Photo unavailable")
+            try { bitmap.getPixels(pixels, 0, width, 0, 0, minOf(width, bitmap.width), minOf(height, bitmap.height)) } finally { bitmap.recycle() } }
+        return DocumentRows(pixels, width, height, corners)
+    }
+    /** Stores the picture of a sweep. It stands upright already. */
+    fun panorama(picture: PixelRows, threads: Int, progress: (Float) -> Unit, cancelled: () -> Boolean): Uri {
+        val file = File.createTempFile("panorama", ".jpg", context.cacheDir)
+        try {
+            PhotoEnhancer(threads, stripPixels()).use { engine -> file.outputStream().buffered(256 * 1024).use { engine.enhance(picture, it, look = PhotoLook.PANORAMA, progress = progress, cancelled = cancelled) } }
+            val write = store(file, 0, false, "panorama") { it.setAttribute(ExifInterface.TAG_SOFTWARE, "Precision Cam") }
+            return (write.outcome as? CaptureOutcome.Published)?.media?.uri?.value?.toUri() ?: throw IOException("Not published")
         } finally { file.delete() }
     }
     /** A stored photo as planes for the burst engine. Its orientation mark is not applied, as for frames from the camera. */

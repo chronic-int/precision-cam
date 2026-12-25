@@ -96,5 +96,7 @@ import com.precisioncam.core.camera.*
         CameraNotice.IMPROVE_FAILED -> R.string.improve_failed_status
         CameraNotice.SENSOR_FALLBACK -> R.string.sensor_fallback_status
         CameraNotice.NO_PERSON -> R.string.no_person_status
+        CameraNotice.VIDEO_FINISHED -> R.string.video_finished_status
+        CameraNotice.VIDEO_UNFINISHED -> R.string.video_unfinished_status
     }
 })

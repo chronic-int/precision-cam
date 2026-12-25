@@ -17,6 +17,8 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.precisioncam.app.camera.CameraCoordinator
+import androidx.compose.ui.res.stringResource
+import com.precisioncam.app.R
 import com.precisioncam.app.camera.CameraUiState
 import com.precisioncam.app.media.RetainedVideo
 import com.precisioncam.core.camera.*
@@ -36,10 +38,10 @@ import java.util.Locale
         phase == RecordingState.FINALIZING || model.recording.storageBusy, controller::startVideo, controller::stopVideo) }
     val secondary: @Composable () -> Unit = {
         if (recording) key(phase) {
-            CamIconButton(if (phase == RecordingState.PAUSED) "Resume" else "Pause",
+            CamIconButton(stringResource(if (phase == RecordingState.PAUSED) R.string.video_resume else R.string.video_pause),
                 if (phase == RecordingState.PAUSED) CameraGlyph.PLAY else CameraGlyph.PAUSE,
                 enabled = !model.recording.controlPending) { if (phase == RecordingState.PAUSED) controller.resumeVideo() else controller.pauseVideo() }
-        } else CamIconButton("Switch", CameraGlyph.SWITCH, Modifier.size(52.dp).background(CamColors.Elevated, CircleShape), enabled = start && model.choices.size > 1) { controller.switchCamera() }
+        } else CamIconButton(stringResource(R.string.video_switch), CameraGlyph.SWITCH, Modifier.size(52.dp).background(CamColors.Elevated, CircleShape), enabled = start && model.choices.size > 1) { controller.switchCamera() }
     }
     val gallery: @Composable () -> Unit = { VideoGallery(model, owner, review, recovery) }
     if (landscape) Column(Modifier.width(104.dp).fillMaxHeight().background(CamColors.Base).padding(vertical = 12.dp),
@@ -52,7 +54,7 @@ import java.util.Locale
 @Composable private fun VideoShutter(stop: Boolean, start: Boolean, audio: Boolean, preparing: Boolean, finalizing: Boolean, working: Boolean,
     record: () -> Unit, finish: () -> Unit) {
     val action by rememberUpdatedState(if (stop) finish else record)
-    val label = when { preparing -> "Cancel video preparation"; stop -> "Stop recording"; finalizing -> "Finalizing video"; working -> "Video storage busy"; audio -> "Record video with audio"; else -> "Record silent video" }
+    val label = stringResource(when { preparing -> R.string.video_shutter_cancel; stop -> R.string.video_shutter_stop; finalizing -> R.string.video_shutter_finalizing; working -> R.string.video_shutter_busy; audio -> R.string.video_shutter_audio; else -> R.string.video_shutter_silent })
     key(stop, preparing, finalizing) {
         Box(Modifier.size(CamMetrics.Shutter).border(3.dp, if (stop && !preparing) CamColors.RecordingRed else CamColors.Ink, CircleShape)
             .clickable(enabled = start || stop, role = Role.Button, onClick = { action() })
@@ -73,16 +75,16 @@ import java.util.Locale
     val seconds = video.elapsedNanos / 1_000_000_000
     val elapsed = String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60)
     val message = when {
-        phase == RecordingState.STARTING -> "Preparing video — not recording yet"
-        phase == RecordingState.FINALIZING -> "Finalizing video — not yet saved"
+        phase == RecordingState.STARTING -> stringResource(R.string.video_status_preparing)
+        phase == RecordingState.FINALIZING -> stringResource(R.string.video_status_finalizing)
         phase == RecordingState.RECORDING -> "REC $elapsed · ${if (video.audioRequested) "Audio requested" else "Silent"}${if (video.error != null) " · Control issue: ${video.error}" else ""}"
         phase == RecordingState.PAUSED -> "PAUSED $elapsed${if (video.error != null) " · Control issue: ${video.error}" else ""}"
-        video.storageBusy -> "Checking video storage"
-        video.blockers.isNotEmpty() -> "Recording blocked: ${video.blockers.joinToString()}"
-        video.error != null -> "Recording: ${video.error}. ${if (video.retained.isNotEmpty()) "Private output retained; review before retrying." else "No saved recording confirmed."}"
-        phase == RecordingState.FINALIZED -> "Video saved · $elapsed"
-        video.mediaNotice == com.precisioncam.app.camera.VideoMediaNotice.PUBLISHED -> "Video saved to gallery"
-        video.mediaNotice == com.precisioncam.app.camera.VideoMediaNotice.EXPORTED -> "Video exported to the chosen destination"
+        video.storageBusy -> stringResource(R.string.video_status_storage)
+        video.blockers.isNotEmpty() -> stringResource(R.string.video_status_blocked, video.blockers.joinToString())
+        video.error != null -> stringResource(if (video.retained.isNotEmpty()) R.string.video_status_error_kept else R.string.video_status_error, video.error)
+        phase == RecordingState.FINALIZED -> stringResource(R.string.video_status_saved, elapsed)
+        video.mediaNotice == com.precisioncam.app.camera.VideoMediaNotice.PUBLISHED -> stringResource(R.string.video_status_gallery)
+        video.mediaNotice == com.precisioncam.app.camera.VideoMediaNotice.EXPORTED -> stringResource(R.string.video_status_exported)
         else -> "Video · ${video.selectedQuality ?: "Negotiating"} · ${if (video.audioRequested) "Audio requested" else "Silent"}"
     }
     Text(message, color = if (phase == RecordingState.RECORDING) CamColors.Alert else CamColors.Ink, fontSize = 12.sp,

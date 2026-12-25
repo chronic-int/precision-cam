@@ -1,0 +1,129 @@
+package com.precisioncam.app
+
+import android.media.*
+import android.net.Uri
+import android.os.SystemClock
+import androidx.core.net.toUri
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.precisioncam.app.camera.CameraUiState
+import com.precisioncam.app.media.*
+import com.precisioncam.core.camera.*
+import com.precisioncam.core.processing.PhotoProfile
+import com.precisioncam.core.video.*
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import kotlin.math.hypot
+import kotlin.math.sqrt
+
+/** Films made here, with a known movement, go through the phone's own codecs and graphics. The virtual camera proves the way from the shutter to the gallery, never quality. */
+@RunWith(AndroidJUnit4::class)
+class VideoFinishLabTest {
+    private val context = advancedLabContext()
+    private val width = 480; private val height = 368; private val span = 1_700; private val tall = 460
+    /** One wide scene with detail of several sizes, of which every frame shows a part. */
+    private val scene = ByteArray(span * tall).also { scene ->
+        fun grain(x: Int, y: Int, seed: Int): Int { var h = x * 374_761_393 + y * 668_265_263 + seed * 69_069; h = (h xor (h ushr 13)) * 1_274_126_177; return (h xor (h ushr 16)) and 255 }
+        for (y in 0 until tall) for (x in 0 until span) { var sum = 0f; for ((k, cell) in intArrayOf(12, 37, 90).withIndex()) { val fx = x % cell / cell.toFloat(); val fy = y % cell / cell.toFloat(); val gx = x / cell; val gy = y / cell
+            sum += (grain(gx, gy, k) * (1 - fx) + grain(gx + 1, gy, k) * fx) * (1 - fy) + (grain(gx, gy + 1, k) * (1 - fx) + grain(gx + 1, gy + 1, k) * fx) * fy }
+            scene[y * span + x] = (20 + sum / 3 * 0.85f).toInt().toByte() }
+    }
+    private fun film(frames: Int, place: (Int) -> Pair<Int, Int>): File {
+        val file = File.createTempFile("film", ".mp4", context.cacheDir); val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC); val muxer = MediaMuxer(file.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        try {
+            codec.configure(MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply { setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
+                setInteger(MediaFormat.KEY_BIT_RATE, 4_000_000); setInteger(MediaFormat.KEY_FRAME_RATE, 30); setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1) }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            codec.start(); val info = MediaCodec.BufferInfo(); var fed = 0; var track = -1; val end = SystemClock.elapsedRealtime() + 40_000
+            while (true) { check(SystemClock.elapsedRealtime() < end) { "Encoder stands still" }
+                if (fed <= frames) { val slot = codec.dequeueInputBuffer(1_000); if (slot >= 0) {
+                    if (fed == frames) codec.queueInputBuffer(slot, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                    else { val (left, top) = place(fed); val image = checkNotNull(codec.getInputImage(slot))
+                        for ((k, plane) in image.planes.withIndex()) { val w = if (k == 0) width else width / 2; val h = if (k == 0) height else height / 2
+                            for (y in 0 until h) for (x in 0 until w) plane.buffer.put(y * plane.rowStride + x * plane.pixelStride, if (k == 0) scene[(y + top) * span + x + left] else 128.toByte()) }
+                        codec.queueInputBuffer(slot, 0, width * height * 3 / 2, fed * 33_333L, 0) }
+                    fed++ } }
+                val ready = codec.dequeueOutputBuffer(info, 1_000)
+                if (ready == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) { track = muxer.addTrack(codec.outputFormat); muxer.start() }
+                if (ready < 0) continue
+                if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) muxer.writeSampleData(track, checkNotNull(codec.getOutputBuffer(ready)), info)
+                codec.releaseOutputBuffer(ready, false); if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break }
+            muxer.stop()
+        } finally { codec.release(); muxer.release() }
+        return file
+    }
+    private fun VideoFinisher.moves(file: File) = watch(file.toUri(), recorded(file.toUri()), false, {}, { false })
+    /** How much the speed changes from frame to frame: what the eye sees as shaking. */
+    private fun shaking(motions: List<FrameMotion>): Double = motions.drop(1).zipWithNext { a, b -> hypot(b.x - a.x, b.y - a.y) }.let { changes -> sqrt(changes.sumOf { it * it } / changes.size) }
+
+    @Test fun aShakingFilmBecomesCalmAndKeepsItsLength() {
+        val random = java.util.Random(7); val source = film(75) { 200 + it * 2 + random.nextInt(9) - 4 to 45 + random.nextInt(9) - 4 }; val result = File.createTempFile("calm", ".mp4", context.cacheDir)
+        try {
+            val finisher = VideoFinisher(context); val before = finisher.moves(source); assertEquals(75, before.times.size); val began = SystemClock.elapsedRealtime()
+            val made = finisher.finish(source.toUri(), VideoFinish.STEADY, SteadyChoice.STRONG, result, {}, { false }); val millis = SystemClock.elapsedRealtime() - began
+            val after = finisher.moves(result); val was = shaking(before.motions); val now = shaking(after.motions)
+            advancedLabLog(org.json.JSONObject().put("kind", "VIDEO").put("camera_ordinal", 0).put("status", "FINISHED").put("frames", made.frames).put("processing_ms", millis.toInt()).put("shaking_before_millionths", (was * 1e6).toInt()).put("shaking_after_millionths", (now * 1e6).toInt()))
+            assertEquals(75, after.times.size); assertTrue("Shaking $was, afterwards $now", now < was * 0.4)
+            val facts = finisher.recorded(result.toUri()); assertEquals(width to height, facts.width to facts.height)
+        } finally { source.delete(); result.delete() }
+    }
+    @Test fun timeLapseAndSlowMotionChangeTheLengthOnly() {
+        val source = film(60) { 200 + it * 3 to 45 }; val result = File.createTempFile("speed", ".mp4", context.cacheDir)
+        try {
+            val finisher = VideoFinisher(context); val length = finisher.recorded(source.toUri()).durationMillis
+            val fast = finisher.finish(source.toUri(), VideoFinish.TIME_LAPSE, SteadyChoice.NORMAL, result, {}, { false }); assertTrue(fast.speed > 1); assertEquals(length / fast.speed.toDouble(), finisher.recorded(result.toUri()).durationMillis.toDouble(), 200.0)
+            val slow = finisher.finish(source.toUri(), VideoFinish.SLOW_MOTION, SteadyChoice.NORMAL, result, {}, { false }); assertEquals(2, slow.speed); val seen = finisher.moves(result); assertEquals(length * 2.0, finisher.recorded(result.toUri()).durationMillis.toDouble(), 200.0)
+            // Made pictures lie halfway: the scene keeps moving and does not stand still on every second one.
+            val steps = seen.motions.drop(8).dropLast(4).map { -it.x * width }; assertTrue("$steps", steps.count { it in 0.5..2.8 } > steps.size * 0.8)
+        } finally { source.delete(); result.delete() }
+    }
+    @Test fun aSweepBecomesOneWidePicture() {
+        val source = film(90) { 20 + it * 12 to 45 }
+        try { val picture = checkNotNull(VideoFinisher(context).panorama(source.toUri(), 50.0, 3_000_000, {}, { false }))
+            assertTrue("${picture.width} × ${picture.height}", picture.width > picture.height * 2.5) } finally { source.delete() }
+    }
+
+    private fun camera(activity: MainActivity) = ViewModelProvider(activity)[CameraViewModel::class.java].camera
+    private fun await(scenario: ActivityScenario<MainActivity>, what: String, check: (CameraUiState) -> Boolean): CameraUiState {
+        val end = SystemClock.elapsedRealtime() + 90_000; var now: CameraUiState? = null
+        while (SystemClock.elapsedRealtime() < end) { scenario.onActivity { now = camera(it).ui }; if (check(now!!)) return now!!; Thread.sleep(100) }
+        throw AssertionError("$what: preview=${now!!.camera.preview} mode=${now!!.shownMode} notice=${now!!.notice} finishing=${now!!.finishing.kind} recording=${now!!.recording.error}")
+    }
+    private fun idle(s: CameraUiState) = s.camera.preview == PreviewLifecycle.ACTIVE && !s.controlsBusy && !s.ioBusy && !s.captureInFlight && s.sensor == null && s.processing == null && s.improvement.active == null && s.improvement.waiting == 0 && !s.recording.storageBusy && !s.camera.video.busy
+    private fun <T> withCamera(test: (ActivityScenario<MainActivity>, () -> Set<Uri>, () -> List<PublishedVideo>) -> T): T {
+        val photos = PhotoRepository(context); val videos = VideoRepository(context); val oldPhotos = photos.published().map { it.uri }.toSet(); val oldVideos = videos.published().map { it.uri }.toSet()
+        fun newPhotos() = photos.published().map { it.uri }.toSet() - oldPhotos
+        fun newVideos() = videos.published().filterNot { it.uri in oldVideos }
+        try { return ActivityScenario.launch(MainActivity::class.java).use { scenario -> await(scenario, "Ready", ::idle); scenario.onActivity { camera(it).selectProfile(PhotoProfile.NATURAL); camera(it).setKeepOriginals(true) }; test(scenario, ::newPhotos, ::newVideos) } }
+        finally { (newPhotos() + newVideos().map { it.uri }).forEach { context.contentResolver.delete(it, null, null) } }
+    }
+    @Test fun everyPhotoModeOfTheLibraryTakesAPhoto() = withCamera { scenario, photos, _ ->
+        for (mode in listOf(CameraMode.MACRO, CameraMode.DOCUMENT, CameraMode.HIGH_RESOLUTION, CameraMode.RAW_DNG)) {
+            var offered = false; scenario.onActivity { offered = camera(it).ui.offered(mode); if (offered) camera(it).selectMode(mode) }
+            if (!offered) { assertEquals("Only RAW depends on the maker", CameraMode.RAW_DNG, mode); continue }
+            await(scenario, "$mode chosen") { it.shownMode == mode && idle(it) }; val before = photos(); val negatives = negatives()
+            scenario.onActivity { assertTrue("$mode shoots", camera(it).shoot()) }
+            await(scenario, "$mode stored") { idle(it) && photos().size > before.size }
+            if (mode == CameraMode.RAW_DNG) { val made = negatives() - negatives; try { assertEquals("A DNG beside the photo", 1, made.size) } finally { made.forEach { context.contentResolver.delete(it, null, null) } } }
+        }
+    }
+    private fun negatives(): Set<Uri> { val base = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        return context.contentResolver.query(base, arrayOf("_id"), "mime_type = ?", arrayOf("image/x-adobe-dng"), null)!!.use { rows -> buildSet { while (rows.moveToNext()) add(android.content.ContentUris.withAppendedId(base, rows.getLong(0))) } } }
+    private fun record(scenario: ActivityScenario<MainActivity>, mode: CameraMode) {
+        scenario.onActivity { camera(it).selectMode(mode) }; await(scenario, "$mode chosen") { it.shownMode == mode && idle(it) }
+        scenario.onActivity { camera(it).startVideo() }; await(scenario, "$mode records") { it.camera.video.phase == RecordingState.RECORDING && it.recording.elapsedNanos > 1_500_000_000 }
+        scenario.onActivity { camera(it).stopVideo() }; val stored = await(scenario, "$mode stored") { !it.camera.video.busy && !it.recording.storageBusy }
+        assertTrue("${stored.camera.video.result}", stored.camera.video.result is RecordingResult.Published)
+    }
+    @Test fun recordingsAreFinishedInTheBackgroundAndStored() = withCamera { scenario, _, videos ->
+        scenario.onActivity { camera(it).setVideoSteady(SteadyChoice.STRONG) }
+        for ((mode, finish) in listOf(CameraMode.VIDEO to VideoFinish.STEADY, CameraMode.SLOW_MOTION to VideoFinish.SLOW_MOTION, CameraMode.TIME_LAPSE to VideoFinish.TIME_LAPSE)) {
+            record(scenario, mode)
+            await(scenario, "$mode finished") { state -> check(state.finishing.failed == null) { "${state.finishing}" }; state.finishing.active == null && state.finishing.waiting == 0 && videos().any { it.finish == finish } }
+            val made = videos().single { it.finish == finish }; val source = checkNotNull(made.source); assertTrue(VideoRepository(context).inspect(made.uri).durationMillis > 0)
+            assertEquals("Only a time-lapse replaces its recording", mode != CameraMode.TIME_LAPSE, videos().any { it.uri == source })
+        }
+    }
+}

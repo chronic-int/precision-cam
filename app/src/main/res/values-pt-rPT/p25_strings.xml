@@ -4,7 +4,6 @@
     <string name="mode_switch">Pronto para mudar</string>
     <string name="mode_blocked">Temporariamente bloqueado</string>
     <string name="mode_unavailable">Sessão indisponível</string>
-    <string name="mode_planned">Planeado · inactivo</string>
     <string name="session_connecting">A ligar a câmara</string>
     <string name="session_error">Câmara indisponível</string>
     <string name="session_not_ready">Câmara ainda indisponível</string>
@@ -31,12 +30,10 @@
     <string name="video_working">Gravação ou finalização em curso; nova publicação não confirmada</string>
     <string name="video_rate_label">Fotogramas por segundo</string>
     <string name="video_rate_value">%1$d fps</string>
-    <string name="video_steady_label">Estabilizar vídeo</string>
+    <string name="video_steady_label">Estabilização</string>
     <string name="video_steady_on">Estabilizado</string>
-    <string name="video_steady_active">A estabilização do telefone está pedida. A imagem fica um pouco mais fechada.</string>
-    <string name="video_steady_missing">Esta câmara não oferece estabilização de vídeo. Segure o telefone com as duas mãos.</string>
-    <string name="video_steady_refused">O telefone recusou a estabilização com esta qualidade. Experimente uma qualidade mais baixa.</string>
-    <string name="video_steady_off">Estabilização desligada.</string>
+    <string name="video_steady_active">O telefone estabiliza o vídeo durante a gravação. A imagem fica um pouco mais fechada.</string>
+    <string name="video_steady_off">A estabilização está desligada.</string>
     <string name="video_bit_rate">Até %1$s Mbit/s</string>
     <string name="video_sound_note">O som só grava com o microfone ligado, e a escolha fica guardada. Um telefone quente grava vídeos mais curtos.</string>
     <string name="focus_held_label">FOCO E LUZ TRANCADOS</string>

@@ -40,6 +40,7 @@ import com.precisioncam.app.BuildConfig
 import com.precisioncam.app.R
 import com.precisioncam.app.camera.CameraCoordinator
 import com.precisioncam.app.camera.CameraUiState
+import com.precisioncam.core.video.SteadyChoice
 import com.precisioncam.core.video.Steadiness
 import com.precisioncam.core.camera.*
 import com.precisioncam.core.device.Facing
@@ -90,7 +91,7 @@ private fun flashDescription(value: FlashSetting) = when (value) {
 
 @Composable private fun ResolutionChip(model: CameraUiState, enabled: Boolean, cycle: () -> Unit) {
     val megapixels = model.activeResolution?.megapixels ?: model.photoDimensions?.let { Math.round(it.pixels / 1_000_000.0).toInt() } ?: return
-    val choice = model.resolutionOptions.isNotEmpty() && model.scene in setOf(CameraMode.PHOTO, CameraMode.PRO_PHOTO)
+    val choice = model.resolutionOptions.isNotEmpty() && model.scene in setOf(CameraMode.PHOTO, CameraMode.PRO_PHOTO, CameraMode.HIGH_RESOLUTION)
     val label = stringResource(R.string.resolution_state, megapixels)
     val change = stringResource(R.string.resolution_change)
     val high = model.activeResolution != null
@@ -138,10 +139,10 @@ internal val photoProfiles = listOf(PhotoProfile.NATURAL to R.string.profile_nat
     val seconds = model.recording.elapsedNanos / 1_000_000_000
     val time = String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60)
     val title = when (phase) {
-        RecordingState.STARTING -> "Preparing"
-        RecordingState.FINALIZING -> "Finalizing"
-        RecordingState.PAUSED -> "PAUSED $time"
-        else -> "REC $time"
+        RecordingState.STARTING -> stringResource(R.string.video_word_preparing)
+        RecordingState.FINALIZING -> stringResource(R.string.video_word_finalizing)
+        RecordingState.PAUSED -> stringResource(R.string.video_word_paused, time)
+        else -> stringResource(R.string.video_word_rec, time)
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.Center) {
         Row(Modifier.widthIn(max = 420.dp).heightIn(min = 48.dp)
@@ -153,7 +154,7 @@ internal val photoProfiles = listOf(PhotoProfile.NATURAL to R.string.profile_nat
                 Text(title, style = CamTelemetry.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), color = CamColors.Ink)
                 Text("${model.recording.selectedQuality ?: "SDR"} · SDR${if ((model.recording.stream?.steadiness ?: Steadiness.NONE) != Steadiness.NONE) " · " + stringResource(R.string.video_steady_on) else ""}", style = CamTelemetry.copy(fontSize = 10.sp), color = CamColors.Secondary)
             }
-            Text(if (model.recording.audioRequested) "Audio requested" else "SILENT", style = MaterialTheme.typography.bodySmall,
+            Text(stringResource(if (model.recording.audioRequested) R.string.video_word_audio else R.string.video_word_silent), style = MaterialTheme.typography.bodySmall,
                 color = if (model.recording.audioRequested) CamColors.Sage else CamColors.Amber,
                 modifier = Modifier.background(CamColors.Container, RoundedCornerShape(12.dp)).padding(horizontal = 8.dp, vertical = 6.dp))
             // Keep the disabled action discoverable without allowing a sheet to cover Stop.
@@ -163,7 +164,15 @@ internal val photoProfiles = listOf(PhotoProfile.NATURAL to R.string.profile_nat
 }
 
 /** Modes that take pictures, in the order in which a swipe goes through them. */
-internal val carouselModes = listOf(CameraMode.NIGHT, CameraMode.PORTRAIT, CameraMode.PHOTO, CameraMode.VIDEO, CameraMode.PRO_PHOTO)
+private val carouselOrder = listOf(CameraMode.DOCUMENT, CameraMode.MACRO, CameraMode.PANORAMA, CameraMode.NIGHT, CameraMode.PORTRAIT, CameraMode.PHOTO, CameraMode.VIDEO, CameraMode.PRO_PHOTO, CameraMode.PRO_VIDEO,
+    CameraMode.SLOW_MOTION, CameraMode.TIME_LAPSE, CameraMode.HIGH_RESOLUTION, CameraMode.RAW_DNG)
+internal fun carouselModes(model: CameraUiState) = carouselOrder.filter(model::offered)
+/** Names that fit under the viewfinder; screen readers get the full one. */
+@Composable private fun modeShort(mode: CameraMode) = when (mode) {
+    CameraMode.DOCUMENT -> stringResource(R.string.mode_short_document); CameraMode.TIME_LAPSE -> stringResource(R.string.mode_short_time_lapse); CameraMode.SLOW_MOTION -> stringResource(R.string.mode_short_slow_motion)
+    CameraMode.HIGH_RESOLUTION -> stringResource(R.string.mode_short_high_resolution); CameraMode.RAW_DNG -> stringResource(R.string.mode_short_raw); CameraMode.PANORAMA -> stringResource(R.string.mode_short_panorama)
+    CameraMode.PRO_VIDEO -> stringResource(R.string.mode_short_pro_video); else -> modeTitle(mode)
+}
 @Composable internal fun modeTitle(mode: CameraMode) = stringResource(when (mode) {
     CameraMode.PHOTO -> R.string.mode_photo; CameraMode.VIDEO -> R.string.mode_video; CameraMode.PORTRAIT -> R.string.mode_portrait; CameraMode.NIGHT -> R.string.mode_night
     CameraMode.PRO_PHOTO -> R.string.mode_pro_photo; CameraMode.PRO_VIDEO -> R.string.mode_pro_video; CameraMode.PANORAMA -> R.string.mode_panorama; CameraMode.TIME_LAPSE -> R.string.mode_time_lapse
@@ -173,7 +182,7 @@ internal val carouselModes = listOf(CameraMode.NIGHT, CameraMode.PORTRAIT, Camer
 
 /** Modes snap to the middle, above the shutter. The full list always has its own complete target beside them. */
 @Composable internal fun ModeCarousel(model: CameraUiState, select: (CameraMode) -> Unit, library: () -> Unit) {
-    val enabled = navigationEnabled(model)
+    val enabled = navigationEnabled(model); val carouselModes = remember(model.rawOffered) { carouselModes(model) }; val modesLatest by rememberUpdatedState(carouselModes)
     val libraryEnabled = model.countdown == null && !model.camera.video.busy && !model.camera.photo.busy && !model.captureInFlight && !model.ioBusy && !model.recording.storageBusy
     val state = rememberLazyListState(carouselModes.indexOf(model.shownMode).coerceAtLeast(0))
     val view = LocalView.current
@@ -207,7 +216,7 @@ internal val carouselModes = listOf(CameraMode.NIGHT, CameraMode.PORTRAIT, Camer
                     dragged = false
                     // Offsets are counted from the place where the selected item rests.
                     val item = state.layoutInfo.visibleItemsInfo.minByOrNull { abs(it.offset) } ?: return@collect
-                    val mode = carouselModes[item.index]
+                    val mode = modesLatest.getOrNull(item.index) ?: return@collect
                     if (mode != current && enabledLatest) { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); selectLatest(mode) }
                 }
             }
@@ -217,18 +226,18 @@ internal val carouselModes = listOf(CameraMode.NIGHT, CameraMode.PORTRAIT, Camer
                 contentPadding = PaddingValues(start = start, end = (row - start - itemWidth).coerceAtLeast(0.dp)), verticalAlignment = Alignment.CenterVertically) {
                 items(carouselModes.size, key = { index -> "$index-$enabledLatest" }) { index ->
                     val mode = carouselModes[index]
-                    ModeTab(modeTitle(mode), null, mode == current, enabledLatest, itemWidth) { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); select(mode) }
+                    ModeTab(modeTitle(mode), modeShort(mode), mode == current, enabledLatest, itemWidth) { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); select(mode) }
                 }
             }
-            ModeTab(stringResource(R.string.mode_library_short), stringResource(R.string.more_modes), false, libraryEnabled, moreWidth) { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); library() }
+            ModeTab(stringResource(R.string.mode_library_short), stringResource(R.string.more_modes), false, libraryEnabled, moreWidth, quiet = true) { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); library() }
         }
     }
 }
-@Composable private fun ModeTab(label: String, shown: String?, active: Boolean, enabled: Boolean, width: androidx.compose.ui.unit.Dp, action: () -> Unit) {
+@Composable private fun ModeTab(label: String, shown: String, active: Boolean, enabled: Boolean, width: androidx.compose.ui.unit.Dp, quiet: Boolean = false, action: () -> Unit) {
     Column(Modifier.width(width).heightIn(min = 48.dp).clickable(enabled = enabled, role = Role.Tab, onClick = action)
         .semantics { selected = active; contentDescription = label; if (!enabled) disabled() }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Text(shown ?: label.uppercase(LocalLocale.current.platformLocale), fontSize = badgeText(12, if (width > 100.dp) 1.6f else 1.15f), letterSpacing = 0.6.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1,
-            color = if (active) CamColors.Gold else if (shown != null) CamColors.Secondary else CamColors.Ink)
+        Text(shown.uppercase(LocalLocale.current.platformLocale), fontSize = badgeText(12, if (width > 100.dp) 1.6f else 1.15f), letterSpacing = 0.6.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1,
+            color = if (active) CamColors.Gold else if (quiet) CamColors.Secondary else CamColors.Ink)
     }
 }
 
@@ -253,43 +262,45 @@ internal val carouselModes = listOf(CameraMode.NIGHT, CameraMode.PORTRAIT, Camer
     }
 }
 
+private fun modeNote(mode: CameraMode) = when (mode) {
+    CameraMode.PHOTO, CameraMode.VIDEO -> null; CameraMode.PORTRAIT -> R.string.mode_portrait_note; CameraMode.NIGHT -> R.string.mode_night_note; CameraMode.PRO_PHOTO -> R.string.mode_pro_note
+    CameraMode.PRO_VIDEO -> R.string.mode_pro_video_note; CameraMode.PANORAMA -> R.string.mode_panorama_note; CameraMode.TIME_LAPSE -> R.string.mode_time_lapse_note; CameraMode.SLOW_MOTION -> R.string.mode_slow_motion_note
+    CameraMode.MACRO -> R.string.mode_macro_note; CameraMode.RAW_DNG -> R.string.mode_raw_note; CameraMode.HIGH_RESOLUTION -> R.string.mode_high_resolution_note; CameraMode.DOCUMENT -> R.string.mode_document_note
+}
 @Composable internal fun ModeLibrarySheet(model: CameraUiState, select: (CameraMode) -> Unit, dismiss: () -> Unit) {
     var explanation by remember { mutableStateOf<CameraMode?>(null) }
     TacticalSheet(stringResource(R.string.mode_library), dismiss) {
         Text(stringResource(R.string.mode_library_note), color = CamColors.Secondary)
-        ModeCatalog.modes.sortedBy { it.implementation != ModeImplementation.IMPLEMENTED }.chunked(2).forEach { pair ->
+        CameraMode.entries.sortedBy { !model.offered(it) }.chunked(2).forEach { pair ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                pair.forEach { descriptor ->
-                    val active = descriptor.implementation == ModeImplementation.IMPLEMENTED
-                    val readiness = ModeReadinessPolicy.resolve(descriptor.identity, model.camera,
-                        model.controlsBusy || model.ioBusy || model.captureInFlight || model.recording.storageBusy, model.scene)
-                    val about = stringResource(R.string.mode_about, modeTitle(descriptor.identity))
-                    val readinessLabel = stringResource(when (readiness) {
+                pair.forEach { mode ->
+                    val offered = model.offered(mode)
+                    val readiness = ModeReadinessPolicy.resolve(mode, model.camera, model.controlsBusy || model.ioBusy || model.captureInFlight || model.recording.storageBusy, model.shownMode, offered)
+                    val about = stringResource(R.string.mode_about, modeTitle(mode))
+                    val readinessLabel = stringResource(if (!offered) R.string.mode_missing else when (readiness) {
                         ModeReadiness.ACTIVE -> R.string.mode_active; ModeReadiness.BINDING -> R.string.mode_binding
                         ModeReadiness.READY_TO_SWITCH -> R.string.mode_switch; ModeReadiness.BLOCKED -> R.string.mode_blocked
-                        ModeReadiness.UNAVAILABLE -> R.string.mode_unavailable; ModeReadiness.PLANNED -> R.string.mode_planned
+                        ModeReadiness.UNAVAILABLE -> R.string.mode_unavailable
                     })
                     Column(Modifier.weight(1f).heightIn(min = 96.dp)
                         .background(CamColors.Container, RoundedCornerShape(CamMetrics.CardRadius))
-                        .border(1.dp, CamColors.Hairline, RoundedCornerShape(CamMetrics.CardRadius))
-                        .clickable(enabled = if (active) navigationEnabled(model) else true, role = Role.Button) {
-                            if (active) { select(descriptor.identity); dismiss() } else explanation = descriptor.identity
-                        }.semantics { stateDescription = readinessLabel; if (!active) contentDescription = about }
+                        .border(1.dp, if (readiness == ModeReadiness.ACTIVE) CamColors.Gold else CamColors.Hairline, RoundedCornerShape(CamMetrics.CardRadius))
+                        .clickable(enabled = if (offered) navigationEnabled(model) else true, role = Role.Button) {
+                            if (offered) { select(mode); dismiss() } else explanation = mode
+                        }.semantics { stateDescription = readinessLabel; if (!offered) contentDescription = about }
                         .padding(14.dp)) {
-                        Text(modeTitle(descriptor.identity), fontWeight = FontWeight.SemiBold, color = if (active) CamColors.Ink else CamColors.Secondary)
+                        Text(modeTitle(mode), fontWeight = FontWeight.SemiBold, color = if (offered) CamColors.Ink else CamColors.Secondary)
                         Spacer(Modifier.height(6.dp))
-                        Text(readinessLabel, style = MaterialTheme.typography.bodySmall,
-                            color = if (active) CamColors.Sage else CamColors.Secondary)
-                        val note = when (descriptor.identity) { CameraMode.PORTRAIT -> R.string.mode_portrait_note; CameraMode.NIGHT -> R.string.mode_night_note; CameraMode.PRO_PHOTO -> R.string.mode_pro_note; else -> null }
-                        if (note != null) Text(stringResource(note), style = MaterialTheme.typography.bodySmall, color = CamColors.Secondary)
+                        Text(readinessLabel, style = MaterialTheme.typography.bodySmall, color = if (offered) CamColors.Sage else CamColors.Secondary)
+                        modeNote(mode)?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall, color = CamColors.Secondary) }
                     }
                 }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
-    explanation?.let { mode -> AlertDialog(onDismissRequest = { explanation = null }, title = { Text(stringResource(R.string.mode_planned_title, modeTitle(mode))) },
-        text = { Text(stringResource(R.string.mode_planned_detail)) },
+    explanation?.let { mode -> AlertDialog(onDismissRequest = { explanation = null }, title = { Text(modeTitle(mode)) },
+        text = { Text(stringResource(if (mode == CameraMode.RAW_DNG && android.os.Build.VERSION.SDK_INT >= 29) R.string.mode_missing_raw else R.string.mode_missing_old)) },
         confirmButton = { TextButton(onClick = { explanation = null }) { Text(stringResource(R.string.mode_back)) } }) }
 }
 
@@ -363,7 +374,7 @@ internal val carouselModes = listOf(CameraMode.NIGHT, CameraMode.PORTRAIT, Camer
             }
             if (openEv != null) TextButton(onClick = { dismiss(); openEv() }, enabled = enabled) { Text(stringResource(R.string.ev_control)) }
         } else {
-            Text("Recording quality", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.video_quality_label), style = MaterialTheme.typography.titleMedium)
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 model.recording.qualities.forEach { quality ->
                     FilterChip(quality == model.recording.selectedQuality, { controller.selectVideoQuality(quality); dismiss() },
@@ -385,26 +396,31 @@ internal val carouselModes = listOf(CameraMode.NIGHT, CameraMode.PORTRAIT, Camer
                     model.recording.rates.forEach { rate -> FilterChip(rate == model.recording.rate, { controller.selectFrameRate(rate) }, enabled = enabled, label = { Text(stringResource(R.string.video_rate_value, rate.fps)) }) }
                 }
             }
-            if (model.recording.steadyOffered) SettingSwitch(stringResource(R.string.video_steady_label), model.recording.steadyWanted, enabled) { controller.setVideoSteady(it) }
+            Text(stringResource(R.string.video_steady_label), style = MaterialTheme.typography.titleMedium)
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SteadyChoice.entries.forEach { choice -> FilterChip(choice == model.recording.steady, { controller.setVideoSteady(choice) }, enabled = enabled, label = {
+                    Text(stringResource(when (choice) { SteadyChoice.OFF -> R.string.video_steady_choice_off; SteadyChoice.NORMAL -> R.string.video_steady_choice_normal; SteadyChoice.STRONG -> R.string.video_steady_choice_strong })) }) }
+            }
             val stream = model.recording.stream
             Text(stringResource(when {
                 stream == null -> R.string.video_quality_pending
-                !model.recording.steadyOffered -> R.string.video_steady_missing
                 stream.steadiness != Steadiness.NONE -> R.string.video_steady_active
-                model.recording.steadyWanted -> R.string.video_steady_refused
-                else -> R.string.video_steady_off
+                model.recording.steady == SteadyChoice.OFF -> R.string.video_steady_off
+                model.recording.steady == SteadyChoice.STRONG -> R.string.video_steady_strong
+                else -> R.string.video_steady_own
             }), style = MaterialTheme.typography.bodySmall, color = CamColors.Secondary)
             stream?.let { Text(stringResource(R.string.video_bit_rate, "${it.bitRate / 1_000_000}"), style = MaterialTheme.typography.bodySmall, color = CamColors.Secondary) }
+            val recordAudio = stringResource(R.string.video_record_audio)
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Microphone", Modifier.weight(1f))
+                Text(stringResource(R.string.video_microphone), Modifier.weight(1f))
                 Switch(model.recording.audioRequested, { if (it) requestAudio() else controller.setVideoAudio(false) }, enabled = enabled,
-                    modifier = Modifier.semantics { contentDescription = "Record audio" })
+                    modifier = Modifier.semantics { contentDescription = recordAudio })
             }
             Text(stringResource(R.string.video_sound_note), color = CamColors.Secondary, style = MaterialTheme.typography.bodySmall)
         }
         HorizontalDivider(color = CamColors.Hairline)
         if (model.retained.isNotEmpty() || model.recording.retained.isNotEmpty()) TextButton(onClick = { dismiss(); retained() }) {
-            Text(if (model.camera.mode == CameraMode.PHOTO && model.retained.isNotEmpty()) pluralStringResource(R.plurals.unexported_count, model.retained.size, model.retained.size) else "Private media recovery")
+            Text(if (model.camera.mode == CameraMode.PHOTO && model.retained.isNotEmpty()) pluralStringResource(R.plurals.unexported_count, model.retained.size, model.retained.size) else stringResource(R.string.video_private_media))
         }
         TextButton(onClick = { dismiss(); info() }) { Text(stringResource(R.string.technical_info)) }
         TextButton(onClick = { dismiss(); feedback() }) { Text(stringResource(R.string.feedback_title)) }

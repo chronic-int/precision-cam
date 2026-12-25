@@ -75,7 +75,7 @@ class SteadyVideoTest {
         assertEquals(5, VideoFinishPolicy.lapseSpeed(20_000)); assertEquals(30, VideoFinishPolicy.lapseSpeed(10 * 60_000)); assertEquals(120, VideoFinishPolicy.lapseSpeed(60 * 60_000))
         val lapse = VideoFinishPolicy.lapse(times, 10); assertEquals(90, lapse.size); assertEquals(0L, lapse[0].timeMicros); assertEquals(33_333L, lapse[1].timeMicros); assertTrue(lapse.all { it.sources.last - it.sources.first < VideoFinishPolicy.AVERAGED })
         val slow = VideoFinishPolicy.slow(times, 2); assertTrue(slow.size in 1795..1800); assertTrue(slow.zipWithNext().all { (a, b) -> b.timeMicros > a.timeMicros && b.sources.last >= a.sources.last })
-        assertEquals(0.5f, slow[1].part, 0.02f); assertEquals(1f, slow[2].part, 0f); assertEquals(2, VideoFinishPolicy.slower(30.0)); assertEquals(4, VideoFinishPolicy.slower(60.0)); assertEquals(8, VideoFinishPolicy.slower(120.0))
+        assertEquals(0.5f, slow[1].part, 0.02f); assertEquals(1f, slow[2].part, 0f); assertEquals(2, VideoFinishPolicy.slower(30.0)); assertEquals(4, VideoFinishPolicy.slower(60.0)); assertEquals(4, VideoFinishPolicy.slower(120.0)); assertEquals(8, VideoFinishPolicy.slower(240.0))
         assertTrue(VideoFinishPolicy.lapse(LongArray(0), 5).isEmpty())
     }
     @Test fun aSweepBecomesOneWidePicture() {

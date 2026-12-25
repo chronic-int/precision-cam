@@ -154,6 +154,7 @@ import kotlin.math.roundToInt
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Text(stringResource(when (photo.tag) { PhotoImprover.TAG -> R.string.gallery_tag_improved; "burst" -> R.string.gallery_tag_burst; "sensor" -> R.string.gallery_tag_sensor
             "night" -> R.string.gallery_tag_night; "portrait" -> R.string.gallery_tag_portrait; "merged" -> R.string.gallery_tag_merged; "edited" -> R.string.gallery_tag_edited
+            "macro" -> R.string.gallery_tag_macro; "document" -> R.string.gallery_tag_document; "raw" -> R.string.gallery_tag_raw; "panorama" -> R.string.gallery_tag_panorama
             "single" -> R.string.gallery_tag_single; else -> R.string.gallery_tag_photo }), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
         Text(facts.orEmpty(), color = CamColors.Secondary, fontSize = 12.sp, textAlign = TextAlign.Center)
     }

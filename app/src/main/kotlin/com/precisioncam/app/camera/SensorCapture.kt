@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import android.view.Surface
+import androidx.exifinterface.media.ExifInterface
 import com.precisioncam.app.burst.BurstImages
 import com.precisioncam.core.camera.*
 import com.precisioncam.core.media.TransferReceipt
@@ -36,6 +37,8 @@ data class SensorSettings(val cameraId: String, val displayDegrees: Int, val zoo
 /** Written into processed pictures, which otherwise would carry no capture data at all. */
 data class SensorMetadata(val exposureNanos: Long?, val iso: Int?, val aperture: Float?, val focalLength: Float?, val takenMillis: Long)
 class SensorPhoto(val file: File, val receipt: TransferReceipt, val rotation: Int)
+/** One exposure as the sensor's own data and as the phone's finished photo. */
+class SensorRaw(val photo: SensorPhoto, val negative: File)
 class SensorStills(val files: List<File>, val rotation: Int, val metadata: SensorMetadata)
 class SensorBurst(val frames: MutableList<YuvFrame>, val rotation: Int, val metadata: SensorMetadata)
 
@@ -99,7 +102,7 @@ class SensorCapture(private val context: Context, private val settings: SensorSe
     }
 
     private fun reader(size: PhotoDimensions, format: Int, images: Int) = ImageReader.newInstance(size.width, size.height, format, images).also(readers::add)
-    private fun configure(metering: Surface, still: Surface?, maximum: Boolean) {
+    private fun configure(metering: Surface, still: Surface?, maximum: Boolean, raw: Surface? = null) {
         val answer = ArrayBlockingQueue<Any>(1)
         val callback = object : CameraCaptureSession.StateCallback() {
             override fun onConfigured(value: CameraCaptureSession) { answer.offer(value) }
@@ -109,9 +112,9 @@ class SensorCapture(private val context: Context, private val settings: SensorSe
         if (Build.VERSION.SDK_INT >= 28) {
             val outputs = listOfNotNull(OutputConfiguration(metering), still?.let { OutputConfiguration(it).apply {
                 if (maximum && Build.VERSION.SDK_INT >= 31) addSensorPixelModeUsed(CameraMetadata.SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION)
-            } })
+            } }, raw?.let(::OutputConfiguration))
             camera.createCaptureSession(SessionConfiguration(SessionConfiguration.SESSION_REGULAR, outputs, executor, callback))
-        } else @Suppress("DEPRECATION") camera.createCaptureSession(listOfNotNull(metering, still), callback, handler)
+        } else @Suppress("DEPRECATION") camera.createCaptureSession(listOfNotNull(metering, still, raw), callback, handler)
         session = await(answer, 6_000, "Session") as? CameraCaptureSession ?: error("This phone refused the requested size")
     }
 
@@ -200,7 +203,10 @@ class SensorCapture(private val context: Context, private val settings: SensorSe
         (it == CameraMetadata.CONTROL_AF_STATE_INACTIVE && result.get(CaptureResult.CONTROL_AF_MODE) == CameraMetadata.CONTROL_AF_MODE_OFF) }
 
     /** The phone's own finished JPEG at [option]'s size, streamed to [file] so that it never occupies the app's heap. */
-    fun photo(option: ResolutionOption, file: File, exposing: () -> Unit): SensorPhoto {
+    fun photo(option: ResolutionOption, file: File, exposing: () -> Unit): SensorPhoto = expose(option, file, null, exposing)
+    /** The same exposure also as a DNG in [negative], with everything that a raw developer needs. */
+    fun raw(option: ResolutionOption, file: File, negative: File, exposing: () -> Unit): SensorRaw = SensorRaw(expose(option, file, negative, exposing), negative)
+    private fun expose(option: ResolutionOption, file: File, negative: File?, exposing: () -> Unit): SensorPhoto {
         val map = checkNotNull(facts.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP))
         val small = map.getOutputSizes(ImageFormat.YUV_420_888).filter { it.width <= 1280 }.maxByOrNull { if (it.width * 3 == it.height * 4 && it.width <= 640) 10_000 + it.width else -it.width } ?: error("No metering size")
         val metering = reader(PhotoDimensions(small.width, small.height), ImageFormat.YUV_420_888, 3)
@@ -211,7 +217,10 @@ class SensorCapture(private val context: Context, private val settings: SensorSe
             runCatching { source.acquireNextImage().use { answer.offer(store(it, file)) } }.onFailure { answer.offer(it) }
         }, handler)
         val maximum = option.route == SensorRoute.MAXIMUM_SENSOR
-        configure(metering.surface, still.surface, maximum)
+        val images = ArrayBlockingQueue<Any>(1); val results = ArrayBlockingQueue<Any>(1)
+        val sensor = if (negative == null) null else reader(checkNotNull(map.getOutputSizes(ImageFormat.RAW_SENSOR)?.maxByOrNull { it.width.toLong() * it.height }).let { PhotoDimensions(it.width, it.height) }, ImageFormat.RAW_SENSOR, 1)
+        sensor?.setOnImageAvailableListener({ source -> runCatching { images.offer(source.acquireNextImage()) } }, handler)
+        configure(metering.surface, still.surface, maximum, sensor?.surface)
         val active = checkNotNull(session)
         val repeating = builder(CameraDevice.TEMPLATE_PREVIEW).apply { addTarget(metering.surface) }
         active.setRepeatingRequest(repeating.build(), watcher, handler)
@@ -227,13 +236,20 @@ class SensorCapture(private val context: Context, private val settings: SensorSe
         exposing()
         val request = builder(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
             addTarget(still.surface); set(CaptureRequest.JPEG_QUALITY, JpegCapturePolicy.JPEG_QUALITY.toByte())
+            sensor?.let { addTarget(it.surface); set(CaptureRequest.STATISTICS_LENS_SHADING_MAP_MODE, CameraMetadata.STATISTICS_LENS_SHADING_MAP_MODE_ON) }
             if (maximum && Build.VERSION.SDK_INT >= 31) set(CaptureRequest.SENSOR_PIXEL_MODE, CameraMetadata.SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION)
         }
         active.capture(request.build(), object : CameraCaptureSession.CaptureCallback() {
+            override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) { results.offer(result) }
             override fun onCaptureFailed(session: CameraCaptureSession, request: CaptureRequest, failure: CaptureFailure) { answer.offer(IllegalStateException("Capture failed ${failure.reason}")) }
         }, handler)
         val stored = await(answer, 25_000, "Photo")
         if (stored is Throwable) throw stored
+        if (negative != null) {
+            val turned = when (rotation) { 90 -> ExifInterface.ORIENTATION_ROTATE_90; 180 -> ExifInterface.ORIENTATION_ROTATE_180; 270 -> ExifInterface.ORIENTATION_ROTATE_270; else -> ExifInterface.ORIENTATION_NORMAL }
+            (await(images, 10_000, "Raw data") as Image).use { image -> DngCreator(facts, await(results, 5_000, "Raw description") as TotalCaptureResult).use { creator -> creator.setOrientation(turned)
+                FileOutputStream(negative).use { creator.writeImage(it, image); it.fd.sync() } } }
+        }
         return SensorPhoto(file, stored as TransferReceipt, rotation)
     }
     private fun store(image: Image, file: File): TransferReceipt {

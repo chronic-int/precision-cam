@@ -4,7 +4,6 @@
     <string name="mode_switch">Ready to switch</string>
     <string name="mode_blocked">Temporarily blocked</string>
     <string name="mode_unavailable">Session unavailable</string>
-    <string name="mode_planned">Planned · not active</string>
     <string name="session_connecting">Connecting camera</string>
     <string name="session_error">Camera unavailable</string>
     <string name="session_not_ready">Camera not ready</string>
@@ -31,11 +30,9 @@
     <string name="video_working">Recording or finalizing; no new publication confirmed</string>
     <string name="video_rate_label">Frames per second</string>
     <string name="video_rate_value">%1$d fps</string>
-    <string name="video_steady_label">Stabilize video</string>
+    <string name="video_steady_label">Stabilization</string>
     <string name="video_steady_on">Stabilized</string>
-    <string name="video_steady_active">The phone\'s stabilization is requested. The picture is slightly tighter.</string>
-    <string name="video_steady_missing">This camera offers no video stabilization. Hold the phone with both hands.</string>
-    <string name="video_steady_refused">The phone refused stabilization at this quality. Try a lower quality.</string>
+    <string name="video_steady_active">The phone steadies the video while it records. The picture is slightly tighter.</string>
     <string name="video_steady_off">Stabilization is off.</string>
     <string name="video_bit_rate">Up to %1$s Mbit/s</string>
     <string name="video_sound_note">Sound is recorded only with the microphone on, and the choice is remembered. A warm phone records shorter videos.</string>

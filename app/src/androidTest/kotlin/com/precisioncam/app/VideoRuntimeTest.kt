@@ -68,6 +68,8 @@ class VideoRuntimeTest {
     }
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
+    /** The recording itself is judged here. What the app makes of it later has its own test. */
+    @org.junit.Before fun recordingsStayAsTheyAre() { context.getSharedPreferences("video", android.content.Context.MODE_PRIVATE).edit().putInt("steady_choice", com.precisioncam.core.video.SteadyChoice.OFF.ordinal).commit() }
     private fun shell(command: String) = instrumentation.uiAutomation.executeShellCommand(command).use {
         java.io.FileInputStream(it.fileDescriptor).use { input -> input.readBytes().toString(Charsets.UTF_8) }
     }

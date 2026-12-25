@@ -66,6 +66,7 @@ import kotlin.math.roundToInt
     var zoomOpen by remember { mutableStateOf(false) }
     var evOpen by remember { mutableStateOf(false) }
     var galleryOpen by remember { mutableStateOf(false) }
+    var libraryOpen by remember { mutableStateOf(false) }
     val composition = remember(context) { CompositionPreferences(context) }
     var grid by remember { mutableStateOf(composition.read(CompositionPreferences.GRID)) }
     var gridCross by remember { mutableStateOf(composition.read(CompositionPreferences.GRID_CROSS)) }
@@ -89,7 +90,7 @@ import kotlin.math.roundToInt
     }
     LaunchedEffect(current, ready) { zoomOpen = false; evOpen = false; desiredEv = null }
     LaunchedEffect(model.camera.video.busy) {
-        if (model.camera.video.busy) { trayOpen = false; modesOpen = false; infoOpen = false; feedbackOpen = false; labOpen = false; videosOpen = false; retainedOpen = false; galleryOpen = false }
+        if (model.camera.video.busy) { trayOpen = false; modesOpen = false; infoOpen = false; feedbackOpen = false; labOpen = false; videosOpen = false; retainedOpen = false; galleryOpen = false; libraryOpen = false }
     }
     val thumbnailUri = model.lastPublished ?: model.retained.firstOrNull { it.decodable }?.let { controller.privateViewUri(it.token) }
     var thumbnail by remember { mutableStateOf<Bitmap?>(null) }
@@ -111,7 +112,7 @@ import kotlin.math.roundToInt
             CameraViewfinder(controller, owner, model, landscape, ready, interactive, grid, gridCross, level && levelAvailable, zoom, ev,
                 zoomRequest = { if (controlInput) controller.setZoom(it) }, evRequest = { if (controlInput) desiredEv = it },
                 openSettings = { if (!model.camera.video.busy) trayOpen = true },
-                swipeMode = { step -> if (navigationEnabled(model)) carouselModes.getOrNull(carouselModes.indexOf(model.shownMode) + if (step > 0) 1 else -1)?.let { haptic(); controller.selectMode(it) } },
+                swipeMode = { step -> if (navigationEnabled(model)) carouselModes(model).let { modes -> modes.getOrNull(modes.indexOf(model.shownMode) + if (step > 0) 1 else -1) }?.let { haptic(); controller.selectMode(it) } },
                 recovery = {
                 if (model.sensor == null) CameraRecovery(model, requestPermission, settings, controller::retry)
             }) {
@@ -148,17 +149,17 @@ import kotlin.math.roundToInt
                             setProgress { if (controlInput) desiredEv = it.roundToInt().coerceIn(ev.minIndex, ev.maxIndex); controlInput } })
                     TextButton(onClick = { desiredEv = 0 }, enabled = controlInput) { Text(stringResource(R.string.ev_reset)) }
                 }
-                if (model.shownMode == CameraMode.PRO_PHOTO && !zoomOpen) ProControls(model, controller, controlInput, ev, desiredEv ?: model.ev) { desiredEv = it }
-                val note = when (model.shownMode) { CameraMode.NIGHT -> R.string.night_hint; CameraMode.PORTRAIT -> R.string.portrait_hint; else -> null }
-                if (note != null) { if (!landscape) Text(stringResource(note), Modifier.padding(horizontal = 24.dp).heightIn(min = 48.dp).wrapContentHeight(), color = CamColors.Secondary, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                if ((model.shownMode == CameraMode.PRO_PHOTO || model.shownMode == CameraMode.PRO_VIDEO && !model.camera.video.busy) && !zoomOpen) ProControls(model, controller, controlInput, ev, desiredEv ?: model.ev) { desiredEv = it }
+                val note = if (model.camera.video.busy) null else modeHint(model)
+                if (note != null) { if (!landscape) Text(note, Modifier.padding(horizontal = 24.dp).heightIn(min = 48.dp).wrapContentHeight(), color = CamColors.Secondary, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                 else if (model.camera.mode == CameraMode.PHOTO && !(evOpen && landscape))
                     ProfileSelector(model.profile, !model.captureInFlight && model.countdown == null, landscape || narrowText, { haptic(); controller.selectProfile(it) })
             }
         }
         val deck: @Composable (Boolean) -> Unit = { vertical ->
-            if (model.camera.mode == CameraMode.VIDEO) VideoCaptureDeck(model, controller, owner, vertical, ready, { model.recording.lastPublished?.let(review) }, { videosOpen = true }) else CaptureDeck(vertical, interactive && model.zoomControl?.pending != true, model.camera.photo.busy || model.captureInFlight,
+            if (model.camera.mode == CameraMode.VIDEO) VideoCaptureDeck(model, controller, owner, vertical, ready, { libraryOpen = true }, { videosOpen = true }) else CaptureDeck(vertical, interactive && model.zoomControl?.pending != true, model.camera.photo.busy || model.captureInFlight,
                 model.camera.photo.saving == MediaSavingState.WRITING || model.ioBusy,
-                thumbnailUri != null || model.retained.isNotEmpty(), model.retained.isNotEmpty(), thumbnail, model.choices.size, model.countdown != null,
+                thumbnailUri != null || model.retained.isNotEmpty(), model.retained.isNotEmpty(), thumbnail, if (model.shownMode == CameraMode.MACRO) 1 else model.choices.size, model.countdown != null,
                 if (model.improvement.active != null) model.improvement.progress else if (model.processing != null) model.processing.progress else if (model.improvement.waiting > 0) 0f else null,
                 queueing = ready && model.sensor == null && !model.queued && (model.camera.photo.busy || model.ioBusy),
                 shutter = { haptic(); controller.pressShutter() },
@@ -201,6 +202,7 @@ import kotlin.math.roundToInt
         requestAudioPermission, { infoOpen = true }, { feedbackOpen = true }, { labOpen = true }, recoverMedia, { trayOpen = false })
     if (retainedOpen) RetainedMediaPanel(controller, model, review, save, export) { retainedOpen = false }
     if (galleryOpen) PhotoGallery(model, controller::publishedPhotos, controller::improve, controller::edit, controller::processingThreads, share, review) { galleryOpen = false }
+    if (libraryOpen) VideoLibrary(model, controller::publishedVideos, controller::steadyVideo, share, review) { libraryOpen = false }
     if (modesOpen) ModeLibrarySheet(model, controller::selectMode) { modesOpen = false }
     if (videosOpen) RetainedVideoPanel(model, controller, review, exportVideo) { videosOpen = false }
     if (infoOpen) TechnicalPanel(model, remember(current) { controller.previewResponsiveness() }) { infoOpen = false }
@@ -209,12 +211,24 @@ import kotlin.math.roundToInt
         enable = { labEnabled = it; if (!it) labTelemetry = false }, telemetry = { labTelemetry = it }) { labOpen = false }
 }
 
+@Composable private fun modeHint(model: CameraUiState): String? = when (model.shownMode) {
+    CameraMode.NIGHT -> stringResource(R.string.night_hint); CameraMode.PORTRAIT -> stringResource(R.string.portrait_hint)
+    CameraMode.DOCUMENT -> stringResource(R.string.document_hint); CameraMode.RAW_DNG -> stringResource(R.string.raw_hint)
+    CameraMode.MACRO -> model.nearestMetres?.takeIf { it in 0.01f..0.5f }?.let { stringResource(R.string.macro_hint_near, "${(it * 100).roundToInt()}") } ?: stringResource(R.string.macro_hint)
+    CameraMode.HIGH_RESOLUTION -> stringResource(if (model.activeResolution?.unproven == true) R.string.high_resolution_try else R.string.high_resolution_hint)
+    CameraMode.PANORAMA -> stringResource(R.string.panorama_hint); CameraMode.TIME_LAPSE -> stringResource(R.string.time_lapse_hint)
+    CameraMode.SLOW_MOTION -> model.recording.fast?.let { stringResource(R.string.slow_motion_fast, "$it") } ?: stringResource(R.string.slow_motion_hint)
+    CameraMode.PHOTO, CameraMode.PRO_PHOTO, CameraMode.VIDEO, CameraMode.PRO_VIDEO -> null
+}
+
 @Composable private fun StageStatus(model: CameraUiState, ready: Boolean, modifier: Modifier) {
     val failed = model.camera.photo.outcome is CaptureOutcome.Failed && model.notice == CameraNotice.CAMERA_FAILED
     val working = model.camera.photo.busy || (model.ioBusy && model.sensor == null)
     val lasting = model.notice in setOf(CameraNotice.RETAINED, CameraNotice.STORAGE_FULL, CameraNotice.SAVE_FAILED)
     val message = when {
-        model.camera.mode != CameraMode.PHOTO || !ready || model.sensor != null -> null
+        !ready || model.sensor != null -> null
+        model.finishing.active != null && !working && !model.camera.video.busy && model.processing == null && model.improvement.active == null -> finishingText(model.finishing.kind)
+        model.camera.mode != CameraMode.PHOTO -> if (model.notice in setOf(CameraNotice.VIDEO_FINISHED, CameraNotice.VIDEO_UNFINISHED) && !model.camera.video.busy) cameraNotice(model) else null
         failed -> stringResource(R.string.capture_failed_status)
         model.processing != null && !working -> pluralStringResource(R.plurals.sensor_processing, model.processing.frames, model.processing.frames)
         model.improvement.active != null && !working -> stringResource(R.string.improving_status)
