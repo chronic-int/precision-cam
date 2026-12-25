@@ -30,6 +30,7 @@ import com.precisioncam.core.camera.*
                 model.camera.thermalBlocked -> R.string.cooling_title
                 model.permission != CameraPermission.GRANTED -> R.string.permission_title
                 model.notice == CameraNotice.NO_CAMERA -> R.string.no_camera_title
+                model.reopening -> R.string.reopening_title
                 model.camera.preview == PreviewLifecycle.ERROR -> R.string.camera_error_title
                 else -> R.string.starting_title
             }), style = MaterialTheme.typography.titleLarge)
@@ -37,13 +38,14 @@ import com.precisioncam.core.camera.*
                 model.camera.thermalBlocked -> R.string.cooling_detail
                 model.permission != CameraPermission.GRANTED -> R.string.permission_detail
                 model.notice == CameraNotice.NO_CAMERA -> R.string.no_camera_detail
+                model.reopening -> R.string.reopening_detail
                 model.camera.preview == PreviewLifecycle.ERROR -> R.string.camera_error_detail
                 else -> R.string.starting_detail
             }), color = CamColors.Secondary)
             when {
                 model.permission == CameraPermission.SETTINGS_REQUIRED -> Button(onClick = settings) { Text(stringResource(R.string.open_settings)) }
                 model.permission == CameraPermission.DENIED -> Button(onClick = permission) { Text(stringResource(R.string.grant_camera)) }
-                model.camera.preview == PreviewLifecycle.ERROR && !model.camera.thermalBlocked -> Button(onClick = retry) { Text(stringResource(R.string.retry_camera)) }
+                model.camera.preview == PreviewLifecycle.ERROR && !model.reopening && !model.camera.thermalBlocked -> Button(onClick = retry) { Text(stringResource(R.string.retry_camera)) }
                 !model.camera.thermalBlocked -> CircularProgressIndicator(Modifier.size(28.dp), color = CamColors.Sage)
             }
         }

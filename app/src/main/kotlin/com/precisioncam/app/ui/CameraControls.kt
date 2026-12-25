@@ -16,6 +16,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -95,14 +98,17 @@ enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON,
     }
 }
 
-@Composable fun CaptureDeck(landscape: Boolean, interactive: Boolean, busy: Boolean, saving: Boolean,
-    hasMedia: Boolean, retained: Boolean, thumbnail: Bitmap?, cameras: Int, counting: Boolean, improving: Float?, queueing: Boolean,
+@Composable fun CaptureDeck(landscape: Boolean, interactive: Boolean, /** A photo needs less than the other controls do. */ shutterReady: Boolean, busy: Boolean, saving: Boolean,
+    hasMedia: Boolean, retained: Boolean, thumbnail: Bitmap?, cameras: Int, counting: Boolean, improving: Float?, queueing: Boolean, exposures: com.precisioncam.app.camera.Exposures?,
     shutter: () -> Unit, review: () -> Unit, switch: () -> Unit) {
     var turns by remember { mutableIntStateOf(0) }
     val angle by animateFloatAsState(turns * 180f, label = "Camera switch")
     val gallery: @Composable () -> Unit = {
         val galleryLabel = stringResource(if (hasMedia) R.string.review_photo else R.string.no_photos)
-        Box(Modifier.size(52.dp).clip(CircleShape).background(CamColors.Elevated)
+        // The newest photo arrives with a small jump, so that the eye sees that it is there.
+        val arrival = remember { Animatable(1f) }
+        LaunchedEffect(thumbnail) { if (thumbnail != null) { arrival.snapTo(0.78f); arrival.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 500f)) } }
+        Box(Modifier.size(52.dp).graphicsLayer { scaleX = arrival.value; scaleY = arrival.value }.clip(CircleShape).background(CamColors.Elevated)
             .border(1.dp, CamColors.HairlineStrong, CircleShape)
             .clickable(enabled = hasMedia, role = Role.Button, onClick = review)
             .semantics { contentDescription = galleryLabel; if (!hasMedia) disabled() }, contentAlignment = Alignment.Center) {
@@ -120,22 +126,25 @@ enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON,
     }
     if (landscape) Column(Modifier.width(104.dp).fillMaxHeight().background(CamColors.Base).padding(vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
-        swap(); Shutter(interactive || counting || queueing, busy && !queueing, counting, shutter); gallery()
+        swap(); Shutter(shutterReady || counting || queueing, busy && !queueing, counting, exposures, shutter); gallery()
     } else Column(Modifier.fillMaxWidth().background(CamColors.Base), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().height(96.dp).padding(horizontal = 28.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween) { gallery(); Shutter(interactive || counting || queueing, busy && !queueing, counting, shutter); swap() }
+            horizontalArrangement = Arrangement.SpaceBetween) { gallery(); Shutter(shutterReady || counting || queueing, busy && !queueing, counting, exposures, shutter); swap() }
     }
 }
 
-@Composable private fun Shutter(enabled: Boolean, busy: Boolean, counting: Boolean, capture: () -> Unit) {
+@Composable private fun Shutter(enabled: Boolean, busy: Boolean, counting: Boolean, exposures: com.precisioncam.app.camera.Exposures?, capture: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val coreScale by animateFloatAsState(if (pressed) 0.88f else 1f, spring(), label = "Shutter press")
+    // The ring fills with every photo of a burst: hold still until it is closed.
+    val filled by animateFloatAsState(exposures?.let { (it.done + 0.5f) / it.total } ?: 0f, tween(if (exposures == null) 0 else 260), label = "Burst")
     val label = stringResource(if (busy) R.string.capture_busy else if (counting) R.string.timer_cancel else R.string.take_photo)
     Box(Modifier.size(CamMetrics.Shutter).clip(CircleShape)
         .clickable(enabled = enabled, interactionSource = interaction, indication = null, role = Role.Button, onClick = capture)
         .semantics { contentDescription = label; if (!enabled) disabled() }, contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) { drawCircle(CamColors.Ink.copy(alpha = if (enabled) 1f else 0.4f), radius = size.minDimension / 2 - 2.dp.toPx(), style = Stroke(3.5.dp.toPx())) }
+        Canvas(Modifier.fillMaxSize()) { drawCircle(CamColors.Ink.copy(alpha = if (enabled) 1f else 0.4f), radius = size.minDimension / 2 - 2.dp.toPx(), style = Stroke(3.5.dp.toPx()))
+            if (filled > 0f) { val inset = 2.dp.toPx(); drawArc(CamColors.Gold, -90f, 360f * filled.coerceAtMost(1f), false, Offset(inset, inset), Size(size.width - 2 * inset, size.height - 2 * inset), style = Stroke(3.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)) } }
         if (counting) Box(Modifier.size(30.dp).background(CamColors.Ink, RoundedCornerShape(6.dp)))
         else Box(Modifier.size(62.dp).scale(coreScale).background(CamColors.Ink.copy(alpha = if (enabled) 1f else 0.35f), CircleShape))
         if (busy) CircularProgressIndicator(Modifier.size(42.dp), color = CamColors.Base, strokeWidth = 2.dp)

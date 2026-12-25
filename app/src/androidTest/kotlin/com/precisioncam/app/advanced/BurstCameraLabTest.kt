@@ -48,12 +48,24 @@ class BurstCameraLabTest {
         scenario.onActivity { assertTrue(camera(it).shoot()); assertFalse("One capture at a time", camera(it).shoot()) }
         val done = await(scenario, "Burst stored") { it.burst != null && idle(it) }
         val result = done.burst!!; val report = result.report
-        assertNotEquals("The viewfinder reopened with a fresh session", first, done.camera.generation)
+        assertEquals("The running viewfinder takes the photos", first, done.camera.generation)
+        assertNotNull("Time until the first photo", result.firstMillis); assertTrue(result.allMillis!! >= result.firstMillis!!)
+        android.util.Log.i("P110Performance", "Live burst: first photo after ${result.firstMillis} ms, all after ${result.allMillis} ms")
         assertEquals("Untouched and finished photo", 2, result.saved.size)
         for (uri in result.saved) assertEquals(result.size.width to result.size.height, size(uri))
         advancedLabLog(org.json.JSONObject().put("kind", "BURST").put("camera_ordinal", 0).put("status", if (report == null) "ORIGINAL_KEPT" else "FUSED")
             .put("width", result.size.width).put("height", result.size.height).put("frames", report?.frames ?: result.plannedFrames).put("threads", report?.threads ?: result.threads)
             .put("effective_hundredths", ((report?.effectiveFrames ?: 1.0) * 100).toInt()).put("noise_hundredths", ((report?.measuredNoise ?: 0.0) * 100).toInt()).put("processing_ms", (report?.millis ?: 0).toInt()))
+    }
+    /** Pressing again while the merged photo is still being made takes another photo at once instead of waiting for it. */
+    @Test fun aSecondMergedPhotoDoesNotWaitForTheFirst() = run(PhotoProfile.MAXIMUM_QUALITY) { scenario ->
+        val known = com.precisioncam.app.media.PhotoRepository(context).published().size; val first = state(scenario).camera.generation
+        scenario.onActivity { assertTrue(camera(it).shoot()) }
+        await(scenario, "Exposed") { !it.captureInFlight }
+        scenario.onActivity { assertTrue("Ready for the next one", camera(it).shoot()) }
+        val done = await(scenario, "Both stored") { it.burst != null && idle(it) }
+        assertEquals("No session was closed", first, done.camera.generation)
+        assertEquals("Two untouched and two finished photos", known + 4, com.precisioncam.app.media.PhotoRepository(context).published().size)
     }
     @Test fun adaptivePhotoIsImprovedAtFullSizeAndKeepsItsOriginal() = run(PhotoProfile.PRECISION_ADAPTIVE) { scenario ->
         scenario.onActivity { assertTrue(camera(it).shoot()) }

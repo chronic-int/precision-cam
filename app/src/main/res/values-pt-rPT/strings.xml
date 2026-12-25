@@ -12,13 +12,15 @@
     <string name="live_viewfinder">Pré-visualização da câmara em directo. Toque para focar ou medir, quando suportado.</string>
     <string name="unavailable_viewfinder">Pré-visualização indisponível</string>
     <string name="starting_title">A abrir a câmara</string>
-    <string name="starting_detail">A aguardar uma sessão configurada e uma pré-visualização visível.</string>
+    <string name="starting_detail">Só um momento.</string>
     <string name="permission_title">É necessário acesso à câmara</string>
     <string name="permission_detail">Permita o acesso à câmara para o visor, Fotografia e Vídeo. O vídeo não tem som, salvo se activar explicitamente o microfone nas definições de Vídeo. A localização não é solicitada.</string>
     <string name="grant_camera">Permitir câmara</string>
     <string name="open_settings">Abrir definições do Android</string>
     <string name="no_camera_title">Sem câmara acessível</string>
     <string name="no_camera_detail">O Android não disponibilizou uma câmara utilizável. Ligue uma câmara disponível ou tente novamente.</string>
+    <string name="reopening_title">A reabrir a câmara</string>
+    <string name="reopening_detail">Esteve ocupada ou parou por um momento. Demora alguns segundos.</string>
     <string name="camera_error_title">Câmara indisponível</string>
     <string name="camera_error_detail">Outra aplicação, uma definição de privacidade ou uma interrupção pode impedir o acesso. Feche outras aplicações de câmara e tente novamente.</string>
     <string name="retry_camera">Tentar novamente</string>

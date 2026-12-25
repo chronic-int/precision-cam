@@ -12,13 +12,15 @@
     <string name="live_viewfinder">Live camera preview. Tap to focus or meter when supported.</string>
     <string name="unavailable_viewfinder">Camera preview unavailable</string>
     <string name="starting_title">Opening camera</string>
-    <string name="starting_detail">Waiting for a configured session and a visible preview stream.</string>
+    <string name="starting_detail">One moment.</string>
     <string name="permission_title">Camera access required</string>
     <string name="permission_detail">Allow camera access for the viewfinder, Photo and Video. Video is silent unless you explicitly enable the microphone in Video settings. Location is not requested.</string>
     <string name="grant_camera">Allow camera</string>
     <string name="open_settings">Open Android settings</string>
     <string name="no_camera_title">No accessible camera</string>
     <string name="no_camera_detail">Android did not expose a usable camera. Reconnect an available camera or retry.</string>
+    <string name="reopening_title">Opening the camera again</string>
+    <string name="reopening_detail">It was in use or stopped for a moment. This takes a few seconds.</string>
     <string name="camera_error_title">Camera unavailable</string>
     <string name="camera_error_detail">Another app, privacy setting or camera interruption may prevent access. Close other camera apps and retry.</string>
     <string name="retry_camera">Retry camera</string>

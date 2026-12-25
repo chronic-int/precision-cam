@@ -16,5 +16,4 @@
     <string name="timer_cancel">Cancelar o temporizador</string>
     <string name="timer_missed_status">A fotografia com temporizador não foi tirada</string>
     <plurals name="timer_remaining"><item quantity="one">Falta %1$d segundo para a fotografia</item><item quantity="many">Faltam %1$d segundos para a fotografia</item><item quantity="other">Faltam %1$d segundos para a fotografia</item></plurals>
-    <plurals name="timer_active"><item quantity="one">Temporizador: %1$d segundo</item><item quantity="many">Temporizador: %1$d segundos</item><item quantity="other">Temporizador: %1$d segundos</item></plurals>
 </resources>

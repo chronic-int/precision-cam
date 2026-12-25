@@ -1,6 +1,6 @@
 # Precision Engine contract
 
-Version 0.6, 2026-12-25. Interfaces and qualification/admission policies exist. Two CPU engines,
+Version 0.7, 2026-12-25. Interfaces and qualification/admission policies exist. Two CPU engines,
 `BurstFusion` and `PhotoEnhancer`, now sit behind the main shutter (see "Shutter routes"); no native stage,
 qualified recipe or physical-device benchmark exists. One small person-outline model serves Portrait and finds the person whose light matters. The rest of this contract remains the
 target for a qualified public route.
@@ -167,6 +167,14 @@ If the phone could have zoomed by reading more sensor pixels, that gain is not u
 A burst releases the camera as soon as its frames are copied. Merging and finishing run in the background, one burst at a
 time; a photo taken meanwhile is an ordinary one. A press while a photo is being stored is remembered and taken next.
 
+Where the photos of a merged picture have the size of the ordinary JPEG, the running viewfinder session takes them: two requests are always under way,
+exposure and white balance are held, and no session is closed. It stops after 1.5 s (2.2 s for a larger picture) once three photos exist. The first photo is
+stored at once; it is removed after the finished one is stored unless originals are kept. Up to three such pictures may wait for processing. A camera that
+does not deliver the expected photos falls back to one photo and is not asked again in that process. Night, Macro, High resolution and merged zoom still
+use a session of their own. Speed on physical phones has not been measured.
+
+A camera that is lost or cannot be opened is opened again after 0.9, 2, 4 and 8 seconds, after a recording has been stored, and when another app releases it.
+
 `SensorCapture` needs the camera to itself, so the viewfinder shows its last frame and then reopens. Its JPEG
 goes from the camera buffer to a file and never through the heap.
 
@@ -203,6 +211,7 @@ is not registered as a qualified recipe. The Maximum shutter calls it directly.
 Unit tests use synthetic scenes with known truth and the emulator uses a virtual camera. Neither is evidence
 of photographic quality. The before/after comparison for Maximum is against one frame of the same burst, not against the
 manufacturer's finished JPEG; that second comparison is required before any claim to beat the phone's camera.
+- Every frame is also compared over a wider area, so that a moving hand of one colour is refused as a whole and shows no tiles. Where few frames agree, the first frame is calmed from its own surroundings instead.
 
 ## Light, texture and outline
 
@@ -210,12 +219,14 @@ manufacturer's finished JPEG; that second comparison is required before any clai
 - Clipped areas are not counted as light that can be brought back, and receive no colour correction.
 - The strong cleaning of almost lightless scenes needs a dark picture, not only dark, noisy parts. Outside such scenes a small share of the finest structure always stays.
 - In Portrait, thin things that touch the person before a calm background, such as glasses, stay with the person. If the network is unsure over much of the subject, the blur gets weaker or the photo is stored without it.
+- Before a busy background, a small patch of one colour that touches the outline and ends close to it, such as the hinge of a pair of glasses, stays with the person, unless the surroundings are full of such patches.
 - Where person and background have the same colour, such as a white shirt before a white window, colours count less and the network's outline more. The edge is refined at the photo's full size.
 - The ground at the feet stays sharp and blurs with distance. In the editor the blur can be set; its f-number describes the look and is not measured from a lens.
 
 ## The person's light
 
 - `ViewfinderWatch` reads the picture on the screen about three times a second at 256 x 256, needs no further camera stream, and finds a person with the same small network. A slow or warm phone looks less often; one that needs over four seconds three times in a row stops looking for people.
+- The more of the picture is already clipped, the lower the level the person is raised to: by up to 35% between 12% and 26% clipped. A photo is raised by at most 0.8 stops, a video by 2.
 - `LightGovernor` moves the phone's own exposure compensation until the head can be seen: at most +2 stops in video, +1.4 in photos and -1 down. It never acts against the photographer's own exposure, ISO, touched point or Pro settings, nor in Document, Panorama and RAW.
 - A photo that the engine finishes gets more shadow light if the face in it is dark. The editor's own settings are not touched.
 - A steadied or slowed recording is opened frame by frame: the head's brightness over the whole recording gives a gain of at most 3.3, smoothed over about a second, and `LightField` keeps bright windows as they are. Light that the camera never recorded cannot come back; very dark faces stay noisy.

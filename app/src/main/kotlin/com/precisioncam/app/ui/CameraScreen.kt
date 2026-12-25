@@ -117,6 +117,7 @@ import kotlin.math.roundToInt
                 if (model.sensor == null) CameraRecovery(model, requestPermission, settings, controller::retry)
             }) {
             model.sensor?.let { SensorOverlay(it, ready) }
+            ShutterBlink(model.captureInFlight)
             StageStatus(model, ready, Modifier.align(Alignment.TopCenter))
             if (ready && zoom != null && zoom.maxRatio > zoom.minRatio && !(landscape && zoomOpen))
                 ZoomPills(zoom, model.zoom, controlInput, { haptic(); controller.setZoom(it) }, { zoomOpen = !zoomOpen; evOpen = false }, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
@@ -157,18 +158,18 @@ import kotlin.math.roundToInt
             }
         }
         val deck: @Composable (Boolean) -> Unit = { vertical ->
-            if (model.camera.mode == CameraMode.VIDEO) VideoCaptureDeck(model, controller, owner, vertical, ready, { libraryOpen = true }, { videosOpen = true }) else CaptureDeck(vertical, interactive && model.zoomControl?.pending != true, model.camera.photo.busy || model.captureInFlight,
+            if (model.camera.mode == CameraMode.VIDEO) VideoCaptureDeck(model, controller, owner, vertical, ready, { libraryOpen = true }, { videosOpen = true }) else CaptureDeck(vertical, interactive && model.zoomControl?.pending != true, controlInput && desiredEv == null && (!model.controlsBusy || model.settling) && model.zoomControl?.pending != true, model.camera.photo.busy || model.captureInFlight,
                 model.camera.photo.saving == MediaSavingState.WRITING || model.ioBusy,
                 thumbnailUri != null || model.retained.isNotEmpty(), model.retained.isNotEmpty(), thumbnail, if (model.shownMode == CameraMode.MACRO) 1 else model.choices.size, model.countdown != null,
                 if (model.improvement.active != null) model.improvement.progress else if (model.processing != null) model.processing.progress else if (model.improvement.waiting > 0) 0f else null,
-                queueing = ready && model.sensor == null && !model.queued && (model.camera.photo.busy || model.ioBusy),
+                queueing = ready && model.sensor == null && !model.queued && (model.camera.photo.busy || model.ioBusy || model.captureInFlight), exposures = model.exposures,
                 shutter = { haptic(); controller.pressShutter() },
                 review = { if (model.retained.isNotEmpty()) retainedOpen = true else galleryOpen = true },
                 switch = { haptic(); controller.switchCamera() })
         }
         Column(Modifier.fillMaxSize()) {
             val capsule: @Composable () -> Unit = {
-                TopInstrumentCapsule(model, interactive, flash && !model.torchOn, { haptic(); controller.cycleFlash() }, { haptic(); controller.cycleResolution() }, { trayOpen = true; zoomOpen = false; evOpen = false })
+                TopInstrumentCapsule(model, interactive, flash && !model.torchOn, { haptic(); controller.cycleFlash() }, { haptic(); controller.setSelfTimer(SelfTimer.entries[(model.selfTimer.ordinal + 1) % SelfTimer.entries.size]) }, { haptic(); controller.cycleResolution() }, { trayOpen = true; zoomOpen = false; evOpen = false })
             }
             val modes: @Composable () -> Unit = { ModeCarousel(model, controller::selectMode) { modesOpen = true } }
             // A 128dp grip cannot expose three primary modes. Give navigation its
@@ -229,13 +230,14 @@ import kotlin.math.roundToInt
         !ready || model.sensor != null -> null
         model.finishing.active != null && !working && !model.camera.video.busy && model.processing == null && model.improvement.active == null -> finishingText(model.finishing.kind)
         model.camera.mode != CameraMode.PHOTO -> if (model.notice in setOf(CameraNotice.VIDEO_FINISHED, CameraNotice.VIDEO_UNFINISHED) && !model.camera.video.busy) cameraNotice(model) else null
+        model.exposures != null -> stringResource(R.string.sensor_hold)
         failed -> stringResource(R.string.capture_failed_status)
         model.processing != null && !working -> pluralStringResource(R.plurals.sensor_processing, model.processing.frames, model.processing.frames)
         model.improvement.active != null && !working -> stringResource(R.string.improving_status)
         model.notice != CameraNotice.READY || working -> cameraNotice(model)
         else -> null
     }
-    StatusPill(message, lasting || failed || working, lasting || failed, modifier)
+    StatusPill(message, lasting || failed || working || model.exposures != null, lasting || failed, modifier)
 }
 
 @Composable private fun TechnicalPanel(model: CameraUiState, responsiveness: PreviewResponsiveness?, dismiss: () -> Unit) {

@@ -16,5 +16,4 @@
     <string name="timer_cancel">Cancel self-timer</string>
     <string name="timer_missed_status">Self-timer photo was not taken</string>
     <plurals name="timer_remaining"><item quantity="one">%1$d second until the photo</item><item quantity="other">%1$d seconds until the photo</item></plurals>
-    <plurals name="timer_active"><item quantity="one">Self-timer: %1$d second</item><item quantity="other">Self-timer: %1$d seconds</item></plurals>
 </resources>

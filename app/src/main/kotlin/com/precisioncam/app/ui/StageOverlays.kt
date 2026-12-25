@@ -12,6 +12,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,6 +82,15 @@ internal fun zoomStops(range: ZoomCapability): List<Float> = buildList {
         Text(last, Modifier.padding(horizontal = 56.dp, vertical = 12.dp).background(CamColors.Void.copy(alpha = 0.62f), RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 7.dp)
             .semantics { liveRegion = LiveRegionMode.Polite }, color = if (warning) CamColors.Amber else CamColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
     }
+}
+
+/** The picture darkens for a moment when a photo is taken: the answer to the press, before anything is stored. */
+@Composable internal fun BoxScope.ShutterBlink(exposing: Boolean) {
+    val shade = remember { Animatable(0f) }
+    var last by remember { mutableLongStateOf(0L) }
+    // Waiting for the lens and exposing are two steps of one photo and get one answer.
+    LaunchedEffect(exposing) { val now = android.os.SystemClock.uptimeMillis(); if (exposing && now - last > 500) { last = now; shade.snapTo(0.75f); shade.animateTo(0f, tween(220)) } else shade.snapTo(0f) }
+    if (shade.value > 0f) Box(Modifier.matchParentSize().graphicsLayer { alpha = shade.value }.background(CamColors.Void, RoundedCornerShape(CamMetrics.StageRadius)))
 }
 
 /** Keeps the last view on screen while another session owns the camera, and says what is happening. */

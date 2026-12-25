@@ -353,14 +353,15 @@ class BurstFusion(private val threads: Int) : AutoCloseable {
         val lumaLow = IntArray(BINS) { (noise.lumaMean[it] * 2.5 * 36 + 9).toInt() }
         val lumaHigh = IntArray(BINS) { (noise.lumaMean[it] * 5 * 36 + 36).toInt() }
         val chromaLow = (noise.chromaMean * 2.5 * 36 + 9).toInt(); val chromaHigh = (noise.chromaMean * 5 * 36 + 36).toInt()
-        rows(h) { start, end ->
+        val wide = Wide((w + CELL - 1) / CELL, (h + CELL - 1) / CELL)
+        rows(wide.lines) { first, last -> val start = first * CELL; val end = min(last * CELL, h)
             // Column sums of three rows, kept per plane, make the 3x3 mean cheap.
             val rowsOf = Array(3) { IntArray(w * 3) }
             fun load(y: Int, into: IntArray) { val line = y.coerceIn(0, h - 1); for (x in 0 until w) { into[x] = difference.luma(x, line); into[w + x] = difference.u(x, line); into[2 * w + x] = difference.v(x, line) } }
             load(start - 1, rowsOf[0]); load(start, rowsOf[1])
             for (y in start until end) {
                 load(y + 1, rowsOf[2])
-                val (r0, r1, r2) = rowsOf
+                val (r0, r1, r2) = rowsOf; val cells = y / CELL * wide.columns
                 for (x in 0 until w) {
                     val l = if (x == 0) 0 else x - 1; val r = if (x == w - 1) x else x + 1
                     val bin = anchor.y.at(y * 2 * anchor.width + x * 2) * BINS / 256
@@ -368,12 +369,48 @@ class BurstFusion(private val threads: Int) : AutoCloseable {
                     val du = abs(r0[w + l] + r0[w + x] + r0[w + r] + r1[w + l] + r1[w + x] + r1[w + r] + r2[w + l] + r2[w + x] + r2[w + r])
                     val o = 2 * w
                     val dv = abs(r0[o + l] + r0[o + x] + r0[o + r] + r1[o + l] + r1[o + x] + r1[o + r] + r2[o + l] + r2[o + x] + r2[o + r])
-                    result[y * w + x] = min(ramp(dy, lumaLow[bin], lumaHigh[bin]), ramp(max(du, dv), chromaLow, chromaHigh)).toByte()
+                    val weight = min(ramp(dy, lumaLow[bin], lumaHigh[bin]), ramp(max(du, dv), chromaLow, chromaHigh)); result[y * w + x] = weight.toByte()
+                    val cell = cells + x / CELL; wide.light[cell] += r1[x]; wide.blue[cell] += r1[w + x]; wide.red[cell] += r1[o + x]; wide.kept[cell] += weight; wide.count[cell]++
                 }
                 val recycled = rowsOf[0]; rowsOf[0] = rowsOf[1]; rowsOf[1] = rowsOf[2]; rowsOf[2] = recycled
             }
         }
+        val trust = trust(wide, field, noise)
+        rows(h) { start, end -> for (y in start until end) {
+            val py = ((y + 0.5f) / CELL - 0.5f).coerceIn(0f, wide.lines - 1f); val y0 = py.toInt(); val top = y0 * wide.columns; val bottom = min(wide.lines - 1, y0 + 1) * wide.columns; val ty = py - y0
+            for (x in 0 until w) { val at = y * w + x; if (result[at].toInt() == 0) continue
+                val px = ((x + 0.5f) / CELL - 0.5f).coerceIn(0f, wide.columns - 1f); val x0 = px.toInt(); val x1 = min(wide.columns - 1, x0 + 1); val tx = px - x0
+                val part = (trust[top + x0] * (1 - tx) + trust[top + x1] * tx) * (1 - ty) + (trust[bottom + x0] * (1 - tx) + trust[bottom + x1] * tx) * ty
+                if (part < 1f) result[at] = (result[at] * part + 0.5f).toInt().toByte() }
+        } }
         return result
+    }
+    /** Sums of the differences over cells of [CELL] chroma samples. */
+    private class Wide(val columns: Int, val lines: Int) { val light = IntArray(columns * lines); val blue = IntArray(columns * lines); val red = IntArray(columns * lines); val kept = IntArray(columns * lines); val count = IntArray(columns * lines) }
+    /**
+     * How far a frame may be believed around each cell, 0..1. On blurred skin the wrong place differs by no more than the noise of a few pixels, and
+     * then the edges of the tiles show. Over a wider area noise cancels out and that difference remains, so it is judged again there. Where neighbouring
+     * tiles moved apart something moves by itself, and less is forgiven. The answer changes slowly, so that no border can be seen.
+     */
+    private fun trust(wide: Wide, field: Field, noise: Noise): FloatArray {
+        val columns = wide.columns; val lines = wide.lines; val size = columns * lines
+        val light = FloatArray(size); val tint = FloatArray(size); val kept = FloatArray(size); val moving = FloatArray(size)
+        val tiles = FloatArray(field.dx.size) { at -> val tx = at % field.columns; val ty = at / field.columns; var most = 0
+            for (j in max(0, ty - 1)..min(field.dx.size / field.columns - 1, ty + 1)) for (i in max(0, tx - 1)..min(field.columns - 1, tx + 1)) { val to = j * field.columns + i; most = max(most, max(abs(field.dx[to] - field.dx[at]), abs(field.dy[to] - field.dy[at]))) }
+            ((most - 1) / 3f).coerceIn(0f, 1f) }
+        // A lamp that flickers changes everything a little, which is not movement.
+        val drift = FloatArray(size) { wide.light[it] / 4f / max(1, wide.count[it]) }.also { it.sort() }[size / 2].coerceIn(-3f, 3f)
+        rows(lines) { start, end -> for (y in start until end) for (x in 0 until columns) { var l = 0; var b = 0; var r = 0; var k = 0; var n = 0
+            for (j in max(0, y - 1)..min(lines - 1, y + 1)) for (i in max(0, x - 1)..min(columns - 1, x + 1)) { val at = j * columns + i; l += wide.light[at]; b += wide.blue[at]; r += wide.red[at]; k += wide.kept[at]; n += wide.count[at] }
+            val at = y * columns + x; light[at] = abs(l / 4f / n - drift); tint[at] = max(abs(b), abs(r)) / 4f / n; kept[at] = k.toFloat() / n / ANCHOR_WEIGHT
+            moving[at] = tiles[min(y * CELL * 2 / field.tile * field.columns + min(x * CELL * 2 / field.tile, field.columns - 1), tiles.size - 1)] } }
+        fun spread(values: FloatArray, most: Double) = (FloatArray((size + 2) / 3) { values[it * 3] }.also { it.sort() }.let { it[it.size / 2] } / 0.6745).coerceIn(0.2, max(0.25, most))
+        val lightNoise = spread(light, noise.lumaMean.average() * 0.5); val tintNoise = spread(tint, noise.chromaMean * 0.5)
+        val answer = FloatArray(size) { at -> val strict = 1 - 0.65 * moving[at]
+            fun part(value: Float, sigma: Double) = ((sigma * 3.8 + 0.8 - value / strict) / (sigma * 1.8 + 0.5)).coerceIn(0.0, 1.0)
+            // Where most of the surroundings had to be refused, the rest agrees by chance.
+            (part(light[at], lightNoise) * part(tint[at], tintNoise) * ((kept[at] - 0.3) / 0.35).coerceIn(0.0, 1.0)).toFloat() }
+        return answer
     }
     private fun ramp(value: Int, low: Int, high: Int) = when { value <= low -> ANCHOR_WEIGHT; value >= high -> 0; else -> ANCHOR_WEIGHT * (high - value) / (high - low) }
 
@@ -381,6 +418,7 @@ class BurstFusion(private val threads: Int) : AutoCloseable {
     private fun merge(anchor: YuvFrame, others: List<YuvFrame>, fields: List<Field>, shifts: List<Shift>, weights: List<ByteArray>, noise: Noise, luma: ShortArray, output: YuvFrame) {
         val w = anchor.width; val h = anchor.height; val cw = w / 2
         val limit = IntArray(256) { (noise.pixel[it * BINS / 256] * sqrt(2.0) * 4 + 1.5).toInt() }
+        val enough = min(others.size + 1, 5) * ANCHOR_WEIGHT; val calm = IntArray(BINS) { (noise.pixel[it] * 2 + 1).toInt() }; val calmTint = (noise.chromaMean * 3 + 1).toInt()
         rows(h / 2) { start, end ->
             val sum = IntArray(w); val total = IntArray(w)
             val su = IntArray(cw); val sv = IntArray(cw); val st = IntArray(cw)
@@ -401,7 +439,8 @@ class BurstFusion(private val threads: Int) : AutoCloseable {
                             }
                         }
                     }
-                    for (x in 0 until w) luma[row + x] = ((sum[x] * 16 + total[x] / 2) / total[x]).toShort()
+                    for (x in 0 until w) { val merged = (sum[x] * 16 + total[x] / 2) / total[x]
+                        luma[row + x] = (if (total[x] >= enough) merged else quiet(anchor.y, w, h, x, y, merged, calm[anchor.y.at(row + x) * BINS / 256], (enough - total[x]).toFloat() / enough)).toShort() }
                 }
                 val row = cy * cw
                 for (x in 0 until cw) { su[x] = anchor.u.at(row + x) * 4 * ANCHOR_WEIGHT; sv[x] = anchor.v.at(row + x) * 4 * ANCHOR_WEIGHT; st[x] = ANCHOR_WEIGHT }
@@ -413,10 +452,25 @@ class BurstFusion(private val threads: Int) : AutoCloseable {
                     }
                 }
                 for (x in 0 until cw) {
-                    output.u[row + x] = ((su[x] + st[x] * 2) / (st[x] * 4)).toByte(); output.v[row + x] = ((sv[x] + st[x] * 2) / (st[x] * 4)).toByte()
+                    var u = (su[x] * 4 + st[x] / 2) / st[x]; var v = (sv[x] * 4 + st[x] / 2) / st[x]
+                    if (st[x] < enough) { val part = (enough - st[x]).toFloat() / enough; u = quiet(anchor.u, cw, h / 2, x, cy, u, calmTint, part); v = quiet(anchor.v, cw, h / 2, x, cy, v, calmTint, part) }
+                    output.u[row + x] = (u + 8 shr 4).coerceAtMost(255).toByte(); output.v[row + x] = (v + 8 shr 4).coerceAtMost(255).toByte()
                 }
             }
         }
+    }
+
+    /**
+     * Where something moved only the anchor speaks, and its grain would stand out beside parts that many frames made clean. There its own
+     * surroundings help instead, as far as they look the same. [merged] and the answer have four fractional bits; [part] says how much is missing.
+     */
+    private fun quiet(plane: ByteArray, w: Int, h: Int, x: Int, y: Int, merged: Int, tolerance: Int, part: Float): Int {
+        if (x < 4 || y < 4 || x >= w - 4 || y >= h - 4) return merged
+        val at = y * w + x; var middle = 0
+        for (j in -1..1) for (i in -1..1) middle += plane.at(at + j * w + i)
+        middle = (middle * 2 + 9) / 18; var sum = 0; var count = 0
+        for (j in -4..4 step 2) for (i in -4..4 step 2) { val value = plane.at(at + j * w + i); if (abs(value - middle) <= tolerance) { sum += value; count++ } }
+        return if (count < 4) merged else (merged + (sum * 16f / count - merged) * part).toInt()
     }
 
     /** Opens shadows of dark pictures and restores edge contrast, both bounded by the noise that is left. */
@@ -546,7 +600,7 @@ class BurstFusion(private val threads: Int) : AutoCloseable {
         private val tolerance = FloatArray(16) { ((noise.pixel[it] * 2.5 + 1.5) * 16).toFloat() }
         private fun cubic(t: Float) = floatArrayOf(((-0.5f * t + 1f) * t - 0.5f) * t, (1.5f * t - 2.5f) * t * t + 1f, ((-1.5f * t + 2f) * t + 0.5f) * t, (0.5f * t - 0.5f) * t * t)
         private val columnAt = IntArray(width); private val columnPart = Array(width) { x -> val p = (x + 0.5f) * sx - 0.5f + area.left; val i = kotlin.math.floor(p).toInt(); columnAt[x] = i; cubic(p - i) }
-        private class Work(width: Int, source: Int) { val base = FloatArray(width); val sum = FloatArray(width); val total = FloatArray(width); val slack = FloatArray(width); val lines = FloatArray(source) }
+        private class Work(width: Int, source: Int) { val base = FloatArray(width); val sum = FloatArray(width); val total = FloatArray(width); val slack = FloatArray(width); val told = FloatArray(width); val lines = FloatArray(source) }
 
         override fun read(top: Int, rows: Int, luma: FloatArray, blue: FloatArray, red: FloatArray, parallel: (Int, (Int, Int) -> Unit) -> Unit) = parallel((rows + 1) / 2) { start, end ->
             val work = Work(width, anchor.width)
@@ -562,13 +616,13 @@ class BurstFusion(private val threads: Int) : AutoCloseable {
             return result
         }
         private fun light(y: Int, work: Work, into: FloatArray, to: Int) {
-            val w = anchor.width; val h = anchor.height; val ow = width; val base = work.base; val sum = work.sum; val total = work.total; val slack = work.slack; val lines = work.lines
+            val w = anchor.width; val h = anchor.height; val ow = width; val base = work.base; val sum = work.sum; val total = work.total; val slack = work.slack; val told = work.told; val lines = work.lines
             val py = (y + 0.5f) * sy - 0.5f + area.top; val iy = kotlin.math.floor(py).toInt(); val cy = cubic(py - iy)
             val from = (area.left - 3).coerceAtLeast(0); val until = (area.left + area.width + 3).coerceAtMost(w)
             for (x in from until until) { var v = 0f; for (k in 0..3) v += cy[k] * merged[(iy - 1 + k).coerceIn(0, h - 1) * w + x]; lines[x] = v }
             for (x in 0 until ow) { val i = columnAt[x]; val c = columnPart[x]
                 val a = lines[(i - 1).coerceIn(0, w - 1)]; val b = lines[i.coerceIn(0, w - 1)]; val d = lines[(i + 1).coerceIn(0, w - 1)]; val e = lines[(i + 2).coerceIn(0, w - 1)]
-                val value = c[0] * a + c[1] * b + c[2] * d + c[3] * e; base[x] = value; sum[x] = value * BASE_WEIGHT; total[x] = BASE_WEIGHT
+                val value = c[0] * a + c[1] * b + c[2] * d + c[3] * e; base[x] = value; sum[x] = value * BASE_WEIGHT; total[x] = BASE_WEIGHT; told[x] = 0f
                 val top = merged[iy.coerceIn(0, h - 1) * w + i.coerceIn(0, w - 1)]; val below = merged[(iy + 1).coerceIn(0, h - 1) * w + i.coerceIn(0, w - 1)]
                 // Near an edge a sample between two pixels may differ from both, up to the size of the step.
                 slack[x] = tolerance[(value / 256).toInt().coerceIn(0, 15)] + 0.8f * (abs(b - d) + abs(top - below)) }
@@ -579,13 +633,16 @@ class BurstFusion(private val threads: Int) : AutoCloseable {
                     val px = (x + 0.5f) * sx - 0.5f + area.left; val ax = px.toInt().coerceIn(0, w - 1)
                     var qx = px; var qy = py; var trust = 1f
                     if (field != null) { trust = map!![mapRow + ax / 2] * (1f / ANCHOR_WEIGHT); if (trust == 0f) continue
-                        val at = tileRow + ax / TILE; qx += field.dx[at] + shift!!.x[at]; qy += field.dy[at] + shift.y[at] }
+                        val at = tileRow + ax / TILE; qx += field.dx[at] + shift!!.x[at]; qy += field.dy[at] + shift.y[at]; told[x] += trust }
                     val ix = (qx + 0.5f).toInt(); val jy = (qy + 0.5f).toInt(); if (qx < 0 || qy < 0 || ix >= w || jy >= h) continue
                     val value = data.at(jy * w + ix) * 16f; if (abs(value - base[x]) > slack[x]) continue
                     val weight = trust * near[(abs(ix - qx) * 64).toInt()] * near[(abs(jy - qy) * 64).toInt()]
                     sum[x] += value * weight; total[x] += weight
                 }
             }
+            // Few frames agreed here: the anchor's single samples would bring back the grain that the merged picture no longer has.
+            val enough = min(others.size, 4)
+            for (x in 0 until ow) if (told[x] < enough) { val more = (enough - told[x]) * 0.5f; sum[x] += base[x] * more; total[x] += more }
             for (x in 0 until ow) into[to + x] = (sum[x] / total[x]).coerceIn(0f, MAX_LUMA.toFloat()) * 0.0625f
         }
         private fun tint(y: Int, blue: FloatArray, red: FloatArray, to: Int) { val cw = anchor.width / 2; val ch = anchor.height / 2
@@ -600,6 +657,7 @@ class BurstFusion(private val threads: Int) : AutoCloseable {
         /** How much the enlarged fusion result counts against one perfectly placed sample. */
         const val BASE_WEIGHT = 0.4f
         const val TILE = 32
+        /** Side of the cells, in chroma samples, on which agreement over a wider area is judged. */ const val CELL = 4
         const val BINS = 16
         const val ANCHOR_WEIGHT = 16
         const val MAX_LUMA = 255 * 16

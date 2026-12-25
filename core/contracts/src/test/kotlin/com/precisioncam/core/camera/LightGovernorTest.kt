@@ -28,6 +28,18 @@ class LightGovernorTest {
             assertTrue("Step $step, face $base changes at $changes", changes.size <= 1)
         }
     }
+    /** A window behind a person: every step that helps the face also burns more of the wall and the shirt. */
+    private fun beforeAWindow(reach: LightGovernor.Reach, base: Double): Triple<Double, Int, Double> {
+        val governor = LightGovernor(); val phone = Phone(); var now = 0L; var late = 0; var level = 0; var burnt = 0.0
+        repeat(60) { i -> now += 330; level = phone.level(base, governor.index * reach.step); burnt = 0.10 + 0.16 * phone.shown.coerceAtLeast(0.0); if (governor.next(seen(level, burnt), reach, now) && i > 30) late++ }
+        assertTrue("Still swinging: $late", late <= 1); return Triple(governor.index * reach.step, level, burnt)
+    }
+    @Test fun aFaceIsOpenedOnlyAsFarAsThePictureBearsIt() {
+        val photo = LightGovernor.Reach(-12, 12, 1 / 6.0, LightGovernor.PHOTO, LightGovernor.PHOTO_TARGET)
+        val (stops, _, burnt) = beforeAWindow(photo, 40.0); assertTrue("$stops stops, $burnt burnt", stops in 0.3..0.81 && burnt < 0.24)
+        val (more, level, _) = beforeAWindow(reach, 40.0); assertTrue("A video cannot be opened as far afterwards: $more, face $level", more >= stops && level >= 50)
+        val calm = LightGovernor(); var now = 0L; repeat(10) { now += 500; assertFalse("A face that is bright enough stays as it is", calm.next(seen(62, 0.24), photo, now)) }
+    }
     @Test fun nothingLeavesTheAllowedRange() {
         val governor = LightGovernor(); val random = Random(4); var now = 0L; val narrow = LightGovernor.Reach(-2, 2, 0.5, 1.4)
         repeat(4_000) { now += 330; governor.next(SceneReading(if (random.nextBoolean()) random.nextInt(256) else null, random.nextInt(256), random.nextInt(256), random.nextDouble(), random.nextDouble(), 1.0), narrow, now); assertTrue(governor.index in -2..2) }
