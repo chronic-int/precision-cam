@@ -1,6 +1,7 @@
 package com.precisioncam.app.camera
 
 import android.graphics.Bitmap
+import android.os.Build
 import android.os.Handler
 import android.os.Process
 import android.os.SystemClock
@@ -10,6 +11,9 @@ import androidx.camera.view.PreviewView
 import androidx.core.graphics.createBitmap
 import com.precisioncam.core.camera.SceneMeter
 import com.precisioncam.core.camera.SceneReading
+import com.precisioncam.core.camera.SceneSpeed
+import com.precisioncam.core.camera.SpeedMeter
+import com.precisioncam.core.camera.ViewfinderBalance
 import com.precisioncam.core.processing.PersonFinder
 import com.precisioncam.core.processing.PersonMap
 import com.precisioncam.core.processing.Reduced
@@ -21,11 +25,17 @@ import kotlin.math.max
  * picture that is on the screen anyway, so the camera needs no further stream, which many phones could not give while they record.
  * A slow phone is asked less often. Runs on the main thread except for the judging.
  */
-internal class ViewfinderWatch(private val handler: Handler, private val view: () -> PreviewView?, private val wanted: () -> Boolean, private val gentle: () -> Boolean, private val seen: (SceneReading, FloatArray?) -> Unit) {
+internal class ViewfinderWatch(private val handler: Handler, private val view: () -> PreviewView?, private val wanted: () -> Boolean, private val gentle: () -> Boolean,
+    /** Whether speed matters now, and whether the screen should show the light of the finished photo. */ private val quick: () -> Boolean, private val evened: () -> Boolean,
+    private val moved: (SceneSpeed?, Int) -> Unit, private val seen: (SceneReading, FloatArray?) -> Unit) {
     private val worker = Executors.newSingleThreadExecutor { task -> Thread({
         // Below the camera and the screen, but not in the background group, which some phones leave almost without processor time.
         Process.setThreadPriority(QUIET); task.run() }, "viewfinder-watch") }
     private var bitmap: Bitmap? = null
+    private var second: Bitmap? = null
+    private val balance = ViewfinderBalance()
+    private val light = if (Build.VERSION.SDK_INT >= 33) runCatching { ViewfinderLight() }.getOrNull() else null /* Only a nicer viewfinder: a phone whose graphics refuse it goes without. */
+    /** What the light is shown on now. */ private var lit: TextureView? = null
     private var running = false
     private var busy = false
     private var version = 0
@@ -41,12 +51,14 @@ internal class ViewfinderWatch(private val handler: Handler, private val view: (
     private fun next() { handler.postDelayed(tick, max(EVERY_MILLIS, (copyMillis * 25).toLong())) }
 
     fun start() { if (running) return; running = true; version++; val now = version; worker.execute { if (now == version) { meter.reset(); person = null; lookedAt = 0 } }; next() }
-    fun stop() { running = false; version++; handler.removeCallbacks(tick) }
+    fun stop() { running = false; version++; handler.removeCallbacks(tick); plain() }
+    private fun plain() { if (Build.VERSION.SDK_INT >= 31) lit?.setRenderEffect(null); lit = null; balance.reset() }
     fun close() { stop(); worker.shutdown() }
 
     private fun look() {
         if (busy || !wanted()) return
         val shown = view() ?: return; val texture = (0 until shown.childCount).map(shown::getChildAt).filterIsInstance<TextureView>().firstOrNull()?.takeIf { it.isAvailable && it.width > 0 && it.height > 0 } ?: return
+        if (lit != null && (lit !== texture || !evened())) plain()
         val picture = bitmap ?: createBitmap(SIDE, SIDE).also { bitmap = it }
         val began = SystemClock.elapsedRealtimeNanos()
         runCatching { texture.getBitmap(picture) }.onFailure { return }
@@ -54,11 +66,30 @@ internal class ViewfinderWatch(private val handler: Handler, private val view: (
         // The texture stands upright for the phone's natural position, squeezed into the shape of the stream.
         val turn = when (shown.display?.rotation) { Surface.ROTATION_90 -> 270; Surface.ROTATION_180 -> 180; Surface.ROTATION_270 -> 90; else -> 0 }
         val stream = max(texture.width, texture.height).toDouble() / minOf(texture.width, texture.height); val now = version; busy = true
+        if (!quick()) { judged(picture, null, 0.0, turn, stream, texture, now); return }
+        // Speed shows in a second picture shortly afterwards. The surface knows when the camera really took each.
+        val first = texture.surfaceTexture?.timestamp ?: 0
+        handler.postDelayed({
+            val later = second ?: createBitmap(SIDE, SIDE).also { second = it }
+            val taken = running && now == version && texture.isAvailable && runCatching { texture.getBitmap(later) }.isSuccess
+            judged(picture, later.takeIf { taken }, ((texture.surfaceTexture?.timestamp ?: 0) - first) / 1e9, turn, stream, texture, now)
+        }, APART_MILLIS)
+    }
+    private fun judged(picture: Bitmap, later: Bitmap?, seconds: Double, turn: Int, stream: Double, texture: TextureView, now: Int) {
+        val even = light != null && turn == 0 && evened()
         worker.execute {
+            // Speed comes first and is told at once, because a runner does not wait for a face to be looked for.
+            if (later != null) { val a = halved(picture); val speed = runCatching { SpeedMeter.read(a, halved(later), seconds) }.getOrNull(); val level = a.sortedArray()[a.size / 2]; handler.post { if (running && now == version) moved(speed, level) } }
+            if (even) { val gains = runCatching { val pixels = IntArray(SIDE * SIDE); picture.getPixels(pixels, 0, SIDE, 0, 0, SIDE, SIDE); balance.next(pixels, SIDE) }.getOrNull()
+                handler.post { if (Build.VERSION.SDK_INT >= 33 && running && now == version && gains != null && evened() && texture.isAvailable) runCatching { light?.show(texture, gains); lit = texture } } }
             val result = runCatching { judge(picture, turn, if (turn % 180 == 0) stream else 1 / stream) }.getOrNull()
             handler.post { busy = false; if (running && now == version && result != null) seen(result.first, result.second) }
         }
     }
+    /** Brightness at half the size, four pixels at a time. */
+    private fun halved(picture: Bitmap): IntArray { val pixels = IntArray(SIDE * SIDE); picture.getPixels(pixels, 0, SIDE, 0, 0, SIDE, SIDE); val half = SpeedMeter.SIDE
+        fun light(at: Int): Int { val p = pixels[at]; return (p shr 16 and 255) * 77 + (p shr 8 and 255) * 150 + (p and 255) * 29 }
+        return IntArray(half * half) { val at = it / half * 2 * SIDE + it % half * 2; (light(at) + light(at + 1) + light(at + SIDE) + light(at + SIDE + 1)) shr 10 } }
     private fun judge(picture: Bitmap, turn: Int, ratio: Double): Pair<SceneReading, FloatArray?> {
         val pixels = IntArray(SIDE * SIDE); picture.getPixels(pixels, 0, SIDE, 0, 0, SIDE, SIDE); val small = Reduced(SIDE, SIDE, pixels)
         val first = meter.read(pixels, null); val now = SystemClock.elapsedRealtime()
@@ -79,5 +110,5 @@ internal class ViewfinderWatch(private val handler: Handler, private val view: (
         if (n == 0) return null; val u = (x.toFloat() / n + 0.5f) / person.side; val v = (y.toFloat() / n + 0.5f) / person.side
         return when (turn) { 90 -> floatArrayOf(v, 1 - u); 180 -> floatArrayOf(1 - u, 1 - v); 270 -> floatArrayOf(1 - v, u); else -> floatArrayOf(u, v) }
     }
-    private companion object { const val SIDE = 256; const val EVERY_MILLIS = 330L; const val QUIET = 5 }
+    private companion object { const val SIDE = 256; const val EVERY_MILLIS = 330L; const val APART_MILLIS = 45L; const val QUIET = 5 }
 }

@@ -42,7 +42,7 @@ class JpegStripWriter(private val output: OutputStream, private val width: Int, 
         for (left in 0 until width step 16) {
             for (part in 0 until 4) {
                 val x0 = left + (part and 1) * 8; val y0 = top + (part shr 1) * 8
-                for (j in 0 until 8) { val row = offset + min(y0 + j, rows - 1) * width; for (i in 0 until 8) block[j * 8 + i] = y[row + min(x0 + i, width - 1)] - 128 }
+                for (j in 0 until 8) { val row = offset + min(y0 + j, rows - 1) * width; if (x0 + 8 <= width) for (i in 0 until 8) block[j * 8 + i] = y[row + x0 + i] - 128 else for (i in 0 until 8) block[j * 8 + i] = y[row + min(x0 + i, width - 1)] - 128 }
                 previous[0] = encode(block, scratch, lumaDivisors, previous[0], bits, DC_LUMA, AC_LUMA)
             }
             for (plane in 1..2) {
@@ -70,7 +70,7 @@ class JpegStripWriter(private val output: OutputStream, private val width: Int, 
             if (value == 0) { run++; continue }
             while (run > 15) { bits.put(ac.code[0xf0], ac.length[0xf0]); run -= 16 }
             val length = magnitude(value); val symbol = run shl 4 or length
-            bits.put(ac.code[symbol], ac.length[symbol]); bits.put(if (value < 0) value + (1 shl length) - 1 else value, length); run = 0
+            bits.put(ac.code[symbol] shl length or (if (value < 0) value + (1 shl length) - 1 else value), ac.length[symbol] + length); run = 0
         }
         if (run > 0) bits.put(ac.code[0], ac.length[0])
         return scratch[0]
@@ -97,13 +97,19 @@ class JpegStripWriter(private val output: OutputStream, private val width: Int, 
         private var data = ByteArray(maxOf(256, capacity)); private var size = 0; private var buffer = 0L; private var count = 0
         fun put(value: Int, length: Int) {
             buffer = buffer shl length or (value.toLong() and ((1L shl length) - 1)); count += length
-            while (count >= 8) { count -= 8; push((buffer shr count).toInt() and 255) }
+            if (count >= 32) four()
+        }
+        /** Four bytes at once. Only a byte of 255 needs a zero after it, and most groups hold none. */
+        private fun four() {
+            count -= 32; val v = (buffer ushr count).toInt(); if (size + 8 > data.size) data = data.copyOf(data.size * 2); val d = data; val turned = v.inv()
+            if ((turned - 0x01010101) and v and 0x80808080.toInt() != 0) { push(v ushr 24); push(v ushr 16 and 255); push(v ushr 8 and 255); push(v and 255) }
+            else { d[size] = (v ushr 24).toByte(); d[size + 1] = (v ushr 16).toByte(); d[size + 2] = (v ushr 8).toByte(); d[size + 3] = v.toByte(); size += 4 }
         }
         private fun push(value: Int) {
             if (size + 2 > data.size) data = data.copyOf(data.size * 2)
             data[size++] = value.toByte(); if (value == 255) data[size++] = 0
         }
-        fun finish(): ByteArray { if (count > 0) put((1 shl (8 - count)) - 1, 8 - count); return data.copyOf(size) }
+        fun finish(): ByteArray { while (count >= 8) { count -= 8; push((buffer ushr count).toInt() and 255) }; if (count > 0) put((1 shl (8 - count)) - 1, 8 - count); while (count >= 8) { count -= 8; push((buffer ushr count).toInt() and 255) }; return data.copyOf(size) }
     }
     private class Codes(val counts: IntArray, val symbols: IntArray) {
         val code = IntArray(256); val length = IntArray(256)

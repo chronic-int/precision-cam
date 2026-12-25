@@ -30,9 +30,9 @@
     <string name="video_steady_choice_off">Off</string>
     <string name="video_steady_choice_normal">Normal</string>
     <string name="video_steady_choice_strong">Strong</string>
-    <string name="video_steady_own">This phone does not steady video for apps, so Precision Cam does it after recording. It gives up to 9% of each edge and takes some time in the background.</string>
-    <string name="video_steady_strong">Precision Cam steadies the video after recording, as strongly as it can. It gives up to 15% of each edge and takes some time in the background.</string>
-    <string name="video_finishing_steady">Steadying the video…</string>
+    <string name="video_steady_own">This phone does not steady video for apps, so Precision Cam does it after recording and keeps light and colour even. It gives up to 11% of each edge and takes some time in the background.</string>
+    <string name="video_steady_strong">Precision Cam steadies the video after recording, as strongly as it can, and keeps light and colour even. It gives up to 18% of each edge and takes some time in the background.</string>
+    <string name="video_finishing_steady">Improving the video…</string>
     <string name="video_finishing_lapse">Making the time-lapse…</string>
     <string name="video_finishing_slow">Making the slow motion…</string>
     <string name="video_finishing_panorama">Joining the panorama…</string>
@@ -42,10 +42,10 @@
     <string name="video_library_empty">No videos yet.</string>
     <string name="video_library_note">Only videos of this app that are still in the gallery.</string>
     <string name="video_kind_recording">Recording</string>
-    <string name="video_kind_steady">Stabilized</string>
+    <string name="video_kind_steady">Improved</string>
     <string name="video_kind_lapse">Time-lapse</string>
     <string name="video_kind_slow">Slow motion</string>
-    <string name="video_make_steady">Stabilize</string>
+    <string name="video_make_steady">Improve</string>
     <string name="video_progress">%1$d%% done</string>
     <string name="video_waiting">Waiting</string>
     <string name="gallery_tag_macro">Macro</string>

@@ -16,7 +16,8 @@ class VideoStreamPolicyTest {
         assertNull("No fixed rate: the phone keeps its own", select(advertised = setOf(RateRange(15, 30))).rate)
         assertEquals(RateRange(30, 30), select(FrameRate.SMOOTH, setOf(RateRange(30, 30))).rate)
         assertEquals("A warm phone does not get the heavier rate", RateRange(30, 30), select(FrameRate.SMOOTH, thermal = ThermalState.MODERATE).rate)
-        assertEquals(listOf(FrameRate.STEADY), VideoStreamPolicy.rates(setOf(RateRange(30, 60)), ThermalState.NOMINAL))
+        assertEquals(listOf(FrameRate.STEADY), VideoStreamPolicy.rates(setOf(RateRange(15, 30)), ThermalState.NOMINAL))
+        assertEquals("60 while there is light for it", RateRange(30, 60), select(FrameRate.SMOOTH, setOf(RateRange(15, 60), RateRange(30, 60), RateRange(30, 30))).rate)
     }
     @Test fun aRefusedSessionOpensWithoutExtras() = assertEquals(VideoStream(null, Steadiness.NONE, 20_000_000), select(FrameRate.SMOOTH, viewfinder = true, plain = true))
     @Test fun dataRateGrowsWithThePictureButLessThanProportionally() {

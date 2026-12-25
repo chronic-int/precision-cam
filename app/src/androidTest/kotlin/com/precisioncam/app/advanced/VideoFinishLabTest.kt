@@ -38,7 +38,7 @@ class VideoFinishLabTest {
             sum += (grain(gx, gy, k) * (1 - fx) + grain(gx + 1, gy, k) * fx) * (1 - fy) + (grain(gx, gy + 1, k) * (1 - fx) + grain(gx + 1, gy + 1, k) * fx) * fy }
             scene[y * span + x] = (20 + sum / 3 * 0.85f).toInt().toByte() }
     }
-    private fun film(frames: Int, light: Float = 1f, place: (Int) -> Pair<Int, Int>): File {
+    private fun film(frames: Int, light: Float = 1f, pump: (Int) -> Float = { 1f }, place: (Int) -> Pair<Int, Int>): File {
         val file = File.createTempFile("film", ".mp4", context.cacheDir); val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC); val muxer = MediaMuxer(file.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         try {
             codec.configure(MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply { setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
@@ -47,9 +47,9 @@ class VideoFinishLabTest {
             while (true) { check(SystemClock.elapsedRealtime() < end) { "Encoder stands still" }
                 if (fed <= frames) { val slot = codec.dequeueInputBuffer(1_000); if (slot >= 0) {
                     if (fed == frames) codec.queueInputBuffer(slot, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                    else { val (left, top) = place(fed); val image = checkNotNull(codec.getInputImage(slot))
+                    else { val (left, top) = place(fed); val own = pump(fed); val image = checkNotNull(codec.getInputImage(slot))
                         for ((k, plane) in image.planes.withIndex()) { val w = if (k == 0) width else width / 2; val h = if (k == 0) height else height / 2
-                            for (y in 0 until h) for (x in 0 until w) plane.buffer.put(y * plane.rowStride + x * plane.pixelStride, if (k == 0) (16 + (scene[(y + top) * span + x + left].toInt() and 255) * light).toInt().coerceAtMost(255).toByte() else 128.toByte()) }
+                            for (y in 0 until h) for (x in 0 until w) plane.buffer.put(y * plane.rowStride + x * plane.pixelStride, if (k == 0) (16 + (scene[(y + top) * span + x + left].toInt() and 255) * light * own).toInt().coerceAtMost(255).toByte() else 128.toByte()) }
                         codec.queueInputBuffer(slot, 0, width * height * 3 / 2, fed * 33_333L, 0) }
                     fed++ } }
                 val ready = codec.dequeueOutputBuffer(info, 1_000)
@@ -61,6 +61,9 @@ class VideoFinishLabTest {
         } finally { codec.release(); muxer.release() }
         return file
     }
+    /** The middle brightness of every single frame. */
+    private fun VideoFinisher.levels(file: File): List<Double> { val facts = recorded(file.toUri()); return VideoGl(null).use { gl -> val greys = VideoFinisher.Greys(gl, facts.width, facts.height)
+        FrameReader(context, file.toUri(), gl.input, false).use { reader -> buildList { while (reader.next() != null) { gl.receive(); val grey = greys.take(); add(grey.data.sumOf { it.toInt() and 255 } / grey.data.size.toDouble()) } } } } }
     private fun VideoFinisher.moves(file: File) = watch(file.toUri(), recorded(file.toUri()), false, {}, { false })
     /** How much the speed changes from frame to frame: what the eye sees as shaking. */
     private fun shaking(motions: List<FrameMotion>): Double = motions.drop(1).zipWithNext { a, b -> hypot(b.x - a.x, b.y - a.y) }.let { changes -> sqrt(changes.sumOf { it * it } / changes.size) }
@@ -79,15 +82,24 @@ class VideoFinishLabTest {
     /** Nobody is in this film, so it only shows that the light follows the recording through the phone's own graphics. */
     @Test fun aDarkFilmIsOpenedAndABrightOneIsLeftAlone() {
         val finisher = VideoFinisher(context); val result = File.createTempFile("light", ".mp4", context.cacheDir)
-        /** The middle brightness of every single frame. */
-        fun levels(file: File): List<Double> { val facts = finisher.recorded(file.toUri()); return VideoGl(null).use { gl -> val greys = VideoFinisher.Greys(gl, facts.width, facts.height)
-            FrameReader(context, file.toUri(), gl.input, false).use { reader -> buildList { while (reader.next() != null) { gl.receive(); val grey = greys.take(); add(grey.data.sumOf { it.toInt() and 255 } / grey.data.size.toDouble()) } } } } }
         try { for ((light, wanted) in listOf(0.22f to 1.12..1.6, 1f to 0.94..1.09)) {
             val source = film(40, light) { 200 + it * 2 to 45 }
-            try { finisher.finish(source.toUri(), VideoFinish.STEADY, SteadyChoice.NORMAL, result, {}, { false }); val before = levels(source); val after = levels(result); assertEquals(before.size, after.size); val gains = before.zip(after) { a, b -> b / a }
+            try { finisher.finish(source.toUri(), VideoFinish.STEADY, SteadyChoice.NORMAL, result, {}, { false }); val before = finisher.levels(source); val after = finisher.levels(result); assertEquals(before.size, after.size); val gains = before.zip(after) { a, b -> b / a }
                 advancedLabLog(org.json.JSONObject().put("kind", "VIDEO").put("camera_ordinal", 0).put("status", "FINISHED").put("frames", after.size).put("light_least_millionths", (gains.min() * 1e6).toInt()).put("light_most_millionths", (gains.max() * 1e6).toInt()))
                 assertTrue("Light $light became ${gains.min()} to ${gains.max()} times as bright", gains.all { it in wanted }) } finally { source.delete() } }
         } finally { result.delete() }
+    }
+    /** The camera suddenly takes more light in the middle of a pan. Afterwards that takes its time, and thirty frames a second have become sixty. */
+    @Test fun aPumpingFilmBecomesEvenAndSmooth() {
+        val source = film(80, 0.7f, { if (it < 40) 1f else if (it < 46) 1 + (it - 39) * 0.08f else 1.48f }) { 200 + it * 2 to 45 }; val result = File.createTempFile("even", ".mp4", context.cacheDir)
+        try {
+            val finisher = VideoFinisher(context); val before = finisher.levels(source); finisher.finish(source.toUri(), VideoFinish.STEADY, SteadyChoice.NORMAL, result, {}, { false }, smooth = true); val after = finisher.levels(result)
+            // Over a tenth of a second, which is three frames before and six afterwards.
+            fun quickest(of: List<Double>, step: Int) = of.indices.drop(step).maxOf { kotlin.math.abs(kotlin.math.ln(of[it] / of[it - step])) }
+            val was = quickest(before, 3); val now = quickest(after, 6)
+            advancedLabLog(org.json.JSONObject().put("kind", "VIDEO").put("camera_ordinal", 0).put("status", "FINISHED").put("frames", after.size).put("light_least_millionths", (now * 1e6).toInt()).put("light_most_millionths", (was * 1e6).toInt()))
+            assertEquals(159, after.size); assertTrue("Light jumped by $was, afterwards by $now", now < was * 0.5); assertEquals(finisher.recorded(source.toUri()).durationMillis.toDouble(), finisher.recorded(result.toUri()).durationMillis.toDouble(), 60.0)
+        } finally { source.delete(); result.delete() }
     }
     @Test fun timeLapseAndSlowMotionChangeTheLengthOnly() {
         val source = film(60) { 200 + it * 3 to 45 }; val result = File.createTempFile("speed", ".mp4", context.cacheDir)

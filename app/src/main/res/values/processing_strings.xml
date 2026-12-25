@@ -34,7 +34,6 @@
     <string name="gallery_improve">Improve</string>
     <string name="gallery_improve_retry">Try to improve again</string>
     <string name="gallery_improving">Improving… %1$d%%</string>
-    <string name="gallery_improved">Already improved</string>
     <string name="gallery_waiting">Waiting…</string>
     <string name="gallery_tag_improved">Improved photo</string>
     <string name="gallery_tag_burst">Maximum photo</string>

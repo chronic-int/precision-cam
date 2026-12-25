@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gallery_photos">Photos</string>
+    <string name="gallery_today">Today</string>
+    <string name="gallery_yesterday">Yesterday</string>
+    <string name="gallery_grid">All photos and videos</string>
+    <string name="gallery_badge_edited">Edited</string>
+    <string name="gallery_badge_night">Night</string>
+    <string name="gallery_action_improved">Improved</string>
+    <string name="gallery_action_compare">Compare</string>
+    <string name="gallery_action_again">Try again</string>
+    <string name="gallery_compare_hint">Slide your finger over the photo</string>
+    <string name="gallery_info">Details</string>
+    <string name="gallery_delete">Delete</string>
+    <string name="gallery_delete_question">Delete this for good?</string>
+    <string name="gallery_delete_note">It also disappears from the phone’s gallery. This cannot be undone.</string>
+    <string name="gallery_delete_failed">Android did not let the app delete this. Use the phone’s gallery.</string>
+    <string name="gallery_open_short">Open in…</string>
+    <string name="video_position">Position in the video</string>
+    <string name="video_play">Play</string>
+    <string name="video_cannot_play">This phone cannot play the video here.</string>
+    <string name="video_rate_made">This phone gives apps no 60 fps for this video. Precision Cam records at 30 and calculates one frame between every two after the recording.</string>
+    <string name="aperture_label">Background blur</string>
+    <string name="badge_motion">Motion</string>
+    <string name="badge_motion_time">Motion · 1/%1$d s</string>
+    <string name="badge_landscape">Whole scene in focus</string>
+</resources>

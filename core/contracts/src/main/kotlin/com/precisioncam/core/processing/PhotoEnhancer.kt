@@ -220,13 +220,25 @@ class PhotoEnhancer(private val threads: Int, private val stripPixels: Int = 8_0
             for (y in start until end) {
                 val up = max(0, y - step) * width; val row = y * width; val down = min(height - 1, y + step) * width
                 for (x in 0 until width) { val a = band[up + x]; val b = band[row + x]; val c = band[down + x]; columns[x] = a * a + 2 * b * b + c * c }
-                for (x in 0 until width) {
+                // Nearly all of a picture lies away from its edges, where nothing has to be asked.
+                val plain = !lone && width > 4 * step; var x = 0
+                while (x < width) {
+                    if (plain && x == step) {
+                        while (x < width - step) {
+                            val at = row + x; val value = band[at]; val shade = light[at].toInt(); val floor = floors[if (shade < 0) 0 else if (shade > 255) 255 else shade]
+                            val energy = (columns[x - step] + 2 * columns[x] + columns[x + step]) * 0.0625f + 0.01f
+                            val keep = if (energy <= floor) 0f else 1 - floor / energy; var more = if (floor == 0f) boost * value else boost * value * keep * keep
+                            if (more > 12f) more = 12f else if (more < -12f) more = -12f
+                            into[at] += value * (rest + (1 - rest) * keep) + more; x++
+                        }
+                        continue
+                    }
                     val value = if (lone) supported(band, width, height, x, y, step) else band[row + x]; val floor = floors[light[row + x].toInt().coerceIn(0, 255)]
-                    if (floor == 0f) { into[row + x] += value + (boost * value).coerceIn(-12f, 12f); continue }
+                    if (floor == 0f) { into[row + x] += value + (boost * value).coerceIn(-12f, 12f); x++; continue }
                     val energy = (columns[if (x < step) 0 else x - step] + 2 * columns[x] + columns[if (x + step >= width) width - 1 else x + step]) * 0.0625f + 0.01f
                     val keep = if (energy <= floor) 0f else (energy - floor) / energy; val kept = rest + (1 - rest) * keep
                     // Extra contrast uses only detail that clearly rises above the noise, and is bounded against halos.
-                    into[row + x] += value * kept + (boost * value * keep * keep).coerceIn(-12f, 12f)
+                    into[row + x] += value * kept + (boost * value * keep * keep).coerceIn(-12f, 12f); x++
                 }
             }
         }
@@ -271,8 +283,8 @@ class PhotoEnhancer(private val threads: Int, private val stripPixels: Int = 8_0
                 for (x in 0 until width) {
                     val value = strip.clean[row + x] + strip.current[row + x]; val base = slopes[x] * value + offsets[x]
                     // Beside a strong edge the slope is close to one, and more contrast there would only draw a glow along it.
-                    val texture = 1 - slopes[x] * slopes[x]; val boost = tone.detail(base) * (1 + look.clarity)
-                    var result = tone.level(base) + (value - base) * (if (boost > 1) 1 + (boost - 1) * texture else boost)
+                    val texture = 1 - slopes[x] * slopes[x]; val place = tone.place(base); val boost = tone.detail(place) * (1 + look.clarity)
+                    var result = tone.level(place) + (value - base) * (if (boost > 1) 1 + (boost - 1) * texture else boost)
                     if (look.vignette != 0f) { val across = (x + 0.5f) / width - 0.5f; result *= 1 - look.vignette * 1.6f * (across * across + fromCentre * fromCentre) }
                     strip.scratch[row + x] = value; strip.clean[row + x] = result.coerceIn(0f, 255f)
                 }

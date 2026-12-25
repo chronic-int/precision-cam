@@ -27,6 +27,17 @@ class PortraitRowsTest {
         // Any band equals the same rows of the whole picture.
         val band = IntArray(1200 * 50); rows.read(333, 50, band); for (i in band.indices) assertEquals(out[333 * 1200 + i], band[i])
     }
+    @Test fun aWiderLensBlursMore() {
+        val strengths = PortraitRows.APERTURES.map(PortraitRows::strength); assertEquals(strengths.sortedDescending(), strengths); assertEquals(PortraitRows.USUAL, PortraitRows.strength(2.8f), 1e-6f)
+        for (a in PortraitRows.APERTURES) assertEquals(a, PortraitRows.aperture(PortraitRows.strength(a)), 1e-4f)
+    }
+    /** A hard step would look cut out with scissors, and the wall must not shine through the person's inside. */
+    @Test fun theOutlineFadesOverAFewPixels() {
+        val w = 1200; val source = Rows(w, 900, IntArray(w * 900) { if (it % w < 600) grey(210) else grey(40) }); val small = source.reduced(600)
+        val outline = FloatArray(small.pixels.size) { if (it % small.width < small.width / 2) 1f else 0f }; val out = IntArray(w * 900); PortraitRows(source, small, outline, 1.5f) { count, block -> block(0, count) }.read(0, 900, out)
+        val line = (560 until 640).map { out[450 * w + it] and 255 }; assertTrue("$line", line.first() > 200 && line.last() < 60)
+        assertTrue("$line", line.zipWithNext { a, b -> a - b }.max() < 140); assertTrue("Never brighter or darker than both sides: $line", line.all { it in 38..212 })
+    }
     @Test fun aPictureWithoutPeopleIsNotAPortrait() = assertNull(PortraitRows.of(scene(400, 300).let { s -> Rows(400, 300, IntArray(120_000) { grey(if (it % 400 / 16 % 2 == 0) 60 else 90) }) }, 90))
     /** The network misses part of a shoulder and takes a piece of the wall with it. The colours around the outline put both right. */
     @Test fun coloursCorrectACoarseOutline() {

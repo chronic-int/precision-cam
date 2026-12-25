@@ -27,9 +27,9 @@ data class SteadyPlan(val placements: List<FramePlacement>,
  */
 object SteadyPath {
     /** [widest] is the largest margin that may be spent; calm recordings give up less. */
-    fun plan(motions: List<FrameMotion>, aspect: Double, widest: Double, rowsReadAcross: Boolean = false): SteadyPlan {
+    fun plan(measured: List<FrameMotion>, aspect: Double, widest: Double, rowsReadAcross: Boolean = false): SteadyPlan {
         require(aspect > 0 && widest in 0.0..0.25)
-        val n = motions.size
+        val motions = bridged(measured); val n = motions.size
         if (n < 3) return SteadyPlan(List(n) { FramePlacement.WHOLE }, 0.0, 0.0, 0.0, 0.0)
         fun path(value: (FrameMotion) -> Double): DoubleArray { var sum = 0.0; return DoubleArray(n) { if (it > 0) sum += value(motions[it]); sum } }
         val x = path { it.x }; val y = path { it.y }; val angle = path { it.angle }; val scale = path { it.scale }
@@ -55,14 +55,22 @@ object SteadyPath {
         val roomX = DoubleArray(n) { room(it, true) }; val roomY = DoubleArray(n) { room(it, false) }
         val smoothX = smooth(x, roomX); val smoothY = smooth(y, roomY)
         val list = List(n) { FramePlacement(x[it] - smoothX[it], y[it] - smoothY[it], turned[it], size[it], readout * speedX[it] / aspect, readout * speedY[it] / aspect) }
-        return list to trembling(smoothX, smoothY)
+        return list to unrest(smoothX, smoothY) + trembling(smoothX, smoothY) / 5
     }
+    /** A frame that is only a blur says nothing about its movement. The camera did not stand still then: it went on between what came before and after. */
+    private fun bridged(motions: List<FrameMotion>): List<FrameMotion> { val known = motions.indices.filter { it > 0 && motions[it].trust >= 0.3 }; if (known.isEmpty()) return motions
+        return motions.mapIndexed { i, m -> if (i == 0 || m.trust >= 0.3) m else { val a = known.lastOrNull { it < i }; val b = known.firstOrNull { it > i }; if (a == null || b == null || b - a > LONGEST_GAP) m
+            else { val f = (i - a).toDouble() / (b - a); FrameMotion(motions[a].x * (1 - f) + motions[b].x * f, motions[a].y * (1 - f) + motions[b].y * f, motions[a].angle * (1 - f) + motions[b].angle * f, 0.0, trust = m.trust) } } } }
     /** Speed at the moment of each frame. Two neighbours on each side keep quick trembling from being underrated. */
     private fun speed(path: DoubleArray): DoubleArray { val last = path.size - 1
         return DoubleArray(path.size) { if (it in 2..last - 2) (8 * (path[it + 1] - path[it - 1]) - path[it + 2] + path[it - 2]) / 12 else (path[min(last, it + 1)] - path[max(0, it - 1)]) / (min(last, it + 1) - max(0, it - 1)) } }
     fun trembling(x: DoubleArray, y: DoubleArray): Double { if (x.size < 3) return 0.0; var sum = 0.0
         for (i in 1 until x.size - 1) { val a = x[i + 1] - 2 * x[i] + x[i - 1]; val b = y[i + 1] - 2 * y[i] + y[i - 1]; sum += a * a + b * b }
         return sqrt(sum / (x.size - 2)) }
+    /** Trembling as a viewer judges it: a few wild swings, which no margin can hold, must not decide about all the calmer moments. */
+    fun unrest(x: DoubleArray, y: DoubleArray): Double { if (x.size < 3) return 0.0
+        val all = DoubleArray(x.size - 2) { sqrt((x[it + 2] - 2 * x[it + 1] + x[it]).let { a -> a * a } + (y[it + 2] - 2 * y[it + 1] + y[it]).let { b -> b * b }) }; all.sort()
+        val most = max(4 * all[all.size / 2], STILL); return all.sumOf { min(it, most) } / all.size }
     /** Rows read later show a later place. Between two frames that leaves a slant exactly where the movement changed speed. */
     private fun readout(motions: List<FrameMotion>, speedX: DoubleArray, speedY: DoubleArray, aspect: Double): Double {
         var product = 0.0; var square = 0.0; var slant = 0.0; var used = 0
@@ -110,5 +118,5 @@ object SteadyPath {
         return s }
     /** Changes of speed below this are not seen: a twentieth of a percent of the width. */
     const val STILL = 0.0003
-    private const val ROUNDS = 250; private const val SOFT = 0.02
+    private const val ROUNDS = 700; private const val LONGEST_GAP = 12; private const val SOFT = 0.02
 }

@@ -17,6 +17,8 @@ object VideoStreamPolicy {
         it == FrameRate.STEADY || pick(advertised, it) != null && thermal in setOf(ThermalState.NOMINAL, ThermalState.LIGHT) }
     /** A fixed rate keeps movement even. The phone would otherwise slow down in the dark in the middle of a video. */
     private fun pick(advertised: Set<RateRange>, wanted: FrameRate) = RateRange(wanted.fps, wanted.fps).takeIf { it in advertised }
+        // Some phones reach 60 only as long as there is light for it. The finishing fills what is missing then.
+        ?: if (wanted == FrameRate.SMOOTH) advertised.filter { it.upper == wanted.fps }.maxByOrNull { it.lower } else null
     fun select(width: Int, height: Int, wanted: FrameRate, advertised: Set<RateRange>, steady: Boolean, videoSteady: Boolean, viewfinderSteady: Boolean,
         plain: Boolean, thermal: ThermalState): VideoStream {
         val rate = wanted.takeIf { it in rates(advertised, thermal) } ?: FrameRate.STEADY

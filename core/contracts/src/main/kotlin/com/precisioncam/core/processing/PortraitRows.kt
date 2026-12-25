@@ -14,7 +14,7 @@ import kotlin.math.sqrt
  */
 class PortraitRows private constructor(private val source: PixelRows, private val small: Reduced, private val cut: Cut, val strength: Float, private val parallel: (Int, (Int, Int) -> Unit) -> Unit) : PixelRows {
     /** The outline with what a full-size pixel needs to refine it. [ground] is how far everything lies behind the person, from 0 to 1, or null when no floor is seen. */
-    internal class Cut(val person: FloatArray, val slopes: Array<FloatArray>, val offset: FloatArray, /** 1 where nothing but the picture's own edges drew the outline. */ val plain: FloatArray, val ground: FloatArray?)
+    internal class Cut(val person: FloatArray, /** The same outline, melting over a few pixels to both sides. */ val soft: FloatArray, /** The person's colours, continued a little beyond the outline. */ val edge: Array<FloatArray>, val slopes: Array<FloatArray>, val offset: FloatArray, /** 1 where nothing but the picture's own edges drew the outline. */ val plain: FloatArray, val ground: FloatArray?)
     internal constructor(source: PixelRows, small: Reduced, outline: FloatArray, strength: Float, turn: Int = 0, parallel: (Int, (Int, Int) -> Unit) -> Unit) : this(source, small, Outline(small, parallel).follow(outline, turn), strength, parallel)
     override val width = source.width; override val height = source.height
     private val w = small.width; private val h = small.height
@@ -39,13 +39,26 @@ class PortraitRows private constructor(private val source: PixelRows, private va
             for (x in 0 until width) {
                 val c = columnAt[x]; val tx = columnPart[x]
                 fun at(plane: FloatArray) = (plane[a + c] * (1 - tx) + plane[a + c + step] * tx) * (1 - ty) + (plane[b + c] * (1 - tx) + plane[b + c + step] * tx) * ty
-                var keep = at(cut.person); if (keep > 0.996f) continue
-                val pixel = into[row + x]
-                if (keep > 0.004f) { val own = at(cut.plain)
+                val round = at(cut.soft); if (round > 0.998f) continue
+                var keep = at(cut.person); val pixel = into[row + x]
+                if (keep <= 0.004f && round <= 0.004f && near == null) { into[row + x] = (255 shl 24) or ((at(blurred[0]) + 0.5f).toInt() shl 16) or ((at(blurred[1]) + 0.5f).toInt() shl 8) or (at(blurred[2]) + 0.5f).toInt(); continue }
+                if (keep > 0.004f || round > 0.004f) { val own = at(cut.plain)
                     if (own > 0.01f) keep += (eased((at(s0) * (pixel shr 16 and 255) + at(s1) * (pixel shr 8 and 255) + at(s2) * (pixel and 255)) / 255f + at(cut.offset)) - keep) * own }
                 if (near != null) keep = max(keep, at(near))
-                if (keep > 0.996f) continue; val other = 1 - keep
-                val r = (pixel shr 16 and 255) * keep + at(blurred[0]) * other; val g = (pixel shr 8 and 255) * keep + at(blurred[1]) * other; val l = (pixel and 255) * keep + at(blurred[2]) * other
+                // The sharp decision keeps strands of hair, the round one lets the person end over a few pixels, as light does around an edge.
+                val even = max(round, near?.let(::at) ?: 0f); val cover = max(keep * (1 - MELTING) + even * MELTING, eased(even * 1.4f - 0.2f))
+                if (cover > 0.996f && keep > 0.996f) continue; val other = 1 - cover
+                // What the photo shows on and just outside the border belongs to the old, sharp background. The person's own colour goes on there instead.
+                val pr = pixel shr 16 and 255; val pg = pixel shr 8 and 255; val pl = pixel and 255; val br = at(blurred[0]); val bg = at(blurred[1]); val bl = at(blurred[2])
+                var er = 0f; var eg = 0f; var el = 0f; var trust = 1f
+                if (round < 0.98f || keep < 0.98f) {
+                    er = at(cut.edge[0]); eg = at(cut.edge[1]); el = at(cut.edge[2])
+                    val toPerson = abs(pr - er) + abs(pg - eg) + abs(pl - el); val toPlace = abs(pr - br) + abs(pg - bg) + abs(pl - bl)
+                    // On the border itself a colour that is closer to the background than to the person is a remainder of it.
+                    val alike = eased(2.2f * (toPlace + 4) / (toPlace + toPerson + 4)); val inside = eased(round * 2 - 1)
+                    trust = eased(keep * 1.7f - 0.7f) * (alike + (1 - alike) * inside)
+                }
+                val r = (er + (pr - er) * trust) * cover + br * other; val g = (eg + (pg - eg) * trust) * cover + bg * other; val l = (el + (pl - el) * trust) * cover + bl * other
                 into[row + x] = (255 shl 24) or ((r + 0.5f).toInt() shl 16) or ((g + 0.5f).toInt() shl 8) or (l + 0.5f).toInt()
             }
         } }
@@ -79,7 +92,12 @@ class PortraitRows private constructor(private val source: PixelRows, private va
         /** Long side of the copy on which outline and blur are computed. */
         const val SIDE = 1024
         /** Blur of an ordinary portrait lens. */ const val USUAL = 0.75f
+        /** The way photographers know it: a small number is a wide lens and a soft background. */ val APERTURES = listOf(1.0f, 1.4f, 2.0f, 2.8f, 4.0f, 5.6f)
+        private const val USUAL_APERTURE = 2.8f
+        /** The blur that a lens of this aperture gives, and back. */ fun strength(aperture: Float) = USUAL * USUAL_APERTURE / aperture
+        fun aperture(strength: Float) = USUAL * USUAL_APERTURE / strength
         private const val FLOOR_STEPS = 24
+        /** Share of the round outline in what covers a pixel; the rest is the sharp one. */ private const val MELTING = 0.6f
         internal fun eased(value: Float): Float { val v = value.coerceIn(0f, 1f); return v * v * (3 - 2 * v) }
         /** Null when no person was found: a portrait without a subject would only be a blurred photo. [turn] is the clockwise turn, in degrees, that sets the picture upright. */
         fun of(source: PixelRows, turn: Int, strength: Float = USUAL, network: SmallNetwork = SmallNetwork.person(), parallel: (Int, (Int, Int) -> Unit) -> Unit = { count, block -> block(0, count) }): PortraitRows? {
@@ -133,7 +151,11 @@ internal class Outline(private val small: Reduced, private val parallel: (Int, (
         for (at in 0 until n) offsets[at] = (offsets[at] - 0.2f) / 0.6f
         val edge = FloatArray(n) { PortraitRows.eased(slopes[0][it] * guide[0][it] + slopes[1][it] * guide[1][it] + slopes[2][it] * guide[2][it] + offsets[it]) }
         val person = pieces(attached(small, whole(edge)))
-        return PortraitRows.Cut(person, slopes, offsets, FloatArray(n) { if (abs(person[it] - edge[it]) < 0.03f) 1f else 0f }, ground(person, turn))
+        val melt = max(1, max(w, h) / 500); val reach = max(2, max(w, h) / 200)
+        // Only what is surely the person lends its colour. Places too far from it keep the photo's own.
+        val sure = FloatArray(n) { val v = person[it]; v * v * v * v }; val held = box(sure, reach)
+        val colours = Array(3) { c -> box(FloatArray(n) { guide[c][it] * sure[it] }, reach).also { m -> for (at in 0 until n) m[at] = 255f * if (held[at] > 0.004f) m[at] / held[at] else guide[c][at] } }
+        return PortraitRows.Cut(person, box(box(person, melt), melt), colours, slopes, offsets, FloatArray(n) { if (abs(person[it] - edge[it]) < 0.03f) 1f else 0f }, ground(person, turn))
     }
     /**
      * When the lower end of a person is seen, the floor there is as near as the person, and lies further away the higher it is in the

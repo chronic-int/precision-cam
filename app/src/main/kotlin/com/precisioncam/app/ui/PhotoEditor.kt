@@ -121,9 +121,9 @@ private class BitmapRows(bitmap: Bitmap) : PixelRows {
             val title = stringResource(R.string.editor_blur)
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(title, fontSize = 13.sp, color = CamColors.Secondary)
-                Slider(blur, { blur = (it * 20).roundToInt() / 20f }, Modifier.weight(1f).semantics { contentDescription = title }, valueRange = 0.2f..2f)
+                Slider(blur, { blur = (it * 20).roundToInt() / 20f }, Modifier.weight(1f).semantics { contentDescription = title }, valueRange = 0.2f..2.1f)
                 // The way photographers know it: a small number is a wide lens and a soft background.
-                Text(stringResource(R.string.editor_aperture, "%.1f".format(java.util.Locale.ROOT, 2.1f / blur)), Modifier.widthIn(min = 48.dp), style = CamTelemetry.copy(fontSize = 13.sp), color = CamColors.Gold)
+                Text(stringResource(R.string.editor_aperture, "%.1f".format(java.util.Locale.ROOT, PortraitRows.aperture(blur))), Modifier.widthIn(min = 48.dp), style = CamTelemetry.copy(fontSize = 13.sp), color = CamColors.Gold)
             }
         }
         val name = stringResource(adjustment.title); val value = adjustment.read(look)
