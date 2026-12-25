@@ -1,5 +1,5 @@
 import unittest
-from run_android_laboratories import summarize, observations, deadline_summary, ui_capture_allowed, stability_result, STABILITY_CASE, publication_profile, controlled_runtime
+from run_android_laboratories import summarize, fixture_memory, observations, deadline_summary, ui_capture_allowed, stability_result, STABILITY_CASE, publication_profile, controlled_runtime
 import json
 
 
@@ -185,6 +185,14 @@ class LaboratoryHarnessTest(unittest.TestCase):
         self.assertEqual('PASS',summarize(self.output())['status'])
         self.assertEqual('FAIL',summarize(self.output(-2,'FAILURES!!!'))['status'])
         self.assertEqual('FAIL',summarize(self.output(0,'Process crashed'))['status'])
+    def test_a_crash_names_only_its_exception_class(self):
+        crash = 'INSTRUMENTATION_RESULT: shortMsg='
+        self.assertEqual('java.lang.OutOfMemoryError', summarize(self.output(-2, crash+'java.lang.OutOfMemoryError'))['process_crash'])
+        self.assertNotIn('process_crash', summarize(self.output(-2, crash+'java.lang.Exception: /data/private name')))
+        self.assertNotIn('process_crash', summarize(self.output()))
+    def test_fixture_memory_keeps_numbers_only(self):
+        self.assertEqual({'heapgrowthlimit_mb': 192, 'heapsize_mb': 512, 'MemTotal_mb': 2000, 'MemAvailable_mb': None},
+            fixture_memory('[dalvik.vm.heapgrowthlimit]: [192m]\n[dalvik.vm.heapsize]: [512m]\n[ro.serialno]: [secret]', 'MemTotal:  2048000 kB\n'))
         self.assertEqual('FAIL',summarize(self.output(count=2))['status'])
     def test_assumption_exclusions_are_not_passes_or_failures(self):
         for code in [-3,-4]:
