@@ -50,6 +50,23 @@ class PortraitRowsTest {
         assertTrue("Far rim ${found[295 * w + 421]}", found[295 * w + 421] > 0.6f); assertTrue("Lens ${found[295 * w + 410]}", found[295 * w + 410] > 0.6f)
         assertTrue("Wall above ${found[250 * w + 412]}", found[250 * w + 412] < 0.05f); assertTrue("Loose ${found[295 * w + 502]}", found[295 * w + 502] < 0.05f)
     }
+    /** A white shirt before a white window: colours cannot tell the two apart, so the network's outline has to count. */
+    @Test fun aShirtAsWhiteAsTheWindowIsNotEaten() {
+        val w = 600; val h = 600; val skin = 0xff5a3c2e.toInt(); val shirt = 0xfff0f1f2.toInt(); val window = 0xfff3f3f2.toInt()
+        fun body(x: Int, y: Int) = y >= 330 && x in 150 until 450
+        fun head(x: Int, y: Int) = x in 230 until 370 && y in 120 until 330
+        val source = Rows(w, h, IntArray(w * h) { i -> val x = i % w; val y = i / w; if (head(x, y)) skin else if (body(x, y)) shirt else window })
+        val outline = FloatArray(w * h) { i -> if (head(i % w, i / w) || body(i % w, i / w)) 1f else 0f }
+        val found = PortraitRows(source, source.reduced(600), outline, 1f) { count, block -> block(0, count) }.person
+        for ((x, y) in listOf(170 to 350, 200 to 340, 430 to 350, 165 to 500)) assertTrue("Shirt at $x, $y: ${found[y * w + x]}", found[y * w + x] > 0.8f)
+        assertTrue("Window ${found[250 * w + 100]}", found[250 * w + 100] < 0.05f)
+    }
+    @Test fun theSameOutlineServesEveryStrength() {
+        val source = scene(600, 450); val small = source.reduced(600); val outline = FloatArray(small.pixels.size) { i -> if (hypot(i % 600 - 300.0, i / 600 - 225.0) < 450 / 4.0) 1f else 0f }
+        val strong = PortraitRows(source, small, outline, 1.5f) { count, block -> block(0, count) }; val gentle = strong.blurred(0.1f); assertSame(strong.person, gentle.person); assertEquals(0.1f, gentle.strength, 0f)
+        fun stripes(rows: PixelRows): Int { val out = IntArray(600 * 10); rows.read(40, 10, out); val wall = (40 until 120).map { out[5 * 600 + it] and 255 }; return wall.max() - wall.min() }
+        assertTrue("${stripes(gentle)} and ${stripes(strong)}", stripes(gentle) > stripes(strong) * 2)
+    }
     /** The outline must land on the same place whichever way the phone was held. */
     @Test fun theOutlineTurnsWithThePicture() {
         val upright = drawnPerson(480, 640); val a = PortraitRows.of(upright, 0) ?: return fail("Nobody found")

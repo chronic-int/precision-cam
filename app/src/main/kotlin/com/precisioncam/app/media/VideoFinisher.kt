@@ -9,6 +9,9 @@ import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
 import android.net.Uri
 import android.os.Build
+import com.precisioncam.core.processing.PersonFinder
+import com.precisioncam.core.processing.PersonMap
+import com.precisioncam.core.processing.Reduced
 import com.precisioncam.core.video.*
 import java.io.File
 import java.io.IOException
@@ -105,7 +108,7 @@ internal class FrameWriter(context: Context, private val source: Uri, file: File
 }
 
 /**
- * Finishes recordings after the camera is free: steadies them, removes noise that changes from frame to frame, and changes their speed.
+ * Finishes recordings after the camera is free: steadies them, removes noise that changes from frame to frame, opens the light on a face that stands before something bright, and changes their speed.
  * It reads the picture alone, so it needs no gyroscope and no help from the phone's maker, and it works on any stored recording.
  * The recording itself is only read. Everything runs on the calling thread.
  */
@@ -127,22 +130,41 @@ class VideoFinisher(private val context: Context) {
             gl.draw(if (from == null) VideoShaders.GREY else VideoShaders.GREY_PLAIN, small, small.width, small.height, from, width, height) { set("small", size.first.toFloat(), size.second.toFloat()) }
             gl.read(small, small.width, small.height, bytes); return GreyFrame(size.first, size.second, ByteArray(size.first * size.second).also { bytes.get(it) }) }
     }
-    internal class Watched(val times: LongArray, val motions: List<FrameMotion>, /** Middle brightness of the whole recording. */ val light: Double)
+    internal class Watched(val times: LongArray, val motions: List<FrameMotion>, /** How much every frame has to be opened. */ val opening: DoubleArray)
+    /** Follows the brightness of a person's head through a recording. Between two looks the nearer one says where the head is. */
+    private class Followed(private val gl: VideoGl, private val recorded: Recorded) {
+        private val turn = recorded.rotation; private val ratio = if (turn % 180 == 0) recorded.height.toDouble() / recorded.width else recorded.width.toDouble() / recorded.height
+        private val small = gl.canvas(LOOK, LOOK); private val bytes = ByteBuffer.allocateDirect(LOOK * LOOK * 4).order(ByteOrder.nativeOrder())
+        private var finder: PersonFinder? = runCatching { PersonFinder() }.getOrNull(); private var last: PersonMap? = null; private var due = 0L; private val waiting = mutableListOf<GreyFrame>(); val needs = mutableListOf<Double>()
+        private fun settle(count: Int, person: PersonMap?) { repeat(count) { val grey = waiting.removeAt(0); needs += LightPath.need(person?.let { LightPath.face(it, grey, turn) }, LightPath.level(grey, 0.5)) } }
+        fun take(time: Long, grey: GreyFrame) {
+            waiting += grey; val found = finder ?: return settle(waiting.size, null)
+            if (time < due) return
+            val began = System.nanoTime()
+            val seen = runCatching { gl.draw(VideoShaders.SMALL, small, LOOK, LOOK, null, recorded.width, recorded.height) {}; gl.read(small, LOOK, LOOK, bytes)
+                val pixels = IntArray(LOOK * LOOK) { val r = bytes.get().toInt() and 255; val g = bytes.get().toInt() and 255; val b = bytes.get().toInt() and 255; bytes.get(); (255 shl 24) or (r shl 16) or (g shl 8) or b }
+                found.find(Reduced(LOOK, LOOK, pixels), turn, ratio = ratio) }.onFailure { finder = null }.getOrNull()
+            // A phone that needs long for one look gets fewer of them.
+            due = time + max(EVERY_MICROS, (System.nanoTime() - began) / 1_000).coerceAtMost(MOST_MICROS)
+            settle(waiting.size / 2, last); settle(waiting.size, seen); last = seen
+        }
+        fun end(): DoubleArray { settle(waiting.size, last); return needs.toDoubleArray() }
+        private companion object { const val LOOK = 256; const val EVERY_MICROS = 700_000L; const val MOST_MICROS = 2_000_000L }
+    }
     /** First pass: how did the picture move? [stopped] also waits while something more urgent needs the phone. */
-    internal fun watch(uri: Uri, recorded: Recorded, keyFramesOnly: Boolean, progress: (Float) -> Unit, stopped: () -> Boolean): Watched {
-        val times = mutableListOf<Long>(); val motions = mutableListOf<FrameMotion>(); val meter = MotionMeter(); val histogram = LongArray(256)
-        VideoGl(null).use { gl -> val greys = Greys(gl, recorded.width, recorded.height); FrameReader(context, uri, gl.input, keyFramesOnly).use { reader ->
+    internal fun watch(uri: Uri, recorded: Recorded, keyFramesOnly: Boolean, progress: (Float) -> Unit, stopped: () -> Boolean, people: Boolean = false): Watched {
+        val times = mutableListOf<Long>(); val motions = mutableListOf<FrameMotion>(); val meter = MotionMeter(); val needs = mutableListOf<Double>(); var opening = DoubleArray(0)
+        VideoGl(null).use { gl -> val greys = Greys(gl, recorded.width, recorded.height); val followed = if (people) Followed(gl, recorded) else null; FrameReader(context, uri, gl.input, keyFramesOnly).use { reader ->
             while (true) { if (stopped()) throw CancellationException("Finishing cancelled"); val time = reader.next() ?: break; gl.receive(); val grey = greys.take()
-                for (i in grey.data.indices step 37) histogram[grey.data[i].toInt() and 255]++
-                times += time; motions += meter.next(grey); progress((time / 1_000f / recorded.durationMillis.coerceAtLeast(1)).coerceIn(0f, 1f)) } } }
+                if (followed != null) followed.take(time, grey) else needs += LightPath.need(null, LightPath.level(grey, 0.5))
+                times += time; motions += meter.next(grey); progress((time / 1_000f / recorded.durationMillis.coerceAtLeast(1)).coerceIn(0f, 1f)) } }; opening = followed?.end() ?: needs.toDoubleArray() }
         if (times.isEmpty()) throw IOException("No frames")
-        var seen = 0L; val half = histogram.sum() / 2; var middle = 0; while (middle < 255 && seen + histogram[middle] < half) seen += histogram[middle++]
-        return Watched(times.toLongArray(), motions, middle.toDouble())
+        val all = times.toLongArray(); return Watched(all, motions, LightPath.smooth(opening, all))
     }
     /** [file] receives the finished recording. */
     fun finish(uri: Uri, kind: VideoFinish, choice: SteadyChoice, file: File, progress: (Float) -> Unit, stopped: () -> Boolean): Finished {
         require(kind != VideoFinish.PANORAMA); val recorded = recorded(uri); val lapse = kind == VideoFinish.TIME_LAPSE; val speed = VideoFinishPolicy.lapseSpeed(recorded.durationMillis); val sparse = lapse && VideoFinishPolicy.keyFramesOnly(speed)
-        val watched = watch(uri, recorded, sparse, { progress(it * WATCHING) }, stopped); val times = watched.times; val motions = watched.motions
+        val watched = watch(uri, recorded, sparse, { progress(it * WATCHING) }, stopped, people = !lapse); val times = watched.times; val motions = watched.motions
         val plan = SteadyPath.plan(motions, recorded.height.toDouble() / recorded.width, VideoFinishPolicy.margin(choice))
         val slower = VideoFinishPolicy.slower(VideoFinishPolicy.rate(times))
         val frames = when (kind) { VideoFinish.TIME_LAPSE -> VideoFinishPolicy.lapse(times, speed); VideoFinish.SLOW_MOTION -> VideoFinishPolicy.slow(times, slower); else -> VideoFinishPolicy.steady(times) }
@@ -150,11 +172,11 @@ class VideoFinisher(private val context: Context) {
         val noise = motions.filter { it.trust > 0 }.map { it.noise }.sorted().let { if (it.isEmpty()) 1.0 else it[it.size / 2] }
         FrameWriter(context, uri, file, recorded, rate, kind == VideoFinish.STEADY, times[0]).use { writer ->
             VideoGl(writer.surface).use { gl -> FrameReader(context, uri, gl.input, sparse).use { reader ->
-                val studio = Studio(gl, recorded.width, recorded.height, noise, plan.margin, watched.light); var next = 0; var index = -1
+                val studio = Studio(gl, recorded.width, recorded.height, noise, plan.margin); var next = 0; var index = -1
                 while (next < frames.size) {
                     if (stopped()) throw CancellationException("Finishing cancelled")
                     reader.next() ?: break; index++; gl.receive(); if (index >= times.size) break
-                    val placement = plan.placements[index]
+                    val placement = plan.placements[index]; studio.open = watched.opening[index].toFloat()
                     if (lapse) { val wanted = frames[next].sources
                         if (index in wanted) { studio.average(placement, index - wanted.first); if (index == wanted.last) { studio.show(frames[next++].timeMicros); writer.drain(false) } } }
                     else {
@@ -171,9 +193,11 @@ class VideoFinisher(private val context: Context) {
     }
 
     /** The pictures of the second pass. The last finished frame stays, because the next one is averaged with it. */
-    private class Studio(private val gl: VideoGl, private val width: Int, private val height: Int, noise: Double, margin: Double, light: Double) {
+    private class Studio(private val gl: VideoGl, private val width: Int, private val height: Int, noise: Double, margin: Double) {
         private val ring = Array(3) { gl.canvas(width, height, fine = true) }; private val made by lazy { gl.canvas(width, height, fine = true) }; private var at = 0
-        private val low = ((1.5 + 1.2 * noise) / 255).toFloat(); private val crisp = (0.55 + 2 * margin).toFloat(); private val quiet = ((1.2 + noise) / 255).toFloat(); private val lift = ((90 - light) / 60 * 0.35).coerceIn(0.0, 0.35).toFloat()
+        private val low = ((1.5 + 1.2 * noise) / 255).toFloat(); private val crisp = (0.55 + 2 * margin).toFloat(); private val quiet = ((1.2 + noise) / 255).toFloat()
+        /** By how much the dark parts of the next frame are opened. */ var open = 1f
+        private val field by lazy { GreyFrame.size(width, height).let { LightField(it.first, it.second) } }; /* Made here, because making a texture during a drawing would take the place of its source. */ private val fieldTable = gl.table(smooth = true); private val fieldBytes by lazy { ByteBuffer.allocateDirect(field.width * field.height * 4).order(ByteOrder.nativeOrder()) }
         private var fine = true; private var drawn = 0; private var spent = 0L
         private val greys by lazy { Greys(gl, width, height) }; private var before: GreyFrame? = null; private var now: GreyFrame? = null
         private val flow by lazy { GreyFrame.size(width, height).let { BetweenFlow(it.first, it.second) } }; private val table by lazy { gl.table() }; private var measured = false; private var globalX = 0; private var globalY = 0
@@ -211,7 +235,11 @@ class VideoFinisher(private val context: Context) {
             show(time, made)
         }
         fun show(time: Long, from: Canvas2D = ring[at]) {
-            gl.draw(VideoShaders.SHOW, null, width, height, from, width, height) { set("crisp", crisp); set("quiet", quiet); set("lift", lift); set("grain", (time / 1_000 % 977).toFloat()) }
+            val opened = open > 1.01f
+            if (opened) { field.measure(greys.take(from)); fieldBytes.position(0)
+                for (i in field.slope.indices) for (part in floatArrayOf(field.slope[i], field.offset[i])) { val v = (part * 65_535f).toInt().coerceIn(0, 65_535); fieldBytes.put((v shr 8).toByte()); fieldBytes.put(v.toByte()) }
+                gl.fill(fieldTable, field.width, field.height, fieldBytes) }
+            gl.draw(VideoShaders.SHOW, null, width, height, from, width, height) { picture("field", 1, fieldTable); set("open", if (opened) open else 1f); set("crisp", crisp); set("quiet", quiet); set("grain", (time / 1_000 % 977).toFloat()) }
             gl.present(time)
         }
         private companion object { val SAME = floatArrayOf(1f, 0f, 0f, 1f); val NOWHERE = floatArrayOf(0f, 0f); const val SLOW_NANOS = 60_000_000L }

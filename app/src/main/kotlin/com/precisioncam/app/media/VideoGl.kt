@@ -71,8 +71,8 @@ internal class VideoGl(output: Surface?) : AutoCloseable {
         }
         error("No drawable picture of $width x $height")
     }
-    /** Small tables, read without mixing neighbours. */
-    fun table(): Int = generate(GLES20.GL_TEXTURE_2D).also { GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST); GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST) }
+    /** Small tables, read without mixing neighbours unless they are [smooth]. */
+    fun table(smooth: Boolean = false): Int = generate(GLES20.GL_TEXTURE_2D).also { if (!smooth) { GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST); GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST) } }
     fun fill(table: Int, width: Int, height: Int, values: ByteBuffer) { GLES20.glActiveTexture(GLES20.GL_TEXTURE0); GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, table); values.position(0)
         GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, width, height, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, values) }
     /** Waits for the frame that the decoder was told to draw. */

@@ -19,6 +19,7 @@ import com.precisioncam.core.media.TransferReceipt
 import com.precisioncam.core.processing.DocumentRows
 import com.precisioncam.core.processing.DocumentScan
 import com.precisioncam.core.processing.EnhanceReport
+import com.precisioncam.core.processing.PersonFinder
 import com.precisioncam.core.processing.PhotoEnhancer
 import com.precisioncam.core.processing.PhotoLook
 import com.precisioncam.core.processing.PixelRows
@@ -76,8 +77,8 @@ class PhotoImprover(private val context: Context, private val repository: PhotoR
                 val strip = stripPixels()
                 JpegRows(decoder, if (Build.VERSION.SDK_INT >= 26) maxOf(strip, 24_000_000) else strip / 2) { side -> small(uri, side) }.use { rows ->
                     val page = if (finish.document) document(uri, rows) else null
-                    val portrait = page ?: if (finish.portrait) PortraitRows.of(rows, placed.first).also { person = it != null } else null
-                    PhotoEnhancer(threads, if (page != null) strip / 2 else strip).use { engine -> file.outputStream().buffered(256 * 1024).use { engine.enhance(portrait ?: rows, it, look = finish.look, enlarged = finish.enlarged ?: source.getAttributeDouble(ExifInterface.TAG_DIGITAL_ZOOM_RATIO, 0.0).takeIf { ratio -> ratio >= 1 }?.toFloat(), progress = progress, cancelled = cancelled) } }
+                    val portrait = page ?: if (finish.portrait) PortraitRows.of(rows, placed.first, finish.blur).also { person = it != null } else null
+                    PhotoEnhancer(threads, if (page != null) strip / 2 else strip).use { engine -> file.outputStream().buffered(256 * 1024).use { engine.enhance(portrait ?: rows, it, look = if (finish.automatic) lit(finish.look, rows.reduced(LOOKING), placed.first) else finish.look, enlarged = finish.enlarged ?: source.getAttributeDouble(ExifInterface.TAG_DIGITAL_ZOOM_RATIO, 0.0).takeIf { ratio -> ratio >= 1 }?.toFloat(), progress = progress, cancelled = cancelled) } }
                 }
             } ?: throw IOException("Photo unavailable")
             return Improved(store(file, placed.first, placed.second, finish.tag) { exif -> for (tag in COPIED) source.getAttribute(tag)?.let { exif.setAttribute(tag, it) } }, report, person)
@@ -112,10 +113,12 @@ class PhotoImprover(private val context: Context, private val repository: PhotoR
     fun finish(picture: PlanarRows, look: PhotoLook, metadata: SensorMetadata, rotation: Int, mirrored: Boolean, tag: String, threads: Int, enlarged: Float, progress: (Float) -> Unit, cancelled: () -> Boolean): PhotoWriteResult {
         val file = File.createTempFile("merged", ".jpg", context.cacheDir)
         try {
-            PhotoEnhancer(threads, stripPixels()).use { engine -> file.outputStream().buffered(256 * 1024).use { engine.enhance(picture, it, look = look, enlarged = enlarged, progress = progress, cancelled = cancelled) } }
+            PhotoEnhancer(threads, stripPixels()).use { engine -> file.outputStream().buffered(256 * 1024).use { engine.enhance(picture, it, look = lit(look, picture.overview().pixels(), rotation), enlarged = enlarged, progress = progress, cancelled = cancelled) } }
             return store(file, rotation, mirrored, tag) { BurstImages.describe(it, metadata) }
         } finally { file.delete() }
     }
+    /** Finding a face is an extra. Whatever goes wrong with it must not cost the photo. */
+    private fun lit(look: PhotoLook, small: Reduced, turn: Int): PhotoLook = runCatching { PersonFinder().lit(look, small, turn) }.getOrDefault(look)
     private fun store(file: File, rotation: Int, mirrored: Boolean, tag: String, describe: (ExifInterface) -> Unit): PhotoWriteResult {
         val exif = ExifInterface(file); describe(exif)
         exif.setAttribute(ExifInterface.TAG_COLOR_SPACE, ExifInterface.COLOR_SPACE_S_RGB.toString())
@@ -133,6 +136,7 @@ class PhotoImprover(private val context: Context, private val repository: PhotoR
     }
     companion object {
         const val TAG = "improved"
+        /** Long side of the picture in which a face is looked for. */ private const val LOOKING = 512
         private val COPIED = listOf(ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL, ExifInterface.TAG_DATETIME, ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_OFFSET_TIME_ORIGINAL,
             ExifInterface.TAG_SUBSEC_TIME_ORIGINAL, ExifInterface.TAG_EXPOSURE_TIME, ExifInterface.TAG_F_NUMBER, ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, ExifInterface.TAG_FOCAL_LENGTH,
             ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM, ExifInterface.TAG_EXPOSURE_BIAS_VALUE, ExifInterface.TAG_EXPOSURE_PROGRAM, ExifInterface.TAG_METERING_MODE, ExifInterface.TAG_WHITE_BALANCE, ExifInterface.TAG_FLASH)

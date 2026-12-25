@@ -80,6 +80,8 @@
     <string name="editor_reset">Reset</string>
     <string name="editor_cancel">Cancel</string>
     <string name="editor_save">Save as new photo</string>
+    <string name="editor_blur">Blur strength</string>
+    <string name="editor_aperture" translatable="false">f/%1$s</string>
     <string name="editor_background">Blur background</string>
     <string name="style_original">Original</string>
     <string name="style_auto">Automatic</string>

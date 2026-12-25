@@ -80,6 +80,7 @@
     <string name="editor_reset">Repor</string>
     <string name="editor_cancel">Cancelar</string>
     <string name="editor_save">Guardar como nova</string>
+    <string name="editor_blur">Intensidade do desfoque</string>
     <string name="editor_background">Desfocar fundo</string>
     <string name="style_original">Original</string>
     <string name="style_auto">Automático</string>

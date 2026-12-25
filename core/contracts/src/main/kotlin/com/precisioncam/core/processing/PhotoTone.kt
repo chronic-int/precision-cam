@@ -9,6 +9,8 @@ import kotlin.math.pow
 /** A small version of the whole picture in YCbCr, from which light and colour are judged once for all strips. */
 class Overview(val width: Int, val height: Int, val luma: FloatArray, val blue: FloatArray, val red: FloatArray) {
     init { require(width > 0 && height > 0 && luma.size == width * height && blue.size == luma.size && red.size == luma.size) }
+    fun pixels() = Reduced(width, height, IntArray(luma.size) { val y = luma[it]; val b = blue[it] - 128; val r = red[it] - 128; fun part(v: Float) = v.toInt().coerceIn(0, 255)
+        (255 shl 24) or (part(y + 1.402f * r) shl 16) or (part(y - 0.344136f * b - 0.714136f * r) shl 8) or part(y + 1.772f * b) })
     companion object {
         const val SIDE = 256
         fun of(width: Int, height: Int, pixels: IntArray): Overview {

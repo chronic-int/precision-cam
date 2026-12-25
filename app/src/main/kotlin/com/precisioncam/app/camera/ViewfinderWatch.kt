@@ -1,0 +1,83 @@
+package com.precisioncam.app.camera
+
+import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Process
+import android.os.SystemClock
+import android.view.Surface
+import android.view.TextureView
+import androidx.camera.view.PreviewView
+import androidx.core.graphics.createBitmap
+import com.precisioncam.core.camera.SceneMeter
+import com.precisioncam.core.camera.SceneReading
+import com.precisioncam.core.processing.PersonFinder
+import com.precisioncam.core.processing.PersonMap
+import com.precisioncam.core.processing.Reduced
+import java.util.concurrent.Executors
+import kotlin.math.max
+
+/**
+ * Looks at the viewfinder about three times a second and says how bright and how crisp it is and whether a face is in it. It reads the
+ * picture that is on the screen anyway, so the camera needs no further stream, which many phones could not give while they record.
+ * A slow phone is asked less often. Runs on the main thread except for the judging.
+ */
+internal class ViewfinderWatch(private val handler: Handler, private val view: () -> PreviewView?, private val wanted: () -> Boolean, private val gentle: () -> Boolean, private val seen: (SceneReading, FloatArray?) -> Unit) {
+    private val worker = Executors.newSingleThreadExecutor { task -> Thread({
+        // Below the camera and the screen, but not in the background group, which some phones leave almost without processor time.
+        Process.setThreadPriority(QUIET); task.run() }, "viewfinder-watch") }
+    private var bitmap: Bitmap? = null
+    private var running = false
+    private var busy = false
+    private var version = 0
+    private var copyMillis = 0.0
+    // From here on only the worker's.
+    private val meter = SceneMeter(SIDE)
+    private var finder: PersonFinder? = null
+    private var person: PersonMap? = null
+    private var lookedAt = 0L
+    private var lookMillis = 0L
+    private var slowLooks = 0
+    private val tick = Runnable { if (running) { look(); next() } }
+    private fun next() { handler.postDelayed(tick, max(EVERY_MILLIS, (copyMillis * 25).toLong())) }
+
+    fun start() { if (running) return; running = true; version++; val now = version; worker.execute { if (now == version) { meter.reset(); person = null; lookedAt = 0 } }; next() }
+    fun stop() { running = false; version++; handler.removeCallbacks(tick) }
+    fun close() { stop(); worker.shutdown() }
+
+    private fun look() {
+        if (busy || !wanted()) return
+        val shown = view() ?: return; val texture = (0 until shown.childCount).map(shown::getChildAt).filterIsInstance<TextureView>().firstOrNull()?.takeIf { it.isAvailable && it.width > 0 && it.height > 0 } ?: return
+        val picture = bitmap ?: createBitmap(SIDE, SIDE).also { bitmap = it }
+        val began = SystemClock.elapsedRealtimeNanos()
+        runCatching { texture.getBitmap(picture) }.onFailure { return }
+        copyMillis += ((SystemClock.elapsedRealtimeNanos() - began) / 1e6 - copyMillis) * 0.3
+        // The texture stands upright for the phone's natural position, squeezed into the shape of the stream.
+        val turn = when (shown.display?.rotation) { Surface.ROTATION_90 -> 270; Surface.ROTATION_180 -> 180; Surface.ROTATION_270 -> 90; else -> 0 }
+        val stream = max(texture.width, texture.height).toDouble() / minOf(texture.width, texture.height); val now = version; busy = true
+        worker.execute {
+            val result = runCatching { judge(picture, turn, if (turn % 180 == 0) stream else 1 / stream) }.getOrNull()
+            handler.post { busy = false; if (running && now == version && result != null) seen(result.first, result.second) }
+        }
+    }
+    private fun judge(picture: Bitmap, turn: Int, ratio: Double): Pair<SceneReading, FloatArray?> {
+        val pixels = IntArray(SIDE * SIDE); picture.getPixels(pixels, 0, SIDE, 0, 0, SIDE, SIDE); val small = Reduced(SIDE, SIDE, pixels)
+        val first = meter.read(pixels, null); val now = SystemClock.elapsedRealtime()
+        // Finding a person costs a fraction of a second. In between the brightness is read where the person was.
+        val rest = max(900L, lookMillis * if (gentle()) 15 else 6); val soon = max(350L, lookMillis * 2)
+        if (slowLooks < 3 && (now - lookedAt > rest || first.change > 20 && now - lookedAt > soon)) {
+            val found = (finder ?: PersonFinder().also { finder = it }); val began = SystemClock.elapsedRealtime()
+            person = found.find(small, turn, ratio = ratio); lookedAt = SystemClock.elapsedRealtime(); lookMillis = lookedAt - began
+            // On such a phone the answer would always be about a moment long gone. One slow look may have another reason.
+            slowLooks = if (lookMillis > 4_000) slowLooks + 1 else 0; if (slowLooks == 3) person = null
+        }
+        val known = person; val level = known?.let { finder?.level(small, it, turn) }
+        return first.copy(face = level) to known?.takeIf { level != null }?.let { centre(it, turn) }
+    }
+    /** The middle of the head, as shares of the picture as it lies in the texture. */
+    private fun centre(person: PersonMap, turn: Int): FloatArray? {
+        var x = 0L; var y = 0L; var n = 0; for (i in person.head.indices) if (person.head[i]) { x += i % person.side; y += i / person.side; n++ }
+        if (n == 0) return null; val u = (x.toFloat() / n + 0.5f) / person.side; val v = (y.toFloat() / n + 0.5f) / person.side
+        return when (turn) { 90 -> floatArrayOf(v, 1 - u); 180 -> floatArrayOf(1 - u, 1 - v); 270 -> floatArrayOf(1 - v, u); else -> floatArrayOf(u, v) }
+    }
+    private companion object { const val SIDE = 256; const val EVERY_MILLIS = 330L; const val QUIET = 5 }
+}
