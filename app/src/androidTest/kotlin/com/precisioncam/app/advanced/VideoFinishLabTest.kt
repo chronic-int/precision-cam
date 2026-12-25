@@ -79,10 +79,14 @@ class VideoFinishLabTest {
     /** Nobody is in this film, so it only shows that the light follows the recording through the phone's own graphics. */
     @Test fun aDarkFilmIsOpenedAndABrightOneIsLeftAlone() {
         val finisher = VideoFinisher(context); val result = File.createTempFile("light", ".mp4", context.cacheDir)
-        fun levels(file: File): Double { val facts = android.media.MediaMetadataRetriever(); try { facts.setDataSource(file.path); val picture = checkNotNull(facts.getFrameAtTime(700_000)); var sum = 0.0; var n = 0
-            for (y in 40 until picture.height - 40 step 9) for (x in 40 until picture.width - 40 step 9) { sum += picture.getPixel(x, y) shr 8 and 255; n++ }; return sum / n } finally { facts.release() } }
+        /** The middle brightness of every single frame. */
+        fun levels(file: File): List<Double> { val facts = finisher.recorded(file.toUri()); return VideoGl(null).use { gl -> val greys = VideoFinisher.Greys(gl, facts.width, facts.height)
+            FrameReader(context, file.toUri(), gl.input, false).use { reader -> buildList { while (reader.next() != null) { gl.receive(); val grey = greys.take(); add(grey.data.sumOf { it.toInt() and 255 } / grey.data.size.toDouble()) } } } } }
         try { for ((light, wanted) in listOf(0.22f to 1.12..1.6, 1f to 0.94..1.09)) {
-            val source = film(40, light) { 200 + it * 2 to 45 }; try { finisher.finish(source.toUri(), VideoFinish.STEADY, SteadyChoice.NORMAL, result, {}, { false }); val gain = levels(result) / levels(source); assertTrue("Light $light became $gain times as bright", gain in wanted) } finally { source.delete() } }
+            val source = film(40, light) { 200 + it * 2 to 45 }
+            try { finisher.finish(source.toUri(), VideoFinish.STEADY, SteadyChoice.NORMAL, result, {}, { false }); val before = levels(source); val after = levels(result); assertEquals(before.size, after.size); val gains = before.zip(after) { a, b -> b / a }
+                advancedLabLog(org.json.JSONObject().put("kind", "VIDEO").put("camera_ordinal", 0).put("status", "FINISHED").put("frames", after.size).put("light_least_millionths", (gains.min() * 1e6).toInt()).put("light_most_millionths", (gains.max() * 1e6).toInt()))
+                assertTrue("Light $light became ${gains.min()} to ${gains.max()} times as bright", gains.all { it in wanted }) } finally { source.delete() } }
         } finally { result.delete() }
     }
     @Test fun timeLapseAndSlowMotionChangeTheLengthOnly() {

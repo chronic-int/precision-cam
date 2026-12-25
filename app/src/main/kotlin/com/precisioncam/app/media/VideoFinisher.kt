@@ -197,7 +197,7 @@ class VideoFinisher(private val context: Context) {
         private val ring = Array(3) { gl.canvas(width, height, fine = true) }; private val made by lazy { gl.canvas(width, height, fine = true) }; private var at = 0
         private val low = ((1.5 + 1.2 * noise) / 255).toFloat(); private val crisp = (0.55 + 2 * margin).toFloat(); private val quiet = ((1.2 + noise) / 255).toFloat()
         /** By how much the dark parts of the next frame are opened. */ var open = 1f
-        private val field by lazy { GreyFrame.size(width, height).let { LightField(it.first, it.second) } }; private val fieldTable by lazy { gl.table(smooth = true) }; private val fieldBytes by lazy { ByteBuffer.allocateDirect(field.width * field.height * 4).order(ByteOrder.nativeOrder()) }
+        private val field by lazy { GreyFrame.size(width, height).let { LightField(it.first, it.second) } }; /* Made here, because making a texture during a drawing would take the place of its source. */ private val fieldTable = gl.table(smooth = true); private val fieldBytes by lazy { ByteBuffer.allocateDirect(field.width * field.height * 4).order(ByteOrder.nativeOrder()) }
         private var fine = true; private var drawn = 0; private var spent = 0L
         private val greys by lazy { Greys(gl, width, height) }; private var before: GreyFrame? = null; private var now: GreyFrame? = null
         private val flow by lazy { GreyFrame.size(width, height).let { BetweenFlow(it.first, it.second) } }; private val table by lazy { gl.table() }; private var measured = false; private var globalX = 0; private var globalY = 0
