@@ -92,7 +92,7 @@ class GalleryActions(val photos: () -> List<PublishedPhoto>, val videos: () -> L
             }
         }
         doomed?.let { uri ->
-            AlertDialog({ doomed = null }, title = { Text(stringResource(if (refused) R.string.gallery_delete_failed else R.string.gallery_delete_question)) }, text = { if (!refused) Text(stringResource(R.string.gallery_delete_note)) },
+            AlertDialog({ doomed = null; refused = false }, title = { Text(stringResource(if (refused) R.string.gallery_delete_failed else R.string.gallery_delete_question)) }, text = { if (!refused) Text(stringResource(R.string.gallery_delete_note)) },
                 confirmButton = { if (!refused) TextButton({ scope.launch {
                     // The next one takes its place, as when a print is taken from the top of a pile.
                     val list = photos.orEmpty(); val at = list.indexOfFirst { it.uri == uri }; val gone = withContext(Dispatchers.IO) { runCatching { context.contentResolver.delete(uri, null, null) > 0 }.getOrDefault(false) }
