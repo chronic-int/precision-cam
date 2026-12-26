@@ -122,7 +122,7 @@ import kotlin.math.roundToInt
             StageStatus(model, ready, Modifier.align(Alignment.TopCenter))
             if (ready && !model.focusHeld && !model.camera.photo.busy) SceneBadges(model, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 68.dp))
             if (ready && zoom != null && zoom.maxRatio > zoom.minRatio && !(landscape && zoomOpen))
-                ZoomPills(zoom, model.zoom, controlInput, { haptic(); controller.setZoom(it) }, { zoomOpen = !zoomOpen; evOpen = false }, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
+                ZoomPills(zoom, model.zoomControl?.takeIf { it.pending }?.requestedRatio?.toFloat() ?: model.zoom, { if (model.zoomControl?.pending == true) controller.zoomShown else model.zoom }, controlInput, { haptic(); controller.glideZoom(it) }, { zoomOpen = !zoomOpen; evOpen = false }, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
             if (ready) ViewfinderTools(model, canDispatch, { haptic(); controller.toggleTorch() }, Modifier.align(Alignment.TopEnd))
             if (landscape && zoomOpen && zoom != null) Surface(color = CamColors.Base,
                 modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 400.dp).fillMaxWidth()) {
@@ -161,7 +161,7 @@ import kotlin.math.roundToInt
             }
         }
         val deck: @Composable (Boolean) -> Unit = { vertical ->
-            if (model.camera.mode == CameraMode.VIDEO) VideoCaptureDeck(model, controller, owner, vertical, ready, { libraryOpen = true }, { videosOpen = true }) else CaptureDeck(vertical, interactive && model.zoomControl?.pending != true, controlInput && desiredEv == null && (!model.controlsBusy || model.settling) && model.zoomControl?.pending != true, model.camera.photo.busy || model.captureInFlight,
+            if (model.camera.mode == CameraMode.VIDEO) VideoCaptureDeck(model, controller, owner, vertical, ready, { libraryOpen = true }, { videosOpen = true }) else CaptureDeck(vertical, interactive, controlInput && desiredEv == null && (!model.controlsBusy || model.settling), model.camera.photo.busy || model.captureInFlight,
                 model.camera.photo.saving == MediaSavingState.WRITING || model.ioBusy,
                 thumbnailUri != null || model.retained.isNotEmpty(), model.retained.isNotEmpty(), thumbnail, if (model.shownMode == CameraMode.MACRO) 1 else model.choices.size, model.countdown != null,
                 if (model.improvement.active != null) model.improvement.progress else if (model.processing != null) model.processing.progress else if (model.improvement.waiting > 0) 0f else null,

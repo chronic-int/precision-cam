@@ -13,6 +13,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.Alignment
@@ -40,27 +41,28 @@ import kotlin.math.abs
 /** Text inside fixed badges: it grows with the reader's setting only as far as the badge can hold. */
 @Composable internal fun badgeText(size: Int, limit: Float = 1.25f) = LocalDensity.current.let { (size * minOf(it.fontScale, limit) / it.fontScale).sp }
 
-/** Stops inside this camera's real range. The active one shows the confirmed ratio and opens the full control. */
+/** Stops inside this camera's real range. The active one shows the ratio of the picture and opens the full control. */
 internal fun zoomStops(range: ZoomCapability): List<Float> = buildList {
     if (range.minRatio < 0.95) add(range.minRatio.toFloat())
     add(1f.coerceIn(range.minRatio.toFloat(), range.maxRatio.toFloat()))
     for (stop in listOf(2f, 5f)) if (range.maxRatio >= stop) add(stop)
 }.distinct()
 
-@Composable internal fun ZoomPills(range: ZoomCapability, ratio: Float, enabled: Boolean, select: (Float) -> Unit, more: () -> Unit, modifier: Modifier = Modifier) {
+@Composable internal fun ZoomPills(range: ZoomCapability, /** Where the zoom is or is going to. */ target: Float, /** What it is at this moment. */ now: () -> Float, enabled: Boolean, select: (Float) -> Unit, more: () -> Unit, modifier: Modifier = Modifier) {
     val locale = LocalLocale.current.platformLocale
     val stops = remember(range) { zoomStops(range) }
-    val active = stops.minBy { abs(it - ratio) / it }
+    val active = stops.minBy { abs(it - target) / it }; val ratio = now()
     val title = stringResource(R.string.zoom_control)
     fun number(value: Float): String = if (abs(value - Math.round(value)) < 0.05f) Math.round(value).toString() else String.format(locale, "%.1f", value)
     Row(modifier.background(CamColors.Glass, CircleShape), verticalAlignment = Alignment.CenterVertically) {
         stops.forEach { stop ->
             val isActive = stop == active
             val state = stringResource(R.string.zoom_ratio_state, number(if (isActive) ratio else stop))
+            val size by animateDpAsState(if (isActive) 38.dp else 30.dp, label = "Zoom stop")
             Box(Modifier.size(48.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button) { if (isActive) more() else select(stop) }
                 .clearAndSetSemantics { contentDescription = title; stateDescription = state; role = Role.Button; selected = isActive
                     if (enabled) onClick { if (isActive) more() else select(stop); true } else disabled() }, contentAlignment = Alignment.Center) {
-                Box(Modifier.size(if (isActive) 38.dp else 30.dp).background(CamColors.Glass, CircleShape), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(size).background(CamColors.Glass, CircleShape), contentAlignment = Alignment.Center) {
                     Text(if (isActive) "${number(ratio)}×" else number(stop).removePrefix("0"), color = if (isActive) CamColors.Gold else CamColors.Ink,
                         fontSize = badgeText(if (isActive) 13 else 12, 1.1f), lineHeight = badgeText(16, 1.1f), fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }

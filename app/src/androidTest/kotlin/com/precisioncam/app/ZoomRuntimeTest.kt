@@ -32,6 +32,7 @@ class ZoomRuntimeTest {
             val bounds = initial.capabilities!!.controls.zoom!!.availableFor(token)!!
             org.junit.Assume.assumeTrue("Virtual camera has fixed zoom", bounds.maxRatio > bounds.minRatio)
             val range = ZoomRange(bounds.minRatio, bounds.maxRatio)
+            val began = SystemClock.elapsedRealtime()
             scenario.onActivity { activity ->
                 val c = controller(activity)
                 repeat(300) { c.setZoom((if (it % 2 == 0) bounds.minRatio else bounds.maxRatio).toFloat()) }
@@ -49,10 +50,17 @@ class ZoomRuntimeTest {
             await("FOV slider acknowledgement") { it.zoomControl?.pending == false && kotlin.math.abs(it.zoom - range.ratio(0.5)) < 0.005 }
             scenario.onActivity { controller(it).setLinearZoom(0f, true) }
             await("Accessible lower boundary") { it.zoomControl?.pending == false && kotlin.math.abs(it.zoom - bounds.minRatio) < 0.005 }
+            // A chosen ratio is travelled to: what CameraX was given on the way rises in small steps, and a press of the shutter ends the way.
+            val way = mutableListOf(bounds.minRatio.toFloat()); scenario.onActivity { controller(it).glideZoom(bounds.maxRatio.toFloat()) }
+            val end = SystemClock.elapsedRealtime() + 20_000; var arrived = false
+            while (!arrived && SystemClock.elapsedRealtime() < end) { scenario.onActivity { val c = controller(it); if (c.zoomShown != way.last()) way += c.zoomShown; arrived = c.ui.zoomControl?.pending == false }; Thread.sleep(5) }
+            assertEquals("Glide arrives", bounds.maxRatio.toFloat(), way.last(), 0.005f); assertEquals("One direction only: $way", way.sorted(), way); assertTrue("Steps on the way: $way", way.size >= 6)
+            scenario.onActivity { controller(it).glideZoom(bounds.minRatio.toFloat()) }
+            await("Glide back") { it.zoomControl?.pending == false && kotlin.math.abs(it.zoom - bounds.minRatio) < 0.005 }
             scenario.onActivity {
                 val json = org.json.JSONObject(controller(it).zoomDiagnostics())
                 assertTrue(json.getLong("input_events") >= 315)
-                assertTrue(json.getLong("submissions") < 30)
+                assertTrue("At most one command for a picture", json.getLong("submissions") <= (SystemClock.elapsedRealtime() - began) / 30 + 1)
                 assertTrue(json.getLong("coalesced_targets") >= 299)
                 assertEquals(0L, json.getLong("failures"))
                 InstrumentationRegistry.getInstrumentation().sendStatus(2, Bundle().apply { putString("p25_zoom", json.toString()) })
