@@ -155,7 +155,8 @@ class VideoFinishLabTest {
         scenario.onActivity { camera(it).setVideoSteady(SteadyChoice.STRONG); assertEquals(SteadyChoice.STRONG, camera(it).ui.recording.steady) }
         for ((mode, finish) in listOf(CameraMode.VIDEO to VideoFinish.STEADY, CameraMode.SLOW_MOTION to VideoFinish.SLOW_MOTION, CameraMode.TIME_LAPSE to VideoFinish.TIME_LAPSE)) {
             record(scenario, mode)
-            await(scenario, "$mode finished") { state -> check(state.finishing.failed == null) { "${state.finishing}" }; state.finishing.active == null && state.finishing.waiting == 0 && videos().any { it.finish == finish } }
+            val left = SystemClock.elapsedRealtime(); var told = -1 // DIAGNOSIS
+            await(scenario, "$mode finished") { state -> val f = state.finishing; val now = (f.progress * 10).toInt() + f.done * 100; if (now != told) { told = now; android.util.Log.i("VideoDiagnosis", "$mode ms=${SystemClock.elapsedRealtime() - left} kind=${f.kind} progress=${f.progress} waiting=${f.waiting} done=${f.done} failed=${f.failed} recorded_ms=${state.recording.elapsedNanos / 1_000_000}") }; check(state.finishing.failed == null) { "${state.finishing}" }; state.finishing.active == null && state.finishing.waiting == 0 && videos().any { it.finish == finish } }
             val made = videos().single { it.finish == finish }; val source = checkNotNull(made.source); assertTrue(VideoRepository(context).inspect(made.uri).durationMillis > 0)
             assertEquals("Only a time-lapse replaces its recording", mode != CameraMode.TIME_LAPSE, videos().any { it.uri == source })
         }

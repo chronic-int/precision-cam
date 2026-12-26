@@ -2,6 +2,10 @@ package com.precisioncam.app
 
 import android.os.Bundle
 import android.os.SystemClock
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.CountDownLatch
+import android.os.Looper
+import android.os.Handler
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
@@ -17,6 +21,7 @@ import org.junit.runner.RunWith
 /** Real CameraX controls on an explicitly guarded virtual camera, not a physical smoothness test. */
 @RunWith(AndroidJUnit4::class)
 class ZoomRuntimeTest {
+    private fun controllerDiagnostics(scenario: ActivityScenario<MainActivity>): String { var text = ""; scenario.onActivity { text = ViewModelProvider(it)[CameraViewModel::class.java].camera.zoomDiagnostics() }; return text }
     @Test fun conflatedZoomAcknowledgesLatestIntentWithoutBlockingOtherControlsAndInvalidatesOnSwitch() {
         advancedLabContext()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -51,9 +56,17 @@ class ZoomRuntimeTest {
             scenario.onActivity { controller(it).setLinearZoom(0f, true) }
             await("Accessible lower boundary") { it.zoomControl?.pending == false && kotlin.math.abs(it.zoom - bounds.minRatio) < 0.005 }
             // A chosen ratio is travelled to: what CameraX was given on the way rises in small steps, and a press of the shutter ends the way.
-            val way = mutableListOf(bounds.minRatio.toFloat()); scenario.onActivity { controller(it).glideZoom(bounds.maxRatio.toFloat()) }
-            val end = SystemClock.elapsedRealtime() + 20_000; var arrived = false
-            while (!arrived && SystemClock.elapsedRealtime() < end) { scenario.onActivity { val c = controller(it); if (c.zoomShown != way.last()) way += c.zoomShown; arrived = c.ui.zoomControl?.pending == false }; Thread.sleep(5) }
+            // Watched on the main thread between any two steps. From outside, onActivity waits until the app is idle, which a slow machine is only at the end of the way.
+            val way = mutableListOf(bounds.minRatio.toFloat()); val arrived = CountDownLatch(1); val main = Handler(Looper.getMainLooper()); val left = SystemClock.elapsedRealtime()
+            scenario.onActivity { activity ->
+                val c = controller(activity); c.glideZoom(bounds.maxRatio.toFloat())
+                main.post(object : Runnable { override fun run() { if (c.zoomShown != way.last()) way += c.zoomShown; if (c.ui.zoomControl?.pending == true) main.postDelayed(this, 5) else arrived.countDown() } })
+            }
+            // DIAGNOSIS
+            var outside = 0; var before = 0f; while (arrived.count > 0 && SystemClock.elapsedRealtime() < left + 20_000) { scenario.onActivity { val z = controller(it).zoomShown; if (z != before) { outside++; before = z } }; Thread.sleep(5) }
+            assertTrue("Glide ends", arrived.await(20, TimeUnit.SECONDS))
+            android.util.Log.i("ZoomDiagnosis", "inside=${way.size} outside=$outside ms=${SystemClock.elapsedRealtime() - left} worst_step=${way.zipWithNext { a, b -> b / a }.maxOrNull()} failures=${org.json.JSONObject(controllerDiagnostics(scenario)).getLong("failures")}")
+            assertTrue("No step is a jump: $way", way.zipWithNext().all { (a, b) -> b / a < 1.25f })
             assertEquals("Glide arrives", bounds.maxRatio.toFloat(), way.last(), 0.005f); assertEquals("One direction only: $way", way.sorted(), way); assertTrue("Steps on the way: $way", way.size >= 6)
             scenario.onActivity { controller(it).glideZoom(bounds.minRatio.toFloat()) }
             await("Glide back") { it.zoomControl?.pending == false && kotlin.math.abs(it.zoom - bounds.minRatio) < 0.005 }
