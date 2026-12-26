@@ -18,7 +18,7 @@ URL = "https://chronic-int.github.io/precision-cam/"
 BASE = "/precision-cam/"
 REPOSITORY = "https://github.com/chronic-int/precision-cam"
 # The code of Google Search Console, when the owner has one: the content of its google-site-verification tag.
-SEARCH_CONSOLE = ""
+SEARCH_CONSOLE = "x5ukCnFILYtE2RcPQM5yo8ho4OYpoOGihVE7eMRIUuM"
 MONTHS = "Janeiro Fevereiro Março Abril Maio Junho Julho Agosto Setembro Outubro Novembro Dezembro".split()
 
 # Name, picture and what the mode does, in the order of the app.

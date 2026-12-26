@@ -45,7 +45,7 @@ Antigravity exclusively owns docs/ux/, docs/modes/, docs/qa/ and distribution/si
 Their documents and gated static website are present in this staging-derived tree.
 Production Compose implementation belongs to Codex under the current engineering assignment.
 
-The public website, with the APK downloads, is in site/. See site/README.md to publish a new version.
+Visit the [official Precision Cam website](https://chronic-int.github.io/precision-cam/) for Android APK downloads. See [site/README.md](site/README.md) to publish a new version.
 
 ## Build and test
 
