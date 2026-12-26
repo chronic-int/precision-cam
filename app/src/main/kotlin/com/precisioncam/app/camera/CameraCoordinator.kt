@@ -214,9 +214,10 @@ data class CameraUiState(
 @androidx.annotation.OptIn(markerClass = [ExperimentalCamera2Interop::class])
 class CameraCoordinator(context: Context) : CaptureSession {
     private val trace = BindingTrace()
+    companion object { @Volatile var openDeadline = 12_000L } // DIAGNOSIS
     fun bindingTrace(): String = trace.json()
     private fun trace(point: String, token: SessionGeneration? = state.generation, code: Int? = null, width: Int? = null, height: Int? = null, candidate: Int? = null, retry: Boolean? = null, nativeState: String? = null) =
-        trace.add(point, token?.number, state.mode.name, code, width, height, candidate, retry, nativeState)
+        android.util.Log.i("OpenDiagnosis", "${android.os.SystemClock.elapsedRealtime()} $point ${token?.number} ${state.mode.name} ${state.preview} code=$code native=$nativeState").let { }.also { trace.add(point, token?.number, state.mode.name, code, width, height, candidate, retry, nativeState) }
     private fun traceCause(point: String, token: SessionGeneration, error: Throwable?) {
         if (error == null) return
         trace(point, token, when(error) { is android.hardware.camera2.CameraAccessException -> 100 + error.reason
@@ -604,7 +605,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
             // Only an acknowledged command turns the indicator on; the system may turn the light off by itself.
             val lightObserver = Observer<Int> { value -> if (usable(token) && value == TorchState.OFF && ui.torchOn) ui = ui.copy(torchOn = false) }
             torchObserver = lightObserver; camera.cameraInfo.torchState.observe(owner, lightObserver)
-            handler.postDelayed({ if (usable(token) && state.preview == PreviewLifecycle.BINDING) fail(CameraError.BIND_FAILED, point = BindingIssuePoint.BIND_TIMEOUT) }, 12_000)
+            handler.postDelayed({ if (usable(token) && state.preview == PreviewLifecycle.BINDING) { trace("TIMEOUT", token); fail(CameraError.BIND_FAILED, point = BindingIssuePoint.BIND_TIMEOUT) } }, openDeadline)
         } catch (error: Exception) {
             traceCause("BIND_CAUSE", token, error)
             // A synchronous observer may have already failed/released this generation.
