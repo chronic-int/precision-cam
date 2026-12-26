@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        load: [0, 3, 5]
+        load: [3, 4, 5]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -83,6 +83,7 @@ jobs:
           "$adb" shell settings put global window_animation_scale 0
           "$adb" logcat -c
           for i in $(seq ${{ matrix.load }}); do (while :; do :; done) & done
-          run() { echo "== deadline $1"; timeout 480 "$adb" shell am instrument -w -r -e labRunToken 0123456789abcdef -e deadline $1 -e class "com.precisioncam.app.VideoFinishLabTest#modesOpenOneAfterTheOther" com.precisioncam.app.lab.test/androidx.test.runner.AndroidJUnitRunner | grep -E "^(OK|FAILURES|Time:)|stack=" | cut -c1-500 || true; "$adb" logcat -d -v raw -s OpenDiagnosis:I '*:S'; "$adb" logcat -c; }
-          for n in 1 2; do run 60000; run 12000; done
+          run() { echo "== $1"; timeout 480 "$adb" shell am instrument -w -r -e labRunToken 0123456789abcdef -e deadline 12000 -e class "com.precisioncam.app.$1" com.precisioncam.app.lab.test/androidx.test.runner.AndroidJUnitRunner | grep -E "^(OK|FAILURES|Time:)|stack=" | cut -c1-500 || true; "$adb" logcat -d -v time | grep -E "OpenDiagnosis|P25Advanced|CameraService|Camera3-|EmulatedCamera|CameraDevice|Camera2CameraImpl|CameraStateRegistry|cameraserver|CameraProvider|CaptureSession|lowmemorykiller|ANR in|Watchdog|died" | grep -vE "Request|FocusMetering" | tail -400 | cut -c1-260; "$adb" logcat -c; }
+          for n in 1 2 3; do run 'VideoFinishLabTest#recordingsAreFinishedInTheBackgroundAndStored'; done
+          run ZoomRuntimeTest; run 'VideoFinishLabTest#modesOpenOneAfterTheOther'
           kill $(jobs -p) 2>/dev/null || true
