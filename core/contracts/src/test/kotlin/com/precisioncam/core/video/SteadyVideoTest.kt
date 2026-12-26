@@ -20,11 +20,11 @@ class SteadyVideoTest {
         val a = m(x); val b = m(y); val ix = floor(a).toInt(); val iy = floor(b).toInt(); val fx = a - ix; val fy = b - iy
         fun s(i: Int, j: Int) = scene[(j % side) * side + i % side]
         return (s(ix, iy) * (1 - fx) + s(ix + 1, iy) * fx) * (1 - fy) + (s(ix, iy + 1) * (1 - fx) + s(ix + 1, iy + 1) * fx) * fy }
-    private data class Hand(val x: Double, val y: Double, val angle: Double = 0.0)
+    private data class Hand(val x: Double, val y: Double, val angle: Double = 0.0, val zoom: Double = 1.0)
     private val w = 320; private val h = 180
     /** [walker] is a block that moves on its own, and [rows] how much later the last row is read than the first, in frames. */
     private fun film(at: (Double) -> Hand, n: Int, seed: Long = n.toLong(), walker: Int? = null, rows: Double = 0.0): GreyFrame { val random = java.util.Random(seed)
-        return GreyFrame(w, h, ByteArray(w * h) { val x = it % w - w / 2 + 0.5; val y = it / w - h / 2 + 0.5; val hand = at(n + rows * y / h); val c = cos(hand.angle); val s = sin(hand.angle)
+        return GreyFrame(w, h, ByteArray(w * h) { val x = it % w - w / 2 + 0.5; val y = it / w - h / 2 + 0.5; val hand = at(n + rows * y / h); val c = cos(hand.angle) / hand.zoom; val s = sin(hand.angle) / hand.zoom
             val v = if (walker != null && it % w in walker until walker + 70 && it / w in 40 until 180) look((it % w - walker) * 2.0, it / w * 2.0 + 90) else look(c * x - s * y + hand.x * w + 1000, s * x + c * y + hand.y * w + 1000)
             (v + random.nextGaussian() * 2).toInt().coerceIn(0, 255).toByte() }) }
     private fun shaking(t: Double) = Hand(0.02 * sin(t * 0.5) + 0.006 * sin(t * 1.2 + 1), 0.018 * cos(t * 0.6) + 0.005 * sin(t * 1.1), 0.006 * sin(t * 0.5))
@@ -53,6 +53,14 @@ class SteadyVideoTest {
         assertTrue(smooth.indices.all { abs(smooth[it] - pan[it]) <= 0.08 + 1e-9 }); assertTrue(smooth.last() - smooth.first() > 0.6)
         assertTrue(SteadyPath.trembling(smooth, DoubleArray(n)) < SteadyPath.trembling(pan, DoubleArray(n)) / 5)
         val still = SteadyPath.plan(List(60) { FrameMotion(0.00002 * (it % 2), 0.0) }, 0.5625, 0.09); assertEquals(0.0, still.margin, 0.0); assertEquals(FramePlacement.WHOLE, still.placements[7])
+    }
+    /** Somebody zooms while recording. The finished film must zoom just the same and stay as calm as the rest. */
+    @Test fun zoomingWhileRecordingStaysAZoom() {
+        val motion = com.precisioncam.core.camera.ZoomMotion(com.precisioncam.core.camera.ZoomRange(1.0, 8.0), 1.0); motion.glide(2.0, 1.4); val zoom = DoubleArray(80) { if (it < 30) 1.0 else motion.next(it * 33_333_333L) }
+        val found = motions(80) { t -> shaking(t).copy(zoom = zoom[t.toInt()]) }; assertTrue("trust ${found.drop(1).minOf { it.trust }}", found.drop(1).all { it.trust > 0.5 })
+        assertEquals("All of it is seen", kotlin.math.ln(2.0), abs(found.sumOf { it.scale }), 0.02)
+        val plan = SteadyPath.plan(found, h.toDouble() / w, 0.11); val sizes = plan.placements.map { it.size }; val kept = 1 - 2 * plan.margin
+        assertTrue("The zoom is not taken back: ${sizes.min()}..${sizes.max()}", sizes.all { abs(it / kept - 1) < 0.03 }); assertTrue("before ${plan.before} after ${plan.after}", plan.after < plan.before / 5)
     }
     @Test fun learnsHowSlowlyTheSensorReads() {
         val plan = SteadyPath.plan(motions(70, rows = 0.7, at = ::shaking), h.toDouble() / w, 0.09); assertEquals(0.7, plan.readout, 0.2)

@@ -39,6 +39,7 @@ import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
@@ -326,9 +327,12 @@ class CameraCoordinator(context: Context) : CaptureSession {
             taken = false; reopenings = 0; if (!ui.reopening) reopenLater()
         }
     }
+    /** The zoom at this moment, also on the way to another one. Apart from [ui], so that only what shows it is drawn again. */
+    var zoomShown by mutableFloatStateOf(1f); private set
     private val zoomController = CameraZoomController(handler, main,
         { usable(it) && state.preview == PreviewLifecycle.ACTIVE }, ::controlsAllowed,
-        { value -> ui = ui.copy(zoomControl = value, zoom = value?.confirmedRatio?.toFloat() ?: ui.zoom) },
+        { value -> ui = ui.copy(zoomControl = value, zoom = value?.confirmedRatio?.toFloat() ?: ui.zoom) }, { zoomShown = it },
+        { ((previewResponsiveness()?.previewResultGaps?.medianNanos ?: 0) / 33e6).coerceIn(1.0, 1.5) * if (state.video.busy) 1.4 else 1.0 },
         { ui = ui.copy(notice = CameraNotice.CONTROL_FAILED); if (!granted()) send(CameraEvent.PermissionRevoked) })
     fun zoomDiagnostics(): String {
         fun cadence(value: com.precisioncam.core.performance.CadenceSnapshot?) = if (value == null) org.json.JSONObject.NULL else
@@ -338,7 +342,8 @@ class CameraCoordinator(context: Context) : CaptureSession {
         return zoomController.diagnostics().put("ui_callback_gaps", cadence(snapshot?.uiCallbackGaps))
             .put("preview_result_gaps", cadence(snapshot?.previewResultGaps)).toString()
     }
-    fun requestedZoomRatio(): Float? = zoomController.requestedRatio()
+    /** Where the zoom stands, which is where a pinch takes hold of it. */
+    fun zoomPosition(): Float? = zoomController.position()
     internal val video by lazy { VideoFeatureController(app, main,
         changed = { if (!disposed) ui = ui.copy(recording = it) },
         event = ::videoEvent,
@@ -723,7 +728,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         handler.postDelayed({ accepting = false; if (usable(token)) ui = ui.copy(controlsBusy = false, settling = false) }, 4_000)
     }
     /** Close subjects are photographed from a little further away, so that the phone does not stand in its own light. The engine makes up for it. */
-    private fun approach() { if (ui.shownMode == CameraMode.MACRO && ui.zoom in 0.95f..1.05f) setZoom(2f) }
+    private fun approach() { if (ui.shownMode == CameraMode.MACRO && ui.zoom in 0.95f..1.05f) glideZoom(2f) }
     fun switchCamera() {
         if (ui.shownMode == CameraMode.MACRO || state.photo.busy || state.video.busy || ui.controlsBusy || ui.ioBusy || ui.captureInFlight || ui.choices.size < 2) return
         val old = ui.choices.firstOrNull { it.id == ui.selected }
@@ -806,11 +811,15 @@ class CameraCoordinator(context: Context) : CaptureSession {
             if (shoot() || state.mode != CameraMode.PHOTO) return
             if (state.preview == PreviewLifecycle.ACTIVE && (ui.captureInFlight || ui.ioBusy || state.photo.busy)) ui = ui.copy(queued = true)
             // A press while the zoom is still arriving counts too.
-            else if (ui.controlsBusy || zoomController.hasWork() || state.preview == PreviewLifecycle.BINDING) { val token = state.generation; scope.launch { repeat(60) { delay(50); if (state.generation != token || shoot()) return@launch } } }
+            else if (ui.controlsBusy || zoomController.hasWork() || state.preview == PreviewLifecycle.BINDING) { val token = state.generation; zoomController.hurry(); scope.launch { repeat(60) { delay(50); if (state.generation != token || shoot()) return@launch } } }
             return
         }
         val token = state.generation ?: return
-        if (state.mode != CameraMode.PHOTO || !controlsAllowed() || zoomController.hasWork()) return
+        if (state.mode != CameraMode.PHOTO || !controlsAllowed()) return
+        if (zoomController.hasWork()) { if (countdownJob?.isActive == true) return
+            // The countdown locks the zoom, so it starts as soon as that has arrived.
+            zoomController.hurry(); countdownJob = scope.launch { repeat(60) { delay(50); if (state.generation != token) return@launch; if (!zoomController.hasWork()) { pressShutter(); return@launch } } }
+            return }
         val seconds = ui.selfTimer.seconds
         ui = ui.copy(countdown = seconds)
         countdownJob = scope.launch {
@@ -1488,7 +1497,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         val manual = before == CameraMode.PRO_PHOTO || before == CameraMode.PRO_VIDEO; val near = before == CameraMode.MACRO
         ui = if (session == CameraMode.PHOTO) ui.copy(scene = mode, selected = lens, pro = ProSettings(), queued = false, largest = null) else ui.copy(videoScene = mode, selected = lens, pro = ProSettings(), queued = false)
         if (manual) updatePro(ProSettings()) else if (state.preview == PreviewLifecycle.ACTIVE) boundCamera?.let(::applyRequest)
-        if (mode == CameraMode.MACRO) approach() else if (near && ui.zoom > 1f && state.preview == PreviewLifecycle.ACTIVE) setZoom(1f)
+        if (mode == CameraMode.MACRO) approach() else if (near && ui.zoom > 1f && state.preview == PreviewLifecycle.ACTIVE) glideZoom(1f)
         maybeOpen()
     }
     private fun raw(camera: CameraDescription) = camera.professional.rawSizes.isNotEmpty() && camera.capabilities.advertises(Feature.RAW)
@@ -1521,7 +1530,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         followed = (change as? FaceFollower.Change.Follow)?.face
         applyRequest(camera)
     }
-    private fun watching() = !disposed && foreground && state.preview == PreviewLifecycle.ACTIVE && !ui.captureInFlight && !state.photo.busy && !ui.controlsBusy && ui.countdown == null && !sweeping && !state.thermalBlocked &&
+    private fun watching() = !disposed && foreground && state.preview == PreviewLifecycle.ACTIVE && !ui.captureInFlight && !state.photo.busy && !ui.controlsBusy && ui.countdown == null && !sweeping && !state.thermalBlocked && !zoomController.hasWork() &&
         SystemClock.elapsedRealtime() >= touchedUntil && ui.shownMode !in UNWATCHED
     fun selectAperture(value: Float) { if (value !in PortraitRows.APERTURES) return; capturePreferences.edit { putFloat(APERTURE, value) }; ui = ui.copy(aperture = value) }
     /** The phone decides about the exposure again. */
@@ -1705,6 +1714,8 @@ class CameraCoordinator(context: Context) : CaptureSession {
     fun exportVideo(token: String, destination: Uri) { if (!state.video.busy && !state.photo.busy && !ui.ioBusy) video.retry(token, destination) }
     fun privateVideoUri(token: String): Uri = video.privateUri(token)
     fun videoSavedComposition(requestNanos: Long) = video.savedComposition(requestNanos)
+    /** A chosen ratio is travelled to; [setZoom] follows the fingers. */
+    fun glideZoom(ratio: Float) = zoomController.request(ratio.toDouble(), ZoomInput.RATIO_ACTION)
     fun setZoom(ratio: Float) {
         zoomController.request(ratio.toDouble(), ZoomInput.PINCH)
     }
