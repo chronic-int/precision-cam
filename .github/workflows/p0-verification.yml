@@ -3,9 +3,9 @@ name: Android foundation verification
 on:
   push:
     branches: [p0/codex-foundation, p1/codex-camera-runtime, integration/p0, main]
-    paths-ignore: ['docs/**', 'README.md']
+    paths-ignore: ['docs/**', 'site/**', 'README.md', '.github/workflows/site.yml']
   pull_request:
-    paths-ignore: ['docs/**', 'README.md']
+    paths-ignore: ['docs/**', 'site/**', 'README.md', '.github/workflows/site.yml']
   workflow_dispatch:
     inputs:
       emulator_tests:

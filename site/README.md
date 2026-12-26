@@ -1,0 +1,26 @@
+# Website
+
+The public site at <https://chronic-int.github.io/precision-cam/>, in European Portuguese with the
+spelling used in Mozambique. Python's standard library builds it; there is nothing to install.
+
+    python3 site/build.py --serve                # http://localhost:8000/precision-cam/
+    python3 -m unittest discover -s site         # links, SEO, spelling, checksums and signatures
+
+`.github/workflows/site.yml` checks every pull request and publishes `main`. The owner turns this on
+once, in the repository settings: Pages, Source, GitHub Actions.
+
+## Publish a new version
+
+1. Build the APK with the same signing key and a higher `versionCode`. With another key, Android
+   refuses to update the installed application. The tests compare the certificate.
+2. Copy it to `site/apk/precision-cam-<version>.apk`.
+3. Add an entry at the top of `versions.json`: name, date, file, one-line summary and what changed.
+4. Run the tests and merge to `main`. Size, checksum, sitemap and structured data are generated.
+
+Each APK adds about 13 MB to the repository for good. GitHub Pages allows about 1 GB per site.
+
+## Images
+
+The screens are captures of the application's real interface. The photographs come from the HDR+
+Burst Photography Dataset (Hasinoff et al., 2016), CC BY-SA, processed with this project's engine;
+the derived images keep that licence. The typeface is National Park, SIL OFL (`assets/fonts/OFL.txt`).

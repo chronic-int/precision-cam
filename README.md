@@ -45,6 +45,8 @@ Antigravity exclusively owns docs/ux/, docs/modes/, docs/qa/ and distribution/si
 Their documents and gated static website are present in this staging-derived tree.
 Production Compose implementation belongs to Codex under the current engineering assignment.
 
+The public website, with the APK downloads, is in site/. See site/README.md to publish a new version.
+
 ## Build and test
 
 Use a JDK compatible with Gradle 9.6.1; the verified local host is Temurin 25.0.1.
