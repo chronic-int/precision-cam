@@ -452,6 +452,9 @@ def main():
         checkpoint_report(report,args.output)
         success &= summary['status']=='PASS'
         print(json.dumps({'suite_time':kind,'seconds':round(elapsed/1000),'deadline':deadline}),flush=True)
+        # A skipped test must not look like a passed one.
+        skipped=sorted(c['test'] for c in summary['tests'] if c['status']=='NOT RUN')
+        print(json.dumps({'suite':kind,'passed':len(passed),'not_run':skipped}),flush=True)
         if summary['status']!='PASS': print(json.dumps({'suite':kind,'status':summary['status'],'failed_or_missing':sorted({c['test'] for c in summary['tests'] if c['status']=='FAIL'}|set(missing)),'failure':failure_digest(summary)}),flush=True)
         if kind == 'lab' and args.ui_stability_repetitions:
             repeats = []
