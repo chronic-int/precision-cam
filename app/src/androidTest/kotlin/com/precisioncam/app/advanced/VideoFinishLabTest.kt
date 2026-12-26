@@ -28,7 +28,7 @@ class VideoFinishLabTest {
     @JvmField @org.junit.Rule val report = object : org.junit.rules.TestWatcher() {
         override fun failed(error: Throwable, description: org.junit.runner.Description) { advancedLabLog(org.json.JSONObject().put("kind", "VIDEO").put("camera_ordinal", 0).put("status", "FAILED")
             .put("failed_line", error.stackTrace.lastOrNull { it.className.startsWith(VideoFinishLabTest::class.java.name) }?.lineNumber ?: 0).put("mode_ordinal", last?.shownMode?.ordinal ?: 99).put("notice_ordinal", last?.notice?.ordinal ?: 99)
-            .put("preview_ordinal", last?.camera?.preview?.ordinal ?: 99).put("finish_ordinal", last?.finishing?.kind?.ordinal ?: 99)) }
+            .put("preview_ordinal", last?.camera?.preview?.ordinal ?: 99).put("finish_ordinal", last?.finishing?.kind?.ordinal ?: 99).put("finish_percent", ((last?.finishing?.progress ?: 0f) * 100).toInt())) }
     }
     private val width = 480; private val height = 368; private val span = 1_700; private val tall = 460
     /** One wide scene with detail of several sizes, of which every frame shows a part. */
@@ -118,9 +118,11 @@ class VideoFinishLabTest {
     }
 
     private fun camera(activity: MainActivity) = ViewModelProvider(activity)[CameraViewModel::class.java].camera
-    private fun await(scenario: ActivityScenario<MainActivity>, what: String, check: (CameraUiState) -> Boolean): CameraUiState {
-        val end = SystemClock.elapsedRealtime() + 90_000; var now: CameraUiState? = null
-        while (SystemClock.elapsedRealtime() < end) { scenario.onActivity { now = camera(it).ui }; last = now; if (check(now!!)) return now!!; Thread.sleep(100) }
+    /** Gives up after ninety seconds in which [step] did not change, or four minutes in all: work that goes on slowly is not work that stands still. */
+    private fun await(scenario: ActivityScenario<MainActivity>, what: String, step: (CameraUiState) -> Any = {}, check: (CameraUiState) -> Boolean): CameraUiState {
+        val latest = SystemClock.elapsedRealtime() + 240_000; var end = SystemClock.elapsedRealtime() + 90_000; var now: CameraUiState? = null; var reached: Any? = null
+        while (SystemClock.elapsedRealtime() < minOf(end, latest)) { scenario.onActivity { now = camera(it).ui }; last = now; if (check(now!!)) return now!!
+            val here = step(now!!); if (here != reached) { reached = here; end = SystemClock.elapsedRealtime() + 90_000 }; Thread.sleep(100) }
         throw AssertionError("$what: preview=${now!!.camera.preview} mode=${now!!.shownMode} notice=${now!!.notice} finishing=${now!!.finishing.kind} recording=${now!!.recording.error}")
     }
     private fun idle(s: CameraUiState) = s.camera.preview == PreviewLifecycle.ACTIVE && !s.controlsBusy && !s.ioBusy && !s.captureInFlight && s.sensor == null && s.processing == null && s.improvement.active == null && s.improvement.waiting == 0 && !s.recording.storageBusy && !s.camera.video.busy
@@ -128,7 +130,7 @@ class VideoFinishLabTest {
         val photos = PhotoRepository(context); val videos = VideoRepository(context); val oldPhotos = photos.published().map { it.uri }.toSet(); val oldVideos = videos.published().map { it.uri }.toSet()
         fun newPhotos() = photos.published().map { it.uri }.toSet() - oldPhotos
         fun newVideos() = videos.published().filterNot { it.uri in oldVideos }
-        try { return ActivityScenario.launch(MainActivity::class.java).use { scenario -> await(scenario, "Ready", ::idle); scenario.onActivity { camera(it).selectProfile(PhotoProfile.NATURAL); camera(it).setKeepOriginals(true) }; test(scenario, ::newPhotos, ::newVideos) } }
+        try { return ActivityScenario.launch(MainActivity::class.java).use { scenario -> await(scenario, "Ready", check = ::idle); scenario.onActivity { camera(it).selectProfile(PhotoProfile.NATURAL); camera(it).setKeepOriginals(true) }; test(scenario, ::newPhotos, ::newVideos) } }
         finally { (newPhotos() + newVideos().map { it.uri }).forEach { context.contentResolver.delete(it, null, null) } }
     }
     @Test fun everyPhotoModeOfTheLibraryTakesAPhoto() = withCamera { scenario, photos, _ ->
@@ -146,8 +148,14 @@ class VideoFinishLabTest {
         return context.contentResolver.query(base, arrayOf("_id"), "mime_type = ?", arrayOf("image/x-adobe-dng"), null)!!.use { rows -> buildSet { while (rows.moveToNext()) add(android.content.ContentUris.withAppendedId(base, rows.getLong(0))) } } }
     private fun record(scenario: ActivityScenario<MainActivity>, mode: CameraMode) {
         scenario.onActivity { camera(it).selectMode(mode) }; await(scenario, "$mode chosen") { it.shownMode == mode && idle(it) }
-        scenario.onActivity { camera(it).startVideo() }; await(scenario, "$mode records") { it.camera.video.phase == RecordingState.RECORDING && it.recording.elapsedNanos > 1_500_000_000 }
-        scenario.onActivity { camera(it).stopVideo() }; val stored = await(scenario, "$mode stored") { !it.camera.video.busy && !it.recording.storageBusy }
+        // Stopped from the main thread itself. Asked from outside, a busy machine stopped only after up to twenty seconds, and all of them had to be finished.
+        val recorded = java.util.concurrent.CountDownLatch(1); val main = android.os.Handler(android.os.Looper.getMainLooper()); val end = SystemClock.elapsedRealtime() + 90_000
+        scenario.onActivity { activity ->
+            val camera = camera(activity); camera.startVideo()
+            main.post(object : Runnable { override fun run() { val now = camera.ui
+                if (now.camera.video.phase == RecordingState.RECORDING && now.recording.elapsedNanos > 1_500_000_000) { camera.stopVideo(); recorded.countDown() } else if (SystemClock.elapsedRealtime() < end) main.postDelayed(this, 50) } })
+        }
+        assertTrue("$mode records", recorded.await(95, java.util.concurrent.TimeUnit.SECONDS)); val stored = await(scenario, "$mode stored") { !it.camera.video.busy && !it.recording.storageBusy }
         assertTrue("${stored.camera.video.result}", stored.camera.video.result is RecordingResult.Published)
     }
     @Test fun recordingsAreFinishedInTheBackgroundAndStored() = withCamera { scenario, _, videos ->
@@ -155,8 +163,9 @@ class VideoFinishLabTest {
         scenario.onActivity { camera(it).setVideoSteady(SteadyChoice.STRONG); assertEquals(SteadyChoice.STRONG, camera(it).ui.recording.steady) }
         for ((mode, finish) in listOf(CameraMode.VIDEO to VideoFinish.STEADY, CameraMode.SLOW_MOTION to VideoFinish.SLOW_MOTION, CameraMode.TIME_LAPSE to VideoFinish.TIME_LAPSE)) {
             record(scenario, mode)
-            val left = SystemClock.elapsedRealtime(); var told = -1 // DIAGNOSIS
-            await(scenario, "$mode finished") { state -> val f = state.finishing; val now = (f.progress * 10).toInt() + f.done * 100; if (now != told) { told = now; android.util.Log.i("VideoDiagnosis", "$mode ms=${SystemClock.elapsedRealtime() - left} kind=${f.kind} progress=${f.progress} waiting=${f.waiting} done=${f.done} failed=${f.failed} recorded_ms=${state.recording.elapsedNanos / 1_000_000}") }; check(state.finishing.failed == null) { "${state.finishing}" }; state.finishing.active == null && state.finishing.waiting == 0 && videos().any { it.finish == finish } }
+            val left = SystemClock.elapsedRealtime()
+            await(scenario, "$mode finished", { it.finishing.progress to it.finishing.done }) { state -> check(state.finishing.failed == null) { "${state.finishing}" }; state.finishing.active == null && state.finishing.waiting == 0 && videos().any { it.finish == finish } }
+            advancedLabLog(org.json.JSONObject().put("kind", "VIDEO").put("camera_ordinal", 0).put("status", "FINISHED").put("mode_ordinal", mode.ordinal).put("processing_ms", SystemClock.elapsedRealtime() - left))
             val made = videos().single { it.finish == finish }; val source = checkNotNull(made.source); assertTrue(VideoRepository(context).inspect(made.uri).durationMillis > 0)
             assertEquals("Only a time-lapse replaces its recording", mode != CameraMode.TIME_LAPSE, videos().any { it.uri == source })
         }

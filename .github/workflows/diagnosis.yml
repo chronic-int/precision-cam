@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        load: [0, 3, 8]
+        load: [0, 3, 5]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -83,7 +83,7 @@ jobs:
           "$adb" shell settings put global window_animation_scale 0
           "$adb" logcat -c
           for i in $(seq ${{ matrix.load }}); do (while :; do :; done) & done
-          run() { echo "== $1"; timeout 420 "$adb" shell am instrument -w -r -e labRunToken 0123456789abcdef -e class "com.precisioncam.app.$1" com.precisioncam.app.lab.test/androidx.test.runner.AndroidJUnitRunner | grep -E "^(OK|FAILURES|Tests run|Time:|com\.precisioncam.*Error|java\.lang.*(Error|Exception))|stack=" | cut -c1-900 || true; "$adb" logcat -d -v time -s ZoomDiagnosis:I VideoDiagnosis:I VideoFinishQueue:W '*:S' | tail -60; "$adb" logcat -c; }
+          run() { echo "== $1"; timeout 420 "$adb" shell am instrument -w -r -e labRunToken 0123456789abcdef -e class "com.precisioncam.app.$1" com.precisioncam.app.lab.test/androidx.test.runner.AndroidJUnitRunner | grep -E "^(OK|FAILURES|Tests run|Time:|com\.precisioncam.*Error|java\.lang.*(Error|Exception))|stack=" | cut -c1-900 || true; "$adb" logcat -d -v time -s P25Advanced:I '*:S' | tail -60; "$adb" logcat -c; }
           for n in 1 2 3 4 5; do run 'ZoomRuntimeTest'; done
           for n in 1 2 3; do run 'VideoFinishLabTest#recordingsAreFinishedInTheBackgroundAndStored'; done
           kill $(jobs -p) 2>/dev/null || true
