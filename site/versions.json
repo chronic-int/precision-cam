@@ -1,0 +1,61 @@
+{
+  "minimum_android": "6.0",
+  "certificate_sha256": "a1a2ac668e37a1428a637a948bd90b9cf9e52886b493b806163706effe5178ec",
+  "versions": [
+    {
+      "id": "0.3.0",
+      "name": "0.3.0",
+      "date": "2026-12-26",
+      "file": "precision-cam-0.3.0.apk",
+      "summary": "A imagem percorre o caminho de um zoom para outro, em vez de saltar.",
+      "changes": [
+        "Ao tocar em 1×, 2× ou 5×, a imagem aproxima-se ou afasta-se de forma contínua. Pode mudar de nível a meio do caminho.",
+        "O número do zoom vai contando durante o movimento.",
+        "A gravar vídeo, o movimento é mais lento, para ficar bem no filme.",
+        "O obturador continua disponível durante o zoom, e a fotografia sai com o nível escolhido.",
+        "Com o temporizador ligado, um toque durante o zoom já não se perde."
+      ]
+    },
+    {
+      "id": "0.2.3-f386433",
+      "name": "0.2.3, terceira revisão",
+      "date": "2026-12-25",
+      "file": "precision-cam-0.2.3-f386433.apk",
+      "summary": "Movimento, paisagens focadas por inteiro e uma galeria nova.",
+      "changes": [
+        "A exposição encurta quando algo se mexe depressa, até 1/2000 s.",
+        "As paisagens são focadas como um todo, e não num só ponto.",
+        "Uma fotografia extra, mais escura, recupera o céu ou a rua atrás de uma janela.",
+        "O Retrato deixa escolher a abertura, de f/1.0 a f/5.6, na própria câmara.",
+        "A galeria mostra fotografias e vídeos por dia, com comparação com o original.",
+        "Os saltos de luz e de cor durante uma gravação são igualados."
+      ]
+    },
+    {
+      "id": "0.2.3-a38fb59",
+      "name": "0.2.3, segunda revisão",
+      "date": "2026-12-25",
+      "file": "precision-cam-0.2.3-a38fb59.apk",
+      "summary": "Disparo mais rápido e luz que segue a pessoa.",
+      "changes": [
+        "As fotografias juntas são tiradas sem fechar e reabrir a câmara.",
+        "Pode tirar a fotografia seguinte enquanto a anterior ainda está a ser tratada.",
+        "A exposição segue a pessoa, em fotografia e em vídeo.",
+        "Uma mão que se mexe deixa de mostrar blocos ou contornos rasgados.",
+        "A câmara volta sozinha se outra aplicação a tiver ocupado."
+      ]
+    },
+    {
+      "id": "0.2.3-3153f90",
+      "name": "0.2.3, primeira revisão",
+      "date": "2026-12-25",
+      "file": "precision-cam-0.2.3-3153f90.apk",
+      "summary": "Todos os modos abertos e estabilização de vídeo própria.",
+      "changes": [
+        "A aplicação estabiliza o vídeo depois da gravação, mesmo em telemóveis que não oferecem estabilização.",
+        "Abrem os modos Panorâmica, Intervalos, Câmara lenta, Vídeo Pro, Macro, Documento, RAW e Alta resolução.",
+        "Tamanhos calculados até 52 megapíxeis, construídos com várias fotografias."
+      ]
+    }
+  ]
+}

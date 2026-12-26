@@ -1,0 +1,94 @@
+<section class="hero">
+  <div class="hero-text">
+    <h1>Uma câmara melhor para o telemóvel que já tem</h1>
+    <div class="hero-side">
+      <p>A Precision Cam é uma aplicação de câmara gratuita para Android. Junta várias fotografias numa só, trata a luz e o ruído no próprio telemóvel e adapta-se ao que cada aparelho consegue fazer.</p>
+      <p class="hero-get"><a class="button" href="${base}descarregar/">Descarregar para Android</a> <span>Versão $version, Android $android ou mais recente</span></p>
+    </div>
+  </div>
+  <div class="shelf" id="shelf" tabindex="0" role="group" aria-label="A aplicação em cinco aparelhos de tamanhos diferentes, todos a enquadrar o mesmo pôr-do-sol entre palmeiras">
+    <div class="row">
+      <div class="device device-a"><div class="screen"><div class="view"><img class="scene" src="${base}assets/img/cena-1600.webp" srcset="${base}assets/img/cena-1600.webp 1600w, ${base}assets/img/cena-2880.webp 2880w" sizes="(max-width: 900px) 1500px, 100vw" alt="" width="2880" height="752" fetchpriority="high"></div><img class="ui" src="${base}assets/img/ui-a-1.webp" alt="" width="540" height="960"></div></div>
+      <div class="device device-d"><div class="screen"><div class="view"><img class="scene" src="${base}assets/img/cena-1600.webp" srcset="${base}assets/img/cena-1600.webp 1600w, ${base}assets/img/cena-2880.webp 2880w" sizes="(max-width: 900px) 1500px, 100vw" alt="" width="2880" height="752"></div><img class="ui" src="${base}assets/img/ui-d-1.webp" alt="" width="576" height="1248"></div></div>
+      <div class="device device-c"><div class="screen"><div class="view"><img class="scene" src="${base}assets/img/cena-1600.webp" srcset="${base}assets/img/cena-1600.webp 1600w, ${base}assets/img/cena-2880.webp 2880w" sizes="(max-width: 900px) 1500px, 100vw" alt="" width="2880" height="752"></div><img class="ui" src="${base}assets/img/ui-c-1.webp" alt="" width="616" height="1336"></div></div>
+      <div class="device device-b"><div class="screen"><div class="view"><img class="scene" src="${base}assets/img/cena-1600.webp" srcset="${base}assets/img/cena-1600.webp 1600w, ${base}assets/img/cena-2880.webp 2880w" sizes="(max-width: 900px) 1500px, 100vw" alt="" width="2880" height="752"></div><img class="ui" src="${base}assets/img/ui-b-1.webp" alt="" width="540" height="1170"></div></div>
+      <div class="device device-e"><div class="screen"><div class="view"><img class="scene" src="${base}assets/img/cena-1600.webp" srcset="${base}assets/img/cena-1600.webp 1600w, ${base}assets/img/cena-2880.webp 2880w" sizes="(max-width: 900px) 1500px, 100vw" alt="" width="2880" height="752"></div><img class="ui" src="${base}assets/img/ui-e-1.webp" alt="" width="900" height="1125"></div></div>
+    </div>
+  </div>
+</section>
+<section class="ring" aria-label="Zoom dos cinco aparelhos">
+  <div class="barrel" id="barrel"><svg viewBox="-600 0 1200 96" aria-hidden="true"><g id="ticks"></g><path class="index" d="M0 0 L9 14 L-9 14 Z"/></svg>
+    <button type="button" data-zoom="1" aria-pressed="true">1×</button><button type="button" data-zoom="2" aria-pressed="false">2×</button><button type="button" data-zoom="5" aria-pressed="false">5×</button></div>
+  <p>Cinco tamanhos de ecrã, uma só cena. Rode o anel ou toque num número: a imagem percorre o caminho até lá, como na aplicação.</p>
+</section>
+
+<section class="merge" aria-labelledby="merge-title">
+  <div class="merge-text">
+    <h2 id="merge-title">Oito exposições fracas dão uma fotografia limpa</h2>
+    <p>Uma câmara de telemóvel recebe pouca luz, e por isso cada exposição traz grão. A Precision Cam tira várias seguidas, alinha-as ao pormenor e junta-as. O que se mexeu entre elas vem só de uma, para não deixar fantasmas.</p>
+  </div>
+  <figure class="compare" id="compare">
+    <img src="${base}assets/img/depois.avif" alt="O mesmo pormenor depois de juntar oito exposições: latão liso, gravações legíveis e quase nenhum grão" width="1480" height="832" loading="lazy" decoding="async">
+    <div class="before"><img src="${base}assets/img/antes.avif" alt="Pormenor de um instrumento de latão numa única exposição, com muito grão" width="1480" height="832" loading="lazy" decoding="async"></div>
+    <span class="tag tag-before">Uma exposição</span><span class="tag tag-after">Oito juntas</span>
+    <input type="range" min="0" max="100" value="50" aria-label="Posição da divisória entre uma exposição e oito juntas">
+    <figcaption>Recorte de uma fotografia de 13 megapíxeis, à luz de casa. À esquerda, uma exposição sem tratamento. À direita, o resultado do motor da aplicação, corrido num computador sobre os dados do mesmo sensor.</figcaption>
+  </figure>
+  <ol class="steps">
+    <li><h3>Medir</h3><p>Antes do toque, a aplicação já conhece a luz da cena. Se algo se mexe depressa, encurta a exposição.</p></li>
+    <li><h3>Captar</h3><p>Tira até 8 fotografias seguidas, ou até 12 no modo Noite.</p></li>
+    <li><h3>Juntar</h3><p>Alinha-as por zonas e faz a média só do que coincide. Nenhum pormenor é inventado.</p></li>
+    <li><h3>Acabar</h3><p>Equilibra zonas claras e escuras, cor e pormenor, enquanto já pode tirar a seguinte.</p></li>
+  </ol>
+</section>
+
+<section class="modes" id="modos" aria-labelledby="modes-title">
+  <h2 id="modes-title">Treze modos de câmara</h2>
+  <ul class="mode-list" id="modes">
+$modes
+  </ul>
+</section>
+
+<section class="after" aria-labelledby="after-title">
+  <div class="after-text">
+    <h2 id="after-title">A fotografia continua depois do disparo</h2>
+    <p>Na galeria da aplicação, um toque melhora uma fotografia já tirada. Compare o antes e o depois com o dedo, acerte luz, contraste e cor, e ajuste o desfoque de um retrato.</p>
+    <p>Cada alteração é guardada como uma fotografia nova. O original fica como estava.</p>
+  </div>
+  <div class="after-devices">
+    <div class="device device-d"><img class="full" src="${base}assets/img/galeria.webp" alt="Galeria da Precision Cam a comparar uma fotografia de uma girafa antes e depois da melhoria" width="576" height="1248" loading="lazy" decoding="async"></div>
+    <div class="device device-d"><img class="full" src="${base}assets/img/editor.webp" alt="Editor da Precision Cam com luz inteligente, exposição e contraste sobre um pôr-do-sol" width="576" height="1248" loading="lazy" decoding="async"></div>
+  </div>
+</section>
+
+<section class="phones" id="telemoveis" aria-labelledby="phones-title">
+  <div class="phones-text">
+    <h2 id="phones-title">O que esperar do seu telemóvel</h2>
+    <p>A aplicação não pergunta qual é o modelo. Lê o que a câmara oferece às aplicações e mostra só o que funciona nesse aparelho. É isto que muda:</p>
+  </div>
+  <dl>
+    <div><dt>Megapíxeis</dt><dd>Aparecem todos os tamanhos que o fabricante abre às aplicações. A partir deles, a Precision Cam constrói fotografias maiores com várias exposições: de 8 megapíxeis, por exemplo, faz 18 ou 32.</dd></div>
+    <div><dt>Vídeo estável</dt><dd>Se o telemóvel não estabiliza, a aplicação faz isso depois da gravação, no Android 10 ou mais recente. Em troca, a imagem perde uma parte das margens.</dd></div>
+    <div><dt>60 imagens por segundo</dt><dd>São gravadas onde o telemóvel as dá. Nos outros, as imagens intermédias são calculadas, e a aplicação avisa.</dd></div>
+    <div><dt>RAW</dt><dd>Só existe quando o fabricante entrega os dados do sensor. Nenhuma aplicação contorna isso.</dd></div>
+    <div><dt>Velocidade</dt><dd>Um telemóvel modesto junta menos fotografias ou demora mais a acabar cada uma. O trabalho segue em segundo plano, e pode continuar a fotografar.</dd></div>
+  </dl>
+  <p class="state">A Precision Cam ainda é experimental. Se algo falhar no seu telemóvel, <a href="$repository/issues">descreva o que aconteceu</a>.</p>
+</section>
+
+<section class="privacy" id="privacidade" aria-labelledby="privacy-title">
+  <h2 id="privacy-title">Nem sequer pede acesso à Internet</h2>
+  <div class="privacy-text">
+    <p>Sem essa permissão, o Android não deixa a aplicação enviar nada. As suas fotografias são tratadas e guardadas no telemóvel, e só saem de lá quando as partilha.</p>
+    <p>Não há conta, publicidade nem estatísticas de utilização. A aplicação pede apenas três coisas:</p>
+    <div><h3>Câmara</h3><p>Para ver e fotografar.</p></div>
+    <div><h3>Microfone</h3><p>Só se quiser som nos vídeos.</p></div>
+    <div><h3>Armazenamento</h3><p>Só até ao Android 9, para guardar na galeria.</p></div>
+  </div>
+</section>
+
+<section class="last">
+  <h2>Versão $version, de $version_date</h2>
+  <p>$version_summary</p>
+  <p><a class="button" href="${base}descarregar/">Descarregar para Android</a> <a href="${base}descarregar/#versoes">Ver versões anteriores</a></p>
+</section>

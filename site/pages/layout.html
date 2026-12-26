@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$title</title>
+<meta name="description" content="$description">
+<meta name="theme-color" content="#aecdb5">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Precision Cam">
+<meta property="og:locale" content="pt_PT">
+<meta property="og:title" content="$title">
+<meta property="og:description" content="$description">
+<meta property="og:url" content="$url">
+<meta property="og:image" content="${site}assets/img/partilha.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Cinco aparelhos de tamanhos diferentes com a Precision Cam, todos a enquadrar o mesmo pôr-do-sol">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="${base}assets/img/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="${base}assets/img/icone-180.png">
+<link rel="preload" href="${base}assets/fonts/national-park.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="$css">
+$head
+<noscript><style>.barrel button,.barrel+p,.compare input{display:none}.barrel{height:28px}</style></noscript>
+</head>
+<body class="$page">
+<a class="skip" href="#conteudo">Saltar para o conteúdo</a>
+<header class="top">
+  <a class="brand" href="$base"><img src="${base}assets/img/icone.svg" alt="" width="36" height="36">Precision Cam</a>
+  <nav aria-label="Principal">
+    <a href="${base}#modos">Modos</a>
+    <a href="${base}#telemoveis">Telemóveis</a>
+    <a href="${base}#privacidade">Privacidade</a>
+    <a class="nav-get" href="${base}descarregar/">Descarregar</a>
+  </nav>
+</header>
+<main id="conteudo">
+$body
+</main>
+<footer class="foot">
+  <div class="foot-row">
+    <p class="foot-name">Precision Cam</p>
+    <ul>
+      <li><a href="${base}descarregar/">Descarregar a versão $version</a></li>
+      <li><a href="${base}descarregar/#versoes">Versões anteriores</a></li>
+      <li><a href="$repository">Código-fonte no GitHub</a></li>
+      <li><a href="$repository/issues">Comunicar um problema</a></li>
+    </ul>
+  </div>
+  <p class="credits">Os ecrãs são capturas da interface real da aplicação. As fotografias vêm do <a href="https://hdrplusdata.org/">HDR+ Burst Photography Dataset</a> (Hasinoff e outros, 2016), com licença <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.pt">CC BY-SA</a>. Foram reveladas a partir dos dados do sensor e tratadas com o motor da Precision Cam num computador, e estão disponíveis com a mesma licença. Letra National Park, com licença SIL OFL.</p>
+</footer>
+<script src="$js" defer></script>
+</body>
+</html>
