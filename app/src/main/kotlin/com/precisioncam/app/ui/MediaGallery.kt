@@ -115,7 +115,7 @@ private enum class Naming { NEW, RENAME, PERSON }
     LaunchedEffect(all != null) { if (all != null) { delay(350); warm = true } }
     LaunchedEffect(said) { if (said != null) { delay(6_000); said = null } }
     val items = all.orEmpty(); val front = remember(all, originals) { if (originals) items else Library.front(items) }; val shown = remember(front, filter) { front.filter(filter::shows) }
-    LaunchedEffect(all, people, own, answers) { val list = all ?: return@LaunchedEffect; val names = people.filter { it.person.name != null }.mapTo(HashSet()) { it.person.id }; val albums = own
+    LaunchedEffect(all, people, own, answers, reading.version) { val list = all ?: return@LaunchedEffect; val names = people.filter { it.person.name != null }.mapTo(HashSet()) { it.person.id }; val albums = own
         val (offered, twice) = withContext(Dispatchers.Default) { val best = Library.front(list); val made = list.mapNotNull { item -> item.source?.let { item.id to it } }.toMap(); val looks = reader.looks()
             Ideas.of(best, names, albums, notes.answered(), System.currentTimeMillis()) to Ideas.spare(Ideas.alike(best) { looks[Library.root(it.id, made)] }, albums) }
         if (offered != ideas) ideas = offered; if (twice != spare) spare = twice }
@@ -199,7 +199,6 @@ private enum class Naming { NEW, RENAME, PERSON }
                             if (here == GalleryPlace.Trash) { if (list.isNotEmpty()) ButtonPill(stringResource(R.string.select_all)) { chosen = list.mapTo(HashSet()) { it.id } } }
                             else if (here != GalleryPlace.People) {
                                 if (here is GalleryPlace.OfIdea) ideas.firstOrNull { it.key == here.key }?.let { idea -> ButtonPill(stringResource(R.string.idea_make)) { accept(idea) } }
-                                if (here == GalleryPlace.Alike && list.isNotEmpty()) ButtonPill(stringResource(R.string.select_all)) { chosen = list.mapTo(HashSet()) { it.id } }
                                 if (here is GalleryPlace.OfOwn) CamIconButton(stringResource(R.string.album_add_photos), CameraGlyph.PLUS) { filling = here.id; stack.clear(); span = LibrarySpan.ALL; filter = LibraryFilter.ALL; chosen = emptySet(); scope.launch { pager.scrollToPage(LIBRARY) } }
                                 if (list.isNotEmpty()) CamIconButton(stringResource(R.string.library_select), CameraGlyph.SELECT) { chosen = emptySet() }
                                 MoreMenu(buildList { if (here is GalleryPlace.OfPerson) { add(R.string.people_name to { naming = Naming.PERSON }); add(R.string.people_hide to { reader.hide(here.id); pop() }) }

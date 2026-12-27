@@ -81,7 +81,7 @@ internal fun zoomStops(range: ZoomCapability): List<Float> = buildList {
         if (!persistent) { delay(3_000); visible = false }
     }
     AnimatedVisibility(visible, modifier, enter = fadeIn(), exit = fadeOut()) {
-        Text(last, Modifier.padding(horizontal = 56.dp, vertical = 12.dp).background(CamColors.Void.copy(alpha = 0.62f), RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 7.dp)
+        Text(last, Modifier.padding(horizontal = 64.dp, vertical = 12.dp).background(CamColors.Void.copy(alpha = 0.62f), RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 7.dp)
             .semantics { liveRegion = LiveRegionMode.Polite }, color = if (warning) CamColors.Amber else CamColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
     }
 }

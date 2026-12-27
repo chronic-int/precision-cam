@@ -3,6 +3,10 @@ package com.precisioncam.app
 import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -46,10 +50,14 @@ import java.util.concurrent.atomic.AtomicReference
 @RunWith(AndroidJUnit4::class)
 class GalleryUiTest {
     private val instrument = InstrumentationRegistry.getInstrumentation(); private val context = advancedLabContext(grantCamera = false); private val made = mutableListOf<Uri>()
-    private fun photo(tag: String?, daysAgo: Int, shade: Int): Uri {
+    /** A sun over hills: something to compare, which one flat colour is not. */
+    private fun scenery(on: Bitmap) { val canvas = Canvas(on); val paint = Paint(Paint.ANTI_ALIAS_FLAG); val w = on.width.toFloat(); val h = on.height.toFloat()
+        paint.shader = LinearGradient(0f, 0f, 0f, h * 0.6f, Color.rgb(70, 95, 150), Color.rgb(190, 140, 240), Shader.TileMode.CLAMP); canvas.drawRect(0f, 0f, w, h, paint); paint.shader = null
+        paint.color = Color.rgb(235, 215, 255); canvas.drawCircle(w * 0.3f, h * 0.35f, w * 0.08f, paint); paint.color = Color.rgb(140, 70, 125); canvas.drawOval(-w * 0.2f, h * 0.55f, w * 0.8f, h * 1.6f, paint); paint.color = Color.rgb(100, 50, 85); canvas.drawOval(w * 0.3f, h * 0.65f, w * 1.3f, h * 1.6f, paint) }
+    private fun photo(tag: String?, daysAgo: Int, shade: Int, paint: (Bitmap) -> Unit = { it.eraseColor(shade) }): Uri {
         val taken = System.currentTimeMillis() - daysAgo * 86_400_000L; val file = File.createTempFile("own", ".jpg", context.cacheDir)
         try {
-            val picture = Bitmap.createBitmap(320, 240, Bitmap.Config.ARGB_8888); picture.eraseColor(shade); file.outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 90, it) }; picture.recycle()
+            val picture = Bitmap.createBitmap(320, 240, Bitmap.Config.ARGB_8888); paint(picture); file.outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 90, it) }; picture.recycle()
             ExifInterface(file).apply { setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(taken))); setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, "+00:00"); saveAttributes() }
             val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.ROOT).format(Date(taken)); val token = java.util.UUID.randomUUID().toString().replace("-", "")
             return insert(false, "PCLAB_${stamp}_$token${if (tag == null) "" else "_$tag"}.jpg", taken) { file.inputStream() }
@@ -161,7 +169,7 @@ class GalleryUiTest {
     @Test fun aDayWithManyPhotosIsProposedAsAnAlbumAndRepeatedPhotosAreFound() {
         assumeTrue(Build.VERSION.SDK_INT >= 29); val library = MediaLibrary(context); val notes = MediaNotes.of(context); val reader = LibraryReader.of(context); val before = notes.albums().map { it.id }.toSet(); val answered = notes.answered()
         try {
-            val day = List(8) { photo(null, 40, Color.rgb(40, 120, 200)).toString() }.toSet()
+            val day = List(8) { photo(null, 40, 0, ::scenery).toString() }.toSet()
             ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
                 scenario.onActivity { activity -> activity.setContent { ObsidianTheme { MediaGallery(CameraUiState(), false, GalleryActions({}, { _, _, _, _ -> }, { 1 }, {}, {}, {}, { _, _ -> })) { } } } }
                 until("photos looked through", 60_000) { reader.state.version > 0 && reader.state.left == 0 && reader.looks().keys.containsAll(day) }

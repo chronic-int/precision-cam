@@ -29,6 +29,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -147,7 +149,10 @@ internal fun length(millis: Long): String { val seconds = (millis + 500) / 1_000
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(ideas, key = { it.key }) { idea -> IdeaCard(idea, people, Modifier.animateItem(), { open(GalleryPlace.OfIdea(idea.key)) }, { accept(idea) }) { refuse(idea) } } } } }
             item(key = "own") { Heading(R.string.albums_own, stringResource(R.string.album_new), new)
                 if (own.isEmpty()) Text(stringResource(R.string.albums_own_none), Modifier.padding(horizontal = 16.dp), color = CamColors.Secondary, fontSize = 14.sp, lineHeight = 20.sp)
-                else LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(own, key = { it.id }) { album -> val list = remember(album, known) { album.items.mapNotNull(known::get) }; AlbumCard(album.name, CameraGlyph.ALBUMS, list, false, Modifier.width(150.dp).animateItem()) { open(GalleryPlace.OfOwn(album.id)) } } } }
+                else { val row = rememberLazyListState(); val first = own.first().id; var shownFirst by rememberSaveable { mutableIntStateOf(first) }
+                    // The row would stay with the album it showed, and a new one would come in out of sight.
+                    LaunchedEffect(first) { if (first != shownFirst) { shownFirst = first; row.animateScrollToItem(0) } }
+                    LazyRow(state = row, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(own, key = { it.id }) { album -> val list = remember(album, known) { album.items.mapNotNull(known::get) }; AlbumCard(album.name, CameraGlyph.ALBUMS, list, false, Modifier.width(150.dp).animateItem()) { open(GalleryPlace.OfOwn(album.id)) } } } } }
             item(key = "people") { PeopleRow(people, reads, reading, open) }
             if (scenes.isNotEmpty()) item(key = "scenes") { SceneRow(scenes, open) }
             if (days.isNotEmpty()) item(key = "days") { Heading(R.string.library_recent_days)

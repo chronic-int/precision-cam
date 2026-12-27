@@ -97,7 +97,7 @@
     <string name="idea_month">O melhor de %1$s</string>
     <string name="idea_evening">Noite de %1$s</string>
     <string name="alike_title">Fotografias parecidas</string>
-    <string name="alike_note">A melhor de cada momento não está nesta lista</string>
+    <string name="alike_note">A melhor fica de fora</string>
     <string name="alike_none">Não há fotografias repetidas.</string>
     <string name="idea_year">Há um ano</string>
     <plurals name="idea_years"><item quantity="one">Há %1$d ano</item><item quantity="many">Há %1$d anos</item><item quantity="other">Há %1$d anos</item></plurals>
