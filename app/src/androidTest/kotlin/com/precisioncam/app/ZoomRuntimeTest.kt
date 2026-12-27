@@ -1,6 +1,8 @@
 package com.precisioncam.app
 
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
@@ -13,6 +15,8 @@ import com.precisioncam.core.camera.ZoomRange
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Real CameraX controls on an explicitly guarded virtual camera, not a physical smoothness test. */
 @RunWith(AndroidJUnit4::class)
@@ -51,9 +55,15 @@ class ZoomRuntimeTest {
             scenario.onActivity { controller(it).setLinearZoom(0f, true) }
             await("Accessible lower boundary") { it.zoomControl?.pending == false && kotlin.math.abs(it.zoom - bounds.minRatio) < 0.005 }
             // A chosen ratio is travelled to: what CameraX was given on the way rises in small steps, and a press of the shutter ends the way.
-            val way = mutableListOf(bounds.minRatio.toFloat()); scenario.onActivity { controller(it).glideZoom(bounds.maxRatio.toFloat()) }
-            val end = SystemClock.elapsedRealtime() + 20_000; var arrived = false
-            while (!arrived && SystemClock.elapsedRealtime() < end) { scenario.onActivity { val c = controller(it); if (c.zoomShown != way.last()) way += c.zoomShown; arrived = c.ui.zoomControl?.pending == false }; Thread.sleep(5) }
+            // Watched on the main thread between any two steps. From outside, onActivity waits until the app is idle, which a slow machine is only at the end of the way.
+            val way = mutableListOf(bounds.minRatio.toFloat()); val arrived = CountDownLatch(1); val main = Handler(Looper.getMainLooper())
+            scenario.onActivity { activity ->
+                val c = controller(activity); c.glideZoom(bounds.maxRatio.toFloat())
+                main.post(object : Runnable { override fun run() { if (c.zoomShown != way.last()) way += c.zoomShown; if (c.ui.zoomControl?.pending == true) main.postDelayed(this, 5) else arrived.countDown() } })
+            }
+            assertTrue("Glide ends", arrived.await(20, TimeUnit.SECONDS))
+            // The fastest part of a glide allows 25 % for the longest pause between two steps.
+            assertTrue("No step is a jump: $way", way.zipWithNext().all { (a, b) -> b / a < 1.3f })
             assertEquals("Glide arrives", bounds.maxRatio.toFloat(), way.last(), 0.005f); assertEquals("One direction only: $way", way.sorted(), way); assertTrue("Steps on the way: $way", way.size >= 6)
             scenario.onActivity { controller(it).glideZoom(bounds.minRatio.toFloat()) }
             await("Glide back") { it.zoomControl?.pending == false && kotlin.math.abs(it.zoom - bounds.minRatio) < 0.005 }

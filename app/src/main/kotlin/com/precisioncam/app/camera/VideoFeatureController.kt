@@ -82,6 +82,12 @@ class VideoFeatureController(context: Context, private val main: Executor,
         Quality.UHD -> "UHD"; Quality.FHD -> "FHD"; Quality.HD -> "HD"; Quality.SD -> "SD"
         else -> "Device quality"
     }
+    /** What the app may still use. What was thrown away counts as used until it is collected, which must not cost a recording its quality. */
+    private fun headroom(): Long {
+        fun free() = Runtime.getRuntime().run { maxMemory() - (totalMemory() - freeMemory()) }
+        val now = free(); if (now >= ENOUGH_MEMORY) return now
+        Runtime.getRuntime().gc(); return free()
+    }
     /** Chooses quality, frame rate, steadiness and data rate from what this camera advertises. */
     fun plan(info: CameraInfo, cameraId: String): VideoStream {
         check(activeId == null)
@@ -94,12 +100,11 @@ class VideoFeatureController(context: Context, private val main: Executor,
         val capabilities = Recorder.getVideoCapabilities(info); val qualities = capabilities.getSupportedQualities(DynamicRange.SDR)
         if (qualities.isEmpty()) update(ui.copy(error = RecordingError.CAMERA_UNAVAILABLE))
         check(qualities.isNotEmpty()) { "No advertised SDR recorder quality" }
-        val runtime = Runtime.getRuntime()
         val available = qualities.mapNotNull { runCatching { RecordingQuality.valueOf(label(it)) }.getOrNull() }.toSet()
         val selection = VideoQualityPolicy.selectAvoiding(rejectedQualities, available,
             // A sweep or an hour of time-lapse needs no more than full HD, and slow motion needs speed before size.
             if (scene in WORKED && RecordingQuality.FHD in available) RecordingQuality.FHD else preferred?.let { runCatching { RecordingQuality.valueOf(it) }.getOrNull() }, thermal(),
-            runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory()))
+            headroom())
         // Trying a failed profile again means that every alternative is exhausted: start a new round.
         if (selection.selected in rejectedQualities) rejectedQualities.clear()
         update(ui.copy(qualityReason = selection.reason, eligibleQualities = selection.eligible.map { it.name }))
@@ -172,9 +177,8 @@ class VideoFeatureController(context: Context, private val main: Executor,
     fun decline(id: String, error: RecordingError) { terminal(id, error) }
     fun qualityAdmitted(): Boolean {
         val quality = ui.selectedQuality?.let { runCatching { RecordingQuality.valueOf(it) }.getOrNull() } ?: return false
-        val runtime = Runtime.getRuntime()
         return VideoQualityPolicy.select(ui.qualities.mapNotNull { runCatching { RecordingQuality.valueOf(it) }.getOrNull() }.toSet(),
-            quality, thermal(), runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())).selected == quality
+            quality, thermal(), headroom()).selected == quality
     }
     fun start(id: String, generation: SessionGeneration, limits: VideoLimits) {
         if (activeId != id || finishing) return
@@ -338,7 +342,7 @@ class VideoFeatureController(context: Context, private val main: Executor,
                 mediaNotice = if (result.result is RecordingResult.Published) { if (destination == null) VideoMediaNotice.PUBLISHED else VideoMediaNotice.EXPORTED } else VideoMediaNotice.NONE)) }
         }
     }
-    private companion object { const val RATE = "frame_rate"; const val STEADY = "steady"; const val CHOICE = "steady_choice"; val WORKED = setOf(CameraMode.TIME_LAPSE, CameraMode.SLOW_MOTION, CameraMode.PANORAMA); const val AUDIO = "audio" }
+    private companion object { /** From here on every quality is offered, see [VideoQualityPolicy]. */ const val ENOUGH_MEMORY = 96L * 1024 * 1024; const val RATE = "frame_rate"; const val STEADY = "steady"; const val CHOICE = "steady_choice"; val WORKED = setOf(CameraMode.TIME_LAPSE, CameraMode.SLOW_MOTION, CameraMode.PANORAMA); const val AUDIO = "audio" }
     /** This app's videos, newest first. Reads its journal, so call it off the main thread. */
     fun published(): List<PublishedVideo> = repository.published()
     fun privateUri(token: String): Uri = repository.privateViewUri(token)

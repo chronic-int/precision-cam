@@ -35,6 +35,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
 
 class MainActivity : ComponentActivity() {
     private lateinit var model: CameraViewModel
+    internal val guard by lazy { WindowGuard(this) }
     private val legacyStoragePermissions = arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -96,6 +97,8 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+    override fun onStart() { super.onStart(); guard.start() }
+    override fun onStop() { guard.stop(); super.onStop() }
     override fun onResume() {
         super.onResume()
         if (::model.isInitialized) model.camera.permissionChanged(shouldShowRequestPermissionRationale(Manifest.permission.CAMERA))

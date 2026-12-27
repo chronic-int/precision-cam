@@ -21,6 +21,15 @@ class BindingErrorPolicyTest {
             assertEquals(preview == PreviewLifecycle.BINDING, BindingErrorPolicy.awaitExistingDeadline(preview, true))
         }
     }
+    @Test fun aBusyPhoneDoesNotLoseItsLargePhotosForGood() {
+        assertEquals(SilentSizes.Answer.TRY_AGAIN, SilentSizes.answer(refused = false, silences = 1, earlierRuns = 0))
+        assertEquals(SilentSizes.Answer.TRY_AGAIN, SilentSizes.answer(refused = false, silences = 1, earlierRuns = 5))
+        assertEquals(SilentSizes.Answer.SMALLER_FOR_NOW, SilentSizes.answer(refused = false, silences = 2, earlierRuns = 0))
+        assertEquals(SilentSizes.Answer.SMALLER_FROM_NOW_ON, SilentSizes.answer(refused = false, silences = 2, earlierRuns = 1))
+    }
+    @Test fun aRefusedSizeIsRememberedAtOnce() {
+        for (silences in 0..3) assertEquals(SilentSizes.Answer.SMALLER_FROM_NOW_ON, SilentSizes.answer(refused = true, silences, earlierRuns = 0))
+    }
     @Test fun aLostCameraIsOpenedAgainEverMorePatientlyAndNotForEver() {
         val waits = generateSequence(0) { it + 1 }.map(Reopening::wait).takeWhile { it != null }.map { it!! }.toList()
         assertEquals(waits.sorted(), waits); assertTrue(waits.size in 3..6 && waits.sum() < 20_000)
