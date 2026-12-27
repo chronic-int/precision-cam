@@ -27,8 +27,8 @@ class ShutterGuideTest {
     }
     private val range = ManualExposure(100, 3200, 60_000, 400_000_000); private val run = SceneSpeed(0.02, 0.8)
     @Test fun aRunnerIsFrozenAndTheLightStays() {
-        val guide = ShutterGuide(); val room = ShutterGuide.Exposure(400, 20_000_000); assertTrue(guide.next(run, room, 110, range, 1_000)); val frozen = guide.exposure!!
-        assertTrue("$frozen", frozen.nanos <= 2_700_000 && frozen.iso == 3200); assertTrue("At most a stop darker", frozen.light >= room.light * 0.49)
+        val guide = ShutterGuide(); val shade = ShutterGuide.Exposure(50, 4_000_000); assertTrue(guide.next(run, shade, 110, ManualExposure(50, 3200, 60_000, 400_000_000), 1_000)); val frozen = guide.exposure!!
+        assertTrue("$frozen", frozen.nanos <= 1_600_000 && frozen.light >= shade.light * 0.95)
         assertFalse(guide.next(run, frozen, 80, range, 1_100))
         var now = 1_100L; while (guide.exposure != null && now < 6_000) { now += 330; guide.next(SceneSpeed(0.0, 0.01), guide.exposure, 80, range, now) }
         assertNull("The phone gets its exposure back", guide.exposure); assertTrue(now < 3_500)
@@ -36,6 +36,21 @@ class ShutterGuideTest {
     @Test fun daylightAndStillScenesAreThePhonesOwn() {
         assertFalse(ShutterGuide().next(run, ShutterGuide.Exposure(100, 1_000_000), 110, range, 1_000)); assertFalse(ShutterGuide().next(SceneSpeed(0.03, 0.05), ShutterGuide.Exposure(400, 30_000_000), 110, range, 1_000))
         val slow = ShutterGuide(); assertTrue(slow.next(SceneSpeed(0.1, 0.11), ShutterGuide.Exposure(400, 33_000_000), 110, range, 1_000)); assertEquals("Whole periods of a lamp", 10_000_000L, slow.exposure!!.nanos)
+    }
+    /** The coloured bands of a tenth phone test: 1/802 s under a lamp. */
+    @Test fun underALampNoExposureIsShorterThanItsPulse() {
+        val random = Random(5)
+        for ((mains, pulse) in listOf(50 to 10_000_000.0, 60 to 8_333_333.0, null to 10_000_000.0)) repeat(400) {
+            val guide = ShutterGuide(LampLight(mains)); val own = ShutterGuide.Exposure(random.nextInt(100, 3200), random.nextLong(12_600_000, 60_000_000)); val fast = SceneSpeed(0.1, random.nextDouble(0.1, 6.0))
+            if (guide.next(fast, own, 110, range, 1_000)) { val e = guide.exposure!!; val pulses = e.nanos / pulse; assertTrue("$mains $own $e", pulses > 0.99 && abs(pulses - Math.round(pulses)) < 0.01); assertTrue("$own $e", e.light >= own.light * 0.38 && e.light <= own.light * 1.5) }
+        }
+        val lit = ShutterGuide(LampLight(50)); assertFalse("One pulse is already the shortest", lit.next(run, ShutterGuide.Exposure(800, 10_000_000), 110, range, 1_000))
+        assertFalse(ShutterGuide(LampLight(50)).hurry(run, 10_000_000, 1_000, 8e9)); assertTrue(ShutterGuide(LampLight(50)).hurry(run, 30_000_000, 1_000, 8e9))
+    }
+    @Test fun aPhoneThatSeesLampsIsBelieved() {
+        val lamps = LampLight(50); lamps.seen(0); assertEquals("Always none says nothing", 10_000_000L, lamps.shortest(8e9)); assertNull("The sky", lamps.shortest(0.05e9))
+        lamps.seen(60); assertEquals(8_333_333L, lamps.shortest(0.05e9)); lamps.seen(0); assertNull("It would have said so", lamps.shortest(8e9)); lamps.seen(null); assertNull(lamps.shortest(8e9))
+        assertEquals(50, LampLight.mains("MZ")); assertEquals(60, LampLight.mains("br")); assertNull(LampLight.mains("jp")); assertNull(LampLight.mains("")); assertNull(LampLight.mains(null))
     }
     /** While the app holds the exposure it has to follow the light itself, for example out of a door. */
     @Test fun theLightIsFollowedMeanwhile() {

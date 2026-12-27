@@ -119,6 +119,7 @@ private const val RESOLUTION = "megapixels_camera_"
 private const val WITHDRAWN = "refused_sizes_"
 // Renamed in 0.3.1: before it, a single slow opening could keep a phone at smaller photos, so every phone is asked once more.
 private const val LIVE_LIMIT = "live_sizes_asked_camera_"
+/** How long a session may take before its speed is judged. */ private const val PACE_SETTLES = 3_000L
 private const val SILENT_RUNS = "silent_runs_camera_"
 /** How long a touched point keeps focus and light before the phone takes over again. */
 private const val TOUCH_SECONDS = 8L
@@ -263,14 +264,18 @@ class CameraCoordinator(context: Context) : CaptureSession {
     /** Exposure that the app adds by itself so that a person stays visible. The photographer's own setting always wins. */
     private val governor = LightGovernor()
     private val focusWatch = FocusWatch()
-    private val guide = ShutterGuide()
+    private val lamps = LampLight(LampLight.mains(runCatching { app.getSystemService(android.telephony.TelephonyManager::class.java)?.networkCountryIso?.ifBlank { null } }.getOrNull() ?: java.util.Locale.getDefault().country))
+    private val guide = ShutterGuide(lamps)
+    private val pace = ViewfinderPace()
+    /** The first seconds of a session, or those after a photo, are no measure of its speed. */ private var paceFrom = 0L
+    private val paceTick = Runnable { keepPace() }
     private val distant = DistantFocus()
     private val wideScene = WideScene()
     /** Where this lens is sharp from close by to the horizon, in dioptres, when the phone knows its distances. */ private var hyperfocal: Float? = null
     /** Part of the last viewfinder picture that was burnt out. */ private var burnt = 0.0
     /** Exposure of the one photo that saves what is too bright for the others. */ private var shaded: ShutterGuide.Exposure? = null
     private val watch = ViewfinderWatch(handler, { view }, ::watching, { ui.thermal != ThermalState.NOMINAL || state.photo.busy || ui.processing != null },
-        { state.mode == CameraMode.PHOTO && ui.shownMode in FROZEN }, { state.mode == CameraMode.PHOTO && ui.shownMode in EVENED && ui.profile != PhotoProfile.NATURAL && ui.thermal == ThermalState.NOMINAL }, ::moved, ::scene)
+        { state.mode == CameraMode.PHOTO && ui.shownMode in FROZEN }, { state.mode == CameraMode.PHOTO && ui.shownMode in EVENED && PaceRelief.PLAIN_SCREEN !in pace.given && ui.profile != PhotoProfile.NATURAL && ui.thermal == ThermalState.NOMINAL }, ::moved, ::scene)
     private var opening = false
     private var openVersion = 0L
     private var controlVersion = 0L
@@ -349,7 +354,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         interruption = { id -> state.video.takeIf { it.id == id }?.interruption }, thermal = { ui.thermal }, phase = { state.video.phase }) }
     override val state: CameraState get() = ui.camera
     fun previewResponsiveness(): PreviewResponsiveness? =
-        if (state.preview == PreviewLifecycle.ACTIVE && state.generation?.let(::usable) == true) responsiveness.snapshot() else null
+        if (state.preview == PreviewLifecycle.ACTIVE && state.generation?.let(::usable) == true) responsiveness.snapshot().copy(reliefs = pace.given) else null
     private val thermal = ThermalMonitor(app) { current, blocked, recovered ->
         ui = ui.copy(thermal = current)
         if (blocked && !state.thermalBlocked) { send(CameraEvent.CriticalThermal); ui = ui.copy(notice = CameraNotice.COOLING) }
@@ -493,21 +498,26 @@ class CameraCoordinator(context: Context) : CaptureSession {
             binding = token; observation = BindingObservation(token)
             frames.reset(token)
             fun measurementCallback(previewSource: Boolean) = object : CameraCaptureSession.CaptureCallback() {
+                private var sawFaces = false
                 override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
                     val timestamp = result.get(CaptureResult.SENSOR_TIMESTAMP) ?: return
                     if (previewSource) result.get(CaptureResult.STATISTICS_FACES)?.let { faces ->
                         val boxes = faces.filter { it.score >= 50 && !it.bounds.isEmpty }.map { SubjectBox(it.bounds.left, it.bounds.top, it.bounds.right, it.bounds.bottom) }
-                        main.execute { faces(token, boxes) }
+                        if (boxes.isNotEmpty() || sawFaces) main.execute { faces(token, boxes) }
+                        sawFaces = boxes.isNotEmpty()
                     }
                     val subject = result.get(CaptureResult.CONTROL_AF_REGIONS)?.firstOrNull { it.meteringWeight > 0 && it.width > 0 && it.height > 0 }?.rect?.let { SubjectBox(it.left, it.top, it.right, it.bottom) }
                     frames.add(token, FrameMeasurement(timestamp, result.get(CaptureResult.SENSOR_EXPOSURE_TIME), result.get(CaptureResult.SENSOR_SENSITIVITY),
-                        result.get(CaptureResult.CONTROL_AF_STATE), result.get(CaptureResult.CONTROL_AE_STATE), result.get(CaptureResult.CONTROL_AF_MODE), result.get(CaptureResult.LENS_FOCUS_DISTANCE), subject, if (android.os.Build.VERSION.SDK_INT >= 24) result.get(CaptureResult.CONTROL_POST_RAW_SENSITIVITY_BOOST) else null))
+                        result.get(CaptureResult.CONTROL_AF_STATE), result.get(CaptureResult.CONTROL_AE_STATE), result.get(CaptureResult.CONTROL_AF_MODE), result.get(CaptureResult.LENS_FOCUS_DISTANCE), subject, if (android.os.Build.VERSION.SDK_INT >= 24) result.get(CaptureResult.CONTROL_POST_RAW_SENSITIVITY_BOOST) else null,
+                        when (result.get(CaptureResult.STATISTICS_SCENE_FLICKER)) { CaptureResult.STATISTICS_SCENE_FLICKER_NONE -> 0; CaptureResult.STATISTICS_SCENE_FLICKER_50HZ -> 50; CaptureResult.STATISTICS_SCENE_FLICKER_60HZ -> 60; else -> null }))
                     val intent = request.get(CaptureRequest.CONTROL_CAPTURE_INTENT)
                     if (previewSource && (intent == CaptureRequest.CONTROL_CAPTURE_INTENT_PREVIEW || intent == CaptureRequest.CONTROL_CAPTURE_INTENT_VIDEO_RECORD)) responsiveness.previewResult(token, timestamp)
                 }
             }
             send(CameraEvent.ProbeCompleted(token))
-            val previewRequest = if (state.mode == CameraMode.VIDEO) Size(1280, 720) else photoPreview(selectedDescription.previewSizes, liveLimit(selected.id) == LiveLimit.SMALL_PREVIEW)
+            val filming = state.mode == CameraMode.VIDEO; val eased = capturePreferences.getInt(paceKey(selected.id), 0)
+            pace.reset(buildSet { if (eased > 0) add(PaceRelief.LIGHT_SESSION); if (eased > 1) add(PaceRelief.SMALL_SESSION) }); video.lighter = eased
+            val previewRequest = if (filming) { if (eased > 1) Size(960, 540) else Size(1280, 720) } else photoPreview(selectedDescription.previewSizes, liveLimit(selected.id) == LiveLimit.SMALL_PREVIEW || eased > 1)
             trace("REQUEST_PREVIEW", token, code = 34, width = previewRequest.width, height = previewRequest.height)
             val previewBuilder = Preview.Builder().setDynamicRange(DynamicRange.SDR).setTargetRotation(rotation())
                 .setResolutionSelector(selector(previewRequest, state.mode == CameraMode.VIDEO))
@@ -519,7 +529,8 @@ class CameraCoordinator(context: Context) : CaptureSession {
             if (stream?.steadiness == Steadiness.VIEWFINDER) previewBuilder.setPreviewStabilizationEnabled(true)
             val facts = Camera2CameraInfo.from(cameraInfo)
             hyperfocal = facts.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_HYPERFOCAL_DISTANCE)?.takeIf { it > 0 && selectedDescription.professional.afOff && selectedDescription.professional.focusCalibration != FocusCalibration.UNKNOWN }
-            if ((facts.getCameraCharacteristic(CameraCharacteristics.STATISTICS_INFO_AVAILABLE_FACE_DETECT_MODES) ?: intArrayOf()).contains(CameraMetadata.STATISTICS_FACE_DETECT_MODE_SIMPLE) &&
+            // The app finds a person in the viewfinder by itself where this would slow the camera down.
+            if (eased == 0 && (facts.getCameraCharacteristic(CameraCharacteristics.STATISTICS_INFO_AVAILABLE_FACE_DETECT_MODES) ?: intArrayOf()).contains(CameraMetadata.STATISTICS_FACE_DETECT_MODE_SIMPLE) &&
                 // A front camera often has a fixed lens, but its light can follow a face all the same.
                 maxOf(facts.getCameraCharacteristic(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0, facts.getCameraCharacteristic(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0) > 0)
                 Camera2Interop.Extender(previewBuilder).setCaptureRequestOption(CaptureRequest.STATISTICS_FACE_DETECT_MODE, CameraMetadata.STATISTICS_FACE_DETECT_MODE_SIMPLE)
@@ -627,7 +638,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
     /** Cameras that get smaller photos until the app closes, and how many sessions in a row never answered. */
     private val limitedForNow = mutableSetOf<String>()
     private var silences = 0
-    private fun liveLimit(id: String) = if (id in limitedForNow) LiveLimit.FAST_SIZES else LiveLimit.entries.getOrNull(capturePreferences.getInt(LIVE_LIMIT + id, 0)) ?: LiveLimit.NONE
+    private fun liveLimit(id: String) = if (id in limitedForNow || state.mode == CameraMode.PHOTO && capturePreferences.getInt(paceKey(id), 0) > 0) LiveLimit.FAST_SIZES else LiveLimit.entries.getOrNull(capturePreferences.getInt(LIVE_LIMIT + id, 0)) ?: LiveLimit.NONE
     /**
      * Phones promise a viewfinder together with their largest photo only while the viewfinder is no larger than the display.
      * A larger one can silently cost most of the photo's pixels.
@@ -678,7 +689,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
             provider?.let { currentProvider -> extensionDiscovery.discover(currentProvider, token) { inventory ->
                 if (!disposed && usable(token)) ui = ui.copy(extensions = inventory)
             } }
-            responsiveness.start(token)
+            responsiveness.start(token); paceFrom = SystemClock.elapsedRealtime() + PACE_SETTLES; handler.removeCallbacks(paceTick); handler.postDelayed(paceTick, PACE_SETTLES)
             runCatching { qualifyControls(token) }.onFailure { ui = ui.copy(controlsBusy = false, settling = false, notice = CameraNotice.CONTROL_FAILED) }
         }
     }
@@ -798,7 +809,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         val unbound = runCatching { if (oldSession != null) provider?.unbind(oldSession) else provider?.unbind(*listOfNotNull(oldPreview, oldCapture, oldVideo).toTypedArray()) }.isSuccess
         trace(if (unbound) "UNBIND_RETURN" else "UNBIND_FAILED", releasedGeneration)
         video.unbound()
-        frames.reset(null); responsiveness.stop()
+        frames.reset(null); responsiveness.stop(); handler.removeCallbacks(paceTick)
         ui = ui.copy(capabilities = null, controlsBusy = false, settling = false, flash = FlashSetting.OFF, torchOn = false, previewDimensions = null, photoDimensions = null, focusFeedback = FocusFeedback.IDLE, focusHeld = false, resolutionInventory = null, requestedPhotoDimensions = null, extensions = null, professional = null)
     }
     private fun send(event: CameraEvent): Boolean {
@@ -1116,7 +1127,10 @@ class CameraCoordinator(context: Context) : CaptureSession {
         val ready = if (range != null && iso != null && nanos != null) {
             val light = iso.toDouble() * nanos * (frame.boost ?: 100) / 100 * DARKER; val least = (iso * DARKER).toInt().coerceIn(range.minIso, range.maxIso)
             // Less sensitivity first: a much shorter time would show the flicker of lamps as bands.
-            shaded = ShutterGuide.Exposure(least, (light / least).toLong().coerceIn(range.minExposureNanos, range.maxExposureNanos)); done(applyRequest(camera))
+            val pulse = lamps.shortest(light / DARKER) ?: 0; val time = maxOf(light / least, pulse.toDouble())
+            // A lamp allows no shorter time. A photo that would hardly be darker saves nothing.
+            if (time * least > light / DARKER * 0.6) return null
+            shaded = ShutterGuide.Exposure(least, time.toLong().coerceIn(range.minExposureNanos, range.maxExposureNanos)); done(applyRequest(camera))
         } else {
             val light = ui.capabilities?.controls?.exposureCompensation?.availableFor(token); val step = light?.let { it.step.numerator.toDouble() / it.step.denominator } ?: return null
             val index = Math.round(-2 / step).toInt().coerceAtLeast(light.minIndex); if (index * step > -1.2) return null
@@ -1546,12 +1560,40 @@ class CameraCoordinator(context: Context) : CaptureSession {
         val now = SystemClock.elapsedRealtime(); val facts = description?.professional; val frame = frames.latest(token); val range = facts?.manualExposure?.takeIf { facts.aeOff }
         // An exposure that this app asked for itself says nothing about what the phone would choose.
         val own = frame?.takeIf { (it.aeState ?: 0) != 0 }?.let { of -> of.iso?.let { iso -> of.exposureNanos?.let { ShutterGuide.Exposure(iso * (of.boost ?: 100) / 100, it) } } }
+        lamps.seen(frames.newest(token)?.lamp)
         if (range != null) { if (guide.next(speed, own, level, range, now)) { ui = ui.copy(freezing = guide.exposure?.nanos); applyRequest(camera) } }
-        else if (guide.hurry(speed, frame?.exposureNanos, now)) {
+        else if (guide.hurry(speed, frame?.exposureNanos, now, own?.light)) {
             ui = ui.copy(freezing = if (guide.hurrying) 0L else null); applyRequest(camera)
             // A picture that is asked to be darker is exposed for a shorter time; the finishing opens it again.
             val light = ui.capabilities?.controls?.exposureCompensation?.availableFor(token) ?: return
             camera.cameraControl.setExposureCompensationIndex(if (guide.hurrying) Math.round(-1.0 * light.step.denominator / light.step.numerator).toInt().coerceAtLeast(light.minIndex) else governor.index)
+        }
+    }
+    /** What was learned about a camera holds for this version of the app; the next one tries everything again. */
+    private fun paceKey(id: String) = "pace_${com.precisioncam.app.BuildConfig.VERSION_CODE}_${state.mode.name}_$id"
+    /** Once a second: does the viewfinder flow? If it does not, the app gives something up for it, by itself and on any phone. */
+    private fun keepPace() {
+        val token = state.generation ?: return; val camera = boundCamera ?: return; val id = ui.selected ?: return
+        if (!usable(token) || state.preview != PreviewLifecycle.ACTIVE) return
+        handler.postDelayed(paceTick, 1_000)
+        val (screen, sensor) = responsiveness.lately(); val now = SystemClock.elapsedRealtime()
+        val ordinary = !ui.captureInFlight && !state.photo.busy && !ui.ioBusy && !ui.controlsBusy && ui.processing == null && ui.improvement.active == null && ui.finishing.active == null && !state.video.busy && !zoomController.hasWork() &&
+            !sensorActive && !sweeping && !holding && ui.pro.iso == null && ui.thermal in setOf(ThermalState.NOMINAL, ThermalState.LIGHT, ThermalState.UNKNOWN) && ui.shownMode !in setOf(CameraMode.SLOW_MOTION, CameraMode.TIME_LAPSE)
+        if (!ordinary) { paceFrom = now + PACE_SETTLES; pace.restart(); return }
+        if (now < paceFrom) return
+        val frame = frames.latest(token); val reading = PaceReading(sensor.medianNanos, sensor.p95Nanos, frame?.exposureNanos, frame?.iso, description?.professional?.manualExposure?.maxIso, screen.p95Nanos)
+        if (pace.darkened(reading)) { applyRequest(camera); return }
+        when (val relief = pace.next(reading)) {
+            null, PaceRelief.PLAIN_SCREEN -> Unit
+            PaceRelief.QUICK_LIGHT -> applyRequest(camera)
+            PaceRelief.LIGHT_SESSION, PaceRelief.SMALL_SESSION -> {
+                // The picture of an emulator is slow whatever it is asked for.
+                if (android.os.Build.HARDWARE in setOf("ranchu", "goldfish")) return
+                capturePreferences.edit { putInt(paceKey(id), if (relief == PaceRelief.LIGHT_SESSION) 1 else 2) }
+                // Whoever has set something keeps it; the lighter session then comes with the next opening.
+                if (ui.zoom in 0.95f..1.05f && ui.ev == 0 && ui.flash == FlashSetting.OFF && !ui.torchOn && ui.countdown == null && now >= touchedUntil && !ui.focusHeld &&
+                    send(CameraEvent.SessionInvalidated(InvalidationReason.CONFIGURATION_CHANGED))) maybeOpen()
+            }
         }
     }
     /** What the viewfinder shows now. [head] is the middle of a face as shares of the picture. */
@@ -1606,10 +1648,14 @@ class CameraCoordinator(context: Context) : CaptureSession {
                 setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, short.nanos.coerceIn(range.minExposureNanos, range.maxExposureNanos))
             } else if (guide.hurrying) {
                 // Without a say in the exposure itself: the mode for sports where the phone has one, and never fewer than its even frames per second.
-                val info = Camera2CameraInfo.from(camera.cameraInfo); val scenes = info.getCameraCharacteristic(CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES) ?: intArrayOf()
+                val info = Camera2CameraInfo.from(camera.cameraInfo)
+                // The mode for sports forgets the lamps on some phones, so it is kept for daylight.
+                val scenes = if (lamps.shortest(measuredExposure()?.let { (iso, nanos) -> iso.toDouble() * nanos }) != null) intArrayOf() else info.getCameraCharacteristic(CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES) ?: intArrayOf()
                 listOf(CameraMetadata.CONTROL_SCENE_MODE_SPORTS, CameraMetadata.CONTROL_SCENE_MODE_ACTION).firstOrNull { it in scenes }?.let { setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_USE_SCENE_MODE); setCaptureRequestOption(CaptureRequest.CONTROL_SCENE_MODE, it) }
                 info.getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)?.filter { it.lower == it.upper && it.upper in 24..30 }?.maxByOrNull { it.upper }?.let { setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
             }
+            if (!guide.hurrying && PaceRelief.QUICK_LIGHT in pace.given && state.mode == CameraMode.PHOTO && ui.shownMode != CameraMode.NIGHT) Camera2CameraInfo.from(camera.cameraInfo).getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
+                ?.filter { it.upper in 24..30 && it.lower >= 20 }?.minWithOrNull(compareBy<android.util.Range<Int>> { it.lower }.thenByDescending { it.upper })?.let { setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
             if (sweeping || holding) {
                 if (facts.aeLock) setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, true)
                 if (facts.awbLock) setCaptureRequestOption(CaptureRequest.CONTROL_AWB_LOCK, true)

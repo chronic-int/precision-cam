@@ -8,6 +8,7 @@ data class FrameMeasurement(
     val afState: Int?, val aeState: Int?, val afMode: Int?, val focusDistanceDiopters: Float?,
     /** Where focus is measured when that is less than the whole picture: a touched point or a face. */ val subject: com.precisioncam.core.camera.SubjectBox? = null,
     /** Brightening after the sensor in percent, where the phone says so. */ val boost: Int? = null,
+    /** Mains frequency of the lamps that the phone sees flicker, 0 for none, or null when it does not say. */ val lamp: Int? = null,
 )
 
 /** Bounded, memory-only observations. Exact timestamp + generation matching; never live capability evidence. */

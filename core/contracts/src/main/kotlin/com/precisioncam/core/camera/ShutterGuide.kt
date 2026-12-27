@@ -2,6 +2,7 @@ package com.precisioncam.core.camera
 
 import com.precisioncam.core.device.ManualExposure
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -55,11 +56,41 @@ object SpeedMeter {
 }
 
 /**
+ * Lamps on the mains go dark a hundred times a second, or a hundred and twenty. A sensor reads its rows one after the other, so an
+ * exposure shorter than one such pulse shows the darkness as coloured bands, which nothing takes out again. Not thread safe.
+ */
+class LampLight(/** Frequency of the mains where the phone is, if known. */ mains: Int? = null) {
+    private var pulse = if (mains == 60) PULSE_60 else PULSE_50
+    private var reports = false; private var flicker = 0
+    /** [reported] is what the phone says about flicker: nothing, 0 for none, or 50 or 60 for the mains. */
+    fun seen(reported: Int?) {
+        flicker = reported ?: return
+        if (flicker == 50) { pulse = PULSE_50; reports = true } else if (flicker == 60) { pulse = PULSE_60; reports = true }
+    }
+    /** The shortest time without bands for a scene that needs [light], as sensitivity times nanoseconds, or null where the sun shines. */
+    fun shortest(light: Double?): Long? = when {
+        flicker != 0 -> pulse
+        // Many phones always answer that nothing flickers. Only one that has seen a lamp before is believed.
+        reports -> null
+        // No lamp lights a room as the sky does.
+        light != null && light < DAYLIGHT -> null
+        else -> pulse
+    }
+    /** Whole pulses that fit into [nanos], if there are any. */
+    fun whole(nanos: Long) = if (nanos >= pulse) nanos / pulse * pulse else nanos
+    companion object { const val PULSE_50 = 10_000_000L; const val PULSE_60 = 8_333_333L
+        /** Sensitivity times nanoseconds at about four thousand lux through a phone's lens. */ const val DAYLIGHT = 0.25e9
+        /** Countries whose mains swing sixty times a second. Japan has both, so nothing is assumed there. */
+        private val SIXTY = "us ca mx br co ve pe ec kr tw ph sa gt hn ni cr pa sv do cu pr tt bs bz gy sr lr ht gu".split(' ').toSet()
+        fun mains(country: String?): Int? = country?.lowercase()?.takeIf { it.length == 2 && it != "jp" }?.let { if (it in SIXTY) 60 else 50 } }
+}
+
+/**
  * Freezes movement. A phone measures light and not speed, so in a room it exposes a runner for a thirtieth of a second. Whatever
  * crosses the picture then becomes a smear that no processing brings back. This limits the time to what the speed allows and makes up
  * for it with sensitivity, whose noise can be cleaned afterwards. Not thread safe.
  */
-class ShutterGuide {
+class ShutterGuide(val lamps: LampLight = LampLight()) {
     data class Exposure(val iso: Int, val nanos: Long) { val light get() = iso.toDouble() * nanos }
     /** What is asked of the camera now; null leaves the exposure to the phone. */
     var exposure: Exposure? = null; private set
@@ -69,9 +100,9 @@ class ShutterGuide {
     /** For a phone that takes no exposure from an app: whether it should be asked to be quick. */
     var hurrying = false; private set
     /** [nanos] is how long the phone exposes by itself, if it says so. True when [hurrying] changed. */
-    fun hurry(seen: SceneSpeed?, nanos: Long?, nowMillis: Long): Boolean {
+    fun hurry(seen: SceneSpeed?, nanos: Long?, nowMillis: Long, light: Double? = null): Boolean {
         if (seen != null && seen.fastest > FAST) { movedAt = nowMillis; speed = seen.fastest }
-        val wish = if (hurrying) nowMillis - movedAt <= CALM_MILLIS else nowMillis == movedAt && (nanos ?: Long.MAX_VALUE) > (TOLERANCE / speed * 1e9).toLong().coerceIn(SHORTEST, LONGEST) * 5 / 4
+        val wish = if (hurrying) nowMillis - movedAt <= CALM_MILLIS else nowMillis == movedAt && (nanos ?: Long.MAX_VALUE) > limit(light) * 5 / 4
         if (wish == hurrying) return false
         hurrying = wish; return true
     }
@@ -89,14 +120,16 @@ class ShutterGuide {
             val off = (level * darker.pow(1 / GAMMA) / shown).pow(GAMMA)
             if (off !in 0.78..1.28) wanted *= off.coerceIn(0.6, 1.7)
         }
-        val limit = steady((TOLERANCE / speed * 1e9).toLong().coerceIn(SHORTEST, LONGEST))
+        val limit = limit(wanted)
         val before = now ?: measured ?: return false
         // Bright daylight is short enough by itself.
         if (now == null && before.nanos <= limit * 5 / 4) return false
-        val next = share(wanted, limit, range)
+        val next = share(wanted, limit, range, lamps.shortest(wanted))
         if (now != null && next.light / now.light in 0.85..1.18 && next.nanos.toDouble() / now.nanos in 0.7..1.4) return false
         darker = min(1.0, next.light / wanted); exposure = next; changedAt = nowMillis; return true
     }
+    /** What the speed allows, but never less than a lamp needs. */
+    private fun limit(light: Double?) = max(lamps.whole((TOLERANCE / speed * 1e9).toLong().coerceIn(SHORTEST, LONGEST)), lamps.shortest(light) ?: 0)
     companion object {
         /** Slower than this nothing smears that the hand does not smear anyway. */ const val FAST = 0.10
         /** Part of the picture's side over which something may pass while it is exposed. */ private const val TOLERANCE = 1 / 800.0
@@ -104,13 +137,13 @@ class ShutterGuide {
         private const val SETTLE_MILLIS = 300L; private const val CALM_MILLIS = 1_800L; private const val GAMMA = 2.2
         /** More sensitivity than this only multiplies noise. */ private const val MOST_ISO = 6_400
         /** How dark a photo may become so that it is not smeared; the finishing opens it again. */ private const val DARKEST = 0.5
-        /** Lamps flicker a hundred times a second, or a hundred and twenty. Whole periods show no bands. */
-        private fun steady(nanos: Long) = if (nanos >= 16_600_000) 16_600_000 else if (nanos >= 10_000_000) 10_000_000 else nanos
-        internal fun share(light: Double, limit: Long, range: ManualExposure): Exposure {
+        internal fun share(light: Double, limit: Long, range: ManualExposure, /** Length of a lamp's pulse, if one lights the scene. */ pulse: Long? = null): Exposure {
             val most = min(range.maxIso, max(range.minIso, MOST_ISO)); val shortest = limit.coerceIn(range.minExposureNanos, range.maxExposureNanos)
             var iso = light / shortest; var nanos = shortest.toDouble()
             // Not enough light: first a darker photo, then more time than would be best.
             if (iso > most) { iso = most.toDouble(); nanos = max(nanos, light * DARKEST / most) }
+            // Whole pulses here as well, and the sensitivity makes up for the rounding.
+            if (pulse != null && nanos > pulse && pulse >= range.minExposureNanos) { val whole = floor(nanos / pulse + 0.7) * pulse; if (whole <= range.maxExposureNanos) { iso = min(most.toDouble(), iso * nanos / whole); nanos = whole } }
             if (iso < range.minIso) { iso = range.minIso.toDouble(); nanos = light / iso }
             return Exposure(iso.roundToInt().coerceIn(range.minIso, range.maxIso), nanos.toLong().coerceIn(range.minExposureNanos, range.maxExposureNanos))
         }
