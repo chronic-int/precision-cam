@@ -215,6 +215,8 @@ data class CameraUiState(
 class CameraCoordinator(context: Context) : CaptureSession {
     private val trace = BindingTrace()
     companion object { @Volatile var openDeadline = 12_000L } // DIAGNOSIS
+    private fun stacks() = Thread.getAllStackTraces().filter { (t, s) -> t.name.startsWith("video-encoder") || t.name.startsWith("CameraX") || t.name.startsWith("CXCP") || s.any { "MediaCodec" in it.className || "androidx.camera.video" in it.className } } // DIAGNOSIS
+        .forEach { (t, s) -> android.util.Log.i("OpenDiagnosis", "STACK ${t.name} ${t.state} ${s.take(14).joinToString(" < ") { it.className.substringAfterLast('.') + "." + it.methodName }}") }
     fun bindingTrace(): String = trace.json()
     private fun trace(point: String, token: SessionGeneration? = state.generation, code: Int? = null, width: Int? = null, height: Int? = null, candidate: Int? = null, retry: Boolean? = null, nativeState: String? = null) =
         android.util.Log.i("OpenDiagnosis", "${android.os.SystemClock.elapsedRealtime()} $point ${token?.number} ${state.mode.name} ${state.preview} code=$code native=$nativeState").let { }.also { trace.add(point, token?.number, state.mode.name, code, width, height, candidate, retry, nativeState) }
@@ -605,7 +607,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
             // Only an acknowledged command turns the indicator on; the system may turn the light off by itself.
             val lightObserver = Observer<Int> { value -> if (usable(token) && value == TorchState.OFF && ui.torchOn) ui = ui.copy(torchOn = false) }
             torchObserver = lightObserver; camera.cameraInfo.torchState.observe(owner, lightObserver)
-            handler.postDelayed({ if (usable(token) && state.preview == PreviewLifecycle.BINDING) { trace("TIMEOUT", token); fail(CameraError.BIND_FAILED, point = BindingIssuePoint.BIND_TIMEOUT) } }, openDeadline)
+            handler.postDelayed({ if (usable(token) && state.preview == PreviewLifecycle.BINDING) { trace("TIMEOUT", token); stacks(); fail(CameraError.BIND_FAILED, point = BindingIssuePoint.BIND_TIMEOUT) } }, openDeadline)
         } catch (error: Exception) {
             traceCause("BIND_CAUSE", token, error)
             android.util.Log.i("OpenDiagnosis", "CAUSE ${error.message} at ${error.stackTrace.take(4).joinToString { it.fileName + ":" + it.lineNumber }}") // DIAGNOSIS

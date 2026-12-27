@@ -11,12 +11,12 @@ permissions:
 jobs:
   measure:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         load: [5]
-        machine: [1, 2, 3, 4, 5, 6]
+        machine: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -85,6 +85,6 @@ jobs:
           "$adb" logcat -c
           "$adb" shell 'free; ps -A | grep -E "media|camera"' || true
           for i in $(seq ${{ matrix.load }}); do (while :; do :; done) & done
-          run() { echo "== $1"; timeout 200 "$adb" shell am instrument -w -r -e labRunToken 0123456789abcdef -e deadline 12000 -e class "com.precisioncam.app.VideoFinishLabTest#modesOpenOneAfterTheOther" com.precisioncam.app.lab.test/androidx.test.runner.AndroidJUnitRunner | grep -E "^(OK|FAILURES|Time:)|stack=" | cut -c1-300 || true; "$adb" logcat -d -v time | grep -E "OpenDiagnosis|MediaCodec|OMX|CCodec|Codec2|MediaProfiles|EncoderProfile|VideoCapab|VideoEncoder|media.codec|media.swcodec|mediaserver|died|ANR in|lowmemorykiller" | head -150 | cut -c1-260; "$adb" logcat -c; }
-          run a; run b
+          run() { echo "== own $1"; timeout 480 "$adb" shell am instrument -w -r -e labRunToken 0123456789abcdef -e deadline 12000 -e own $1 -e class "com.precisioncam.app.VideoFinishLabTest#recordingsAreFinishedInTheBackgroundAndStored" com.precisioncam.app.lab.test/androidx.test.runner.AndroidJUnitRunner | grep -E "^(OK|FAILURES|Time:)|stack=" | cut -c1-300 || true; "$adb" logcat -d -v time | grep -E "OpenDiagnosis|P25Advanced|createCaptureSession|MediaCodec|ACodec|OMX|Recorder|VideoCapture|VideoEncoder|EncoderImpl|media.codec|mediaserver|died|ANR in" | grep -vE "setParam|frame" | tail -320 | cut -c1-900; "$adb" logcat -c; }
+          for own in false true false true false true; do run $own; done
           kill $(jobs -p) 2>/dev/null || true
