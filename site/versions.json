@@ -3,6 +3,22 @@
   "certificate_sha256": "a1a2ac668e37a1428a637a948bd90b9cf9e52886b493b806163706effe5178ec",
   "versions": [
     {
+      "id": "0.6.0",
+      "name": "0.6.0",
+      "date": "2026-12-27",
+      "file": "precision-cam-0.6.0.apk",
+      "summary": "Uma câmara que mostra o que está ligado, sem riscas das lâmpadas em movimento, e uma galeria que sugere álbuns.",
+      "changes": [
+        "À luz de lâmpadas, a exposição das fotografias em movimento já não desce até ao ponto em que aparecem riscas. O visor deixa também de usar o modo rápido do telemóvel nessa luz.",
+        "A aplicação mede se o visor corre bem. Quando fica lento, alivia o trabalho da câmara passo a passo e lembra-se do que resultou nesse telemóvel.",
+        "No vídeo, uma barra mostra a qualidade, os fotogramas por segundo e a estabilização. Um toque muda cada um, e o ecrã responde logo.",
+        "Durante a gravação vê-se com que qualidade e estabilização está a filmar, e se o som está a ser gravado.",
+        "As definições têm botões rápidos no topo e as escolhas arrumadas por baixo, com menos texto.",
+        "A galeria sugere álbuns: dias com muitas fotografias, pessoas que aparecem juntas, o melhor de um mês e as mesmas datas de anos anteriores.",
+        "«Fotografias parecidas» junta as repetidas do mesmo momento e deixa de fora a melhor, para libertar espaço."
+      ]
+    },
+    {
       "id": "0.5.0",
       "name": "0.5.0",
       "date": "2026-12-27",
