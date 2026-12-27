@@ -19,16 +19,8 @@ import com.precisioncam.core.video.*
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
-internal object VideoWorkers {
-    private var made = 0
-    private fun thread(work: Runnable) = Thread(work, "video-encoder-${made++}")
-    private val shared = Executors.newSingleThreadExecutor(::thread)
-    @Volatile var own = false // DIAGNOSIS
-    /**
-     * A thread for one recorder. An encoder that never answers must not hold up the recorders after it, which would
-     * keep every video mode closed until the app is started again. The thread ends by itself when it has nothing to do.
-     */
-    fun encoder(): Executor = if (!own) shared else java.util.concurrent.ThreadPoolExecutor(1, 1, 10, java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingQueue(), ::thread).apply { allowCoreThreadTimeOut(true) }
+private object VideoWorkers {
+    val encoder = Executors.newSingleThreadExecutor()
     val storage = Executors.newSingleThreadExecutor()
 }
 enum class VideoMediaNotice { NONE, PUBLISHED, EXPORTED }
@@ -143,7 +135,7 @@ class VideoFeatureController(context: Context, private val main: Executor,
     fun fastSession(preview: Preview): androidx.camera.core.SessionConfig? = fastRange?.let { HighSpeedVideoSessionConfig(checkNotNull(useCase), preview, it, false) }
     fun build(stream: VideoStream, rotation: Int): VideoCapture<Recorder> {
         check(activeId == null)
-        val recorder = Recorder.Builder().setQualitySelector(QualitySelector.from(checkNotNull(chosen))).setTargetVideoEncodingBitRate(stream.bitRate).setExecutor(VideoWorkers.encoder()).build()
+        val recorder = Recorder.Builder().setQualitySelector(QualitySelector.from(checkNotNull(chosen))).setTargetVideoEncodingBitRate(stream.bitRate).setExecutor(VideoWorkers.encoder).build()
         this.recorder = recorder
         return VideoCapture.Builder(recorder).setDynamicRange(DynamicRange.SDR).setTargetRotation(rotation).apply {
             if (fastRange == null) stream.rate?.let { setTargetFrameRate(android.util.Range(it.lower, it.upper)) }

@@ -168,7 +168,6 @@ class VideoFinishLabTest {
         }
     }
     private fun activityOf(scenario: ActivityScenario<MainActivity>): MainActivity? { var a: MainActivity? = null; scenario.onActivity { a = it }; return a }
-    @org.junit.Before fun variant() { com.precisioncam.app.camera.VideoWorkers.own = InstrumentationRegistry.getArguments().getString("own") == "true" } // DIAGNOSIS
     @Test fun recordingsAreFinishedInTheBackgroundAndStored() = withCamera { scenario, _, videos ->
         scenario.onActivity { camera(it).selectMode(CameraMode.VIDEO) }; await(scenario, "Video") { it.shownMode == CameraMode.VIDEO && idle(it) }
         scenario.onActivity { camera(it).setVideoSteady(SteadyChoice.STRONG); assertEquals(SteadyChoice.STRONG, camera(it).ui.recording.steady) }

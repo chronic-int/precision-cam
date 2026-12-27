@@ -85,6 +85,7 @@ jobs:
           "$adb" logcat -c
           "$adb" shell 'free; ps -A | grep -E "media|camera"' || true
           for i in $(seq ${{ matrix.load }}); do (while :; do :; done) & done
-          run() { echo "== own $1"; timeout 480 "$adb" shell am instrument -w -r -e labRunToken 0123456789abcdef -e deadline 12000 -e own $1 -e class "com.precisioncam.app.VideoFinishLabTest#recordingsAreFinishedInTheBackgroundAndStored" com.precisioncam.app.lab.test/androidx.test.runner.AndroidJUnitRunner | grep -E "^(OK|FAILURES|Time:)|stack=" | cut -c1-300 || true; "$adb" logcat -d -v time | grep -E "OpenDiagnosis|P25Advanced|createCaptureSession|MediaCodec|ACodec|OMX|Recorder|VideoCapture|VideoEncoder|EncoderImpl|media.codec|mediaserver|died|ANR in" | grep -vE "setParam|frame" | tail -320 | cut -c1-900; "$adb" logcat -c; }
-          for own in false true false true false true; do run $own; done
+          run() { echo "== repetition $1"; timeout 480 "$adb" shell am instrument -w -r -e labRunToken 0123456789abcdef -e deadline 12000 -e class "com.precisioncam.app.VideoFinishLabTest#recordingsAreFinishedInTheBackgroundAndStored" com.precisioncam.app.lab.test/androidx.test.runner.AndroidJUnitRunner | grep -E "^(OK|FAILURES|Time:)|stack=" | cut -c1-300 || true; "$adb" logcat -d -v time | grep -E "OpenDiagnosis|P25Advanced|TextureViewImpl|PreviewView|Choreographer|ViewRootImpl|Displayed|ANR in" | grep -v "STACK" | tail -400 | cut -c1-1600; "$adb" logcat -c; }
+          "$adb" shell 'getprop | grep dalvik.vm.heap' || true
+          for n in 1 2 3 4 5; do run $n; done
           kill $(jobs -p) 2>/dev/null || true

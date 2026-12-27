@@ -217,6 +217,23 @@ data class CameraUiState(
 class CameraCoordinator(context: Context) : CaptureSession {
     private val trace = BindingTrace()
     companion object { @Volatile var openDeadline = 12_000L } // DIAGNOSIS
+    private fun look(token: SessionGeneration, step: Int) { // DIAGNOSIS
+        val root = view ?: return
+        val texture = root.getChildAt(0) as? android.view.TextureView
+        handler.postDelayed({
+            if (!usable(token) || view !== root) return@postDelayed
+            val chain = generateSequence<android.view.View>(texture) { it.parent as? android.view.View }.joinToString(" > ") { "${it.javaClass.simpleName}[${it.width}x${it.height} m${it.measuredWidth}x${it.measuredHeight} v${it.visibility} a${it.alpha} L${if (it.isLayoutRequested) 1 else 0} D${if (it.isDirty) 1 else 0} S${if (it.isShown) 1 else 0}]" }
+            android.util.Log.i("OpenDiagnosis", "LOOK $step ${token.number} ${state.mode.name} ${state.preview} available=${texture?.isAvailable} same=${root.getChildAt(0) === texture} attached=${texture?.isAttachedToWindow} hw=${texture?.isHardwareAccelerated} focus=${root.hasWindowFocus()} window=${root.windowVisibility} on=${app.getSystemService(android.os.PowerManager::class.java).isInteractive} $chain")
+            if (texture != null && !texture.isAvailable && step < 4) {
+                when (step) {
+                    1 -> { texture.invalidate(); root.invalidate(); root.rootView.invalidate() }
+                    2 -> { generateSequence<android.view.View>(texture) { it.parent as? android.view.View }.forEach { it.forceLayout() }; root.rootView.requestLayout(); (root.rootView.parent as? android.view.ViewParent)?.requestLayout() }
+                    3 -> { root.measure(android.view.View.MeasureSpec.makeMeasureSpec(root.width, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(root.height, android.view.View.MeasureSpec.EXACTLY)); root.layout(root.left, root.top, root.right, root.bottom); texture.invalidate() }
+                }
+                look(token, step + 1)
+            }
+        }, if (step == 0) 1_000 else 2_200)
+    }
     private fun stacks() = Thread.getAllStackTraces().filter { (t, s) -> t.name.startsWith("video-encoder") || t.name.startsWith("CameraX") || t.name.startsWith("CXCP") || s.any { "MediaCodec" in it.className || "androidx.camera.video" in it.className } } // DIAGNOSIS
         .forEach { (t, s) -> android.util.Log.i("OpenDiagnosis", "STACK ${t.name} ${t.state} ${s.take(14).joinToString(" < ") { it.className.substringAfterLast('.') + "." + it.methodName }}") }
     fun bindingTrace(): String = trace.json()
@@ -571,6 +588,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
                 surfaceSize = request.resolution
                 request.addRequestCancellationListener(main) { trace("SURFACE_CANCELLED", token); if (usable(token)) fail(CameraError.CAMERA_DISCONNECTED, point = BindingIssuePoint.SURFACE_CANCELLED) }
                 view.surfaceProvider.onSurfaceRequested(request)
+                look(token, 0) // DIAGNOSIS
                 ready(token)
             }
             var sawIdle = view.previewStreamState.value != PreviewView.StreamState.STREAMING
