@@ -112,7 +112,9 @@ private const val MOST_WAITING = 3
 private val UNWATCHED = setOf(CameraMode.PRO_PHOTO, CameraMode.PRO_VIDEO, CameraMode.RAW_DNG, CameraMode.DOCUMENT, CameraMode.PANORAMA)
 private const val RESOLUTION = "megapixels_camera_"
 private const val WITHDRAWN = "refused_sizes_"
-private const val LIVE_LIMIT = "live_sizes_camera_"
+// Renamed in 0.3.1: before it, a single slow opening could keep a phone at smaller photos, so every phone is asked once more.
+private const val LIVE_LIMIT = "live_sizes_asked_camera_"
+private const val SILENT_RUNS = "silent_runs_camera_"
 /** How long a touched point keeps focus and light before the phone takes over again. */
 private const val TOUCH_SECONDS = 8L
 
@@ -623,7 +625,10 @@ class CameraCoordinator(context: Context) : CaptureSession {
         .setResolutionStrategy(ResolutionStrategy(size, ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)).build()
     /** What had to be given up on this camera to open its live session at the best size. Learned from the phone itself. */
     private enum class LiveLimit { NONE, SMALL_PREVIEW, FAST_SIZES }
-    private fun liveLimit(id: String) = LiveLimit.entries.getOrNull(capturePreferences.getInt(LIVE_LIMIT + id, 0)) ?: LiveLimit.NONE
+    /** Cameras that get smaller photos until the app closes, and how many sessions in a row never answered. */
+    private val limitedForNow = mutableSetOf<String>()
+    private var silences = 0
+    private fun liveLimit(id: String) = if (id in limitedForNow) LiveLimit.FAST_SIZES else LiveLimit.entries.getOrNull(capturePreferences.getInt(LIVE_LIMIT + id, 0)) ?: LiveLimit.NONE
     /**
      * Phones promise a viewfinder together with their largest photo only while the viewfinder is no larger than the display.
      * A larger one can silently cost most of the photo's pixels.
@@ -665,7 +670,9 @@ class CameraCoordinator(context: Context) : CaptureSession {
             photoDimensions = if (state.mode == CameraMode.PHOTO) PhotoDimensions(output.width, output.height) else null)
         if (state.mode == CameraMode.PHOTO) offerResolutions(token.cameraId, description?.resolutions, PhotoDimensions(output.width, output.height))
         if (send(CameraEvent.PreviewStarted(token))) {
-            watch.start(); reopened()
+            watch.start(); reopened(); silences = 0
+            if (state.mode == CameraMode.PHOTO && liveLimit(token.cameraId) != LiveLimit.FAST_SIZES && capturePreferences.contains(SILENT_RUNS + token.cameraId))
+                capturePreferences.edit { remove(SILENT_RUNS + token.cameraId) }
             handler.postDelayed({ if (usable(token) && state.preview == PreviewLifecycle.ACTIVE) reopenings = 0 }, Reopening.HEALTHY_MILLIS)
             if (!sensorActive) ui = ui.copy(sensor = null)
             ui = ui.copy(professional = description?.professional)
@@ -755,9 +762,14 @@ class CameraCoordinator(context: Context) : CaptureSession {
             ui.selected?.let(video::bindingFailed)
         // A session that cannot hold a slow full-size photo is opened again with the phone's ordinary list.
         val id = ui.selected
-        val limited = error == CameraError.BIND_FAILED && state.mode == CameraMode.PHOTO && !state.photo.busy && state.preview != PreviewLifecycle.ACTIVE && id != null && liveLimit(id) != LiveLimit.FAST_SIZES &&
+        val sized = error == CameraError.BIND_FAILED && state.mode == CameraMode.PHOTO && !state.photo.busy && state.preview != PreviewLifecycle.ACTIVE && id != null && liveLimit(id) != LiveLimit.FAST_SIZES &&
             ui.requestedPhotoDimensions != null && ui.requestedPhotoDimensions != ui.resolutionInventory?.let { JpegCapturePolicy.preferred(it.normal) }
-        if (limited) capturePreferences.edit { putInt(LIVE_LIMIT + id, LiveLimit.FAST_SIZES.ordinal) }
+        val silent = point == BindingIssuePoint.BIND_TIMEOUT || point == BindingIssuePoint.PROVIDER_TIMEOUT
+        val limited = sized && id != null && when (SilentSizes.answer(!silent, if (silent) ++silences else silences, capturePreferences.getInt(SILENT_RUNS + id, 0))) {
+            SilentSizes.Answer.TRY_AGAIN -> false
+            SilentSizes.Answer.SMALLER_FOR_NOW -> { limitedForNow += id; capturePreferences.edit { putInt(SILENT_RUNS + id, 1) }; true }
+            SilentSizes.Answer.SMALLER_FROM_NOW_ON -> { capturePreferences.edit { putInt(LIVE_LIMIT + id, LiveLimit.FAST_SIZES.ordinal) }; true }
+        }
         if (!sensorActive) ui = ui.copy(sensor = null)
         if (state.generation == null) send(CameraEvent.Open(granted(), generation("unselected")))
         send(CameraEvent.CameraFailed(error))
