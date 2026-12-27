@@ -11,13 +11,17 @@ once, in the repository settings: Pages, Source, GitHub Actions.
 
 ## Publish a new version
 
-1. Build the APK with the same signing key and a higher `versionCode`. With another key, Android
-   refuses to update the installed application. The tests compare the certificate.
+1. Build the APK with the same signing key and a higher `versionCode`:
+   `./gradlew -PlabMeasuredSpeed=true -PprecisionVersionName=<version> -PprecisionVersionCode=<code> :app:assembleLab`.
+   The first property shrinks the file to what the app uses. With another key, Android refuses to
+   update the installed application. The tests compare the certificate.
 2. Copy it to `site/apk/precision-cam-<version>.apk`.
 3. Add an entry at the top of `versions.json`: name, date, file, one-line summary and what changed.
-4. Run the tests and merge to `main`. Size, checksum, sitemap and structured data are generated.
+4. Run the tests and push. The workflow "Downloadable APK" updates the previous version to this one on
+   Android 10 and 15, takes a photo, records a video and looks for both in the gallery.
+5. Merge to `main`. Size, checksum, sitemap and structured data are generated.
 
-Each APK adds about 13 MB to the repository for good. GitHub Pages allows about 1 GB per site.
+Each APK adds about 4 MB to the repository for good. GitHub Pages allows about 1 GB per site.
 
 ## Images
 

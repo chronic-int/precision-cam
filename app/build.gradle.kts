@@ -37,7 +37,14 @@ android {
             matchingFallbacks += listOf("debug")
             // ART barely optimises debuggable code, which would understate a phone's real speed.
             // -PlabMeasuredSpeed=true builds the same laboratory app for trials on a physical phone.
-            if (providers.gradleProperty("labMeasuredSpeed").orNull == "true") isDebuggable = false
+            if (providers.gradleProperty("labMeasuredSpeed").orNull == "true") {
+                isDebuggable = false
+                // What people download: only the library code the app uses. A smaller file reaches the phone sooner
+                // and leaves Android and Play Protect less to go through. Names stay readable, there is nothing to hide.
+                isMinifyEnabled = true
+                isShrinkResources = true
+                proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "download-rules.pro")
+            }
         }
         // Owner-approved coexistence identity. Never replaces the retained P1.12 Lab.
         create("labP23") {
