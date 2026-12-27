@@ -3,6 +3,19 @@
   "certificate_sha256": "a1a2ac668e37a1428a637a948bd90b9cf9e52886b493b806163706effe5178ec",
   "versions": [
     {
+      "id": "0.3.1",
+      "name": "0.3.1",
+      "date": "2026-12-27",
+      "file": "precision-cam-0.3.1.apk",
+      "summary": "A câmara volta a abrir quando o telemóvel está muito ocupado.",
+      "changes": [
+        "Se a imagem ficar congelada enquanto o telemóvel trata um vídeo, a aplicação recupera-a sozinha em poucos segundos.",
+        "Mudar de modo logo depois de gravar deixa de poder prender a câmara a abrir.",
+        "Uma abertura lenta já não reduz para sempre o tamanho das fotografias.",
+        "O vídeo deixa de perder qualidade por causa de memória que já estava livre."
+      ]
+    },
+    {
       "id": "0.3.0",
       "name": "0.3.0",
       "date": "2026-12-26",
