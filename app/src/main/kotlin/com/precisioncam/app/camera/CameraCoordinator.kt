@@ -217,6 +217,22 @@ data class CameraUiState(
 class CameraCoordinator(context: Context) : CaptureSession {
     private val trace = BindingTrace()
     companion object { @Volatile var openDeadline = 12_000L } // DIAGNOSIS
+    private var draws = 0; private var ticks = 0; private var beats = 0; private var preDraws = 0 // DIAGNOSIS
+    private fun pulse(shown: PreviewView) {
+        shown.viewTreeObserver.addOnDrawListener { draws++ }
+        shown.viewTreeObserver.addOnPreDrawListener { preDraws++; true }
+        android.view.Choreographer.getInstance().postFrameCallback(object : android.view.Choreographer.FrameCallback { override fun doFrame(now: Long) { ticks++; if (view === shown) android.view.Choreographer.getInstance().postFrameCallback(this) } })
+        fun inside(any: Any?, name: String): Any? = runCatching { generateSequence<Class<*>>(any!!.javaClass) { it.superclass }.firstNotNullOf { type -> runCatching { type.getDeclaredField(name).apply { isAccessible = true } }.getOrNull() }.get(any) }.getOrElse { "?" }
+        handler.post(object : Runnable { override fun run() {
+            if (view !== shown) return
+            val root = shown.rootView.parent; val info = inside(root, "mAttachInfo"); val renderer = inside(info, "mThreadedRenderer")
+            android.util.Log.i("OpenDiagnosis", "PULSE ${beats++} draws=$draws pre=$preDraws ticks=$ticks ${state.mode.name} ${state.preview} finishing=${ui.finishing.active} ${ui.finishing.toString().take(90)} dirty=${shown.rootView.isDirty} " +
+                listOf("mTraversalScheduled", "mStopped", "mPausedForTransition", "mDirty", "mFullRedrawNeeded", "mIsDrawing", "mAppVisible", "mReportNextDraw", "mDrawsNeededToReport", "mIsAnimating", "mWillDrawSoon", "mLayoutRequested").joinToString(" ") { "$it=${inside(root, it)}" } +
+                " display=${inside(info, "mDisplayState")} visible=${inside(info, "mWindowVisibility")} enabled=${inside(renderer, "mEnabled")} requested=${inside(renderer, "mRequested")} initialized=${inside(renderer, "mInitialized")} surface=${(inside(root, "mSurface") as? android.view.Surface)?.isValid} " +
+                "preListeners=${(inside(inside(shown.viewTreeObserver, "mOnPreDrawListeners"), "mData") as? List<*>)?.joinToString { it?.javaClass?.name.orEmpty() }}")
+            handler.postDelayed(this, 1_000)
+        } })
+    }
     private fun look(token: SessionGeneration, step: Int) { // DIAGNOSIS
         val root = view ?: return
         val texture = root.getChildAt(0) as? android.view.TextureView
@@ -415,6 +431,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         previewView.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         previewView.scaleType = PreviewView.ScaleType.FIT_CENTER
         owner.lifecycle.addObserver(lifecycle)
+        previewView.post { pulse(previewView) } // DIAGNOSIS
     }
     fun detach(previewView: PreviewView? = view) {
         if (previewView !== view) return
@@ -631,7 +648,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         } catch (error: Exception) {
             traceCause("BIND_CAUSE", token, error)
             android.util.Log.i("OpenDiagnosis", "CAUSE ${error.message} at ${error.stackTrace.take(4).joinToString { it.fileName + ":" + it.lineNumber }}") // DIAGNOSIS
-            if (state.mode == CameraMode.VIDEO) provider.availableCameraInfos.forEach { info -> android.util.Log.i("OpenDiagnosis", "QUALITIES ${androidx.camera.video.Recorder.getVideoCapabilities(info).getSupportedQualities(DynamicRange.SDR)} thermal=${ui.thermal} free=${Runtime.getRuntime().run { maxMemory() - totalMemory() + freeMemory() } / 1048576} encoders=${runCatching { android.media.MediaCodecList(0).codecInfos.filter { c -> c.isEncoder }.map { c -> c.name } }} hd=${(0..8).filter { q -> android.media.CamcorderProfile.hasProfile(Camera2CameraInfo.from(info).cameraId.toInt(), q) }}") }
+            if (state.mode == CameraMode.VIDEO) provider.availableCameraInfos.forEach { info -> android.util.Log.i("OpenDiagnosis", "QUALITIES max=${Runtime.getRuntime().maxMemory() / 1048576} ${androidx.camera.video.Recorder.getVideoCapabilities(info).getSupportedQualities(DynamicRange.SDR)} thermal=${ui.thermal} free=${Runtime.getRuntime().run { maxMemory() - totalMemory() + freeMemory() } / 1048576} encoders=${runCatching { android.media.MediaCodecList(0).codecInfos.filter { c -> c.isEncoder }.map { c -> c.name } }} hd=${(0..8).filter { q -> android.media.CamcorderProfile.hasProfile(Camera2CameraInfo.from(info).cameraId.toInt(), q) }}") }
             // A synchronous observer may have already failed/released this generation.
             // Its enclosing bind exception must not fail or consume a retry of a newer one.
             if (usable(token)) fail(if (granted()) CameraError.BIND_FAILED else CameraError.PERMISSION_REVOKED, point = BindingIssuePoint.BIND_EXCEPTION)
