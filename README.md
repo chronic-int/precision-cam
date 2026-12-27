@@ -1,5 +1,7 @@
 # Precision Cam
 
+[License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md)
+
 A native Android camera foundation focused on reliable capture, truthful image
 processing, runtime feature detection and offline privacy.
 
