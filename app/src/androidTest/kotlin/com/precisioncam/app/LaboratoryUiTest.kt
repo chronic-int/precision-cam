@@ -76,8 +76,17 @@ class LaboratoryUiTest {
                 // The dialog body scrolls; in landscape these switches may start below its short viewport.
                 step("lab_enable"); click(context.getString(R.string.lab_enable), scroll = true)
                 step("lab_telemetry"); click(context.getString(R.string.lab_telemetry), scroll = true)
+                // A click that the dialog did not take would otherwise only show later, as a missing overlay.
+                step("lab_switched")
+                val switched = android.os.SystemClock.elapsedRealtime() + 10_000
+                while (!awaitNode(context.getString(R.string.lab_telemetry), scroll = true).isChecked) {
+                    assertTrue("Lab telemetry switched on", android.os.SystemClock.elapsedRealtime() < switched); Thread.sleep(100)
+                }
                 click(context.getString(R.string.close_panel))
-                step("lab_overlay")
+                // The overlay belongs to a running viewfinder. The step names its state, the only trace a failure leaves.
+                var preview: PreviewLifecycle? = null
+                scenario.onActivity { preview = ViewModelProvider(it)[CameraViewModel::class.java].camera.ui.camera.preview }
+                step("lab_overlay_${preview.toString().lowercase()}")
                 awaitNode("Bound JPEG")
                 android.util.Log.i("P112Layout", "Lab opt-in and bound telemetry verified; orientation=$orientation")
             }

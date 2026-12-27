@@ -18,7 +18,7 @@ PROBE_CASES={'immediateStopAndRepeatedTapsNeverStartAfterCancellation','silentVi
 
 # Fixed vocabulary: test progress only, never screen text.
 UI_STEP = re.compile(r'(portrait|landscape):(layout|photo|settings|video_bind|recording|pause|resume|finalize|photo_return|catalog|every_mode'
-                     r'|lab_open|lab_enable|lab_telemetry|lab_blocked|lab_overlay)')
+                     r'|lab_open|lab_enable|lab_telemetry|lab_blocked|lab_switched|lab_overlay(?:_(?:closed|awaiting_permission|discovering|binding|active|suspended|error))?)')
 
 
 def controlled_thread_probe(raw):
