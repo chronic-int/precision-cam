@@ -20,10 +20,13 @@ class SceneryFit {
     fun fit(before: MotionMeter.Prepared, now: MotionMeter.Prepared, hidden: BooleanArray?, guesses: List<FrameMotion>): FrameMotion {
         val last = before.levels; val next = now.levels; val w = last[0].w
         // At the smallest size every start is tried; only the best one is worth refining.
-        val top = last.size - 1; val best = DoubleArray(6); var least = Double.MAX_VALUE
-        for (guess in listOf(FrameMotion(0.0, 0.0)) + guesses.filter { it.trust > 0 }) {
-            start(guess, last[top].w); prepare(last[top], hidden, w, top); if (count < FEWEST) continue
-            repeat(6) { step(last[top], next[top], it < 5) }
+        val top = last.size - 1; val best = DoubleArray(6); var least = Double.MAX_VALUE; prepare(last[top], hidden, w, top); if (count < FEWEST) return FrameMotion.NONE
+        val small = last[top].w; val starts = mutableListOf(FrameMotion(0.0, 0.0))
+        // Two starts within half a pixel of each other lead to the same place.
+        for (g in guesses) if (g.trust > 0 && starts.none { abs(it.x - g.x) * small < 0.5 && abs(it.y - g.y) * small < 0.5 && abs(it.angle - g.angle) * small < 1.5 }) starts += g
+        for (guess in starts) {
+            start(guess, small); for (round in 0 until 5) if (!step(last[top], next[top], true)) break
+            step(last[top], next[top], false)
             // Standing still is preferred when a wall fits anywhere.
             val value = spread / max(0.25, shared) + 0.02 * (abs(m[2]) + abs(m[3])); if (value < least) { least = value; m.copyInto(best) }
         }
@@ -31,7 +34,7 @@ class SceneryFit {
         best.copyInto(m); var sure = 0.0
         for (level in top - 1 downTo 1) {
             m[2] *= last[level].w.toDouble() / last[level + 1].w; m[3] *= last[level].w.toDouble() / last[level + 1].w; prepare(last[level], hidden, w, level); if (count < FEWEST) return FrameMotion.NONE
-            val rounds = if (level == 1) 5 else 4; repeat(rounds) { if (!step(last[level], next[level], it < rounds - 1)) return@repeat }
+            for (round in 0 until 4) if (!step(last[level], next[level], true)) break
             if (level == 1) sure = known()
         }
         val wide = last[1].w.toDouble()
@@ -81,7 +84,7 @@ class SceneryFit {
         for (k in 0..1) m[k] += d[k].coerceIn(-3.0, 3.0); for (k in 2..3) m[k] += d[k].coerceIn(-3.0, 3.0)
         // Light is counted about the middle grey.
         val g = d[4] / 64; m[4] = (m[4] + g).coerceIn(-0.3, 0.3); m[5] += d[5] - 128 * g
-        return abs(d[0]) + abs(d[1]) + abs(d[2]) + abs(d[3]) > 0.004
+        return abs(d[0]) + abs(d[1]) + abs(d[2]) + abs(d[3]) > FINE
     }
     /** Takes back what nothing in the picture speaks about, and says how much was known. */
     private fun known(): Double {
@@ -95,7 +98,7 @@ class SceneryFit {
             least = min(least, 1 - (1 - sure) * (vectors[2][k] * vectors[2][k] + vectors[3][k] * vectors[3][k]) * 0.6) }
         for (i in 0..3) m[i] = part[i]; return least
     }
-    private companion object { const val FEWEST = 60; const val REPEATED = 25.0; /** Uncertainty in pixels at half size. */ const val VAGUE = 0.6; const val CLEAR = 0.2 }
+    private companion object { const val FEWEST = 60; /** Pixels, below which another round changes nothing that counts. */ const val FINE = 0.02; const val REPEATED = 25.0; /** Uncertainty in pixels at half size. */ const val VAGUE = 0.6; const val CLEAR = 0.2 }
 }
 
 /** Small symmetric tables. */
