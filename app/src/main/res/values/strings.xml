@@ -52,7 +52,7 @@
     <string name="close_panel">Close</string>
     <string name="cannot_open_photo">No app could open this media. Export a copy to another destination.</string>
     <string name="quick_settings">Quick settings</string>
-    <string name="technical_info">About and capture measurements</string>
+    <string name="technical_info">About and measurements</string>
     <string name="feedback_title">Voluntary feedback</string>
     <string name="feedback_privacy">Nothing is sent automatically. Do not type names, private paths or other personal information. Review this text before choosing a destination. No photos or raw logs are attached.</string>
     <string name="feedback_description">Describe what happened (optional)</string>

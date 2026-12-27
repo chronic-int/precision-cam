@@ -87,4 +87,18 @@
     <plurals name="people_looking"><item quantity="one">Falta ver %1$d fotografia</item><item quantity="many">Falta ver %1$d fotografias</item><item quantity="other">Falta ver %1$d fotografias</item></plurals>
     <plurals name="album_add_count"><item quantity="one">Adicionar %1$d elemento</item><item quantity="many">Adicionar %1$d elementos</item><item quantity="other">Adicionar %1$d elementos</item></plurals>
     <plurals name="film_about"><item quantity="one">%1$d fotografia, cerca de %2$d segundos, com movimento lento e sem música.</item><item quantity="many">%1$d fotografias, cerca de %2$d segundos, com movimento lento e sem música.</item><item quantity="other">%1$d fotografias, cerca de %2$d segundos, com movimento lento e sem música.</item></plurals>
+    <string name="ideas_title">Álbuns sugeridos</string>
+    <string name="idea_make">Criar álbum</string>
+    <string name="idea_no">Agora não</string>
+    <string name="idea_made">Álbum «%1$s» criado</string>
+    <string name="idea_refused">Sugestão retirada</string>
+    <string name="idea_together">%1$s e %2$s</string>
+    <string name="idea_with">Com %1$s</string>
+    <string name="idea_month">O melhor de %1$s</string>
+    <string name="idea_evening">Noite de %1$s</string>
+    <string name="alike_title">Fotografias parecidas</string>
+    <string name="alike_note">A melhor fica de fora</string>
+    <string name="alike_none">Não há fotografias repetidas.</string>
+    <string name="idea_year">Há um ano</string>
+    <plurals name="idea_years"><item quantity="one">Há %1$d ano</item><item quantity="many">Há %1$d anos</item><item quantity="other">Há %1$d anos</item></plurals>
 </resources>

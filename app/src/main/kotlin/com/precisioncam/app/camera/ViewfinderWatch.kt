@@ -48,7 +48,7 @@ internal class ViewfinderWatch(private val handler: Handler, private val view: (
     private var lookMillis = 0L
     private var slowLooks = 0
     private val tick = Runnable { if (running) { look(); next() } }
-    private fun next() { handler.postDelayed(tick, max(EVERY_MILLIS, (copyMillis * 25).toLong())) }
+    private fun next() { handler.postDelayed(tick, max(EVERY_MILLIS, (copyMillis * 30).toLong())) }
 
     fun start() { if (running) return; running = true; version++; val now = version; worker.execute { if (now == version) { meter.reset(); person = null; lookedAt = 0 } }; next() }
     fun stop() { running = false; version++; handler.removeCallbacks(tick); plain() }

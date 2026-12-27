@@ -17,7 +17,7 @@
     <string name="video_position">Position in the video</string>
     <string name="video_play">Play</string>
     <string name="video_cannot_play">This phone cannot play the video here.</string>
-    <string name="video_rate_made">This phone gives apps no 60 fps for this video. Precision Cam records at 30 and calculates one frame between every two after the recording.</string>
+    <string name="video_rate_made">This phone gives apps 30. Precision Cam calculates the others after the recording.</string>
     <string name="aperture_label">Background blur</string>
     <string name="badge_motion">Motion</string>
     <string name="badge_motion_time">Motion · 1/%1$d s</string>

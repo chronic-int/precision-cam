@@ -36,21 +36,16 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.precisioncam.app.BuildConfig
 import com.precisioncam.app.R
-import com.precisioncam.app.camera.CameraCoordinator
 import com.precisioncam.app.camera.CameraUiState
 import com.precisioncam.core.video.SteadyChoice
-import com.precisioncam.core.video.Steadiness
+import com.precisioncam.core.video.FrameRate
 import com.precisioncam.core.camera.*
-import com.precisioncam.core.device.Facing
-import com.precisioncam.core.device.Feature
 import com.precisioncam.core.processing.PhotoProfile
 import com.precisioncam.core.video.RecordingState
 import java.util.Locale
@@ -60,12 +55,12 @@ internal fun navigationEnabled(model: CameraUiState) = !model.camera.photo.busy 
     model.countdown == null && !model.captureInFlight && !model.ioBusy && !model.recording.storageBusy && !model.controlsBusy &&
     model.camera.preview in setOf(PreviewLifecycle.ACTIVE, PreviewLifecycle.ERROR) && model.camera.foreground && model.camera.permissionGranted && !model.camera.thermalBlocked
 
-private fun flashDescription(value: FlashSetting) = when (value) {
+internal fun flashDescription(value: FlashSetting) = when (value) {
     FlashSetting.OFF -> R.string.flash_off; FlashSetting.AUTO -> R.string.flash_auto; FlashSetting.ON -> R.string.flash_on
 }
 
 @Composable internal fun TopInstrumentCapsule(model: CameraUiState, interactive: Boolean, flash: Boolean,
-    toggleFlash: () -> Unit, cycleTimer: () -> Unit, cycleResolution: () -> Unit, settings: () -> Unit) {
+    toggleFlash: () -> Unit, cycleTimer: () -> Unit, cycleResolution: () -> Unit, filming: FilmChoices, settings: () -> Unit) {
     if (model.camera.mode == CameraMode.VIDEO && model.camera.video.busy && model.camera.preview != PreviewLifecycle.ERROR) { VideoRecordingHud(model); return }
     val active = model.camera.preview == PreviewLifecycle.ACTIVE
     val telemetry = when {
@@ -75,9 +70,10 @@ private fun flashDescription(value: FlashSetting) = when (value) {
         model.camera.preview == PreviewLifecycle.AWAITING_PERMISSION -> stringResource(R.string.session_permission)
         model.camera.preview in setOf(PreviewLifecycle.BINDING, PreviewLifecycle.DISCOVERING) -> stringResource(R.string.session_connecting)
         !active -> stringResource(R.string.session_not_ready)
-        model.camera.mode == CameraMode.VIDEO -> "VIDEO · ${model.recording.selectedQuality ?: "SDR"}${model.recording.stream?.rate?.let { " · ${it.upper}" } ?: ""}"
         else -> ""
     }
+    // What was chosen stays in sight while the camera opens again for it.
+    val choosing = model.camera.mode == CameraMode.VIDEO && model.recording.qualities.isNotEmpty() && !model.reopening && model.camera.preview in setOf(PreviewLifecycle.ACTIVE, PreviewLifecycle.BINDING, PreviewLifecycle.DISCOVERING)
     val lab = stringResource(R.string.lab_build_label)
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).heightIn(min = CamMetrics.TouchTarget), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f)) {
@@ -85,9 +81,11 @@ private fun flashDescription(value: FlashSetting) = when (value) {
                 when (model.flash) { FlashSetting.OFF -> CameraGlyph.FLASH_OFF; FlashSetting.AUTO -> CameraGlyph.FLASH_AUTO; FlashSetting.ON -> CameraGlyph.FLASH },
                 enabled = interactive, color = if (model.flash == FlashSetting.OFF) CamColors.Ink else CamColors.Gold, action = toggleFlash)
             if (active && model.camera.mode == CameraMode.PHOTO) TimerButton(model.selfTimer, interactive, cycleTimer)
+            if (choosing) SoundButton(model.recording.audioRequested, interactive, filming.sound)
         }
         Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             if (active && model.camera.mode == CameraMode.PHOTO) ResolutionChip(model, interactive, cycleResolution)
+            else if (choosing) FilmCapsule(model, interactive, filming)
             else Text(telemetry, color = CamColors.Secondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
@@ -109,6 +107,45 @@ private fun flashDescription(value: FlashSetting) = when (value) {
         else Text("${timer.seconds}s", Modifier.clearAndSetSemantics {}, color = CamColors.Gold.copy(alpha = shade), fontSize = badgeText(15), fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
+
+/** What the top line does with the next video. */
+internal class FilmChoices(val sound: () -> Unit, val quality: (String) -> Unit, val rate: (FrameRate) -> Unit, val steady: (SteadyChoice) -> Unit)
+/** Names that people know from the shop, not from the format. */
+internal fun qualityName(label: String) = if (label == "UHD") "4K" else label
+internal fun steadyName(choice: SteadyChoice) = when (choice) { SteadyChoice.OFF -> R.string.video_steady_choice_off; SteadyChoice.NORMAL -> R.string.video_steady_choice_normal; SteadyChoice.STRONG -> R.string.video_steady_choice_strong }
+/** Scenes with a speed of their own leave no choice of it. */
+internal fun ownSpeed(mode: CameraMode) = mode in setOf(CameraMode.SLOW_MOTION, CameraMode.TIME_LAPSE, CameraMode.PANORAMA)
+
+@Composable private fun SoundButton(on: Boolean, enabled: Boolean, change: () -> Unit) {
+    val title = stringResource(R.string.video_microphone); val state = stringResource(if (on) R.string.video_word_audio else R.string.video_word_silent)
+    CamIconButton(title, if (on) CameraGlyph.MIC else CameraGlyph.MIC_OFF, Modifier.semantics { stateDescription = state }, enabled, if (on) CamColors.Ink else CamColors.Amber, change)
+}
+
+/** Size, frames per second and steadiness of the next video in one line. A touch goes to the next choice, and gold is what goes beyond the ordinary. */
+@Composable private fun FilmCapsule(model: CameraUiState, enabled: Boolean, choices: FilmChoices) {
+    val video = model.recording; val still = ownSpeed(model.shownMode)
+    var known by remember { mutableStateOf(video.selectedQuality) }; video.selectedQuality?.let { if (known != it) SideEffect { known = it } }
+    val quality = video.selectedQuality ?: known
+    Row(Modifier.drawBehind { val inset = 8.dp.toPx(); val high = size.height - 2 * inset; drawRoundRect(CamColors.Elevated, Offset(0f, inset), Size(size.width, high), CornerRadius(high / 2)) }, verticalAlignment = Alignment.CenterVertically) {
+        if (quality != null) FilmPart(stringResource(R.string.video_quality_label), quality, enabled && video.eligibleQualities.size > 1, { choices.quality(video.eligibleQualities[(video.eligibleQualities.indexOf(quality) + 1) % video.eligibleQualities.size]) }) { color ->
+            FilmWord(qualityName(quality), if (quality == "UHD") CamColors.Gold else color) }
+        if (still) video.fast?.let { fast -> FilmPart(stringResource(R.string.video_rate_label), "$fast", false, {}) { FilmWord("$fast", CamColors.Gold) } }
+        else {
+            val fps = video.rate.fps
+            FilmPart(stringResource(R.string.video_rate_label), stringResource(R.string.video_rate_value, fps), enabled && video.rates.size > 1, { choices.rate(video.rates[(video.rates.indexOf(video.rate) + 1) % video.rates.size]) }) { color ->
+                FilmWord("$fps", if (video.rate == FrameRate.SMOOTH) CamColors.Gold else color) }
+            FilmPart(stringResource(R.string.video_steady_label), stringResource(steadyName(video.steady)), enabled, { choices.steady(SteadyChoice.entries[(video.steady.ordinal + 1) % SteadyChoice.entries.size]) }) { color ->
+                CamIcon(if (video.steady == SteadyChoice.OFF) CameraGlyph.STEADY_OFF else CameraGlyph.STEADY, Modifier.size(20.dp), if (video.steady == SteadyChoice.OFF) color.copy(alpha = color.alpha * 0.6f) else CamColors.Gold)
+                if (video.steady == SteadyChoice.STRONG) FilmWord("+", CamColors.Gold)
+            }
+        }
+    }
+}
+@Composable private fun FilmPart(title: String, state: String, enabled: Boolean, next: () -> Unit, content: @Composable RowScope.(Color) -> Unit) =
+    Row(Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = next)
+        .clearAndSetSemantics { contentDescription = title; stateDescription = state; role = Role.Button; if (enabled) onClick { next(); true } else disabled() }.padding(horizontal = 8.dp),
+        Arrangement.Center, Alignment.CenterVertically) { content(CamColors.Ink) }
+@Composable private fun FilmWord(text: String, color: Color) = Text(text, color = color, fontSize = badgeText(13, 1.6f), fontWeight = FontWeight.SemiBold, maxLines = 1, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
 
 @Composable private fun ResolutionChip(model: CameraUiState, enabled: Boolean, cycle: () -> Unit) {
     val megapixels = model.activeResolution?.megapixels ?: model.photoDimensions?.let { Math.round(it.pixels / 1_000_000.0).toInt() } ?: return
@@ -177,11 +214,11 @@ internal val photoProfiles = listOf(PhotoProfile.NATURAL to R.string.profile_nat
             RecordingDot(phase == RecordingState.RECORDING)
             Column(Modifier.weight(1f, fill = false)) {
                 Text(title, style = CamTelemetry.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), color = CamColors.Ink)
-                Text("${model.recording.selectedQuality ?: "SDR"} · SDR${if ((model.recording.stream?.steadiness ?: Steadiness.NONE) != Steadiness.NONE) " · " + stringResource(R.string.video_steady_on) else ""}", style = CamTelemetry.copy(fontSize = 10.sp), color = CamColors.Secondary)
+                Text(listOfNotNull(model.recording.selectedQuality?.let(::qualityName), if (ownSpeed(model.shownMode)) model.recording.fast?.toString() else "${model.recording.rate.fps} fps").joinToString("  "), color = CamColors.Secondary, fontSize = 11.sp, lineHeight = 14.sp)
             }
-            Text(stringResource(if (model.recording.audioRequested) R.string.video_word_audio else R.string.video_word_silent), style = MaterialTheme.typography.bodySmall,
-                color = if (model.recording.audioRequested) CamColors.Sage else CamColors.Amber,
-                modifier = Modifier.background(CamColors.Container, RoundedCornerShape(12.dp)).padding(horizontal = 8.dp, vertical = 6.dp))
+            if (!ownSpeed(model.shownMode) && model.recording.steady != SteadyChoice.OFF) { val steady = stringResource(R.string.video_steady_on); CamIcon(CameraGlyph.STEADY, Modifier.size(20.dp).semantics { contentDescription = steady }, CamColors.Gold) }
+            val sound = stringResource(if (model.recording.audioRequested) R.string.video_word_audio else R.string.video_word_silent)
+            CamIcon(if (model.recording.audioRequested) CameraGlyph.MIC else CameraGlyph.MIC_OFF, Modifier.size(20.dp).semantics { contentDescription = sound }, if (model.recording.audioRequested) CamColors.Ink else CamColors.Amber)
             // Keep the disabled action discoverable without allowing a sheet to cover Stop.
             CamIconButton(stringResource(R.string.quick_settings), CameraGlyph.CHEVRON, enabled = false) {}
         }
@@ -331,129 +368,4 @@ private fun modeNote(mode: CameraMode) = when (mode) {
     explanation?.let { mode -> AlertDialog(onDismissRequest = { explanation = null }, title = { Text(modeTitle(mode)) },
         text = { Text(stringResource(if (mode == CameraMode.RAW_DNG && android.os.Build.VERSION.SDK_INT >= 29) R.string.mode_missing_raw else R.string.mode_missing_old)) },
         confirmButton = { TextButton(onClick = { explanation = null }) { Text(stringResource(R.string.mode_back)) } }) }
-}
-
-@Composable private fun SettingSwitch(label: String, checked: Boolean, enabled: Boolean = true, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(enabled = enabled) { change(!checked) }.clearAndSetSemantics {
-        contentDescription = label; role = Role.Switch; toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
-        if (enabled) onClick { change(!checked); true } else disabled()
-    }, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f))
-        Switch(checked, null, enabled = enabled)
-    }
-}
-
-@Composable private fun PhotoQualitySettings(model: CameraUiState, controller: CameraCoordinator, enabled: Boolean) {
-    Text(stringResource(R.string.resolution_label), style = MaterialTheme.typography.titleMedium)
-    val ordinary = model.photoDimensions?.let { Math.round(it.pixels / 1_000_000.0).toInt() }
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (ordinary != null) FilterChip(model.resolution == null, { controller.selectResolution(null) }, enabled = enabled, label = { Text("$ordinary MP") })
-        model.resolutionOptions.forEach { option -> FilterChip(model.resolution == option, { controller.selectResolution(option) }, enabled = enabled, label = { Text("${option.megapixels} MP") }) }
-    }
-    val withheld = model.withheldMegapixels
-    val note = stringResource(if (model.resolutionOptions.isEmpty()) R.string.resolution_only else R.string.resolution_note)
-    Text(if (withheld == null) note else stringResource(R.string.resolution_withheld, withheld) + if (model.resolutionOptions.isEmpty()) "" else " $note", style = MaterialTheme.typography.bodySmall, color = CamColors.Secondary)
-    Text(stringResource(R.string.profile_label), style = MaterialTheme.typography.titleMedium)
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        photoProfiles.forEach { (value, name) -> FilterChip(model.profile == value, { controller.selectProfile(value) }, label = { Text(stringResource(name)) }) }
-    }
-    Text(stringResource(when (model.profile) { PhotoProfile.NATURAL -> R.string.profile_natural_note; PhotoProfile.PRECISION_ADAPTIVE -> R.string.profile_adaptive_note; PhotoProfile.MAXIMUM_QUALITY -> R.string.profile_maximum_note }),
-        style = MaterialTheme.typography.bodySmall, color = CamColors.Secondary)
-    if (model.profile != PhotoProfile.NATURAL) SettingSwitch(stringResource(R.string.keep_originals), model.keepOriginals) { controller.setKeepOriginals(it) }
-    HorizontalDivider(color = CamColors.Hairline)
-}
-
-@Composable internal fun UnifiedSettingsSheet(model: CameraUiState, controller: CameraCoordinator,
-    grid: Boolean, setGrid: (Boolean) -> Unit, gridCross: Boolean, setGridCross: (Boolean) -> Unit, level: Boolean, setLevel: ((Boolean) -> Unit)?, openEv: (() -> Unit)?, requestAudio: () -> Unit,
-    info: () -> Unit, feedback: () -> Unit, laboratory: () -> Unit, retained: () -> Unit, dismiss: () -> Unit) {
-    val enabled = navigationEnabled(model) && model.camera.preview == PreviewLifecycle.ACTIVE
-    val gridLabel = stringResource(R.string.grid_label)
-    TacticalSheet(stringResource(R.string.quick_settings), dismiss) {
-        if (model.camera.mode == CameraMode.PHOTO) PhotoQualitySettings(model, controller, enabled)
-        SettingSwitch(gridLabel, grid, change = setGrid)
-        if (grid) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(!gridCross, { setGridCross(false) }, label = { Text(stringResource(R.string.grid_thirds)) })
-            FilterChip(gridCross, { setGridCross(true) }, label = { Text(stringResource(R.string.grid_cross)) })
-        }
-        if (setLevel != null) SettingSwitch(stringResource(R.string.level_label), level, change = setLevel)
-        if (torchAvailable(model)) SettingSwitch(stringResource(R.string.torch_label), model.torchOn, enabled) { controller.toggleTorch() }
-        if (model.camera.mode == CameraMode.PHOTO) {
-            if (model.camera.generation?.let { model.capabilities?.supports(Feature.FLASH, it) } == true) {
-                Text(stringResource(R.string.flash_label), style = MaterialTheme.typography.titleMedium)
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FlashSetting.entries.forEach { option ->
-                        val description = stringResource(flashDescription(option))
-                        FilterChip(option == model.flash, { controller.selectFlash(option) }, enabled = enabled && !model.torchOn,
-                            modifier = Modifier.semantics { contentDescription = description }, label = {
-                                Text(stringResource(when (option) { FlashSetting.OFF -> R.string.flash_option_off
-                                    FlashSetting.AUTO -> R.string.flash_option_auto; FlashSetting.ON -> R.string.flash_option_on }))
-                            })
-                    }
-                }
-            }
-            if (model.choices.any { it.facing == Facing.FRONT })
-                SettingSwitch(stringResource(R.string.mirror_selfies_label), model.mirrorSelfies) { controller.setMirrorSelfies(it) }
-            Text(stringResource(R.string.timer_label), style = MaterialTheme.typography.titleMedium)
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                SelfTimer.entries.forEach { option ->
-                    FilterChip(option == model.selfTimer, { controller.setSelfTimer(option) }, label = {
-                        Text(if (option == SelfTimer.OFF) stringResource(R.string.timer_off) else stringResource(R.string.timer_seconds, option.seconds))
-                    })
-                }
-            }
-            if (openEv != null) TextButton(onClick = { dismiss(); openEv() }, enabled = enabled) { Text(stringResource(R.string.ev_control)) }
-        } else {
-            Text(stringResource(R.string.video_quality_label), style = MaterialTheme.typography.titleMedium)
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                model.recording.qualities.forEach { quality ->
-                    FilterChip(quality == model.recording.selectedQuality, { controller.selectVideoQuality(quality); dismiss() },
-                        enabled = enabled && quality in model.recording.eligibleQualities, label = { Text(quality) })
-                }
-            }
-            Text(stringResource(when (model.recording.qualityReason) {
-                com.precisioncam.core.video.QualitySelectionReason.BALANCED_CANDIDATE -> R.string.video_quality_balanced
-                com.precisioncam.core.video.QualitySelectionReason.RESOURCE_FALLBACK -> R.string.video_quality_resource
-                com.precisioncam.core.video.QualitySelectionReason.EXPLICIT -> R.string.video_quality_requested
-                com.precisioncam.core.video.QualitySelectionReason.REQUEST_UNAVAILABLE -> R.string.video_quality_fallback
-                com.precisioncam.core.video.QualitySelectionReason.NO_SAFE_CANDIDATE -> R.string.video_quality_none
-                null -> R.string.video_quality_pending
-            }), style = MaterialTheme.typography.bodySmall, color = CamColors.Secondary)
-            Text(stringResource(R.string.video_quality_disclaimer), style = MaterialTheme.typography.bodySmall, color = CamColors.Secondary)
-            if (model.recording.rates.size > 1) {
-                Text(stringResource(R.string.video_rate_label), style = MaterialTheme.typography.titleMedium)
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    model.recording.rates.forEach { rate -> FilterChip(rate == model.recording.rate, { controller.selectFrameRate(rate) }, enabled = enabled, label = { Text(stringResource(R.string.video_rate_value, rate.fps)) }) }
-                }
-                if (model.recording.smoothMade) Text(stringResource(R.string.video_rate_made), style = MaterialTheme.typography.bodySmall, color = CamColors.Secondary)
-            }
-            Text(stringResource(R.string.video_steady_label), style = MaterialTheme.typography.titleMedium)
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                SteadyChoice.entries.forEach { choice -> FilterChip(choice == model.recording.steady, { controller.setVideoSteady(choice) }, enabled = enabled, label = {
-                    Text(stringResource(when (choice) { SteadyChoice.OFF -> R.string.video_steady_choice_off; SteadyChoice.NORMAL -> R.string.video_steady_choice_normal; SteadyChoice.STRONG -> R.string.video_steady_choice_strong })) }) }
-            }
-            val stream = model.recording.stream
-            Text(stringResource(when {
-                stream == null -> R.string.video_quality_pending
-                stream.steadiness != Steadiness.NONE -> R.string.video_steady_active
-                model.recording.steady == SteadyChoice.OFF -> R.string.video_steady_off
-                model.recording.steady == SteadyChoice.STRONG -> R.string.video_steady_strong
-                else -> R.string.video_steady_own
-            }), style = MaterialTheme.typography.bodySmall, color = CamColors.Secondary)
-            stream?.let { Text(stringResource(R.string.video_bit_rate, "${it.bitRate / 1_000_000}"), style = MaterialTheme.typography.bodySmall, color = CamColors.Secondary) }
-            val recordAudio = stringResource(R.string.video_record_audio)
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.video_microphone), Modifier.weight(1f))
-                Switch(model.recording.audioRequested, { if (it) requestAudio() else controller.setVideoAudio(false) }, enabled = enabled,
-                    modifier = Modifier.semantics { contentDescription = recordAudio })
-            }
-            Text(stringResource(R.string.video_sound_note), color = CamColors.Secondary, style = MaterialTheme.typography.bodySmall)
-        }
-        HorizontalDivider(color = CamColors.Hairline)
-        if (model.retained.isNotEmpty() || model.recording.retained.isNotEmpty()) TextButton(onClick = { dismiss(); retained() }) {
-            Text(if (model.camera.mode == CameraMode.PHOTO && model.retained.isNotEmpty()) pluralStringResource(R.plurals.unexported_count, model.retained.size, model.retained.size) else stringResource(R.string.video_private_media))
-        }
-        TextButton(onClick = { dismiss(); info() }) { Text(stringResource(R.string.technical_info)) }
-        TextButton(onClick = { dismiss(); feedback() }) { Text(stringResource(R.string.feedback_title)) }
-        if (BuildConfig.EXPERIMENTAL_BUILD) TextButton(onClick = { dismiss(); laboratory() }) { Text(stringResource(R.string.lab_settings)) }
-    }
 }

@@ -3,7 +3,7 @@
     <string name="resolution_state">Resolution in megapixels: %1$d</string>
     <string name="resolution_change">Change resolution</string>
     <string name="resolution_label">Resolution</string>
-    <string name="resolution_note">Every size this phone offers to apps, and larger ones that this app builds from several photos. Photos with zoom use the ordinary size.</string>
+    <string name="resolution_note">The larger sizes are built from several photos. Photos with zoom use the ordinary size.</string>
     <string name="resolution_only">This is the largest size this phone offers to apps.</string>
     <string name="resolution_withheld">The sensor has %1$d MP, but this phone gives apps smaller photos.</string>
     <string name="profile_label">Processing</string>
@@ -12,7 +12,7 @@
     <string name="profile_maximum">Maximum</string>
     <string name="profile_natural_note">The phone\'s own photo, unchanged.</string>
     <string name="profile_adaptive_note">Takes the photo at once, then cleans noise, light and detail in the background.</string>
-    <string name="profile_maximum_note">Takes several full-size photos and joins them into one, also with zoom. Hold still for a moment; the rest happens in the background. With forced flash or little memory it uses Adaptive.</string>
+    <string name="profile_maximum_note">Joins several full-size photos into one, also with zoom. Hold still for a moment.</string>
     <string name="keep_originals">Also keep the unprocessed photo</string>
     <string name="improving_status">Improving the photo…</string>
     <string name="improved_status">Improved photo saved</string>

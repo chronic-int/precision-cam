@@ -87,4 +87,18 @@
     <plurals name="people_looking"><item quantity="one">Still looking through %1$d photo</item><item quantity="other">Still looking through %1$d photos</item></plurals>
     <plurals name="album_add_count"><item quantity="one">Add %1$d item</item><item quantity="other">Add %1$d items</item></plurals>
     <plurals name="film_about"><item quantity="one">%1$d photo, about %2$d seconds, with slow movement and no music.</item><item quantity="other">%1$d photos, about %2$d seconds, with slow movement and no music.</item></plurals>
+    <string name="ideas_title">Suggested albums</string>
+    <string name="idea_make">Create album</string>
+    <string name="idea_no">Not now</string>
+    <string name="idea_made">Album “%1$s” created</string>
+    <string name="idea_refused">Suggestion removed</string>
+    <string name="idea_together">%1$s and %2$s</string>
+    <string name="idea_with">With %1$s</string>
+    <string name="idea_month">Best of %1$s</string>
+    <string name="idea_evening">Evening of %1$s</string>
+    <string name="alike_title">Similar photos</string>
+    <string name="alike_note">The best one is left out</string>
+    <string name="alike_none">There are no repeated photos.</string>
+    <string name="idea_year">A year ago</string>
+    <plurals name="idea_years"><item quantity="one">%1$d year ago</item><item quantity="other">%1$d years ago</item></plurals>
 </resources>

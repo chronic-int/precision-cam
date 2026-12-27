@@ -11,10 +11,10 @@ import org.json.JSONObject
 /** What the app remembers about its photos and videos beside the files: which photo an improved one came from, and which ones the owner likes. */
 class MediaNotes private constructor(context: Context) {
     private val store = context.applicationContext.getSharedPreferences("library", Context.MODE_PRIVATE)
-    private val before = LinkedHashMap<String, String>(); private val liked = LinkedHashSet<String>(); private val selfies = LinkedHashSet<String>(); private val albums = ArrayList<OwnAlbum>()
+    private val before = LinkedHashMap<String, String>(); private val liked = LinkedHashSet<String>(); private val selfies = LinkedHashSet<String>(); private val albums = ArrayList<OwnAlbum>(); private val answered = LinkedHashSet<String>()
     init {
         runCatching { val all = JSONObject(store.getString(PAIRS, "{}")!!); for (key in all.keys()) before[key] = all.getString(key) }
-        for ((key, into) in listOf(LIKED to liked, SELFIES to selfies)) runCatching { val all = JSONArray(store.getString(key, "[]")); for (i in 0 until all.length()) into += all.getString(i) }
+        for ((key, into) in listOf(LIKED to liked, SELFIES to selfies, ANSWERED to answered)) runCatching { val all = JSONArray(store.getString(key, "[]")); for (i in 0 until all.length()) into += all.getString(i) }
         runCatching { val all = JSONArray(store.getString(ALBUMS, "[]")); for (i in 0 until all.length()) { val one = all.getJSONObject(i); val list = one.getJSONArray("items"); albums += OwnAlbum(one.getInt("id"), one.getString("name"), List(list.length()) { list.getString(it) }) } }
     }
     @Synchronized fun pair(after: Uri, source: Uri) { before[after.toString()] = source.toString(); savePairs() }
@@ -31,6 +31,9 @@ class MediaNotes private constructor(context: Context) {
     @Synchronized fun removeAlbum(album: Int) { if (albums.removeAll { it.id == album }) saveAlbums() }
     @Synchronized fun put(album: Int, items: Collection<String>) = change(album) { it.copy(items = (it.items + items).distinct()) }
     @Synchronized fun take(album: Int, items: Set<String>) = change(album) { it.copy(items = it.items - items) }
+    /** Proposed albums that the owner has made or refused, see [com.precisioncam.core.library.Idea]. */
+    @Synchronized fun answered(): Set<String> = answered.toSet()
+    @Synchronized fun answer(idea: String, on: Boolean = true) { if (on) answered += idea else answered -= idea; store.edit { putString(ANSWERED, JSONArray(answered).toString()) } }
     private fun clean(name: String) = name.trim().take(60)
     private fun change(album: Int, how: (OwnAlbum) -> OwnAlbum) { val at = albums.indexOfFirst { it.id == album }; if (at >= 0) { albums[at] = how(albums[at]); saveAlbums() } }
     private fun saveAlbums() = store.edit { putString(ALBUMS, JSONArray(albums.map { JSONObject().put("id", it.id).put("name", it.name).put("items", JSONArray(it.items)) }).toString()) }
@@ -47,7 +50,7 @@ class MediaNotes private constructor(context: Context) {
     private fun savePairs() { while (before.size > MOST) before.remove(before.keys.first()); store.edit { putString(PAIRS, JSONObject(before as Map<*, *>).toString()) } }
     private fun saveSets() = store.edit { putString(LIKED, JSONArray(liked).toString()); putString(SELFIES, JSONArray(selfies).toString()) }
     companion object {
-        private const val PAIRS = "pairs"; private const val LIKED = "liked"; private const val SELFIES = "selfies"; private const val COLUMNS = "columns"; private const val ALBUMS = "albums"; private const val MOST = 5_000
+        private const val PAIRS = "pairs"; private const val LIKED = "liked"; private const val SELFIES = "selfies"; private const val COLUMNS = "columns"; private const val ALBUMS = "albums"; private const val ANSWERED = "answered"; private const val MOST = 5_000
         @android.annotation.SuppressLint("StaticFieldLeak") private var instance: MediaNotes? = null
         fun of(context: Context): MediaNotes = synchronized(this) { instance ?: MediaNotes(context.applicationContext).also { instance = it } }
     }

@@ -73,6 +73,7 @@ class VideoFeatureController(context: Context, private val main: Executor,
     private var chosen: Quality? = null
     /** Which mode of the video session is open. It changes only between sessions. */ var scene = CameraMode.VIDEO
     /** Cameras whose high-speed session failed although it was advertised. */ private val slowOnly = mutableSetOf<String>()
+    /** How many steps lighter the session has to be on this camera so that the viewfinder flows, see [com.precisioncam.core.camera.PaceRelief]. */ var lighter = 0
     private var fastRange: android.util.Range<Int>? = null
     private val preferences = app.getSharedPreferences("video", Context.MODE_PRIVATE)
     var ui = VideoUiState(rate = FrameRate.entries.getOrElse(preferences.getInt(RATE, 0)) { FrameRate.STEADY }, steady = SteadyChoice.entries.getOrElse(preferences.getInt(CHOICE, -1)) { if (preferences.getBoolean(STEADY, true)) SteadyChoice.NORMAL else SteadyChoice.OFF },
@@ -104,18 +105,19 @@ class VideoFeatureController(context: Context, private val main: Executor,
         val available = qualities.mapNotNull { runCatching { RecordingQuality.valueOf(label(it)) }.getOrNull() }.toSet()
         val selection = VideoQualityPolicy.selectAvoiding(rejectedQualities, available,
             // A sweep or an hour of time-lapse needs no more than full HD, and slow motion needs speed before size.
-            if (scene in WORKED && RecordingQuality.FHD in available) RecordingQuality.FHD else preferred?.let { runCatching { RecordingQuality.valueOf(it) }.getOrNull() }, thermal(),
+            if (scene in WORKED && RecordingQuality.FHD in available) RecordingQuality.FHD else preferred?.let { runCatching { RecordingQuality.valueOf(it) }.getOrNull() } ?: lightest(available), thermal(),
             headroom())
         // Trying a failed profile again means that every alternative is exhausted: start a new round.
         if (selection.selected in rejectedQualities) rejectedQualities.clear()
-        update(ui.copy(qualityReason = selection.reason, eligibleQualities = selection.eligible.map { it.name }))
+        update(ui.copy(qualityReason = if (preferred == null && lighter > 0) QualitySelectionReason.RESOURCE_FALLBACK else selection.reason, eligibleQualities = selection.eligible.map { it.name }))
         val choice = qualities.firstOrNull { label(it) == selection.selected?.name }
             ?: error("No resource-admitted advertised SDR quality")
         update(ui.copy(qualities = qualities.map(::label), selectedQuality = label(choice),
             error = previousError, blockers = emptySet(), controlPending = false))
         val rates = info.supportedFrameRateRanges.map { RateRange(it.lower, it.upper) }.toSet()
         val size = when (choice) { Quality.UHD -> android.util.Size(3840, 2160); Quality.HD -> android.util.Size(1280, 720); Quality.SD -> android.util.Size(720, 480); else -> android.util.Size(1920, 1080) }
-        val viewfinder = Preview.getPreviewCapabilities(info).isStabilizationSupported
+        // A steadied viewfinder is worked out frame by frame, which a weaker phone does not manage in time.
+        val viewfinder = lighter == 0 && Preview.getPreviewCapabilities(info).isStabilizationSupported
         val rate = when (scene) { CameraMode.SLOW_MOTION -> FrameRate.SMOOTH; CameraMode.TIME_LAPSE, CameraMode.PANORAMA -> FrameRate.STEADY; else -> ui.rate }
         // The app's stronger way needs the whole picture, and a sweep must not be held back at all.
         val phone = if (scene == CameraMode.PANORAMA) false else ui.steady == SteadyChoice.NORMAL
@@ -124,6 +126,8 @@ class VideoFeatureController(context: Context, private val main: Executor,
         update(ui.copy(fast = null, rates = if (makes) FrameRate.entries else real, smoothMade = makes, steadyOffered = viewfinder || capabilities.isStabilizationSupported, stream = stream))
         return stream
     }
+    /** The best size that a slower phone should start with, unless its owner asks for another. */
+    private fun lightest(available: Set<RecordingQuality>): RecordingQuality? = if (lighter == 0) null else available.filter { it <= if (lighter == 1) RecordingQuality.FHD else RecordingQuality.HD }.maxOrNull()
     /** Four or eight times the ordinary frame rate, where the phone has a session for it. Only slow motion asks for that. */
     private fun fast(info: CameraInfo, cameraId: String): VideoStream? {
         fastRange = null; if (scene != CameraMode.SLOW_MOTION || cameraId in slowOnly) return null

@@ -28,6 +28,9 @@ class ExtensionDiscovery(context: Context) {
     private var inventory: ExtensionInventory? = null
     companion object {
         // A stalled vendor query cannot create an unbounded queue on repeated mode changes.
+        /** The answers do not change while the app runs, and a maker's own library may take long to give them. */
+        private val answered = java.util.concurrent.ConcurrentHashMap<String, Map<OemExtension, ExtensionAvailability>>()
+        /** The viewfinder comes first: the maker's library is only loaded when it has been running for a while. */ private const val LATER_MILLIS = 2_500L
         private val worker = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue(1), ThreadPoolExecutor.DiscardOldestPolicy())
     }
     private fun selector(id: String) = CameraSelector.Builder().addCameraFilter { infos ->
@@ -52,8 +55,12 @@ class ExtensionDiscovery(context: Context) {
                 inventory = value; result(value)
             }
         }
-        fun unavailable() = finish(OemExtension.entries.associateWith { ExtensionAvailability.RUNTIME_UNAVAILABLE })
-        handler.postDelayed({ if (version == revision && !completed.get()) unavailable() }, 4_000)
+        answered[generation.cameraId]?.let { finish(it); return }
+        handler.postDelayed({ if (version == revision) ask(provider, generation, { completed.get() || version != revision }, ::finish) }, LATER_MILLIS)
+    }
+    private fun ask(provider: ProcessCameraProvider, generation: SessionGeneration, over: () -> Boolean, finish: (Map<OemExtension, ExtensionAvailability>, ExtensionsManager?) -> Unit) {
+        fun unavailable() = finish(OemExtension.entries.associateWith { ExtensionAvailability.RUNTIME_UNAVAILABLE }, null)
+        handler.postDelayed({ if (!over()) unavailable() }, 4_000)
         try {
             val future = ExtensionsManager.getInstanceAsync(app, provider)
             future.addListener({
@@ -72,6 +79,7 @@ class ExtensionDiscovery(context: Context) {
                         } catch (_: LinkageError) { ExtensionAvailability.RUNTIME_UNAVAILABLE }
                         catch (_: Exception) { ExtensionAvailability.QUERY_FAILED }
                     }
+                    if (values.values.none { it == ExtensionAvailability.QUERY_FAILED }) answered[generation.cameraId] = values
                     finish(values, runtime)
                 }
             }, main)
