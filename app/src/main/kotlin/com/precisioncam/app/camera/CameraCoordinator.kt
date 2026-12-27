@@ -63,8 +63,6 @@ import com.precisioncam.app.media.PhotoRepository
 import com.precisioncam.app.media.PhotoWorkers
 import com.precisioncam.app.media.PhotoWriteResult
 import com.precisioncam.app.media.Processing
-import com.precisioncam.app.media.PublishedPhoto
-import com.precisioncam.app.media.PublishedVideo
 import com.precisioncam.app.media.RetainedPhoto
 import com.precisioncam.app.media.VideoFinishQueue
 import com.precisioncam.core.camera.*
@@ -1287,8 +1285,6 @@ class CameraCoordinator(context: Context) : CaptureSession {
         if (uri in photos.sources && finish.tag == PhotoImprover.TAG || finish.tag == PhotoImprover.TAG && uri in ui.improvement.pairs) return
         ui = ui.copy(improvement = ui.improvement.copy(failed = null)); photos.add(uri, finish, keep = !automatic || ui.keepOriginals)
     }
-    /** Reads the app's own journal and gallery rows; call it off the main thread. */
-    fun publishedPhotos(): List<PublishedPhoto> = repository.published()
 
     /** The phone's own photo through the live session. False means that no exposure was requested. */
     fun takePhoto(finish: Finish? = null): Boolean {
@@ -1457,12 +1453,13 @@ class CameraCoordinator(context: Context) : CaptureSession {
     private fun complete(outcome: CaptureOutcome) { val callback = terminal; terminal = null; eventSink = null; callback?.invoke(outcome) }
     private fun applyOutcome(id: String?, result: PhotoWriteResult, exported: Boolean) {
         when (val outcome = result.outcome) {
-            is CaptureOutcome.Published -> { if (id != null) send(CameraEvent.MediaPublished(id, outcome.media)); ui = ui.copy(lastPublished = outcome.media.uri.value.toUri(), notice = if (exported) CameraNotice.EXPORTED else CameraNotice.SAVED) }
+            is CaptureOutcome.Published -> { if (!exported) selfie(outcome.media.uri.value.toUri()); if (id != null) send(CameraEvent.MediaPublished(id, outcome.media)); ui = ui.copy(lastPublished = outcome.media.uri.value.toUri(), notice = if (exported) CameraNotice.EXPORTED else CameraNotice.SAVED) }
             is CaptureOutcome.Retained -> { if (id != null) send(CameraEvent.MediaRetained(id, outcome.media)); ui = ui.copy(notice = if (result.failure == CameraError.STORAGE_FULL) CameraNotice.STORAGE_FULL else CameraNotice.RETAINED) }
             is CaptureOutcome.Failed -> { if (id != null) send(CameraEvent.PhotoFailed(id, outcome.error)); ui = ui.copy(notice = if (outcome.error == CameraError.STORAGE_FULL) CameraNotice.STORAGE_FULL else CameraNotice.SAVE_FAILED) }
         }
         if (id != null && captureId.get() == id) { captureId.set(null); complete(result.outcome) }
     }
+    private fun selfie(uri: Uri) { if (ui.capabilities?.facing == Facing.FRONT) MediaNotes.of(app).selfie(uri) }
     private fun refreshInventory() {
         val items = runCatching { repository.retained() }.getOrDefault(emptyList())
         val last = runCatching { repository.lastPublished() }.getOrNull()
@@ -1696,6 +1693,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
     }
     /** What the mode promised happens now, after the recording is safe in the gallery. */
     private fun finishRecording(uri: Uri) {
+        selfie(uri)
         val phone = (ui.recording.stream?.steadiness ?: Steadiness.NONE) != Steadiness.NONE; val smooth = ui.recording.rate == FrameRate.SMOOTH && ui.recording.stream?.rate != RateRange(60, 60)
         // What the phone steadied itself is not cropped again. Its light and colours still need to be evened out.
         val choice = if (ui.recording.steady == SteadyChoice.NORMAL && phone) SteadyChoice.OFF else ui.recording.steady
@@ -1708,8 +1706,6 @@ class CameraCoordinator(context: Context) : CaptureSession {
     }
     /** Steadies a stored video again or for the first time. It always becomes a new video. */
     fun steadyVideo(uri: Uri) = finishing.add(FinishJob(uri, VideoFinish.STEADY, SteadyChoice.STRONG, smooth = ui.recording.rate == FrameRate.SMOOTH))
-    /** Reads the app's own journal and gallery rows; call it off the main thread. */
-    fun publishedVideos(): List<PublishedVideo> = video.published()
     fun retryVideo(token: String) { if (!state.video.busy && !state.photo.busy && !ui.ioBusy) video.retry(token) }
     fun exportVideo(token: String, destination: Uri) { if (!state.video.busy && !state.photo.busy && !ui.ioBusy) video.retry(token, destination) }
     fun privateVideoUri(token: String): Uri = video.privateUri(token)

@@ -79,7 +79,7 @@ class PhotoFinishQueue private constructor(context: Context) {
             val improved = (result.getOrNull()?.write?.outcome as? CaptureOutcome.Published)?.media?.uri?.value?.toUri(); val paused = result.exceptionOrNull() is CancellationException
             // Only an automatic step may replace its source, only on request, and only after the new photo is in the gallery.
             val replaced = improved != null && !job.keep && runCatching { app.contentResolver.delete(job.source, null, null) == 1 }.getOrDefault(false)
-            if (improved != null && !replaced) MediaNotes.of(app).pair(improved, job.source)
+            if (improved != null) MediaNotes.of(app).run { carry(job.source, improved); if (replaced) forget(listOf(job.source)) else pair(improved, job.source) }
             main.post { running = false
                 if (paused) { jobs[0] = job; save(); show(PhotoQueueState(waiting = jobs.size)) }
                 else { jobs.removeFirst(); save(); Processing.finished(app, improved != null, video = false); show(PhotoQueueState(waiting = jobs.size), PhotoEnded(job.source, improved, !replaced, job.finish, result.getOrNull()?.person)) }

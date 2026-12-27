@@ -97,6 +97,7 @@ class MainActivity : ComponentActivity() {
                     export = { photo -> model.exportToken = photo.token; export.launch(photo.displayName) },
                     requestAudioPermission = { microphone.launch(Manifest.permission.RECORD_AUDIO) },
                     exportVideo = { video -> model.videoExportToken = video.token; videoExport.launch(video.displayName) },
+                    shareAll = ::shareAll, library = model.library, libraryOpened = { model.library = false },
                 )
                 }
             }
@@ -111,6 +112,13 @@ class MainActivity : ComponentActivity() {
     }
     private fun share(uri: Uri) {
         try { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(contentResolver.getType(uri) ?: "image/jpeg").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null)) }
+        catch (_: Exception) { Toast.makeText(this, R.string.cannot_open_photo, Toast.LENGTH_LONG).show() }
+    }
+    private fun shareAll(uris: List<Uri>) {
+        if (uris.size < 2) { uris.firstOrNull()?.let(::share); return }
+        val types = uris.map { contentResolver.getType(it) ?: "image/jpeg" }.distinct(); val type = types.singleOrNull() ?: if (types.all { it.startsWith("image/") }) "image/*" else if (types.all { it.startsWith("video/") }) "video/*" else "*/*"
+        val clip = android.content.ClipData.newRawUri(null, uris[0]).apply { uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) } }
+        try { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND_MULTIPLE).setType(type).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).also { it.clipData = clip }, null)) }
         catch (_: Exception) { Toast.makeText(this, R.string.cannot_open_photo, Toast.LENGTH_LONG).show() }
     }
     private fun review(uri: Uri) {

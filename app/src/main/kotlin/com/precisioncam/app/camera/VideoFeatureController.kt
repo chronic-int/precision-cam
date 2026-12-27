@@ -345,7 +345,6 @@ class VideoFeatureController(context: Context, private val main: Executor,
     }
     private companion object { /** From here on every quality is offered, see [VideoQualityPolicy]. */ const val ENOUGH_MEMORY = 96L * 1024 * 1024; const val RATE = "frame_rate"; const val STEADY = "steady"; const val CHOICE = "steady_choice"; val WORKED = setOf(CameraMode.TIME_LAPSE, CameraMode.SLOW_MOTION, CameraMode.PANORAMA); const val AUDIO = "audio" }
     /** This app's videos, newest first. Reads its journal, so call it off the main thread. */
-    fun published(): List<PublishedVideo> = repository.published()
     fun privateUri(token: String): Uri = repository.privateViewUri(token)
     fun diskAndStart(action: (Long) -> Unit) {
         update(ui.copy(storageBusy = true))

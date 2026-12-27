@@ -4,8 +4,6 @@
     <string name="gallery_today">Today</string>
     <string name="gallery_yesterday">Yesterday</string>
     <string name="gallery_grid">All photos and videos</string>
-    <string name="gallery_badge_edited">Edited</string>
-    <string name="gallery_badge_night">Night</string>
     <string name="gallery_action_improved">Improved</string>
     <string name="gallery_action_compare">Compare</string>
     <string name="gallery_action_again">Try again</string>

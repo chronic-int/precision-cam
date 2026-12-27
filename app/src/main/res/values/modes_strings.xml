@@ -39,14 +39,11 @@
     <string name="video_finished_status">Finished · the result is in the gallery</string>
     <string name="video_unfinished_status">The video could not be finished · the recording is safe</string>
     <string name="video_library">Videos</string>
-    <string name="video_library_empty">No videos yet.</string>
-    <string name="video_library_note">Only videos of this app that are still in the gallery.</string>
     <string name="video_kind_recording">Recording</string>
     <string name="video_kind_steady">Improved</string>
     <string name="video_kind_lapse">Time-lapse</string>
     <string name="video_kind_slow">Slow motion</string>
     <string name="video_make_steady">Improve</string>
-    <string name="video_progress">%1$d%% done</string>
     <string name="video_waiting">Waiting</string>
     <string name="gallery_tag_macro">Macro</string>
     <string name="gallery_tag_document">Document</string>

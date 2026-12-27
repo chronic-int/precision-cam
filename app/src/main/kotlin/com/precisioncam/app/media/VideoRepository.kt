@@ -96,6 +96,8 @@ class VideoRepository(context: Context) {
     }
     /** An unfinished product is worth nothing, because the recording is still there. */
     fun discardFinished(token: String) { worker(); if (read(token).let { it.finish() != null && !it.has("published") }) { file(token).delete(); record(token).delete() } }
+    /** Which recording each finished video was made from. */
+    fun sources(): Map<Uri, Uri> { worker(); return tokens().mapNotNull { token -> runCatching { read(token) }.getOrNull() }.filter { it.has("published") && it.optString("source").isNotEmpty() }.associate { it.getString("published").toUri() to it.getString("source").toUri() } }
     /** Newest first; videos that were deleted from the gallery are left out. */
     fun published(most: Int = 60): List<PublishedVideo> { worker()
         return tokens().mapNotNull { token -> runCatching { read(token) }.getOrNull() }.filter { it.has("published") && !it.optBoolean("exported") }.sortedByDescending { it.optLong("created") }.asSequence()

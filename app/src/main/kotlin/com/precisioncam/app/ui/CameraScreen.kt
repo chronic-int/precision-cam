@@ -50,7 +50,8 @@ import kotlin.math.roundToInt
 @Composable fun CameraScreen(controller: CameraCoordinator, owner: LifecycleOwner,
     requestPermission: () -> Unit, settings: () -> Unit, review: (Uri) -> Unit, share: (Uri) -> Unit,
     save: (String) -> Unit, export: (RetainedPhoto) -> Unit, shareFeedback: (String) -> Unit,
-    requestAudioPermission: () -> Unit, exportVideo: (RetainedVideo) -> Unit) {
+    requestAudioPermission: () -> Unit, exportVideo: (RetainedVideo) -> Unit, shareAll: (List<Uri>) -> Unit = { it.firstOrNull()?.let(share) },
+    /** A notification asked for the gallery. */ library: Boolean = false, libraryOpened: () -> Unit = {}) {
     val model = controller.ui
     val context = LocalContext.current
     val view = LocalView.current
@@ -68,6 +69,7 @@ import kotlin.math.roundToInt
     var evOpen by remember { mutableStateOf(false) }
     var galleryOpen by remember { mutableStateOf(false) }
     var libraryOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(library) { if (library) { galleryOpen = false; libraryOpen = true; libraryOpened() } }
     val composition = remember(context) { CompositionPreferences(context) }
     var grid by remember { mutableStateOf(composition.read(CompositionPreferences.GRID)) }
     var gridCross by remember { mutableStateOf(composition.read(CompositionPreferences.GRID_CROSS)) }
@@ -161,7 +163,7 @@ import kotlin.math.roundToInt
             }
         }
         val deck: @Composable (Boolean) -> Unit = { vertical ->
-            if (model.camera.mode == CameraMode.VIDEO) VideoCaptureDeck(model, controller, owner, vertical, ready, { libraryOpen = true }, { videosOpen = true }) else CaptureDeck(vertical, interactive, controlInput && desiredEv == null && (!model.controlsBusy || model.settling), model.camera.photo.busy || model.captureInFlight,
+            if (model.camera.mode == CameraMode.VIDEO) VideoCaptureDeck(model, controller, owner, vertical, ready, { galleryOpen = true }, { videosOpen = true }) else CaptureDeck(vertical, interactive, controlInput && desiredEv == null && (!model.controlsBusy || model.settling), model.camera.photo.busy || model.captureInFlight,
                 model.camera.photo.saving == MediaSavingState.WRITING || model.ioBusy,
                 thumbnailUri != null || model.retained.isNotEmpty(), model.retained.isNotEmpty(), thumbnail, if (model.shownMode == CameraMode.MACRO) 1 else model.choices.size, model.countdown != null,
                 if (model.improvement.active != null) model.improvement.progress else if (model.processing != null) model.processing.progress else if (model.improvement.waiting > 0) 0f else null,
@@ -205,7 +207,7 @@ import kotlin.math.roundToInt
         level, if (levelAvailable) ({ level = it; composition.write(CompositionPreferences.LEVEL, it) }) else null, if (ev == null) null else ({ evOpen = true; zoomOpen = false }),
         requestAudioPermission, { infoOpen = true }, { feedbackOpen = true }, { labOpen = true }, recoverMedia, { trayOpen = false })
     if (retainedOpen) RetainedMediaPanel(controller, model, review, save, export) { retainedOpen = false }
-    if (galleryOpen || libraryOpen) MediaGallery(model, libraryOpen, remember(controller) { GalleryActions(controller::publishedPhotos, controller::publishedVideos, controller::improve, controller::edit, controller::processingThreads, controller::steadyVideo, share, review) }) {
+    if (galleryOpen || libraryOpen) MediaGallery(model, !libraryOpen, remember(controller) { GalleryActions(controller::improve, controller::edit, controller::processingThreads, controller::steadyVideo, shareAll, review) }) {
         galleryOpen = false; libraryOpen = false }
     if (modesOpen) ModeLibrarySheet(model, controller::selectMode) { modesOpen = false }
     if (videosOpen) RetainedVideoPanel(model, controller, review, exportVideo) { videosOpen = false }

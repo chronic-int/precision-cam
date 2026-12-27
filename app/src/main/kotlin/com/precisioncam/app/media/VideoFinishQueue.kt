@@ -94,7 +94,7 @@ class VideoFinishQueue private constructor(context: Context) {
         try { finisher.finish(job.source, job.kind, job.choice, made.file, progress, stopped, job.smooth, folder(job))
             published = (repository.publishFinished(made.token).result as? RecordingResult.Published)?.media?.uri?.value?.toUri() ?: throw IOException("Not published")
         } finally { if (published == null) runCatching { repository.discardFinished(made.token) } }
-        removeSource(job); return published
+        MediaNotes.of(app).carry(job.source, published); removeSource(job); return published
     }
     /** The sweep's strips and the finished picture live in the app's memory, so its size follows what this phone has. */
     private fun panorama(finisher: VideoFinisher, job: FinishJob, progress: (Float) -> Unit, stopped: () -> Boolean): Uri {

@@ -38,7 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.precisioncam.app.R
 
-enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON, ARCHIVE, INFO, SUN, CLOSE, PAUSE, PLAY, TORCH, TIMER, SHARE, ADJUST, GRID, TRASH, SPARK, COMPARE }
+enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON, ARCHIVE, INFO, SUN, CLOSE, PAUSE, PLAY, TORCH, TIMER, SHARE, ADJUST, GRID, TRASH, SPARK, COMPARE,
+    BACK, CHECK, SELECT, FILTER, ALBUMS, CAMERA, HEART, HEART_FULL, PERSON, MOON, FLOWER, PAGE, WIDE, SLOW }
 
 /** Small vector strokes, no icon font or bitmap assets. Labels live on the accessible parent. */
 @Composable fun CamIcon(glyph: CameraGlyph, modifier: Modifier = Modifier, color: Color = CamColors.Ink) {
@@ -83,6 +84,21 @@ enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON,
             CameraGlyph.TRASH -> { line(4f, 6.5f, 20f, 6.5f); line(9f, 6f, 9.5f, 3.5f); line(9.5f, 3.5f, 14.5f, 3.5f); line(14.5f, 3.5f, 15f, 6f); line(6f, 7f, 7f, 20.5f); line(7f, 20.5f, 17f, 20.5f); line(17f, 20.5f, 18f, 7f); line(10f, 10.5f, 10.3f, 17f); line(14f, 10.5f, 13.7f, 17f) }
             CameraGlyph.SPARK -> for ((x, y, r) in listOf(Triple(10f, 13f, 8.5f), Triple(18.5f, 5.5f, 4f))) { val s = Path().apply { moveTo(x * unit, (y - r) * unit); for ((dx, dy) in listOf(r to 0f, 0f to r, -r to 0f, 0f to -r)) quadraticTo(x * unit, y * unit, (x + dx) * unit, (y + dy) * unit); close() }; drawPath(s, color, style = if (r > 5) Stroke(1.6f * unit) else androidx.compose.ui.graphics.drawscope.Fill) }
             CameraGlyph.COMPARE -> { drawRoundRect(color, point(3f, 5f), Size(18 * unit, 14 * unit), androidx.compose.ui.geometry.CornerRadius(2.5f * unit), style = Stroke(1.8f * unit)); line(12f, 2.5f, 12f, 21.5f); drawRect(color.copy(alpha = color.alpha * 0.45f), point(4f, 6f), Size(8 * unit, 12 * unit)) }
+            CameraGlyph.BACK -> { line(15f, 5f, 8f, 12f); line(8f, 12f, 15f, 19f) }
+            CameraGlyph.CHECK -> { line(5f, 12.5f, 10f, 17.5f); line(10f, 17.5f, 19f, 7f) }
+            CameraGlyph.SELECT -> { drawCircle(color, 9 * unit, style = Stroke(1.8f * unit)); line(8f, 12.5f, 11f, 15.5f); line(11f, 15.5f, 16.5f, 9f) }
+            CameraGlyph.FILTER -> { line(4f, 7f, 20f, 7f); line(7f, 12f, 17f, 12f); line(10f, 17f, 14f, 17f) }
+            CameraGlyph.ALBUMS -> { line(7f, 3.5f, 17f, 3.5f); line(5f, 7f, 19f, 7f); drawRoundRect(color, point(3f, 10.5f), Size(18 * unit, 10.5f * unit), androidx.compose.ui.geometry.CornerRadius(2.5f * unit), style = Stroke(1.8f * unit)) }
+            CameraGlyph.CAMERA -> { drawRoundRect(color, point(2.5f, 7f), Size(19 * unit, 13 * unit), androidx.compose.ui.geometry.CornerRadius(3 * unit), style = Stroke(1.8f * unit)); line(8.5f, 7f, 10f, 4f); line(10f, 4f, 14f, 4f); line(14f, 4f, 15.5f, 7f); drawCircle(color, 3.6f * unit, point(12f, 13.5f), style = Stroke(1.8f * unit)) }
+            CameraGlyph.HEART, CameraGlyph.HEART_FULL -> { val heart = Path().apply { moveTo(12 * unit, 20.5f * unit); cubicTo(2 * unit, 13 * unit, 2 * unit, 8 * unit, 4 * unit, 5.7f * unit); cubicTo(6.6f * unit, 2.8f * unit, 10.6f * unit, 3.9f * unit, 12 * unit, 7 * unit)
+                cubicTo(13.4f * unit, 3.9f * unit, 17.4f * unit, 2.8f * unit, 20 * unit, 5.7f * unit); cubicTo(22 * unit, 8 * unit, 22 * unit, 13 * unit, 12 * unit, 20.5f * unit); close() }
+                drawPath(heart, color, style = if (glyph == CameraGlyph.HEART) Stroke(1.8f * unit) else androidx.compose.ui.graphics.drawscope.Fill) }
+            CameraGlyph.PERSON -> { drawCircle(color, 4 * unit, point(12f, 8f), style = Stroke(1.8f * unit)); drawArc(color, 180f, 180f, false, point(4.5f, 14.5f), Size(15 * unit, 13 * unit), style = Stroke(1.8f * unit)) }
+            CameraGlyph.MOON -> { val moon = Path().apply { moveTo(14 * unit, 3 * unit); cubicTo(4 * unit, 2.5f * unit, 1.5f * unit, 13.5f * unit, 8 * unit, 18.5f * unit); cubicTo(12.5f * unit, 22 * unit, 19 * unit, 20 * unit, 20.5f * unit, 15 * unit); cubicTo(13 * unit, 17 * unit, 8.5f * unit, 9 * unit, 14 * unit, 3 * unit); close() }; drawPath(moon, color, style = Stroke(1.8f * unit)) }
+            CameraGlyph.FLOWER -> { drawCircle(color, 2.4f * unit, point(12f, 12f), style = Stroke(1.6f * unit)); for (i in 0..4) { val a = i * 2 * Math.PI / 5 - Math.PI / 2; drawCircle(color, 3.4f * unit, point(12 + 6 * kotlin.math.cos(a).toFloat(), 12 + 6 * kotlin.math.sin(a).toFloat()), style = Stroke(1.6f * unit)) } }
+            CameraGlyph.PAGE -> { drawRoundRect(color, point(5f, 3f), Size(14 * unit, 18 * unit), androidx.compose.ui.geometry.CornerRadius(2 * unit), style = Stroke(1.8f * unit)); line(8.5f, 8f, 15.5f, 8f); line(8.5f, 12f, 15.5f, 12f); line(8.5f, 16f, 12.5f, 16f) }
+            CameraGlyph.WIDE -> { drawRoundRect(color, point(2f, 7.5f), Size(20 * unit, 9 * unit), androidx.compose.ui.geometry.CornerRadius(2 * unit), style = Stroke(1.8f * unit)); line(4f, 15f, 9f, 11f); line(9f, 11f, 13f, 15f); line(12f, 14f, 16f, 10.5f); line(16f, 10.5f, 20f, 14f) }
+            CameraGlyph.SLOW -> { for (i in 0..11) { val a = i * Math.PI / 6; drawCircle(color, 1.1f * unit, point(12 + 9 * kotlin.math.cos(a).toFloat(), 12 + 9 * kotlin.math.sin(a).toFloat())) }; drawCircle(color, 4 * unit, style = Stroke(1.8f * unit)) }
             CameraGlyph.CLOSE -> { line(6f, 6f, 18f, 18f); line(6f, 18f, 18f, 6f) }
             CameraGlyph.PAUSE -> { line(8f, 5f, 8f, 19f); line(16f, 5f, 16f, 19f) }
             CameraGlyph.PLAY -> {
