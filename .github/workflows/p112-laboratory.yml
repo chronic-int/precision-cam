@@ -90,7 +90,9 @@ jobs:
           # Now and then this image starts its apps before it has read how much memory they may use, and then gives them 16 MB instead of 512.
           # Starting the framework once more, after the setting is there, gives every run the same phone.
           if [ "$booted" = true ]; then
-            "$adb" -s emulator-5554 root; "$adb" -s emulator-5554 wait-for-device
+            # A device that has just booted now and then closes the first connection.
+            for attempt in 1 2 3 4 5; do "$adb" -s emulator-5554 root && break; [ "$attempt" -lt 5 ]; sleep 3; "$adb" -s emulator-5554 wait-for-device; done
+            "$adb" -s emulator-5554 wait-for-device
             "$adb" -s emulator-5554 shell 'stop; setprop sys.boot_completed 0; start'
             await_boot
             "$adb" -s emulator-5554 unroot; "$adb" -s emulator-5554 wait-for-device
