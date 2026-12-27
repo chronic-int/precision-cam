@@ -1,6 +1,7 @@
 package com.precisioncam.core.video
 
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /** What the app does with a recording after it is finished. */
@@ -13,8 +14,8 @@ data class FinishedFrame(/** Frames that are averaged, or the later one of the p
     /** Place between the source before and this one; 1 is the source itself. */ val part: Float, val timeMicros: Long)
 
 object VideoFinishPolicy {
-    /** Largest margin on each side that the app's own stabilisation may use. */
-    fun margin(choice: SteadyChoice): Double = when (choice) { SteadyChoice.OFF -> 0.0; SteadyChoice.NORMAL -> 0.11; SteadyChoice.STRONG -> 0.18 }
+    /** Largest margin on each side that the app's own stabilisation may use. A face at arm's length fills the picture already, so a [selfie] gives up less. */
+    fun margin(choice: SteadyChoice, selfie: Boolean = false): Double = (if (selfie) 0.85 else 1.0) * when (choice) { SteadyChoice.OFF -> 0.0; SteadyChoice.NORMAL -> 0.09; SteadyChoice.STRONG -> 0.15 }
     /** A finished time-lapse lasts about half a minute, whatever was recorded. Short recordings stay slow enough to follow. */
     fun lapseSpeed(durationMillis: Long): Int = SPEEDS.firstOrNull { durationMillis / 1000.0 / it <= 32 } ?: SPEEDS.last()
     /** From here on only the frames that stand on their own are read, one per second, which makes an hour as quick as a few minutes. */
@@ -42,10 +43,20 @@ object VideoFinishPolicy {
     }
     /** How much slower a recording may be played. Fast recordings need no invented frames; for others doubling them is convincing, more is not. */
     fun slower(framesPerSecond: Double): Int = (if (framesPerSecond >= 90) framesPerSecond / 30 else framesPerSecond * 2 / 30).roundToInt().coerceIn(2, 8)
+    /**
+     * Where a calculated frame before each frame would convince. While the hand swings, or a person and the room behind them move apart, it
+     * would show torn edges and double outlines; there the recording's own frames are better. Short calm moments are left out too.
+     */
+    fun calm(scenery: List<FrameMotion>, person: List<FrameMotion?>): BooleanArray {
+        val n = scenery.size; val rough = BooleanArray(n) { i -> val m = scenery[i]; val p = person.getOrNull(i); m.trust < 0.3 || hypot(m.x, m.y) > 0.02 || p != null && hypot(p.x - m.x, p.y - m.y) > 0.005 }
+        val calm = BooleanArray(n) { i -> (maxOf(0, i - 6)..minOf(n - 1, i + 6)).none { rough[it] && it > 0 } }; var from = 0
+        while (from < n) { if (!calm[from]) { from++; continue }; var until = from; while (until < n && calm[until]) until++; if (until - from < 30 && until - from < n) calm.fill(false, from, until); from = until }
+        return calm
+    }
     /** Every frame at its own time. With [smooth], one more is calculated in the middle of every gap that is too long for 60 a second. */
-    fun steady(times: LongArray, smooth: Boolean = false): List<FinishedFrame> = buildList(times.size * if (smooth) 2 else 1) { for (i in times.indices) {
+    fun steady(times: LongArray, smooth: Boolean = false, calm: BooleanArray? = null): List<FinishedFrame> = buildList(times.size * if (smooth) 2 else 1) { for (i in times.indices) {
         // After a pause there is nothing that could lie in between.
-        if (smooth && i > 0 && times[i] - times[i - 1] in 25_000L..75_000L) add(FinishedFrame(i..i, 0.5f, (times[i] + times[i - 1]) / 2 - times[0]))
+        if (smooth && i > 0 && calm?.get(i) != false && times[i] - times[i - 1] in 25_000L..75_000L) add(FinishedFrame(i..i, 0.5f, (times[i] + times[i - 1]) / 2 - times[0]))
         add(FinishedFrame(i..i, 1f, times[i] - times[0])) } }
     /** Frames per second of a recording, from the middle of all intervals, so that a pause or a slow start does not count. */
     fun rate(times: LongArray): Double { if (times.size < 2) return 30.0; val gaps = LongArray(times.size - 1) { times[it + 1] - times[it] }; gaps.sort(); return 1_000_000.0 / gaps[gaps.size / 2].coerceAtLeast(1) }
