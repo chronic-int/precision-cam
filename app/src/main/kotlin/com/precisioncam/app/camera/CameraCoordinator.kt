@@ -608,6 +608,8 @@ class CameraCoordinator(context: Context) : CaptureSession {
             handler.postDelayed({ if (usable(token) && state.preview == PreviewLifecycle.BINDING) { trace("TIMEOUT", token); fail(CameraError.BIND_FAILED, point = BindingIssuePoint.BIND_TIMEOUT) } }, openDeadline)
         } catch (error: Exception) {
             traceCause("BIND_CAUSE", token, error)
+            android.util.Log.i("OpenDiagnosis", "CAUSE ${error.message} at ${error.stackTrace.take(4).joinToString { it.fileName + ":" + it.lineNumber }}") // DIAGNOSIS
+            if (state.mode == CameraMode.VIDEO) provider.availableCameraInfos.forEach { info -> android.util.Log.i("OpenDiagnosis", "QUALITIES ${androidx.camera.video.Recorder.getVideoCapabilities(info).getSupportedQualities(DynamicRange.SDR)} thermal=${ui.thermal} free=${Runtime.getRuntime().run { maxMemory() - totalMemory() + freeMemory() } / 1048576} encoders=${runCatching { android.media.MediaCodecList(0).codecInfos.filter { c -> c.isEncoder }.map { c -> c.name } }} hd=${(0..8).filter { q -> android.media.CamcorderProfile.hasProfile(Camera2CameraInfo.from(info).cameraId.toInt(), q) }}") }
             // A synchronous observer may have already failed/released this generation.
             // Its enclosing bind exception must not fail or consume a retry of a newer one.
             if (usable(token)) fail(if (granted()) CameraError.BIND_FAILED else CameraError.PERMISSION_REVOKED, point = BindingIssuePoint.BIND_EXCEPTION)
