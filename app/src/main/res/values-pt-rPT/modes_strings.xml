@@ -39,14 +39,11 @@
     <string name="video_finished_status">Pronto · o resultado está na galeria</string>
     <string name="video_unfinished_status">Não foi possível tratar o vídeo · a gravação está guardada</string>
     <string name="video_library">Vídeos</string>
-    <string name="video_library_empty">Ainda não há vídeos.</string>
-    <string name="video_library_note">Só os vídeos desta aplicação que ainda estão na galeria.</string>
     <string name="video_kind_recording">Gravação</string>
     <string name="video_kind_steady">Melhorado</string>
     <string name="video_kind_lapse">Vídeo rápido</string>
     <string name="video_kind_slow">Câmara lenta</string>
     <string name="video_make_steady">Melhorar</string>
-    <string name="video_progress">%1$d%% feito</string>
     <string name="video_waiting">Em espera</string>
     <string name="gallery_tag_macro">Macro</string>
     <string name="gallery_tag_document">Documento</string>

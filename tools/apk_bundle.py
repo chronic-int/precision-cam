@@ -78,6 +78,8 @@ def manifest_policy(badging, xmltree, variant, phase="p0"):
     allowed = {expected_id + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"} | ({"android.permission.CAMERA", "android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.READ_EXTERNAL_STORAGE"} if phase in {"p1", "p2"} and not neural else set())
     if phase == "p2" and not neural:
         allowed.add("android.permission.RECORD_AUDIO")
+        # Photos and videos are finished on the phone after the app is closed. Networking stays forbidden.
+        allowed |= {"android.permission." + name for name in ("FOREGROUND_SERVICE", "FOREGROUND_SERVICE_DATA_SYNC", "FOREGROUND_SERVICE_MEDIA_PROCESSING", "WAKE_LOCK", "POST_NOTIFICATIONS")}
     require(permissions <= allowed, "Unexpected camera foundation permission")
     if phase == "p2" and not neural:
         require("-p2" in version_name and int(version_code) >= 6, "P2 requires its own preview version/code")

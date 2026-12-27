@@ -11,6 +11,7 @@ import androidx.camera.core.Preview
 import androidx.camera.video.*
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import com.precisioncam.app.media.Processing
 import com.precisioncam.app.media.*
 import com.precisioncam.core.camera.CameraEvent
 import com.precisioncam.core.camera.CameraMode
@@ -170,7 +171,7 @@ class VideoFeatureController(context: Context, private val main: Executor,
     }
     fun blocked(reasons: Set<VideoAdmissionBlock>) { update(ui.copy(blockers = reasons, storageBusy = false)) }
     fun reserve(id: String) {
-        check(activeId == null); activeId = id; stopping = false; finishing = false
+        check(activeId == null); Processing.hold(app); activeId = id; stopping = false; finishing = false
         timings = RecordingTimings(SystemClock.elapsedRealtimeNanos())
         update(ui.copy(storageBusy = true, elapsedNanos = 0, recordedBytes = 0, error = null, blockers = emptySet(), measurement = null, storageProfile = null, mediaNotice = VideoMediaNotice.NONE, timings = timings))
     }
@@ -273,7 +274,7 @@ class VideoFeatureController(context: Context, private val main: Executor,
                 update(ui.copy(storageBusy = false, error = (result.result as? RecordingResult.Failed)?.error, retained = items,
                     lastPublished = (result.result as? RecordingResult.Published)?.media?.uri?.value?.let(Uri::parse) ?: ui.lastPublished,
                     measurement = result.measurement, storageProfile = result.storageProfile, mediaNotice = if (result.result is RecordingResult.Published) VideoMediaNotice.PUBLISHED else VideoMediaNotice.NONE, timings = timings))
-                event(CameraEvent.VideoFinalized(id, result.result))
+                event(CameraEvent.VideoFinalized(id, result.result)); Processing.release(app)
             }
         }
     }
@@ -344,7 +345,6 @@ class VideoFeatureController(context: Context, private val main: Executor,
     }
     private companion object { /** From here on every quality is offered, see [VideoQualityPolicy]. */ const val ENOUGH_MEMORY = 96L * 1024 * 1024; const val RATE = "frame_rate"; const val STEADY = "steady"; const val CHOICE = "steady_choice"; val WORKED = setOf(CameraMode.TIME_LAPSE, CameraMode.SLOW_MOTION, CameraMode.PANORAMA); const val AUDIO = "audio" }
     /** This app's videos, newest first. Reads its journal, so call it off the main thread. */
-    fun published(): List<PublishedVideo> = repository.published()
     fun privateUri(token: String): Uri = repository.privateViewUri(token)
     fun diskAndStart(action: (Long) -> Unit) {
         update(ui.copy(storageBusy = true))

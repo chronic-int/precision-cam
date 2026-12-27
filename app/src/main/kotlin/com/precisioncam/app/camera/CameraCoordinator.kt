@@ -54,11 +54,15 @@ import com.precisioncam.app.burst.BurstImages
 import com.precisioncam.app.media.FinishJob
 import com.precisioncam.app.media.FinishingState
 import com.precisioncam.app.media.NegativeStore
+import com.precisioncam.app.media.MediaNotes
+import com.precisioncam.app.media.PhotoEnded
+import com.precisioncam.app.media.PhotoFinishQueue
 import com.precisioncam.app.media.PhotoImprover
+import com.precisioncam.app.media.PhotoQueueState
 import com.precisioncam.app.media.PhotoRepository
+import com.precisioncam.app.media.PhotoWorkers
 import com.precisioncam.app.media.PhotoWriteResult
-import com.precisioncam.app.media.PublishedPhoto
-import com.precisioncam.app.media.PublishedVideo
+import com.precisioncam.app.media.Processing
 import com.precisioncam.app.media.RetainedPhoto
 import com.precisioncam.app.media.VideoFinishQueue
 import com.precisioncam.core.camera.*
@@ -117,17 +121,6 @@ private const val LIVE_LIMIT = "live_sizes_asked_camera_"
 private const val SILENT_RUNS = "silent_runs_camera_"
 /** How long a touched point keeps focus and light before the phone takes over again. */
 private const val TOUCH_SECONDS = 8L
-
-/** Process-lifetime photo workers; no Activity, surface or camera is retained in this object. */
-private object PhotoWorkers {
-    val capture = Executors.newSingleThreadExecutor()
-    val media = Executors.newSingleThreadExecutor()
-    /** Improvement of stored photos. It may run while the next photo is taken. */
-    val improve = Executors.newSingleThreadExecutor()
-    val memory = Semaphore(1)
-    /** One burst at a time from its first frame until its photo is stored. Ordinary photos stay possible meanwhile. */
-    val burst = Semaphore(1)
-}
 
 enum class CameraNotice { STARTING, READY, SAVED, RETAINED, STORAGE_FULL, SAVE_FAILED, EXPORTED, PERMISSION, NO_CAMERA, CAMERA_FAILED, COOLING, CONTROL_FAILED, FOCUSED, FOCUS_NOT_LOCKED, FOCUS_HELD, METERED, TIMER_MISSED, IMPROVED, IMPROVE_FAILED, SENSOR_FALLBACK, NO_PERSON, VIDEO_FINISHED, VIDEO_UNFINISHED }
 enum class SensorStage { PREPARING, EXPOSING, PROCESSING, SAVING }
@@ -287,10 +280,11 @@ class CameraCoordinator(context: Context) : CaptureSession {
     @Volatile private var sensorCancelled = false
     private val refused = mutableSetOf<Pair<String, ResolutionOption>>()
     private val improver = PhotoImprover(app, repository)
-    @Volatile private var improvementCancelled = false
+    @Volatile private var closed = false
     private var terminal: ((CaptureOutcome) -> Unit)? = null
     private var eventSink: ((CameraEvent) -> Unit)? = null
     private val finishing = VideoFinishQueue.of(app)
+    private val photos = PhotoFinishQueue.of(app)
     /** Every camera as it was last described, so that a mode can ask for the lens it needs. */ private var known: List<CameraDescription> = emptyList()
     /** The camera to return to after macro. */ private var beforeMacro: String? = null
     private var fastSession: androidx.camera.core.SessionConfig? = null
@@ -315,7 +309,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         reopenings++; if (send(CameraEvent.UserRetry)) maybeOpen()
     }
     private fun waitToReopen(millis: Long) { handler.removeCallbacks(reopen); handler.postDelayed(reopen, millis) }
-    private fun reopened() { handler.removeCallbacks(reopen); if (ui.reopening) ui = ui.copy(reopening = false); finishing.busy = state.video.busy }
+    private fun reopened() { handler.removeCallbacks(reopen); if (ui.reopening) ui = ui.copy(reopening = false); finishing.busy = state.video.busy; photos.busy = state.video.busy }
     /** The finishing of a recording lets go of the encoder meanwhile, because a small phone may lack the memory for both. */
     private fun reopenLater() {
         val wait = if (foreground && granted() && !state.thermalBlocked) Reopening.wait(reopenings) else null
@@ -355,7 +349,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
     fun previewResponsiveness(): PreviewResponsiveness? =
         if (state.preview == PreviewLifecycle.ACTIVE && state.generation?.let(::usable) == true) responsiveness.snapshot() else null
     private val thermal = ThermalMonitor(app) { current, blocked, recovered ->
-        ui = ui.copy(thermal = current); finishing.thermal = current
+        ui = ui.copy(thermal = current)
         if (blocked && !state.thermalBlocked) { send(CameraEvent.CriticalThermal); ui = ui.copy(notice = CameraNotice.COOLING) }
         else video.enforceThermal(current)
         if (recovered && state.thermalBlocked) {
@@ -379,7 +373,15 @@ class CameraCoordinator(context: Context) : CaptureSession {
         mediaExecutor.execute { runCatching { repository.reconcile() }; refreshInventory() }
         video.refresh()
         // Unfinished work of an earlier start goes on, but the viewfinder comes first.
-        handler.postDelayed({ if (!disposed) finishing.listen(::finished) }, 3_000)
+        handler.postDelayed({ if (!disposed) { finishing.listen(::finished); photos.listen(::improved) } }, 3_000)
+    }
+    private fun improved(next: PhotoQueueState, ended: PhotoEnded?) {
+        val state = ui.improvement.copy(active = next.active, progress = next.progress, waiting = next.waiting)
+        if (ended == null) { ui = ui.copy(improvement = state); return }
+        val made = ended.improved
+        ui = ui.copy(notice = if (made == null) CameraNotice.IMPROVE_FAILED else if (ended.finish.portrait && ended.person == false) CameraNotice.NO_PERSON else CameraNotice.IMPROVED,
+            improvement = state.copy(failed = if (made == null) ended.source else null, pairs = if (made != null && ended.kept) state.pairs + (made to ended.source) else state.pairs))
+        mediaExecutor.execute { refreshInventory() }
     }
     private fun finished(next: FinishingState) {
         val ended = next.done != ui.finishing.done; ui = ui.copy(finishing = next)
@@ -799,7 +801,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
     }
     private fun send(event: CameraEvent): Boolean {
         val transition = CameraReducer.reduce(state, event) as? CameraTransition.Accepted ?: return false
-        ui = ui.copy(camera = transition.state); finishing.busy = transition.state.video.busy || ui.reopening
+        ui = ui.copy(camera = transition.state); finishing.busy = transition.state.video.busy || ui.reopening; photos.busy = transition.state.video.busy
         runCatching { eventSink?.invoke(event) }
         if (CameraEffect.INVALIDATE_CAPABILITIES in transition.effects) ui = ui.copy(capabilities = null)
         if (CameraEffect.CANCEL_EXPOSURE in transition.effects) {
@@ -1019,14 +1021,15 @@ class CameraCoordinator(context: Context) : CaptureSession {
                     ui = ui.copy(sensor = ui.sensor?.copy(stage = SensorStage.SAVING), captureInFlight = false, processing = if (merging) BurstProgress(work.frames, work.megapixels) else ui.processing, ioBusy = !merging)
                     maybeOpen()
                 }
+                Processing.hold(app)
                 (if (merging) PhotoWorkers.improve else mediaExecutor).execute {
                     val result = try { store(taken.getOrThrow(), mirrored) } catch (_: Exception) { null } catch (_: OutOfMemoryError) { null } finally { if (merging) PhotoWorkers.burst.release() }
                     main.execute {
-                        if (disposed) return@execute
+                        // The queue takes the photo even when the app has been closed meanwhile.
+                        val published = published(result); if (published != null && finish != null) improvePhoto(published, automatic = true, finish.copy(enlarged = enlarged))
+                        Processing.release(app); if (disposed) return@execute
                         ui = if (merging) ui.copy(processing = null) else ui.copy(ioBusy = false)
                         applyOutcome(null, result ?: PhotoWriteResult(CaptureOutcome.Failed(CameraError.SAVE_FAILED)), false)
-                        val published = (result?.outcome as? CaptureOutcome.Published)?.media?.uri?.value?.toUri()
-                        if (published != null && finish != null) improvePhoto(published, automatic = true, finish.copy(enlarged = enlarged))
                         if (!merging) shootQueued()
                     }
                     refreshInventory()
@@ -1149,6 +1152,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
                 val first = try { repository.save(stills.first().file.readBytes(), stills.first().rotation, mirrored = mirrored, tag = "single") } catch (_: Exception) { PhotoWriteResult(CaptureOutcome.Failed(CameraError.SAVE_FAILED)) } catch (_: OutOfMemoryError) { PhotoWriteResult(CaptureOutcome.Failed(CameraError.SAVE_FAILED)) }
                 safe.complete(first); main.execute { if (!disposed) applyOutcome(null, first, false) }
             }
+            Processing.hold(app)
             PhotoWorkers.improve.execute {
                 val original = runBlocking { safe.await() }
                 val result = try {
@@ -1159,9 +1163,10 @@ class CameraCoordinator(context: Context) : CaptureSession {
                 val before = published(original); val after = published(result)
                 if (!keep && before != null && after != null && after != before) runCatching { app.contentResolver.delete(before, null, null) }
                 main.execute {
-                    liveWaiting--; if (disposed) return@execute
+                    liveWaiting--; if (result == null && before != null) improvePhoto(before, automatic = true, instead)
+                    Processing.release(app); if (disposed) return@execute
                     ui = ui.copy(processing = if (liveWaiting > 0) ui.processing else null)
-                    if (result != null) applyOutcome(null, result, false) else if (before != null) improvePhoto(before, automatic = true, instead)
+                    if (result != null) applyOutcome(null, result, false)
                 }
                 refreshInventory()
             }
@@ -1180,11 +1185,12 @@ class CameraCoordinator(context: Context) : CaptureSession {
             val file = java.io.File.createTempFile("still", ".jpg", app.cacheDir)
             val still = try { exposures(capture, token, listOf(file), started).firstOrNull() } finally { ui = ui.copy(captureInFlight = false) }
             if (still == null) { file.delete(); following--; ui = ui.copy(notice = CameraNotice.CAMERA_FAILED); return@launch }
+            Processing.hold(app)
             mediaExecutor.execute {
                 val result = try { repository.save(file.readBytes(), still.rotation, mirrored = mirrored) } catch (_: Exception) { null } catch (_: OutOfMemoryError) { null } finally { file.delete() }
-                main.execute { following--; if (disposed) return@execute
-                    applyOutcome(null, result ?: PhotoWriteResult(CaptureOutcome.Failed(CameraError.SAVE_FAILED)), false)
-                    published(result)?.let { if (finish != null) improvePhoto(it, automatic = true, finish.copy(enlarged = enlarged)) } }
+                main.execute { following--; published(result)?.let { if (finish != null) improvePhoto(it, automatic = true, finish.copy(enlarged = enlarged)) }
+                    Processing.release(app); if (disposed) return@execute
+                    applyOutcome(null, result ?: PhotoWriteResult(CaptureOutcome.Failed(CameraError.SAVE_FAILED)), false) }
                 refreshInventory()
             }
             shootQueued()
@@ -1237,7 +1243,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         }
     }
     /** A taken photo is never abandoned, but it waits while a recording needs the processor. */
-    private fun giveWay(): Boolean { while (!improvementCancelled && ui.camera.video.busy) { waited = true; Thread.sleep(200) }; return false }
+    private fun giveWay(): Boolean { while (!closed && ui.camera.video.busy) { waited = true; Thread.sleep(200) }; return false }
     /** The last merge stood still for a recording, so its duration says nothing about the engine. */
     @Volatile private var waited = false
     /** [stored] is an untouched photo of the same moment that is already safe. */
@@ -1265,6 +1271,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         if (finished == null && original == null) original = saveOriginal()
         val pair = published(finished)?.let { after -> published(original)?.takeIf { stored == null || ui.keepOriginals }?.let { after to it } }
         val summary = BurstSummary(work.size, plan.frames, plan.threads, merged.report, merged.reason, listOfNotNull(published(original), published(finished)), times?.first, times?.second)
+        if (pair != null) MediaNotes.of(app).pair(pair.first, pair.second)
         main.execute { ui = ui.copy(burst = summary, improvement = ui.improvement.copy(pairs = ui.improvement.pairs + listOfNotNull(pair))) }
         return finished ?: original
     }
@@ -1274,35 +1281,10 @@ class CameraCoordinator(context: Context) : CaptureSession {
     /** The gallery's editor. It always writes a new photo. */
     fun edit(uri: Uri, look: PhotoLook, blur: Float) = improvePhoto(uri, automatic = false, Finish(look, "edited", portrait = blur > 0, blur = blur))
     fun processingThreads(): Int = BurstPlanner.threads(engineDevice())
-    /** Between strips the improvement gives way to a recording, which cannot catch up on lost time. */
-    private fun improvementStopped(): Boolean {
-        while (!improvementCancelled && ui.camera.video.busy) Thread.sleep(200)
-        return improvementCancelled
-    }
     private fun improvePhoto(uri: Uri, automatic: Boolean, finish: Finish) {
-        if (ui.improvement.active == uri || finish.tag == PhotoImprover.TAG && uri in ui.improvement.pairs) return
-        ui = ui.copy(improvement = ui.improvement.copy(waiting = ui.improvement.waiting + 1, failed = null))
-        PhotoWorkers.improve.execute {
-            main.execute { ui = ui.copy(improvement = ui.improvement.copy(active = uri, progress = 0f, waiting = ui.improvement.waiting - 1)) }
-            var shown = 0f
-            val result = try {
-                check(!improvementCancelled && ui.thermal != ThermalState.SEVERE && ui.thermal != ThermalState.CRITICAL)
-                improver.improve(uri, BurstPlanner.threads(engineDevice()), finish, { value -> if (value - shown > 0.02f || value >= 1f) { shown = value; main.execute { ui = ui.copy(improvement = ui.improvement.copy(progress = value)) } } }, ::improvementStopped)
-            } catch (_: Exception) { null } catch (_: OutOfMemoryError) { null }
-            val improved = (result?.write?.outcome as? CaptureOutcome.Published)?.media?.uri?.value?.toUri()
-            // Only an automatic step may replace its source, only on request, and only after the new photo is in the gallery.
-            val replaced = improved != null && automatic && !ui.keepOriginals && runCatching { app.contentResolver.delete(uri, null, null) == 1 }.getOrDefault(false)
-            main.execute {
-                if (disposed) return@execute
-                ui = ui.copy(notice = if (improved == null) CameraNotice.IMPROVE_FAILED else if (finish.portrait && result.person == false) CameraNotice.NO_PERSON else CameraNotice.IMPROVED,
-                    improvement = ui.improvement.copy(active = null, progress = 0f, failed = if (improved == null) uri else null,
-                        pairs = if (improved != null && !replaced) ui.improvement.pairs + (improved to uri) else ui.improvement.pairs))
-            }
-            refreshInventory()
-        }
+        if (uri in photos.sources && finish.tag == PhotoImprover.TAG || finish.tag == PhotoImprover.TAG && uri in ui.improvement.pairs) return
+        ui = ui.copy(improvement = ui.improvement.copy(failed = null)); photos.add(uri, finish, keep = !automatic || ui.keepOriginals)
     }
-    /** Reads the app's own journal and gallery rows; call it off the main thread. */
-    fun publishedPhotos(): List<PublishedPhoto> = repository.published()
 
     /** The phone's own photo through the live session. False means that no exposure was requested. */
     fun takePhoto(finish: Finish? = null): Boolean {
@@ -1471,12 +1453,13 @@ class CameraCoordinator(context: Context) : CaptureSession {
     private fun complete(outcome: CaptureOutcome) { val callback = terminal; terminal = null; eventSink = null; callback?.invoke(outcome) }
     private fun applyOutcome(id: String?, result: PhotoWriteResult, exported: Boolean) {
         when (val outcome = result.outcome) {
-            is CaptureOutcome.Published -> { if (id != null) send(CameraEvent.MediaPublished(id, outcome.media)); ui = ui.copy(lastPublished = outcome.media.uri.value.toUri(), notice = if (exported) CameraNotice.EXPORTED else CameraNotice.SAVED) }
+            is CaptureOutcome.Published -> { if (!exported) selfie(outcome.media.uri.value.toUri()); if (id != null) send(CameraEvent.MediaPublished(id, outcome.media)); ui = ui.copy(lastPublished = outcome.media.uri.value.toUri(), notice = if (exported) CameraNotice.EXPORTED else CameraNotice.SAVED) }
             is CaptureOutcome.Retained -> { if (id != null) send(CameraEvent.MediaRetained(id, outcome.media)); ui = ui.copy(notice = if (result.failure == CameraError.STORAGE_FULL) CameraNotice.STORAGE_FULL else CameraNotice.RETAINED) }
             is CaptureOutcome.Failed -> { if (id != null) send(CameraEvent.PhotoFailed(id, outcome.error)); ui = ui.copy(notice = if (outcome.error == CameraError.STORAGE_FULL) CameraNotice.STORAGE_FULL else CameraNotice.SAVE_FAILED) }
         }
         if (id != null && captureId.get() == id) { captureId.set(null); complete(result.outcome) }
     }
+    private fun selfie(uri: Uri) { if (ui.capabilities?.facing == Facing.FRONT) MediaNotes.of(app).selfie(uri) }
     private fun refreshInventory() {
         val items = runCatching { repository.retained() }.getOrDefault(emptyList())
         val last = runCatching { repository.lastPublished() }.getOrNull()
@@ -1695,6 +1678,8 @@ class CameraCoordinator(context: Context) : CaptureSession {
     fun resumeVideo() { if (state.video.phase == RecordingState.PAUSED) video.resume() }
     private fun videoEvent(event: CameraEvent) {
         val accepted = send(event)
+        // The app may have been closed while the recording was being stored; what the mode promised still happens.
+        if (!accepted && disposed && event is CameraEvent.VideoFinalized) ((event.result as? RecordingResult.Published)?.media?.uri?.value?.toUri())?.let(::finishRecording)
         if (accepted && event is CameraEvent.VideoStarted && ui.videoScene == CameraMode.PANORAMA) { sweeping = true; boundCamera?.let(::applyRequest) }
         if (accepted && event is CameraEvent.VideoFinalized) {
             if (sweeping) { sweeping = false; boundCamera?.let(::applyRequest) }
@@ -1708,6 +1693,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
     }
     /** What the mode promised happens now, after the recording is safe in the gallery. */
     private fun finishRecording(uri: Uri) {
+        selfie(uri)
         val phone = (ui.recording.stream?.steadiness ?: Steadiness.NONE) != Steadiness.NONE; val smooth = ui.recording.rate == FrameRate.SMOOTH && ui.recording.stream?.rate != RateRange(60, 60)
         // What the phone steadied itself is not cropped again. Its light and colours still need to be evened out.
         val choice = if (ui.recording.steady == SteadyChoice.NORMAL && phone) SteadyChoice.OFF else ui.recording.steady
@@ -1720,8 +1706,6 @@ class CameraCoordinator(context: Context) : CaptureSession {
     }
     /** Steadies a stored video again or for the first time. It always becomes a new video. */
     fun steadyVideo(uri: Uri) = finishing.add(FinishJob(uri, VideoFinish.STEADY, SteadyChoice.STRONG, smooth = ui.recording.rate == FrameRate.SMOOTH))
-    /** Reads the app's own journal and gallery rows; call it off the main thread. */
-    fun publishedVideos(): List<PublishedVideo> = video.published()
     fun retryVideo(token: String) { if (!state.video.busy && !state.photo.busy && !ui.ioBusy) video.retry(token) }
     fun exportVideo(token: String, destination: Uri) { if (!state.video.busy && !state.photo.busy && !ui.ioBusy) video.retry(token, destination) }
     fun privateVideoUri(token: String): Uri = video.privateUri(token)
@@ -1813,8 +1797,9 @@ class CameraCoordinator(context: Context) : CaptureSession {
     override suspend fun close() { withContext(Dispatchers.Main.immediate) { dispose() } }
     fun dispose() {
         if (disposed) return
-        sensorCancelled = true; improvementCancelled = true
-        finishing.listen(null); finishing.busy = false
+        sensorCancelled = true; closed = true
+        // Both queues go on without this screen.
+        finishing.listen(null); finishing.busy = false; photos.listen(null); photos.busy = false
         detach(); disposed = true; watch.close(); thermal.close(); display.unregisterDisplayListener(displayListener)
         runCatching { app.getSystemService(android.hardware.camera2.CameraManager::class.java).unregisterAvailabilityCallback(availability) }
         complete(CaptureOutcome.Failed(CameraError.CANCELLED)); scope.cancel()

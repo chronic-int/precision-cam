@@ -32,16 +32,7 @@ class ThermalMonitor(context: Context, private val observed: (ThermalState, Bool
     }
     private fun sample() {
         if (closed) return
-        val state = if (Build.VERSION.SDK_INT >= 29) runCatching {
-            when (power.currentThermalStatus) {
-                PowerManager.THERMAL_STATUS_NONE -> ThermalState.NOMINAL
-                PowerManager.THERMAL_STATUS_LIGHT -> ThermalState.LIGHT
-                PowerManager.THERMAL_STATUS_MODERATE -> ThermalState.MODERATE
-                PowerManager.THERMAL_STATUS_SEVERE -> ThermalState.SEVERE
-                PowerManager.THERMAL_STATUS_CRITICAL, PowerManager.THERMAL_STATUS_EMERGENCY, PowerManager.THERMAL_STATUS_SHUTDOWN -> ThermalState.CRITICAL
-                else -> ThermalState.UNKNOWN
-            }
-        }.getOrDefault(ThermalState.UNKNOWN) else ThermalState.UNKNOWN
+        val state = now(power)
         val recovered = gate.observe(state, SystemClock.elapsedRealtime(), foreground)
         // Deliberate synchronous safety latch: do not lose a critical block on immediate process death.
         if (preferences.getBoolean("thermal-blocked", false) != gate.blocked) preferences.edit(commit = true) { putBoolean("thermal-blocked", gate.blocked) }
@@ -51,5 +42,18 @@ class ThermalMonitor(context: Context, private val observed: (ThermalState, Bool
         closed = true
         handler.removeCallbacks(tick)
         if (Build.VERSION.SDK_INT >= 29) listener?.let { value -> runCatching { power.removeThermalStatusListener(value) } }
+    }
+    companion object {
+        /** What Android says at this moment, also without a camera or a screen. */
+        fun now(power: PowerManager?): ThermalState = if (Build.VERSION.SDK_INT >= 29 && power != null) runCatching {
+            when (power.currentThermalStatus) {
+                PowerManager.THERMAL_STATUS_NONE -> ThermalState.NOMINAL
+                PowerManager.THERMAL_STATUS_LIGHT -> ThermalState.LIGHT
+                PowerManager.THERMAL_STATUS_MODERATE -> ThermalState.MODERATE
+                PowerManager.THERMAL_STATUS_SEVERE -> ThermalState.SEVERE
+                PowerManager.THERMAL_STATUS_CRITICAL, PowerManager.THERMAL_STATUS_EMERGENCY, PowerManager.THERMAL_STATUS_SHUTDOWN -> ThermalState.CRITICAL
+                else -> ThermalState.UNKNOWN
+            }
+        }.getOrDefault(ThermalState.UNKNOWN) else ThermalState.UNKNOWN
     }
 }

@@ -133,7 +133,7 @@ class BurstFusion(private val threads: Int) : AutoCloseable {
         val calm = smooth(anchor); val calmOther = ByteArray(calm.size)
         val shifts = others.indices.map { checkpoint(); refine(calm, smooth(others[it], calmOther), width, height, fields[it]) }
         // The best aligned neighbour describes the noise with the least influence from movement.
-        val calibration = others.indices.map { noise(anchor, others[it], fields[it], ceiling) }.minByOrNull { it.average } ?: error("No neighbour")
+        val calibration = each(others.size) { noise(anchor, others[it], fields[it], ceiling) }.minByOrNull { it.average } ?: error("No neighbour")
         val weights = others.indices.map { checkpoint(); weigh(anchor, others[it], fields[it], calibration) }
         checkpoint()
         var weightTotal = 0L
@@ -161,6 +161,13 @@ class BurstFusion(private val threads: Int) : AutoCloseable {
         return Rebuilt(area, frame, emptyList(), emptyList(), emptyList(), emptyList(), Noise(DoubleArray(16) { 2.0 }, DoubleArray(16) { 2.0 }, 2.0, 2.0), luma, frame)
     }
 
+    /** One result for every index, made side by side. */
+    private fun <T> each(count: Int, make: (Int) -> T): List<T> {
+        val workers = pool ?: return List(count, make)
+        try { return workers.invokeAll((0 until count).map { Callable { make(it) } }).map { it.get() } }
+        catch (error: ExecutionException) { throw error.cause ?: error }
+        catch (_: InterruptedException) { Thread.currentThread().interrupt(); throw CancellationException("Burst cancelled") }
+    }
     private fun rows(count: Int, block: (Int, Int) -> Unit) {
         val workers = pool
         if (workers == null || count < threads * 2) { block(0, count); return }
@@ -336,6 +343,30 @@ class BurstFusion(private val threads: Int) : AutoCloseable {
         }
         fun u(x: Int, y: Int) = chroma(b.u, x, y) - 4 * a.u.at(y * cw + x)
         fun v(x: Int, y: Int) = chroma(b.v, x, y) - 4 * a.v.at(y * cw + x)
+        /** One row of [luma], [u] and [v], one after the other. Within a tile the movement is the same, so it is looked up once. */
+        fun row(y: Int, into: IntArray) {
+            val first = field.index(0, y * 2); val span = field.tile / 2; val a0 = y * 2 * w; val a1 = a0 + w
+            for (tx in 0 until field.columns) { val from = tx * span; val to = min(from + span, cw); if (from >= to) break
+                val dx = field.dx[first + tx]; val dy = field.dy[first + tx]
+                if (from * 2 + dx < 0 || to * 2 + dx > w) for (x in from until to) into[x] = luma(x, y)
+                else { val top = (y * 2 + dy).coerceIn(0, h - 1) * w + dx; val bottom = (y * 2 + 1 + dy).coerceIn(0, h - 1) * w + dx; val p = b.y; val q = a.y
+                    for (x in from until to) { val i = x * 2; into[x] = p.at(top + i) + p.at(top + i + 1) + p.at(bottom + i) + p.at(bottom + i + 1) - q.at(a0 + i) - q.at(a0 + i + 1) - q.at(a1 + i) - q.at(a1 + i + 1) } }
+            }
+            chroma(b.u, y, into, cw); chroma(b.v, y, into, 2 * cw); val row = y * cw
+            for (x in 0 until cw) into[cw + x] -= 4 * a.u.at(row + x)
+            for (x in 0 until cw) into[2 * cw + x] -= 4 * a.v.at(row + x)
+        }
+        /** One row of [chroma], written from [out] on. */
+        fun chroma(plane: ByteArray, y: Int, into: IntArray, out: Int) {
+            val first = field.index(0, y * 2); val span = field.tile / 2
+            for (tx in 0 until field.columns) { val from = tx * span; val to = min(from + span, cw); if (from >= to) break
+                val dx = field.dx[first + tx]; val dy = field.dy[first + tx]; val left = dx shr 1; val right = (dx + 1) shr 1
+                if (from + left < 0 || to + right > cw) { for (x in from until to) into[out + x] = chroma(plane, x, y); continue }
+                val y0 = (y + (dy shr 1)).coerceIn(0, ch - 1) * cw; val y1 = (y + ((dy + 1) shr 1)).coerceIn(0, ch - 1) * cw
+                if (left == right && y0 == y1) for (x in from until to) into[out + x] = 4 * plane.at(y0 + left + x)
+                else for (x in from until to) into[out + x] = plane.at(y0 + left + x) + plane.at(y0 + right + x) + plane.at(y1 + left + x) + plane.at(y1 + right + x)
+            }
+        }
         /** Four times the aligned sample. */
         fun chroma(plane: ByteArray, x: Int, y: Int): Int {
             val at = field.index(x * 2, y * 2); val dx = field.dx[at]; val dy = field.dy[at]
@@ -357,7 +388,7 @@ class BurstFusion(private val threads: Int) : AutoCloseable {
         rows(wide.lines) { first, last -> val start = first * CELL; val end = min(last * CELL, h)
             // Column sums of three rows, kept per plane, make the 3x3 mean cheap.
             val rowsOf = Array(3) { IntArray(w * 3) }
-            fun load(y: Int, into: IntArray) { val line = y.coerceIn(0, h - 1); for (x in 0 until w) { into[x] = difference.luma(x, line); into[w + x] = difference.u(x, line); into[2 * w + x] = difference.v(x, line) } }
+            fun load(y: Int, into: IntArray) = difference.row(y.coerceIn(0, h - 1), into)
             load(start - 1, rowsOf[0]); load(start, rowsOf[1])
             for (y in start until end) {
                 load(y + 1, rowsOf[2])
@@ -421,7 +452,7 @@ class BurstFusion(private val threads: Int) : AutoCloseable {
         val enough = min(others.size + 1, 5) * ANCHOR_WEIGHT; val calm = IntArray(BINS) { (noise.pixel[it] * 2 + 1).toInt() }; val calmTint = (noise.chromaMean * 3 + 1).toInt()
         rows(h / 2) { start, end ->
             val sum = IntArray(w); val total = IntArray(w)
-            val su = IntArray(cw); val sv = IntArray(cw); val st = IntArray(cw)
+            val su = IntArray(cw); val sv = IntArray(cw); val st = IntArray(cw); val u = IntArray(cw); val v = IntArray(cw)
             for (cy in start until end) {
                 for (y in cy * 2..cy * 2 + 1) {
                     val row = y * w
@@ -430,7 +461,11 @@ class BurstFusion(private val threads: Int) : AutoCloseable {
                         val field = fields[n]; val map = weights[n]; val data = others[n].y; val line = y / field.tile * field.columns
                         for (tx in 0 until field.columns) {
                             val fit = shifts[n].fit[line + tx]; val dx = field.dx[line + tx]; val rowB = (y + field.dy[line + tx]).coerceIn(0, h - 1) * w
-                            for (x in tx * field.tile until min((tx + 1) * field.tile, w)) {
+                            val from = tx * field.tile; val to = min(from + field.tile, w); if (fit == 0) continue
+                            if (from + dx >= 0 && to + dx <= w) for (x in from until to) {
+                                val weight = map[cy * cw + (x shr 1)] * fit shr 4; val value = data.at(rowB + x + dx); val reference = anchor.y.at(row + x); val apart = value - reference
+                                if (weight != 0 && (if (apart < 0) -apart else apart) <= limit[reference]) { sum[x] += value * weight; total[x] += weight }
+                            } else for (x in from until to) {
                                 val weight = map[cy * cw + (x shr 1)] * fit shr 4
                                 if (weight == 0) continue
                                 val value = data.at(rowB + (x + dx).coerceIn(0, w - 1)); val reference = anchor.y.at(row + x)
@@ -445,11 +480,8 @@ class BurstFusion(private val threads: Int) : AutoCloseable {
                 val row = cy * cw
                 for (x in 0 until cw) { su[x] = anchor.u.at(row + x) * 4 * ANCHOR_WEIGHT; sv[x] = anchor.v.at(row + x) * 4 * ANCHOR_WEIGHT; st[x] = ANCHOR_WEIGHT }
                 for (n in others.indices) {
-                    val difference = Differences(anchor, others[n], fields[n]); val map = weights[n]
-                    for (x in 0 until cw) {
-                        val weight = map[row + x].toInt(); if (weight == 0) continue
-                        su[x] += difference.chroma(others[n].u, x, cy) * weight; sv[x] += difference.chroma(others[n].v, x, cy) * weight; st[x] += weight
-                    }
+                    val difference = Differences(anchor, others[n], fields[n]); val map = weights[n]; difference.chroma(others[n].u, cy, u, 0); difference.chroma(others[n].v, cy, v, 0)
+                    for (x in 0 until cw) { val weight = map[row + x].toInt(); su[x] += u[x] * weight; sv[x] += v[x] * weight; st[x] += weight }
                 }
                 for (x in 0 until cw) {
                     var u = (su[x] * 4 + st[x] / 2) / st[x]; var v = (sv[x] * 4 + st[x] / 2) / st[x]

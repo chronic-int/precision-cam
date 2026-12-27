@@ -64,9 +64,9 @@ class PhotoEnhancer(private val threads: Int, private val stripPixels: Int = 8_0
     }
 
     /** One strip with its margins. [base] keeps the smoothest luma version, from which local light is read. */
-    private class Strip(size: Int, half: Int) {
+    private class Strip(size: Int, half: Int, probe: Boolean = false) {
         val luma = FloatArray(size); val chroma = Array(2) { FloatArray(half) }; val light = FloatArray(half)
-        val clean = FloatArray(size); val current = FloatArray(size); val next = FloatArray(size); val scratch = FloatArray(size)
+        val clean = FloatArray(size); val current = FloatArray(size); val scratch = FloatArray(size); val next = FloatArray(if (probe) size else 0)
     }
     private class Pixels(private val source: PixelRows) : PlanarRows {
         override val width = source.width; override val height = source.height
@@ -119,14 +119,17 @@ class PhotoEnhancer(private val threads: Int, private val stripPixels: Int = 8_0
 
     private fun load(source: PlanarRows, strip: Strip, top: Int, count: Int) = source.read(top, count, strip.luma, strip.chroma[0], strip.chroma[1], ::rows)
 
+    /** One row of the 1-4-6-4-1 filter with holes of [step]. */
+    private fun across(from: FloatArray, row: Int, to: FloatArray, out: Int, width: Int, step: Int) {
+        fun at(x: Int) = from[row + x.coerceIn(0, width - 1)]
+        for (x in 0 until min(2 * step, width)) to[out + x] = (at(x - 2 * step) + at(x + 2 * step) + 4 * (at(x - step) + at(x + step)) + 6 * at(x)) * 0.0625f
+        val a = row - 2 * step; val b = row - step; val d = row + step; val e = row + 2 * step
+        for (x in 2 * step until width - 2 * step) to[out + x] = (from[a + x] + from[e + x] + 4 * (from[b + x] + from[d + x]) + 6 * from[row + x]) * 0.0625f
+        for (x in max(2 * step, width - 2 * step) until width) to[out + x] = (at(x - 2 * step) + at(x + 2 * step) + 4 * (at(x - step) + at(x + step)) + 6 * at(x)) * 0.0625f
+    }
     /** Separable 1-4-6-4-1 filter with holes of [step]. */
     private fun blur(from: FloatArray, to: FloatArray, scratch: FloatArray, width: Int, height: Int, step: Int) {
-        rows(height) { start, end -> for (y in start until end) { val row = y * width
-            fun at(x: Int) = from[row + x.coerceIn(0, width - 1)]
-            for (x in 0 until min(2 * step, width)) scratch[row + x] = (at(x - 2 * step) + at(x + 2 * step) + 4 * (at(x - step) + at(x + step)) + 6 * at(x)) * 0.0625f
-            for (x in 2 * step until width - 2 * step) { val i = row + x; scratch[i] = (from[i - 2 * step] + from[i + 2 * step] + 4 * (from[i - step] + from[i + step]) + 6 * from[i]) * 0.0625f }
-            for (x in max(2 * step, width - 2 * step) until width) scratch[row + x] = (at(x - 2 * step) + at(x + 2 * step) + 4 * (at(x - step) + at(x + step)) + 6 * at(x)) * 0.0625f
-        } }
+        rows(height) { start, end -> for (y in start until end) across(from, y * width, scratch, y * width, width, step) }
         rows(height) { start, end -> for (y in start until end) {
             val a = max(0, y - 2 * step) * width; val b = max(0, y - step) * width; val c = y * width; val d = min(height - 1, y + step) * width; val e = min(height - 1, y + 2 * step) * width
             for (x in 0 until width) to[c + x] = (scratch[a + x] + scratch[e + x] + 4 * (scratch[b + x] + scratch[d + x]) + 6 * scratch[c + x]) * 0.0625f
@@ -163,7 +166,7 @@ class PhotoEnhancer(private val threads: Int, private val stripPixels: Int = 8_0
     private fun grain(source: PlanarRows, enlarged: Float?, checkpoint: () -> Unit): Grain {
         val width = source.width; val height = source.height; val half = (width + 1) / 2
         val most = if (enlarged != null && enlarged < 1.3f) SCALES else MOST
-        val probe = min(height, if (most > SCALES) 256 else 128); val strip = Strip(width * probe, half * ((probe + 1) / 2))
+        val probe = min(height, if (most > SCALES) 256 else 128); val strip = Strip(width * probe, half * ((probe + 1) / 2), probe = true)
         val samples = Array(3) { Array(most) { Samples() } }
         for (part in listOf(0.15, 0.4, 0.65, 0.9)) {
             checkpoint()
@@ -171,10 +174,10 @@ class PhotoEnhancer(private val threads: Int, private val stripPixels: Int = 8_0
             halve(strip.luma, strip.light, width, probe)
             for (plane in 0..2) {
                 val w = if (plane == 0) width else half; val h = if (plane == 0) probe else (probe + 1) / 2
-                (if (plane == 0) strip.luma else strip.chroma[plane - 1]).copyInto(strip.current, 0, 0, w * h)
+                (if (plane == 0) strip.luma else strip.chroma[plane - 1]).copyInto(strip.current, 0, 0, w * h); var fine = strip.current; var broad = strip.next
                 for (scale in 0 until most) {
-                    blur(strip.current, strip.next, strip.scratch, w, h, 1 shl scale)
-                    blockNoise(strip.current, strip.next, if (plane == 0) strip.luma else strip.light, w, h, 16 shl max(0, scale - 2), samples[plane][scale]); strip.next.copyInto(strip.current, 0, 0, w * h)
+                    blur(fine, broad, strip.scratch, w, h, 1 shl scale)
+                    blockNoise(fine, broad, if (plane == 0) strip.luma else strip.light, w, h, 16 shl max(0, scale - 2), samples[plane][scale]); val last = fine; fine = broad; broad = last
                 }
             }
         }
@@ -198,47 +201,64 @@ class PhotoEnhancer(private val threads: Int, private val stripPixels: Int = 8_0
             for (x in 0 until half) { val x1 = min(x * 2 + 1, width - 1); to[y * half + x] = (from[a + x * 2] + from[a + x1] + from[b + x * 2] + from[b + x1]) / 4 } } } }
 
     private fun blockNoise(fine: FloatArray, coarse: FloatArray, light: FloatArray, width: Int, height: Int, side: Int, into: Samples) {
-        val stride = max(side, width / 160 / 16 * 16)
-        for (y in 8..height - side - 8 step side) for (x in 8..width - side - 8 step stride) {
-            var energy = 0.0; var mean = 0f; var bright = 0f
-            for (j in 0 until side) for (i in 0 until side) { val at = (y + j) * width + x + i; val d = fine[at] - coarse[at]; energy += d * d; mean += fine[at]; bright += light[at] }
-            // Clipped blocks have no noise to measure.
-            val area = side * side; if (mean / area in 6f..249f) { into.energy += sqrt(energy / area); into.light += (bright / area).coerceIn(0f, 255f) }
-        }
+        val stride = max(side, width / 160 / 16 * 16); val lines = (8..height - side - 8 step side).toList(); val found = arrayOfNulls<DoubleArray>(lines.size)
+        parallel(lines.size) { index -> val y = lines[index]; val row = DoubleArray(((width - side - 16) / stride + 1).coerceAtLeast(0) * 2); var n = 0
+            for (x in 8..width - side - 8 step stride) {
+                var energy = 0.0; var mean = 0f; var bright = 0f
+                for (j in 0 until side) for (i in 0 until side) { val at = (y + j) * width + x + i; val d = fine[at] - coarse[at]; energy += d * d; mean += fine[at]; bright += light[at] }
+                // Clipped blocks have no noise to measure.
+                val area = side * side; if (mean / area in 6f..249f) { row[n++] = sqrt(energy / area); row[n++] = (bright / area).coerceIn(0f, 255f).toDouble() }
+            }
+            found[index] = row.copyOf(n) }
+        for (row in found) for (i in row!!.indices step 2) { into.energy += row[i]; into.light += row[i + 1].toFloat() }
     }
 
     /**
-     * Adds one scale to [into] and moves on to the next smoother picture. How much of a detail survives depends on the
-     * energy of its neighbourhood against the measured noise: edges and texture stand together, noise stands alone.
-     * [noise] gives the noise for each brightness, which is read from [light].
+     * Takes one scale out of [from]: its cleaned detail is added to [into] and the smoother picture is left in [to]. How much of
+     * a detail survives depends on the energy of its neighbourhood against the measured noise: edges and texture stand together,
+     * noise stands alone. [noise] gives the noise for each brightness, which is read from [light], or from the smoother picture itself.
+     *
+     * Every worker carries its own few rows through all the steps at once, because fetching a large picture from memory
+     * again for each step takes a phone far longer than the arithmetic.
      */
-    private fun shrink(current: FloatArray, smooth: FloatArray, band: FloatArray, into: FloatArray, width: Int, height: Int, step: Int, noise: FloatArray, light: FloatArray, strength: Float, boost: Float, lone: Boolean = false, rest: Float = 0f) {
-        rows(height) { start, end -> for (i in start * width until end * width) { band[i] = current[i] - smooth[i]; current[i] = smooth[i] } }
-        val floors = FloatArray(256) { noise[it] * noise[it] * strength }
+    private fun separate(from: FloatArray, to: FloatArray, into: FloatArray, width: Int, height: Int, step: Int, noise: FloatArray, light: FloatArray, strength: Float, boost: Float, lone: Boolean = false, rest: Float = 0f) {
+        val floors = FloatArray(256) { noise[it] * noise[it] * strength }; val reach = if (lone) 2 * step else step
         rows(height) { start, end ->
-            val columns = FloatArray(width)
+            val across = 4 * step + 1; val wide = FloatArray(across * width); val kept = 2 * reach + 1; val band = FloatArray(kept * width)
+            val spare = FloatArray(width); val columns = FloatArray(width); val lines = IntArray(5)
+            var ready = max(0, start - reach - 2 * step); var next = max(0, start - reach)
             for (y in start until end) {
-                val up = max(0, y - step) * width; val row = y * width; val down = min(height - 1, y + step) * width
-                for (x in 0 until width) { val a = band[up + x]; val b = band[row + x]; val c = band[down + x]; columns[x] = a * a + 2 * b * b + c * c }
+                while (next <= min(height - 1, y + reach)) {
+                    while (ready <= min(height - 1, next + 2 * step)) { across(from, ready * width, wide, ready % across * width, width, step); ready++ }
+                    for (k in 0..4) lines[k] = (next + (k - 2) * step).coerceIn(0, height - 1) % across * width
+                    // Rows of a neighbouring worker are needed for the surroundings only; it writes them itself.
+                    val own = next in start until end; val smooth = if (own) to else spare; val at = if (own) next * width else 0; val row = next * width; val b = next % kept * width
+                    val l0 = lines[0]; val l1 = lines[1]; val l2 = lines[2]; val l3 = lines[3]; val l4 = lines[4]
+                    for (x in 0 until width) smooth[at + x] = (wide[l0 + x] + wide[l4 + x] + 4 * (wide[l1 + x] + wide[l3 + x]) + 6 * wide[l2 + x]) * 0.0625f
+                    for (x in 0 until width) band[b + x] = from[row + x] - smooth[at + x]
+                    next++
+                }
+                val up = max(0, y - step) % kept * width; val middle = y % kept * width; val down = min(height - 1, y + step) % kept * width; val row = y * width
+                for (x in 0 until width) { val a = band[up + x]; val b = band[middle + x]; val c = band[down + x]; columns[x] = a * a + 2 * b * b + c * c }
                 // Nearly all of a picture lies away from its edges, where nothing has to be asked.
                 val plain = !lone && width > 4 * step; var x = 0
                 while (x < width) {
                     if (plain && x == step) {
                         while (x < width - step) {
-                            val at = row + x; val value = band[at]; val shade = light[at].toInt(); val floor = floors[if (shade < 0) 0 else if (shade > 255) 255 else shade]
+                            val value = band[middle + x]; val shade = light[row + x].toInt(); val floor = floors[if (shade < 0) 0 else if (shade > 255) 255 else shade]
                             val energy = (columns[x - step] + 2 * columns[x] + columns[x + step]) * 0.0625f + 0.01f
                             val keep = if (energy <= floor) 0f else 1 - floor / energy; var more = if (floor == 0f) boost * value else boost * value * keep * keep
                             if (more > 12f) more = 12f else if (more < -12f) more = -12f
-                            into[at] += value * (rest + (1 - rest) * keep) + more; x++
+                            into[row + x] += value * (rest + (1 - rest) * keep) + more; x++
                         }
                         continue
                     }
-                    val value = if (lone) supported(band, width, height, x, y, step) else band[row + x]; val floor = floors[light[row + x].toInt().coerceIn(0, 255)]
+                    val value = if (lone) supported(band, kept, width, height, x, y, step) else band[middle + x]; val floor = floors[light[row + x].toInt().coerceIn(0, 255)]
                     if (floor == 0f) { into[row + x] += value + (boost * value).coerceIn(-12f, 12f); x++; continue }
                     val energy = (columns[if (x < step) 0 else x - step] + 2 * columns[x] + columns[if (x + step >= width) width - 1 else x + step]) * 0.0625f + 0.01f
-                    val keep = if (energy <= floor) 0f else (energy - floor) / energy; val kept = rest + (1 - rest) * keep
+                    val keep = if (energy <= floor) 0f else (energy - floor) / energy; val part = rest + (1 - rest) * keep
                     // Extra contrast uses only detail that clearly rises above the noise, and is bounded against halos.
-                    into[row + x] += value * kept + (boost * value * keep * keep).coerceIn(-12f, 12f); x++
+                    into[row + x] += value * part + (boost * value * keep * keep).coerceIn(-12f, 12f); x++
                 }
             }
         }
@@ -247,14 +267,15 @@ class PhotoEnhancer(private val threads: Int, private val stripPixels: Int = 8_0
     /**
      * Edges and lines go on to both sides of a point; a grain that zoom has stretched stands alone, even where it sits
      * on an edge and shares its energy. So a point may only be as strong as its best supported direction, and a little more.
+     * [band] holds the last [kept] rows, each at its number modulo that.
      */
-    private fun supported(band: FloatArray, width: Int, height: Int, x: Int, y: Int, step: Int): Float {
-        val value = band[y * width + x]; val size = kotlin.math.abs(value); if (size < 1f) return value
+    private fun supported(band: FloatArray, kept: Int, width: Int, height: Int, x: Int, y: Int, step: Int): Float {
+        val value = band[y % kept * width + x]; val size = kotlin.math.abs(value); if (size < 1f) return value
         val side = if (value < 0) -1f else 1f; var best = 0f
         for (k in ACROSS.indices) {
             val dx = ACROSS[k] * step; val dy = DOWN[k] * step
-            val a = band[(y + dy).coerceIn(0, height - 1) * width + (x + dx).coerceIn(0, width - 1)] * side; if (a <= best) continue
-            val b = band[(y - dy).coerceIn(0, height - 1) * width + (x - dx).coerceIn(0, width - 1)] * side
+            val a = band[(y + dy).coerceIn(0, height - 1) % kept * width + (x + dx).coerceIn(0, width - 1)] * side; if (a <= best) continue
+            val b = band[(y - dy).coerceIn(0, height - 1) % kept * width + (x - dx).coerceIn(0, width - 1)] * side
             best = max(best, min(a, b)); if (best >= size) return value
         }
         return side * min(size, best * 1.15f + size * 0.2f)
@@ -263,15 +284,15 @@ class PhotoEnhancer(private val threads: Int, private val stripPixels: Int = 8_0
     private fun finish(strip: Strip, width: Int, height: Int, from: Int, first: Int, count: Int, depth: Int, grain: Grain, look: PhotoLook, tone: PhotoTone, colour: ColourCurve) {
         // Each scale is separated, cleaned and added up in turn, so only one scale is ever held in memory.
         val size = width * depth
-        strip.luma.copyInto(strip.current, 0, 0, size); strip.clean.fill(0f, 0, size)
+        strip.clean.fill(0f, 0, size); var rough = strip.luma; var smooth = strip.current
         val shift = grain.shift
         for (scale in 0 until grain.scales) {
-            blur(strip.current, strip.next, strip.scratch, width, depth, 1 shl scale)
             // Below the finest scale that holds real detail there is only stretched noise and the smoothness of edges.
-            shrink(strip.current, strip.next, strip.scratch, strip.clean, width, depth, 1 shl scale, grain.tables[0][scale], strip.current,
+            separate(rough, smooth, strip.clean, width, depth, 1 shl scale, grain.tables[0][scale], smooth,
                 (if (scale < shift) STRETCHED else LUMA_FLOOR[scale - shift]) * look.denoise * (if (grain.dark) DARK else 1f), if (scale < shift || grain.dark && scale == 0) 0f else DETAIL[scale - shift] * look.detail, lone = shift > 0 && scale <= shift || grain.rough && scale < 2, rest = if (shift > 0 || grain.rough) 0f else REST * look.denoise.coerceAtMost(1f))
+            val last = rough; rough = smooth; smooth = last
         }
-        halve(strip.current, strip.light, width, depth)
+        halve(rough, strip.light, width, depth); val base = rough
         val half = (width + 1) / 2; val halfDepth = (depth + 1) / 2
         // Brightness before the tone change decides the colour gain, so keep it at half size.
         rows((count + 1) / 2) { start, end ->
@@ -281,10 +302,10 @@ class PhotoEnhancer(private val threads: Int, private val stripPixels: Int = 8_0
                 val row = y * width; tone.base(from + y, width, height, slopes, offsets)
                 val fromCentre = (from + y + 0.5f) / height - 0.5f
                 for (x in 0 until width) {
-                    val value = strip.clean[row + x] + strip.current[row + x]; val base = slopes[x] * value + offsets[x]
+                    val value = strip.clean[row + x] + base[row + x]; val broad = slopes[x] * value + offsets[x]
                     // Beside a strong edge the slope is close to one, and more contrast there would only draw a glow along it.
-                    val texture = 1 - slopes[x] * slopes[x]; val place = tone.place(base); val boost = tone.detail(place) * (1 + look.clarity)
-                    var result = tone.level(place) + (value - base) * (if (boost > 1) 1 + (boost - 1) * texture else boost)
+                    val texture = 1 - slopes[x] * slopes[x]; val place = tone.place(broad); val boost = tone.detail(place) * (1 + look.clarity)
+                    var result = tone.level(place) + (value - broad) * (if (boost > 1) 1 + (boost - 1) * texture else boost)
                     if (look.vignette != 0f) { val across = (x + 0.5f) / width - 0.5f; result *= 1 - look.vignette * 1.6f * (across * across + fromCentre * fromCentre) }
                     strip.scratch[row + x] = value; strip.clean[row + x] = result.coerceIn(0f, 255f)
                 }
@@ -292,12 +313,12 @@ class PhotoEnhancer(private val threads: Int, private val stripPixels: Int = 8_0
         }
         for (plane in 0..1) {
             val data = strip.chroma[plane]; val area = half * halfDepth
-            data.copyInto(strip.current, 0, 0, area); data.fill(0f, 0, area)
+            strip.luma.fill(0f, 0, area); rough = data; smooth = strip.current
             for (scale in 0 until grain.scales) {
-                blur(strip.current, strip.next, strip.luma, half, halfDepth, 1 shl scale)
-                shrink(strip.current, strip.next, strip.luma, data, half, halfDepth, 1 shl scale, grain.tables[plane + 1][scale], strip.light, CHROMA_FLOOR[max(0, scale - shift)] * look.denoise * (if (grain.dark) DARK else if (grain.rough) 1.2f else 1f), 0f, lone = shift > 0 && scale <= shift || grain.rough)
+                separate(rough, smooth, strip.luma, half, halfDepth, 1 shl scale, grain.tables[plane + 1][scale], strip.light, CHROMA_FLOOR[max(0, scale - shift)] * look.denoise * (if (grain.dark) DARK else if (grain.rough) 1.2f else 1f), 0f, lone = shift > 0 && scale <= shift || grain.rough)
+                val last = rough; rough = smooth; smooth = last
             }
-            for (i in 0 until area) data[i] += strip.current[i]
+            val rest = rough; rows(halfDepth) { start, end -> for (i in start * half until end * half) data[i] = strip.luma[i] + rest[i] }
         }
         val (blue, red) = strip.chroma
         rows((count + 1) / 2) { start, end -> for (line in start until end) {

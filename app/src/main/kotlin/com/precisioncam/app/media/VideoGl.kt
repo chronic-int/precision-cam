@@ -10,6 +10,7 @@ import android.opengl.EGLSurface
 import android.opengl.GLES11Ext
 import android.opengl.GLES20
 import android.opengl.GLES30
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.view.Surface
@@ -94,10 +95,36 @@ internal class VideoGl(output: Surface?) : AutoCloseable {
         values(); corners.position(0); GLES20.glEnableVertexAttribArray(0); GLES20.glVertexAttribPointer(0, 2, GLES20.GL_FLOAT, false, 8, corners); GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
     }
     fun read(target: Canvas2D, width: Int, height: Int, into: ByteBuffer) { GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, target.buffer); into.position(0); GLES20.glPixelStorei(GLES20.GL_PACK_ALIGNMENT, 1); GLES20.glReadPixels(0, 0, width, height, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, into); into.position(0) }
+    /**
+     * Small pictures on their way back from the graphics processor. Asking for one and waiting for it would leave that processor
+     * idle each time, so it is asked for now and taken a frame or two later. Older phones wait as before.
+     */
+    inner class Readback(private val width: Int, private val height: Int) {
+        private val bytes = width * height * 4; private val spare = ArrayDeque<Int>(); private val coming = ArrayDeque<Pair<Int, Long>>(); private val there = ArrayDeque<ByteArray>()
+        private val direct = !modern || Build.VERSION.SDK_INT < 24 || refused; private val buffer = if (direct) ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder()) else null
+        val waiting get() = coming.size + there.size
+        fun start(target: Canvas2D) {
+            if (direct) { val into = checkNotNull(buffer); read(target, width, height, into); there += ByteArray(bytes).also { into.get(it) }; return }
+            val id = spare.removeFirstOrNull() ?: IntArray(1).let { GLES20.glGenBuffers(1, it, 0); GLES20.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, it[0]); GLES20.glBufferData(GLES30.GL_PIXEL_PACK_BUFFER, bytes, null, GLES30.GL_STREAM_READ); it[0] }
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, target.buffer); GLES20.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, id); GLES20.glPixelStorei(GLES20.GL_PACK_ALIGNMENT, 1)
+            GLES30.glReadPixels(0, 0, width, height, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, 0); GLES20.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, 0); coming += id to GLES30.glFenceSync(GLES30.GL_SYNC_GPU_COMMANDS_COMPLETE, 0)
+        }
+        /** The oldest picture that was asked for, four values for each point. */
+        fun finish(): ByteArray {
+            if (there.isNotEmpty()) return there.removeFirst()
+            val (id, fence) = coming.removeFirst(); GLES30.glClientWaitSync(fence, GLES30.GL_SYNC_FLUSH_COMMANDS_BIT, 4_000_000_000L); GLES30.glDeleteSync(fence)
+            GLES20.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, id)
+            try { val mapped = GLES30.glMapBufferRange(GLES30.GL_PIXEL_PACK_BUFFER, 0, bytes, GLES30.GL_MAP_READ_BIT) as? ByteBuffer
+                // The next attempt then reads the old way.
+                if (mapped == null) { refused = true; error("Picture not returned") }
+                return ByteArray(bytes).also { mapped.get(it); GLES30.glUnmapBuffer(GLES30.GL_PIXEL_PACK_BUFFER) }
+            } finally { GLES20.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, 0); spare += id }
+        }
+    }
     fun present(timeMicros: Long) { check(GLES20.glGetError() == GLES20.GL_NO_ERROR) { "Drawing failed" }; EGLExt.eglPresentationTimeANDROID(display, window, timeMicros * 1_000); check(EGL14.eglSwapBuffers(display, window)) { "Encoder surface lost" } }
     override fun close() {
         texture.setOnFrameAvailableListener(null); input.release(); texture.release(); listener.quitSafely()
         EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT); EGL14.eglDestroySurface(display, window); EGL14.eglDestroyContext(display, context); EGL14.eglReleaseThread(); EGL14.eglTerminate(display)
     }
-    private companion object { const val RECORDABLE = 0x3142 }
+    private companion object { const val RECORDABLE = 0x3142; /** This phone's graphics driver does not hand pictures over later. */ @Volatile var refused = false }
 }

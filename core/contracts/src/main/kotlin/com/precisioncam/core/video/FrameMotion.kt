@@ -31,30 +31,23 @@ data class FrameMotion(val x: Double, val y: Double, val angle: Double = 0.0, va
  * through the picture does not count as the hand shaking. Pictures are the only source, because many phones have no gyroscope.
  */
 class MotionMeter {
-    private class Level(val w: Int, val h: Int, val p: FloatArray)
-    private var before: List<Level>? = null
+    internal class Level(val w: Int, val h: Int, val p: FloatArray)
+    /** A frame made ready for comparing. Every frame is compared twice, with the one before it and the one after. */
+    class Prepared internal constructor(internal val levels: List<Level>)
+    private var before: Prepared? = null
     private val columns = 16; private val lines = 10
     private val px = FloatArray(columns * lines); private val py = FloatArray(columns * lines); private val mx = FloatArray(columns * lines); private val my = FloatArray(columns * lines); private val miss = FloatArray(columns * lines)
     private var count = 0
 
     fun reset() { before = null }
-    fun next(frame: GreyFrame): FrameMotion {
-        val now = levels(frame); val last = before; before = now
-        if (last == null || last[0].w != now[0].w || last[0].h != now[0].h) return FrameMotion.NONE
-        val (sx, sy) = coarse(last.last(), now.last()); follow(last, now, sx, sy)
-        return fit(last[0].w, last[0].h)
+    fun next(frame: GreyFrame): FrameMotion { val now = ready(frame); val last = before; before = now; return between(last, now) }
+    /** The movement from [last] to [now], whatever this meter saw before. One call at a time for each meter. */
+    fun between(last: Prepared?, now: Prepared): FrameMotion {
+        val a = last?.levels; val b = now.levels
+        if (a == null || a[0].w != b[0].w || a[0].h != b[0].h) return FrameMotion.NONE
+        val (sx, sy) = coarse(a.last(), b.last()); follow(a, b, sx, sy)
+        return fit(a[0].w, a[0].h)
     }
-    private fun levels(frame: GreyFrame): List<Level> {
-        val list = mutableListOf(soften(Level(frame.width, frame.height, FloatArray(frame.data.size) { (frame.data[it].toInt() and 255).toFloat() })))
-        while (list.size < 4 && min(list.last().w, list.last().h) >= 40) { val a = list.last(); val w = a.w / 2; val h = a.h / 2; val p = FloatArray(w * h)
-            for (y in 0 until h) for (x in 0 until w) { val at = y * 2 * a.w + x * 2; p[y * w + x] = (a.p[at] + a.p[at + 1] + a.p[at + a.w] + a.p[at + a.w + 1]) / 4 }
-            list += Level(w, h, p) }
-        return list
-    }
-    private fun soften(a: Level): Level { val w = a.w; val h = a.h; val t = FloatArray(w * h); val p = FloatArray(w * h)
-        for (y in 0 until h) for (x in 0 until w) { val r = y * w; t[r + x] = (a.p[r + max(0, x - 1)] + 2 * a.p[r + x] + a.p[r + min(w - 1, x + 1)]) / 4 }
-        for (y in 0 until h) { val u = max(0, y - 1) * w; val r = y * w; val d = min(h - 1, y + 1) * w; for (x in 0 until w) p[r + x] = (t[u + x] + 2 * t[r + x] + t[d + x]) / 4 }
-        return Level(w, h, p) }
     /** One shift for the whole picture at its smallest size, which a fast pan needs as a start. */
     private fun coarse(a: Level, b: Level): Pair<Int, Int> {
         // The two may differ in brightness while the camera adapts, so means are compared apart.
@@ -70,9 +63,15 @@ class MotionMeter {
         val cx = x.coerceIn(0f, l.w - 1.001f); val cy = y.coerceIn(0f, l.h - 1.001f); val ix = cx.toInt(); val iy = cy.toInt(); val fx = cx - ix; val fy = cy - iy; val o = iy * l.w + ix; val p = l.p
         return (p[o] * (1 - fx) + p[o + 1] * fx) * (1 - fy) + (p[o + l.w] * (1 - fx) + p[o + l.w + 1] * fx) * fy
     }
+    /** [side] x [side] places from ([x], [y]) on, one pixel apart. They all lie equally far between pixels, so that is worked out once. */
+    private fun patch(l: Level, x: Float, y: Float, side: Int, into: FloatArray) {
+        if (x < 0 || y < 0 || x + side > l.w - 1.01f || y + side > l.h - 1.01f) { for (j in 0 until side) for (i in 0 until side) into[j * side + i] = at(l, x + i, y + j); return }
+        val ix = x.toInt(); val iy = y.toInt(); val fx = x - ix; val fy = y - iy; val a = (1 - fx) * (1 - fy); val b = fx * (1 - fy); val c = (1 - fx) * fy; val d = fx * fy; val p = l.p
+        for (j in 0 until side) { val o = (iy + j) * l.w + ix; val u = o + l.w; val to = j * side; for (i in 0 until side) into[to + i] = p[o + i] * a + p[o + i + 1] * b + p[u + i] * c + p[u + i + 1] * d }
+    }
     private fun follow(a: List<Level>, b: List<Level>, sx: Int, sy: Int) {
         val base = a[0]; count = 0
-        val side = 2 * REACH + 1; val value = FloatArray(side * side); val gx = FloatArray(side * side); val gy = FloatArray(side * side)
+        val side = 2 * REACH + 1; val value = FloatArray(side * side); val gx = FloatArray(side * side); val gy = FloatArray(side * side); val seen = FloatArray(side * side); val wide = side + 2; val around = FloatArray(wide * wide)
         for (line in 0 until lines) for (column in 0 until columns) {
             // The clearest corner of each field; flat fields cannot be followed.
             val x0 = max(REACH + 2, column * base.w / columns); val x1 = min(base.w - REACH - 2, (column + 1) * base.w / columns); val y0 = max(REACH + 2, line * base.h / lines); val y1 = min(base.h - REACH - 2, (line + 1) * base.h / lines)
@@ -86,14 +85,14 @@ class MotionMeter {
                 val la = a[level]; val lb = b[level]; if (level < a.size - 1) { ux *= 2; uy *= 2 }
                 val scale = 1f / (1 shl level); val ox = (cx + 0.5f) * scale - 0.5f; val oy = (cy + 0.5f) * scale - 0.5f
                 var xx = 0f; var xy = 0f; var yy = 0f; var mean = 0f; var k = 0
-                for (j in -REACH..REACH) for (i in -REACH..REACH) { val x = ox + i; val y = oy + j; val v = at(la, x, y); value[k] = v; mean += v
-                    val dx = (at(la, x + 1, y) - at(la, x - 1, y)) / 2; val dy = (at(la, x, y + 1) - at(la, x, y - 1)) / 2; gx[k] = dx; gy[k] = dy; xx += dx * dx; xy += dx * dy; yy += dy * dy; k++ }
+                patch(la, ox - REACH - 1, oy - REACH - 1, wide, around)
+                for (j in 1..side) for (i in 1..side) { val o = j * wide + i; val v = around[o]; value[k] = v; mean += v
+                    val dx = (around[o + 1] - around[o - 1]) / 2; val dy = (around[o + wide] - around[o - wide]) / 2; gx[k] = dx; gy[k] = dy; xx += dx * dx; xy += dx * dy; yy += dy * dy; k++ }
                 mean /= k; val damp = 0.5f + (xx + yy) * 0.002f; val determinant = (xx + damp) * (yy + damp) - xy * xy; if (determinant < 1f) { lost = lost || level == 0; continue }
                 for (pass in 0 until 6) {
-                    var bx = 0f; var by = 0f; var other = 0f; k = 0
-                    for (j in -REACH..REACH) for (i in -REACH..REACH) other += at(lb, ox + i + ux, oy + j + uy)
+                    var bx = 0f; var by = 0f; var other = 0f; patch(lb, ox - REACH + ux, oy - REACH + uy, side, seen); for (v in seen) other += v
                     val light = other / value.size - mean; error = 0f
-                    for (j in -REACH..REACH) for (i in -REACH..REACH) { val d = (at(lb, ox + i + ux, oy + j + uy) - light - value[k]).coerceIn(-40f, 40f); bx -= d * gx[k]; by -= d * gy[k]; error += abs(d); k++ }
+                    for (n in seen.indices) { var d = seen[n] - light - value[n]; if (d > 40f) d = 40f else if (d < -40f) d = -40f; bx -= d * gx[n]; by -= d * gy[n]; error += abs(d) }
                     val stepX = ((yy + damp) * bx - xy * by) / determinant; val stepY = ((xx + damp) * by - xy * bx) / determinant
                     ux += stepX.coerceIn(-2f, 2f); uy += stepY.coerceIn(-2f, 2f); if (abs(stepX) + abs(stepY) < 0.015f) break
                 }
@@ -134,5 +133,19 @@ class MotionMeter {
         val errors = FloatArray(agreed); var n = 0; for (i in 0 until count) if (inside[i]) errors[n++] = miss[i]; errors.sort()
         return FrameMotion(model[2].toDouble() / w, model[5].toDouble() / w, model[3].toDouble(), model[0].toDouble(), (model[1] + model[3]).toDouble(), (model[4] - model[0]).toDouble(), agreed.toDouble() / count, errors[n / 2].toDouble())
     }
-    private companion object { const val REACH = 5; const val CLEAR = 60f; const val LEAST = 10 }
+    companion object { private const val REACH = 5; private const val CLEAR = 60f; private const val LEAST = 10
+        /** Frames can be made ready on several cores at once. */
+        fun ready(frame: GreyFrame): Prepared = Prepared(levels(frame))
+        private fun levels(frame: GreyFrame): List<Level> {
+            val list = mutableListOf(soften(Level(frame.width, frame.height, FloatArray(frame.data.size) { (frame.data[it].toInt() and 255).toFloat() })))
+            while (list.size < 4 && min(list.last().w, list.last().h) >= 40) { val a = list.last(); val w = a.w / 2; val h = a.h / 2; val p = FloatArray(w * h)
+                for (y in 0 until h) for (x in 0 until w) { val at = y * 2 * a.w + x * 2; p[y * w + x] = (a.p[at] + a.p[at + 1] + a.p[at + a.w] + a.p[at + a.w + 1]) / 4 }
+                list += Level(w, h, p) }
+            return list
+        }
+        private fun soften(a: Level): Level { val w = a.w; val h = a.h; val t = FloatArray(w * h); val p = FloatArray(w * h)
+            for (y in 0 until h) for (x in 0 until w) { val r = y * w; t[r + x] = (a.p[r + max(0, x - 1)] + 2 * a.p[r + x] + a.p[r + min(w - 1, x + 1)]) / 4 }
+            for (y in 0 until h) { val u = max(0, y - 1) * w; val r = y * w; val d = min(h - 1, y + 1) * w; for (x in 0 until w) p[r + x] = (t[u + x] + 2 * t[r + x] + t[d + x]) / 4 }
+            return Level(w, h, p) }
+    }
 }

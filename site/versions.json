@@ -3,6 +3,21 @@
   "certificate_sha256": "a1a2ac668e37a1428a637a948bd90b9cf9e52886b493b806163706effe5178ec",
   "versions": [
     {
+      "id": "0.4.0",
+      "name": "0.4.0",
+      "date": "2026-12-27",
+      "file": "precision-cam-0.4.0.apk",
+      "summary": "Uma galeria com álbuns que se arrumam sozinhos, e trabalho que continua com a aplicação fechada.",
+      "changes": [
+        "As fotografias melhoradas, as normais, os vídeos melhorados e os normais têm cada um o seu álbum. Há também álbuns para favoritas, selfies e cada modo.",
+        "A Fototeca mostra tudo junto, por anos, por meses ou foto a foto. Dois dedos mudam o tamanho das imagens.",
+        "Fotografias e vídeos acabam de ser tratados mesmo com a aplicação fechada. Se o Android interromper o trabalho, um vídeo continua do ponto onde ficou.",
+        "Uma notificação mostra o que está a ser feito e quanto falta.",
+        "O tratamento de fotografias e de vídeos ficou mais rápido, com o mesmo resultado.",
+        "Pode escolher várias fotografias de uma vez para partilhar, marcar como favoritas ou apagar."
+      ]
+    },
+    {
       "id": "0.3.1",
       "name": "0.3.1",
       "date": "2026-12-27",

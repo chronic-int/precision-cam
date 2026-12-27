@@ -23,7 +23,7 @@ import kotlin.math.sqrt
 @RunWith(AndroidJUnit4::class)
 class VideoFinishLabTest {
     private val context = advancedLabContext()
-    private var last: CameraUiState? = null
+    private var last: CameraUiState? = null; private var keep = false
     /** The public log shows no messages, so a failure leaves its place and the camera's state as numbers. */
     @JvmField @org.junit.Rule val report = object : org.junit.rules.TestWatcher() {
         override fun failed(error: Throwable, description: org.junit.runner.Description) { advancedLabLog(org.json.JSONObject().put("kind", "VIDEO").put("camera_ordinal", 0).put("status", "FAILED")
@@ -101,6 +101,34 @@ class VideoFinishLabTest {
             assertEquals(159, after.size); assertTrue("Light jumped by $was, afterwards by $now", now < was * 0.5); assertEquals(finisher.recorded(source.toUri()).durationMillis.toDouble(), finisher.recorded(result.toUri()).durationMillis.toDouble(), 60.0)
         } finally { source.delete(); result.delete() }
     }
+    /** Android ends the app in the middle. Afterwards nothing that was finished is made again, and the film has neither a gap nor a repeated picture. */
+    @Test fun interruptedWorkGoesOnWhereItStopped() {
+        val source = film(75) { 200 + it * 2 to 45 }; val result = File.createTempFile("resumed", ".mp4", context.cacheDir); val folder = File(context.cacheDir, "unfinished-test").apply { deleteRecursively() }
+        try {
+            for (part in listOf(0.2f, 0.6f, 0.8f)) { var reached = 0f
+                // A new finisher each time, because a new process remembers nothing.
+                try { VideoFinisher(context).finish(source.toUri(), VideoFinish.STEADY, SteadyChoice.NORMAL, result, { reached = it }, { reached > part }, folder = folder); fail("Not interrupted") } catch (_: java.util.concurrent.CancellationException) { } }
+            val held = File(folder, "index").length() / 16; var first = -1f; val finisher = VideoFinisher(context)
+            val made = finisher.finish(source.toUri(), VideoFinish.STEADY, SteadyChoice.NORMAL, result, { if (first < 0) first = it }, { false }, folder = folder); val seen = finisher.moves(result)
+            advancedLabLog(org.json.JSONObject().put("kind", "VIDEO").put("camera_ordinal", 0).put("status", "FINISHED").put("frames", seen.times.size).put("held_frames", held).put("finish_percent", (first * 100).toInt()))
+            assertTrue("Only $held pictures were kept", held > 20); assertTrue("Started over at $first", first > 0.5f); assertEquals(75, made.frames); assertEquals(75, seen.times.size)
+            val steps = seen.times.toList().zipWithNext { a, b -> b - a }; assertTrue("$steps", steps.all { it in 30_000L..37_000L })
+            // The pan goes on evenly over the places where the work was interrupted.
+            assertTrue(seen.motions.drop(8).dropLast(4).all { kotlin.math.abs(it.x) * width in 0.8..3.5 })
+        } finally { source.delete(); result.delete(); folder.deleteRecursively() }
+    }
+    /** The owner leaves the app while a recording is still being worked on. */
+    @Test fun workGoesOnAfterTheAppIsClosed() {
+        val videos = VideoRepository(context); val old = videos.published().map { it.uri }.toSet(); val queue = VideoFinishQueue.of(context)
+        try {
+            withCamera { scenario, _, _ -> scenario.onActivity { camera(it).selectMode(CameraMode.VIDEO) }; await(scenario, "Video") { it.shownMode == CameraMode.VIDEO && idle(it) }
+                scenario.onActivity { camera(it).setVideoSteady(SteadyChoice.NORMAL) }; record(scenario, CameraMode.VIDEO); keep = true }
+            val began = SystemClock.elapsedRealtime(); var left = 1; var served = false
+            while (left > 0 && SystemClock.elapsedRealtime() - began < 120_000) { androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync { left = queue.left; served = served || Processing.service != null }; Thread.sleep(100) }
+            advancedLabLog(org.json.JSONObject().put("kind", "VIDEO").put("camera_ordinal", 0).put("status", "FINISHED").put("processing_ms", SystemClock.elapsedRealtime() - began).put("service_seen", if (served) 1 else 0).put("jobs_left", left))
+            assertEquals(0, left); assertTrue("No service held the app", served); assertTrue(videos.published().any { it.uri !in old && it.finish == VideoFinish.STEADY })
+        } finally { keep = false; videos.published().filter { it.uri !in old }.forEach { context.contentResolver.delete(it.uri, null, null) } }
+    }
     @Test fun timeLapseAndSlowMotionChangeTheLengthOnly() {
         val source = film(60) { 200 + it * 3 to 45 }; val result = File.createTempFile("speed", ".mp4", context.cacheDir)
         try {
@@ -131,7 +159,7 @@ class VideoFinishLabTest {
         fun newPhotos() = photos.published().map { it.uri }.toSet() - oldPhotos
         fun newVideos() = videos.published().filterNot { it.uri in oldVideos }
         try { return ActivityScenario.launch(MainActivity::class.java).use { scenario -> await(scenario, "Ready", check = ::idle); scenario.onActivity { camera(it).selectProfile(PhotoProfile.NATURAL); camera(it).setKeepOriginals(true) }; test(scenario, ::newPhotos, ::newVideos) } }
-        finally { (newPhotos() + newVideos().map { it.uri }).forEach { context.contentResolver.delete(it, null, null) } }
+        finally { if (!keep) (newPhotos() + newVideos().map { it.uri }).forEach { context.contentResolver.delete(it, null, null) } }
     }
     @Test fun everyPhotoModeOfTheLibraryTakesAPhoto() = withCamera { scenario, photos, _ ->
         for (mode in listOf(CameraMode.MACRO, CameraMode.DOCUMENT, CameraMode.HIGH_RESOLUTION, CameraMode.RAW_DNG)) {
