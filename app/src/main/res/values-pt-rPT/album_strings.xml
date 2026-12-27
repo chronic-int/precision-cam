@@ -6,6 +6,8 @@
     <string name="search_nothing">Nada foi encontrado. Experimente menos palavras, um mês ou um ano.</string>
     <string name="search_hint">Escreva o nome de uma pessoa ou de um álbum, o que está na fotografia, como comida ou animais, o modo, ou uma data como Março 2026.</string>
     <string name="see_all">Ver tudo</string>
+    <string name="save_name">Guardar</string>
+    <string name="people_page">Ainda sem nome</string>
     <string name="see">Ver</string>
     <string name="select_all">Tudo</string>
     <string name="more_options">Mais opções</string>
@@ -30,7 +32,6 @@
     <string name="scene_city">Cidade</string>
     <string name="scene_screens">Ecrãs</string>
     <string name="library_filter_people">Com pessoas</string>
-    <string name="library_unlike_short">Tirar</string>
     <string name="albums_own">Os meus álbuns</string>
     <string name="albums_own_none">Junte as fotografias à sua maneira. Uma fotografia pode estar em vários álbuns.</string>
     <string name="album_new">Novo álbum</string>

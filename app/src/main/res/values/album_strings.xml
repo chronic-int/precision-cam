@@ -6,6 +6,8 @@
     <string name="search_nothing">Nothing was found. Try fewer words, or a month or a year.</string>
     <string name="search_hint">Type the name of a person or an album, what is in the photo, such as food or pets, the mode, or a date such as March 2026.</string>
     <string name="see_all">See all</string>
+    <string name="save_name">Save</string>
+    <string name="people_page">No name yet</string>
     <string name="see">View</string>
     <string name="select_all">All</string>
     <string name="more_options">More options</string>
@@ -30,7 +32,6 @@
     <string name="scene_city">City</string>
     <string name="scene_screens">Screens</string>
     <string name="library_filter_people">With people</string>
-    <string name="library_unlike_short">Unlike</string>
     <string name="albums_own">My albums</string>
     <string name="albums_own_none">Group the photos the way you like. A photo can be in several albums.</string>
     <string name="album_new">New album</string>

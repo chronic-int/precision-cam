@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.graphics.scale
 import androidx.core.net.toUri
 import com.precisioncam.app.media.PhotoThumbnail
 import com.precisioncam.app.media.VideoThumbnail
@@ -46,7 +47,7 @@ internal object Tiles {
     suspend fun load(context: Context, face: KnownFace): Bitmap? { held(face)?.let { return it }
         val whole = (if ("/video/" in face.item) VideoThumbnail.load(context, face.item.toUri()) else withContext(readers) { PhotoThumbnail.load(context, face.item.toUri(), 1_280) }) ?: return null
         return withContext(readers) { val f = face.face; val cx = (f.left + f.right) / 2 * whole.width; val cy = (f.top + f.bottom) / 2 * whole.height; val side = (maxOf((f.right - f.left) * whole.width, (f.bottom - f.top) * whole.height) * 1.6f).coerceIn(16f, minOf(whole.width, whole.height).toFloat()).toInt()
-            Bitmap.createScaledBitmap(Bitmap.createBitmap(whole, (cx - side / 2f).toInt().coerceIn(0, whole.width - side), (cy - side / 2f).toInt().coerceIn(0, whole.height - side), side, side), 224, 224, true).also { held.put(key(face), it) } }
+            Bitmap.createBitmap(whole, (cx - side / 2f).toInt().coerceIn(0, whole.width - side), (cy - side / 2f).toInt().coerceIn(0, whole.height - side), side, side).scale(224, 224).also { held.put(key(face), it) } }
     }
 }
 @Composable internal fun rememberTile(id: String, video: Boolean, side: Int = Tiles.LARGE): Bitmap? {

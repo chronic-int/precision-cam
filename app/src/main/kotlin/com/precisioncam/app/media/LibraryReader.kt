@@ -8,6 +8,7 @@ import android.os.Looper
 import android.os.Process
 import android.util.AtomicFile
 import androidx.core.content.edit
+import androidx.core.graphics.scale
 import androidx.core.net.toUri
 import com.precisioncam.core.library.*
 import kotlinx.coroutines.runBlocking
@@ -89,7 +90,7 @@ class LibraryReader private constructor(context: Context) {
     }
     private fun still(item: LibraryItem): Still? { val uri = item.id.toUri(); val bitmap = (if (item.video) runBlocking { VideoThumbnail.load(app, uri) } else PhotoThumbnail.load(app, uri, SIDE)) ?: return null
         val plain = if (bitmap.config == Bitmap.Config.ARGB_8888) bitmap else bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: return null
-        val side = maxOf(plain.width, plain.height); val small = if (side <= SIDE * 5 / 4) plain else Bitmap.createScaledBitmap(plain, (plain.width.toLong() * SIDE / side).toInt().coerceAtLeast(1), (plain.height.toLong() * SIDE / side).toInt().coerceAtLeast(1), true)
+        val side = maxOf(plain.width, plain.height); val small = if (side <= SIDE * 5 / 4) plain else plain.scale((plain.width.toLong() * SIDE / side).toInt().coerceAtLeast(1), (plain.height.toLong() * SIDE / side).toInt().coerceAtLeast(1))
         return Still(small.width, small.height, IntArray(small.width * small.height).also { small.getPixels(it, 0, small.width, 0, 0, small.width, small.height) }) }
     companion object {
         private const val ON = "on"; private const val FORMAT = 0x50434c31; private const val SCALE = 32_000f; private const val SIDE = 1024; private const val PHOTOS = "content://media/external/images"

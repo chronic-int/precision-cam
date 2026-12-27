@@ -17,6 +17,8 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
+import androidx.core.graphics.withSave
 import androidx.core.net.toUri
 import com.precisioncam.core.library.Cell
 import com.precisioncam.core.library.Collage
@@ -38,15 +40,15 @@ object CollageMaker {
     class Piece(val picture: Bitmap?, val cell: Cell, val x: Float, val y: Float, val zoom: Float)
     /** [gap] is a part of the sheet's shorter side. */
     fun draw(canvas: Canvas, width: Int, height: Int, pieces: List<Piece>, gap: Float, round: Float, ground: Int) {
-        canvas.drawColor(ground); val space = gap * minOf(width, height); val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG); val path = android.graphics.Path()
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), Paint().apply { color = ground }); val space = gap * minOf(width, height); val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG); val path = android.graphics.Path()
         for (piece in pieces) { val c = piece.cell; val picture = piece.picture
             // Half a gap on each side inside, a whole one along the border.
             fun edge(v: Float, size: Int) = if (v < 0.001f) space else if (v > 0.999f) size - space else v * size
             val place = RectF(edge(c.x, width) + if (c.x < 0.001f) 0f else space / 2, edge(c.y, height) + if (c.y < 0.001f) 0f else space / 2, edge(c.x + c.width, width) - if (c.x + c.width > 0.999f) 0f else space / 2, edge(c.y + c.height, height) - if (c.y + c.height > 0.999f) 0f else space / 2)
-            canvas.save(); if (round > 0) { path.reset(); val r = round * minOf(width, height); path.addRoundRect(place, r, r, android.graphics.Path.Direction.CW); canvas.clipPath(path) } else canvas.clipRect(place)
+            canvas.withSave { if (round > 0) { path.reset(); val r = round * minOf(width, height); path.addRoundRect(place, r, r, android.graphics.Path.Direction.CW); canvas.clipPath(path) } else canvas.clipRect(place)
             if (picture == null) canvas.drawColor(0xFF2C2C2E.toInt()) else { val part = Collage.part(picture.width.toFloat() / picture.height, place.width() / place.height(), piece.x, piece.y, piece.zoom)
                 canvas.drawBitmap(picture, Rect((part.x * picture.width).roundToInt(), (part.y * picture.height).roundToInt(), ((part.x + part.width) * picture.width).roundToInt(), ((part.y + part.height) * picture.height).roundToInt()), place, paint) }
-            canvas.restore() }
+            } }
     }
     /** Writes the collage as a new photo. Not on the main thread. */
     fun save(context: Context, photos: List<Pair<Chosen, Float>>, cells: List<Cell>, ratio: Float, gap: Float, round: Float, ground: Int): Uri? {
@@ -54,7 +56,7 @@ object CollageMaker {
         try { val canvas = Canvas(sheet); canvas.drawColor(ground)
             // One photo in memory at a time.
             for (i in cells.indices) { val (chosen, zoom) = photos[i]; val side = (max(cells[i].width * width, cells[i].height * height) * 2 * zoom).toInt().coerceAtMost(5_000); val picture = PhotoThumbnail.load(context, chosen.id.toUri(), side) ?: throw IOException("Photo unavailable")
-                canvas.save(); val c = cells[i]; canvas.clipRect((c.x * width).roundToInt(), (c.y * height).roundToInt(), ((c.x + c.width) * width).roundToInt(), ((c.y + c.height) * height).roundToInt()); draw(canvas, width, height, listOf(Piece(picture, c, chosen.x, chosen.y, zoom)), gap, round, ground); canvas.restore(); picture.recycle() }
+                val c = cells[i]; canvas.withSave { clipRect((c.x * width).roundToInt(), (c.y * height).roundToInt(), ((c.x + c.width) * width).roundToInt(), ((c.y + c.height) * height).roundToInt()); draw(canvas, width, height, listOf(Piece(picture, c, chosen.x, chosen.y, zoom)), gap, round, ground) }; picture.recycle() }
             return PhotoImprover(context, PhotoRepository(context)).sheet(sheet, "collage")
         } finally { sheet.recycle() }
     }
@@ -70,7 +72,7 @@ internal class FilmMaker(private val context: Context) {
         if (part.width * part.height >= KEPT) canvas.drawBitmap(photo, source(part), Rect(0, 0, width, height), paint)
         else { // Too much would be cut off: the whole photo stands before a soft copy of itself.
             var soft = createBitmap(max(2, width / 16), max(2, height / 16)); Canvas(soft).drawBitmap(photo, source(part), Rect(0, 0, soft.width, soft.height), paint)
-            for (k in 0 until 2) { val less = Bitmap.createScaledBitmap(soft, max(2, soft.width / 3), max(2, soft.height / 3), true); val more = Bitmap.createScaledBitmap(less, less.width * 3, less.height * 3, true); if (less !== soft) soft.recycle(); if (more !== less) less.recycle(); soft = more }
+            for (k in 0 until 2) { val less = soft.scale(max(2, soft.width / 3), max(2, soft.height / 3)); val more = less.scale(less.width * 3, less.height * 3); if (less !== soft) soft.recycle(); if (more !== less) less.recycle(); soft = more }
             canvas.drawBitmap(soft, null, Rect(0, 0, width, height), paint); soft.recycle(); canvas.drawColor(0x66000000)
             val w = if (own > wanted) width else (height * own).roundToInt(); val h = if (own > wanted) (width / own).roundToInt() else height; canvas.drawBitmap(photo, null, Rect((width - w) / 2, (height - h) / 2, (width + w) / 2, (height + h) / 2), paint) }
         photo.recycle(); return out
