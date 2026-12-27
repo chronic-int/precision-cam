@@ -284,14 +284,21 @@ def stability_result(output):
     return result
 
 
+# The names of PaceRelief in the core.
+PACE_RELIEFS = {'QUICK_LIGHT','PLAIN_SCREEN','LIGHT_SESSION','SMALL_SESSION'}
+
+
 def cadence_observation(item):
-    if not {'phase','ui_callback_cadence','preview_result_cadence'} <= set(item) <= {'phase','ui_callback_cadence','preview_result_cadence','callback_delivery'} or item['phase'] != 'preview-without-shutter':
+    if not {'phase','ui_callback_cadence','preview_result_cadence'} <= set(item) <= {'phase','ui_callback_cadence','preview_result_cadence','callback_delivery','given_up_for_flow'} or item['phase'] != 'preview-without-shutter':
         raise ValueError('Unexpected preview observer fields')
     for key in ('ui_callback_cadence','preview_result_cadence'):
         values = item[key]
         if not isinstance(values, dict) or set(values) != CADENCE_KEYS: raise ValueError('Unexpected cadence fields')
         if any(type(values[k]) is not int or values[k] < 0 for k in ('intervals','rejected_timestamps')): raise ValueError('Invalid cadence counts')
         if any(v is not None and (type(v) not in (int,float) or not math.isfinite(v) or v < 0) for k,v in values.items() if k not in {'intervals','rejected_timestamps'}): raise ValueError('Invalid cadence measurements')
+    if 'given_up_for_flow' in item:
+        given=item['given_up_for_flow']
+        if not isinstance(given,list) or any(type(g) is not str for g in given) or len(set(given)) != len(given) or not set(given) <= PACE_RELIEFS: raise ValueError('Unexpected viewfinder reliefs')
     if 'callback_delivery' in item:
         d=item['callback_delivery']; numeric={'p95_dispatch_lag_ms','max_callback_gap_ms','cpu_during_max_gap_ms','dispatch_lag_at_max_gap_ms'}
         if not isinstance(d,dict) or set(d) != numeric | {'samples','rejected','max_gap_scope'}: raise ValueError('Unexpected callback delivery fields')

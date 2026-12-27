@@ -1,6 +1,8 @@
 import unittest
-from run_android_laboratories import summarize, fixture_memory, observations, deadline_summary, ui_capture_allowed, stability_result, STABILITY_CASE, publication_profile, controlled_runtime
+from run_android_laboratories import summarize, fixture_memory, observations, deadline_summary, ui_capture_allowed, stability_result, STABILITY_CASE, publication_profile, controlled_runtime, PACE_RELIEFS
 import json
+import re
+from pathlib import Path
 
 
 class LaboratoryHarnessTest(unittest.TestCase):
@@ -153,6 +155,16 @@ class LaboratoryHarnessTest(unittest.TestCase):
         self.assertEqual([item],observations(json.dumps(item)))
         for bad in [dict(d,serial='private'),dict(d,p95_dispatch_lag_ms=-1),dict(d,max_gap_scope='private scene')]:
             with self.assertRaises(ValueError): observations(json.dumps(dict(item,callback_delivery=bad)))
+    def test_viewfinder_reliefs_are_the_names_the_app_knows(self):
+        c=dict(intervals=2,rejected_timestamps=0,median_gap_ms=16,p95_gap_ms=17,max_gap_ms=20)
+        item=dict(phase='preview-without-shutter',ui_callback_cadence=c,preview_result_cadence=c,given_up_for_flow=[])
+        for good in [[],['QUICK_LIGHT','LIGHT_SESSION']]:
+            self.assertEqual([dict(item,given_up_for_flow=good)],observations(json.dumps(dict(item,given_up_for_flow=good))))
+        for bad in [None,'QUICK_LIGHT',['private scene'],['QUICK_LIGHT','QUICK_LIGHT'],[1],[[]]]:
+            with self.assertRaises(ValueError): observations(json.dumps(dict(item,given_up_for_flow=bad)))
+        source=(Path(__file__).parents[1]/'core/contracts/src/main/kotlin/com/precisioncam/core/camera/ViewfinderPace.kt').read_text()
+        body=re.sub(r'/\*.*?\*/','',source.split('enum class PaceRelief {')[1].split('}')[0],flags=re.S)
+        self.assertEqual(PACE_RELIEFS,{name.strip() for name in body.split(',') if name.strip()})
     def test_stability_repeat_requires_exact_executed_case(self):
         raw = self.output().replace('test=case', 'test='+STABILITY_CASE)
         self.assertEqual('PASS', stability_result(raw)['status'])
