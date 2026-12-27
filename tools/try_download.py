@@ -30,6 +30,14 @@ def nodes(dump):
     return found
 
 
+def foreign_stall(found, own='Precision Cam'):
+    """Where to tap "Wait" when Android's own interface stands still. A stall of this app is never waved through."""
+    stalls = [name for name, *_ in found if name.endswith("isn't responding")]
+    if not stalls or any(own in name for name in stalls):
+        return None
+    return next(((x, y) for name, x, y, _ in found if name == 'Wait'), None)
+
+
 def crash(log):
     """The first lines of a crash of this app. The emulator holds nothing private."""
     lines = log.splitlines()
@@ -68,6 +76,11 @@ class Phone:
         last = []
         while time.monotonic() < end:
             last = self.screen() or last
+            stall = foreign_stall(last)
+            if stall:
+                print(json.dumps({'note': "Android's own interface stood still"}), flush=True)
+                self.shell('input', 'tap', *stall); time.sleep(5); last = []
+                continue
             for name, x, y, enabled in last:
                 if enabled and match(name):
                     return name, x, y
@@ -107,7 +120,7 @@ def use(phone, new, old):
 
     began = time.monotonic(); phone.shell('am', 'start', '-W', '-n', f'{PACKAGE}/com.precisioncam.app.MainActivity')
     photos, videos = phone.media('images'), phone.media('video')
-    phone.wait(lambda name: name == STARTED[0], 'the shutter', 90); step('camera open', began)
+    phone.wait(lambda name: name == STARTED[0], 'the shutter', 150); step('camera open', began)
 
     began = time.monotonic(); phone.tap(STARTED[0]); phone.new_media('images', photos, lambda name: name.endswith('.jpg'), 90); step('photo in the gallery', began)
 

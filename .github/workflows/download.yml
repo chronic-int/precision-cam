@@ -57,5 +57,5 @@ jobs:
           # As in the laboratory: now and then this image gives its apps too little memory on the first start.
           adb -s emulator-5554 root; adb -s emulator-5554 wait-for-device
           adb -s emulator-5554 shell 'stop; setprop sys.boot_completed 0; start'; await_boot
-          adb -s emulator-5554 unroot; adb -s emulator-5554 wait-for-device; await_boot; sleep 10
+          adb -s emulator-5554 unroot; adb -s emulator-5554 wait-for-device; await_boot; sleep 30
           python3 tools/try_download.py --serial emulator-5554

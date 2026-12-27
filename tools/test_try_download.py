@@ -18,6 +18,11 @@ class TryDownloadTests(unittest.TestCase):
         ours = f'I/x: ok\nE/AndroidRuntime( 1): FATAL EXCEPTION: main\nE/AndroidRuntime( 1): Process: {t.PACKAGE}, PID: 1\nE/AndroidRuntime( 1): java.lang.NoSuchMethodError'
         self.assertIn('NoSuchMethodError', t.crash(ours)[-1]); self.assertEqual([], t.crash(ours.replace(t.PACKAGE, 'com.other')))
 
+    def test_waits_for_a_slow_emulator_but_never_hides_a_stall_of_this_app(self):
+        def screen(title): return [('Close app', 5, 5, True), (title, 5, 1, True), ('Wait', 7, 9, True)]
+        self.assertEqual((7, 9), t.foreign_stall(screen("System UI isn't responding")))
+        self.assertIsNone(t.foreign_stall(screen("Precision Cam Lab isn't responding"))); self.assertIsNone(t.foreign_stall([('Wait', 1, 1, True)]))
+
     def test_never_touches_a_physical_phone(self):
         with self.assertRaises(ValueError): t.Phone('R58M123')
         with mock.patch.object(t.Phone, 'shell', return_value='0\n'), self.assertRaises(ValueError): t.Phone('emulator-5554')
