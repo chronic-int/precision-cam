@@ -21,7 +21,7 @@ once, in the repository settings: Pages, Source, GitHub Actions.
    Android 10 and 15, takes a photo, records a video and looks for both in the gallery.
 5. Merge to `main`. Size, checksum, sitemap and structured data are generated.
 
-Each APK adds about 4 MB to the repository for good. GitHub Pages allows about 1 GB per site.
+Each APK adds 4 to 9 MB to the repository for good. GitHub Pages allows about 1 GB per site.
 
 ## Images
 

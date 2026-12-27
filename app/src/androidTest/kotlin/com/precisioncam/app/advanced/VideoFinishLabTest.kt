@@ -79,6 +79,24 @@ class VideoFinishLabTest {
             val facts = finisher.recorded(result.toUri()); assertEquals(width to height, facts.width to facts.height)
         } finally { source.delete(); result.delete() }
     }
+    /** Two plain photos become a film. It shows the first, then the second, upright, and an interrupted one goes on where it stopped. */
+    @Test fun photosBecomeAFilmThatCanBeInterrupted() {
+        val result = File.createTempFile("photos", ".mp4", context.cacheDir); val folder = File(context.cacheDir, "photo-film-${System.nanoTime()}")
+        val photos = listOf(android.graphics.Color.rgb(200, 70, 40), android.graphics.Color.rgb(40, 70, 200)).map { shade -> File.createTempFile("photo", ".jpg", context.cacheDir).also { file -> val picture = android.graphics.Bitmap.createBitmap(900, 1200, android.graphics.Bitmap.Config.ARGB_8888); picture.eraseColor(shade); file.outputStream().use { picture.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }; picture.recycle() } }
+        try {
+            val chosen = photos.map { Chosen(it.toUri().toString(), 0.5f, 0.5f) }; var reached = 0f; val began = SystemClock.elapsedRealtime()
+            try { FilmMaker(context).make(chosen, "", result, folder, { reached = it }, { reached > 0.3f }); fail("Not interrupted") } catch (_: java.util.concurrent.CancellationException) { }
+            var first = -1f; FilmMaker(context).make(chosen, "", result, folder, { if (first < 0) first = it }, { false }); val millis = SystemClock.elapsedRealtime() - began
+            val plan = com.precisioncam.core.library.FilmPlan(chosen.map { it.x to it.y }); val facts = VideoFinisher(context).recorded(result.toUri())
+            advancedLabLog(org.json.JSONObject().put("kind", "VIDEO").put("camera_ordinal", 0).put("status", "FINISHED").put("frames", plan.frames).put("processing_ms", millis.toInt()))
+            assertTrue("Went on at $first", first > 0.1f); assertEquals(90, facts.rotation); assertTrue(facts.width > facts.height)
+            MediaMetadataRetriever().apply { setDataSource(result.path) }.let { film -> try {
+                val length = film.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong(); assertEquals(plan.frames * 1_000.0 / 30, length.toDouble(), 120.0)
+                val early = checkNotNull(film.getFrameAtTime(1_500_000, MediaMetadataRetriever.OPTION_CLOSEST)); val late = checkNotNull(film.getFrameAtTime((length - 1_500) * 1_000, MediaMetadataRetriever.OPTION_CLOSEST)); assertTrue(early.height > early.width)
+                for ((frame, warm) in listOf(early to true, late to false)) { val shade = frame.getPixel(frame.width / 2, frame.height / 2); val red = android.graphics.Color.red(shade); val blue = android.graphics.Color.blue(shade); assertTrue("Red $red, blue $blue", if (warm) red > blue + 80 else blue > red + 80) }
+            } finally { film.release() } }
+        } finally { result.delete(); photos.forEach { it.delete() }; folder.deleteRecursively() }
+    }
     /** Nobody is in this film, so it only shows that the light follows the recording through the phone's own graphics. */
     @Test fun aDarkFilmIsOpenedAndABrightOneIsLeftAlone() {
         val finisher = VideoFinisher(context); val result = File.createTempFile("light", ".mp4", context.cacheDir)

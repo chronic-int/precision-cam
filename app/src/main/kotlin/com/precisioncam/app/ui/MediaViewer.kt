@@ -58,9 +58,9 @@ private class Playback { var player by mutableStateOf<VideoView?>(null); var pla
     fun pause() { player?.pause(); playing = false } }
 
 /** One photo or video over the whole screen. A tap takes everything else away, a pull downwards leads back; holding the finger on a photo shows what it was before. */
-@Composable internal fun MediaViewer(items: List<LibraryItem>, all: List<LibraryItem>, start: String, model: CameraUiState, actions: GalleryActions, like: (LibraryItem) -> Unit, delete: (LibraryItem) -> Unit, grid: () -> Unit, close: () -> Unit) {
+@Composable internal fun MediaViewer(items: List<LibraryItem>, all: List<LibraryItem>, start: String, model: CameraUiState, actions: GalleryActions, what: (LibraryItem) -> List<String>, like: (LibraryItem) -> Unit, delete: (LibraryItem) -> Unit, album: (LibraryItem) -> Unit, leave: (LibraryItem, Float, Float) -> Unit, close: () -> Unit) {
     val improvement = model.improvement; val finishing = model.finishing; val pager = rememberPagerState(items.indexOfFirst { it.id == start }.coerceAtLeast(0)) { items.size }; val scope = rememberCoroutineScope()
-    var requested by remember { mutableStateOf<Uri?>(null) }; var comparing by remember { mutableStateOf(false) }; var editing by remember { mutableStateOf<Uri?>(null) }; var split by remember { mutableFloatStateOf(0.5f) }; var chrome by remember { mutableStateOf(true) }; var facts by remember { mutableStateOf(false) }
+    var requested by remember { mutableStateOf<Uri?>(null) }; var comparing by remember { mutableStateOf(false) }; var editing by remember { mutableStateOf<Uri?>(null) }; var split by remember { mutableFloatStateOf(0.5f) }; var chrome by remember { mutableStateOf(false) }; var facts by remember { mutableStateOf(false) }
     // The improved photo opens by itself, already set to be compared.
     LaunchedEffect(items, improvement.pairs) { val finished = improvement.pairs.entries.firstOrNull { it.value == requested && requested != null }?.key?.toString() ?: return@LaunchedEffect
         val index = items.indexOfFirst { it.id == finished }; if (index >= 0) { requested = null; pager.scrollToPage(index); comparing = true; split = 0.5f } }
@@ -68,31 +68,31 @@ private class Playback { var player by mutableStateOf<VideoView?>(null); var pla
     fun before(item: LibraryItem) = item.source?.takeIf { !item.video && it in ids }?.toUri()
     val before = before(current); val play = remember(current.id) { Playback() }
     LaunchedEffect(current.id) { if (before == null) comparing = false; facts = false; chrome = true }
-    editing?.let { photo -> PhotoEditor(photo, actions.threads, { look, blur -> editing = null; requested = photo; actions.edit(photo, look, blur) }) { editing = null }; return }
-    BackHandler(onBack = grid)
+    editing?.let { photo -> Box(Modifier.fillMaxSize().background(CamColors.Base).windowInsetsPadding(WindowInsets.safeDrawing)) { PhotoEditor(photo, actions.threads, { look, blur, backdrop -> editing = null; requested = photo; actions.edit(photo, look, blur, backdrop) }) { editing = null } }; return }
     LaunchedEffect(play.player, play.playing) { while (play.playing) { play.player?.let { play.at = it.currentPosition }; delay(100) } }
     // A film that runs is looked at, not operated.
     LaunchedEffect(play.playing, chrome) { if (play.playing && chrome) { delay(2_500); chrome = false } else if (current.video && !play.playing && play.at > 0) chrome = true }
-    val pull = remember { Animatable(0f) }; val far = with(LocalDensity.current) { 110.dp.toPx() }
+    val pull = remember { Animatable(0f) }; val far = with(LocalDensity.current) { 110.dp.toPx() }; val seen by rememberUpdatedState(current)
+    val grid = { play.pause(); leave(seen, pull.value, 1 - (pull.value / far / 10).coerceIn(0f, 0.25f)) }; BackHandler(onBack = grid)
     Box(Modifier.fillMaxSize().background(CamColors.Void.copy(alpha = 1 - (pull.value / far / 4).coerceIn(0f, 0.6f)))) {
         HorizontalPager(pager, Modifier.fillMaxSize().draggable(rememberDraggableState { by -> scope.launch { pull.snapTo((pull.value + by).coerceAtLeast(0f)) } }, Orientation.Vertical, enabled = !comparing, onDragStopped = { speed -> if (pull.value > far || pull.value > far / 4 && speed > far * 8) grid() else pull.animateTo(0f) })
             .graphicsLayer { translationY = pull.value; val size = 1 - (pull.value / far / 10).coerceIn(0f, 0.25f); scaleX = size; scaleY = size }, userScrollEnabled = !comparing, pageSpacing = 16.dp, key = { items[it].id }) { page ->
             val item = items[page]
             if (item.video) VideoPage(item, if (item.id == current.id && pager.settledPage == page) play else null) { chrome = !chrome }
-            else GalleryPhoto(item.id.toUri(), before(item), comparing && item.id == current.id, split, { split = it }) { chrome = !chrome }
+            else GalleryPhoto(remember(item.id) { item.id.toUri() }, before(item), comparing && item.id == current.id, split, { split = it }) { chrome = !chrome }
         }
         AnimatedVisibility(chrome, Modifier.align(Alignment.TopCenter), enter = fadeIn(), exit = fadeOut()) {
             Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(CamColors.Void.copy(alpha = 0.75f), Color.Transparent))).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                CamIconButton(stringResource(R.string.library_camera), CameraGlyph.CAMERA, action = close); Spacer(Modifier.width(48.dp))
+                CamIconButton(stringResource(R.string.gallery_grid), CameraGlyph.BACK, action = grid); Spacer(Modifier.width(6.dp)); CamIconButton(stringResource(R.string.library_camera), CameraGlyph.CAMERA, action = close)
                 Column(Modifier.weight(1f).padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text(stringResource(kind(current)), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, textAlign = TextAlign.Center); Text(clock(current.millis), color = CamColors.Secondary, fontSize = 12.sp) }
                 CamIconButton(stringResource(if (current.liked) R.string.library_unlike else R.string.library_like), if (current.liked) CameraGlyph.HEART_FULL else CameraGlyph.HEART, color = if (current.liked) CamColors.Alert else CamColors.Ink) { like(current) }
-                CamIconButton(stringResource(R.string.gallery_grid), CameraGlyph.GRID, action = grid)
+                Spacer(Modifier.width(6.dp)); CamIconButton(stringResource(R.string.album_add_title), CameraGlyph.ALBUMS) { play.pause(); album(current) }
             }
         }
         if (current.video && !play.failed && (chrome || !play.playing) && !pager.isScrollInProgress) CamIconButton(stringResource(if (play.playing) R.string.video_pause else R.string.video_play), if (play.playing) CameraGlyph.PAUSE else CameraGlyph.PLAY, Modifier.align(Alignment.Center).size(68.dp)) { play.toggle() }
         AnimatedVisibility(chrome, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
             Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, CamColors.Void.copy(alpha = 0.85f), CamColors.Void))).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))) {
-                if (facts && !current.video) PhotoFacts(uri, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { actions.open(uri) }
+                if (facts && !current.video) { val on = remember(current) { what(current) }; if (on.isNotEmpty()) Text(on.joinToString(", "), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = CamColors.Gold, fontSize = 14.sp, fontWeight = FontWeight.Medium); PhotoFacts(uri, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { actions.open(uri) } }
                 if (current.video && play.length > 1) { val seek = stringResource(R.string.video_position); Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                     Text(length(play.at.toLong()), style = CamTelemetry.copy(fontSize = 12.sp)); Slider(play.at.toFloat().coerceAtMost(play.length.toFloat()), { play.at = it.toInt(); play.player?.seekTo(play.at) }, Modifier.weight(1f).semantics { contentDescription = seek }, valueRange = 0f..play.length.toFloat()); Text(length(play.length.toLong()), style = CamTelemetry.copy(fontSize = 12.sp)) } }
                 if (comparing) Text(stringResource(R.string.gallery_compare_hint), Modifier.fillMaxWidth().padding(8.dp), color = CamColors.Secondary, fontSize = 12.sp, textAlign = TextAlign.Center) else Filmstrip(items, pager.currentPage) { scope.launch { pager.scrollToPage(it) } }
@@ -141,7 +141,7 @@ private class Playback { var player by mutableStateOf<VideoView?>(null); var pla
             val label = stringResource(R.string.library_position, index + 1, items.size)
             Box(Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)).background(CamColors.Container).border(if (index == page) 2.dp else 0.dp, if (index == page) CamColors.Gold else CamColors.Container, RoundedCornerShape(6.dp))
                 .clickable(role = Role.Button) { choose(index) }.semantics { contentDescription = label; selected = index == page }) {
-                rememberTile(item.id, item.video, false)?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                rememberTile(item.id, item.video, Tiles.SMALL)?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
                 if (item.video) CamIcon(CameraGlyph.PLAY, Modifier.align(Alignment.Center).size(18.dp))
             }
         }

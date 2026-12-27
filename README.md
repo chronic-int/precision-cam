@@ -191,11 +191,15 @@ Commit related units; include commands and observed results. No force pushes,
 protected/default branch integration without owner approval.
 
 The normal camera has no accounts, telemetry SDKs, INTERNET permission, model downloads
-or neural runtime. Its application ID remains com.precisioncam.app. Optional P1.12
+or third-party neural runtime. The gallery groups people and scenery with three small networks that
+run in this project's own Kotlin code; what they find stays in the app's private storage, and the
+owner can switch it off, which erases it. Its application ID remains com.precisioncam.app. Optional P1.12
 laboratories use separate IDs and private storage; see the [laboratory guide](docs/coordination/P1_12_LABORATORY_GUIDE.md).
 They are internal experiments, not a release or qualified photographic enhancement.
 SDKs, build caches, local paths and verification artifacts are
 ignored. Do not commit secrets, personal device identifiers or private images.
 
 The bundled JetBrains Mono font uses the SIL Open Font License 1.1;
-the licence text ships in app/src/main/assets/licenses/.
+the licence text ships in app/src/main/assets/licenses/. The gallery's networks come from MediaPipe and
+TensorFlow (Apache 2.0), dlib (public domain) and face-api (MIT); see
+core/contracts/src/main/resources/gallery-networks.LICENSE.txt.

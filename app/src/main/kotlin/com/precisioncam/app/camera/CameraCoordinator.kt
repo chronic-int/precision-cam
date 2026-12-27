@@ -51,6 +51,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.Observer
 import com.google.common.util.concurrent.ListenableFuture
 import com.precisioncam.app.burst.BurstImages
+import com.precisioncam.app.media.Chosen
 import com.precisioncam.app.media.FinishJob
 import com.precisioncam.app.media.FinishingState
 import com.precisioncam.app.media.NegativeStore
@@ -133,7 +134,8 @@ data class ProSettings(val iso: Int? = null, val exposureNanos: Long? = null, va
 /** What happens to an ordinary photo after it is stored. */
 data class Finish(val look: PhotoLook = PhotoLook.AUTOMATIC, val tag: String = PhotoImprover.TAG, val portrait: Boolean = false, /** Only the sheet of paper is kept, seen from above. */ val document: Boolean = false,
     /** How many times digital zoom stretched the photo, or null when only the photo itself can tell. */ val enlarged: Float? = null,
-    /** How strongly a portrait's background is blurred. */ val blur: Float = PortraitRows.USUAL) {
+    /** How strongly a portrait's background is blurred. */ val blur: Float = PortraitRows.USUAL,
+    /** What a portrait's people stand before. */ val backdrop: Backdrop = Backdrop.BLUR) {
     /** Whether the engine may decide about the light itself; the editor's settings are the photographer's own. */ val automatic get() = tag != "edited"
 }
 data class BurstSummary(val size: PhotoDimensions, val plannedFrames: Int, val threads: Int, val report: BurstReport?, val fallback: BurstFallback?, val saved: List<Uri>,
@@ -1279,7 +1281,9 @@ class CameraCoordinator(context: Context) : CaptureSession {
     /** Post-processing of a stored photo, on every usable core and in bounded memory. The camera stays usable. */
     fun improve(uri: Uri) = improvePhoto(uri, automatic = false, Finish())
     /** The gallery's editor. It always writes a new photo. */
-    fun edit(uri: Uri, look: PhotoLook, blur: Float) = improvePhoto(uri, automatic = false, Finish(look, "edited", portrait = blur > 0, blur = blur))
+    fun edit(uri: Uri, look: PhotoLook, blur: Float, backdrop: Backdrop = Backdrop.BLUR) = improvePhoto(uri, automatic = false, Finish(look, "edited", portrait = blur > 0, blur = blur, backdrop = backdrop))
+    /** A film out of photos, made like every other film while something else goes on. */
+    fun film(photos: List<Chosen>, title: String) { if (photos.isNotEmpty()) finishing.add(FinishJob(photos.first().id.toUri(), VideoFinish.FILM, SteadyChoice.OFF, photos = photos, title = title)) }
     fun processingThreads(): Int = BurstPlanner.threads(engineDevice())
     private fun improvePhoto(uri: Uri, automatic: Boolean, finish: Finish) {
         if (uri in photos.sources && finish.tag == PhotoImprover.TAG || finish.tag == PhotoImprover.TAG && uri in ui.improvement.pairs) return
@@ -1558,7 +1562,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         val light = controls?.exposureCompensation?.availableFor(token); burnt = reading.clipped
         if (light != null && guide.exposure == null && !guide.hurrying && ui.ev == 0 && ui.pro.iso == null && !ui.torchOn) {
             val reach = LightGovernor.Reach(light.minIndex, light.maxIndex, light.step.numerator.toDouble() / light.step.denominator,
-                if (state.mode == CameraMode.VIDEO) LightGovernor.VIDEO else LightGovernor.PHOTO, if (state.mode == CameraMode.VIDEO) LightGovernor.TARGET else LightGovernor.PHOTO_TARGET)
+                if (state.mode == CameraMode.VIDEO) LightGovernor.VIDEO else LightGovernor.PHOTO, if (state.mode == CameraMode.VIDEO) LightGovernor.TARGET else LightGovernor.PHOTO_TARGET).let { if (state.video.busy) it.copy(pace = LightGovernor.RECORDING_PACE) else it }
             if (governor.next(reading, reach, now)) camera.cameraControl.setExposureCompensationIndex(governor.index)
         }
         if (controls?.focus?.availableFor(token)?.supportsTapAf == true && ui.pro.focusDiopters == null) {

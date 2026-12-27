@@ -18,7 +18,8 @@ data class SceneReading(/** Brightness of a face, or null when nobody is seen. *
  */
 class LightGovernor {
     /** Range and step of the phone's compensation. [most] is the brightening, in exposure steps, that the mode allows. */
-    data class Reach(val lowest: Int, val highest: Int, val step: Double, val most: Double, /** Brightness that a face should reach. */ val target: Double = TARGET) { init { require(step > 0 && lowest <= highest) } }
+    data class Reach(val lowest: Int, val highest: Int, val step: Double, val most: Double, /** Brightness that a face should reach. */ val target: Double = TARGET,
+        /** The largest change at once, in exposure steps. */ val pace: Double = MOST_AT_ONCE) { init { require(step > 0 && lowest <= highest) } }
     /** Index that is wanted now; 0 is the phone's own decision. */
     var index = 0; private set
     private var changedAt = Long.MIN_VALUE / 2
@@ -34,10 +35,10 @@ class LightGovernor {
         val target = reach.target * (1 - 0.35 * ((reading.clipped - 0.12) / 0.14).coerceIn(0.0, 1.0)); val dark = target * 0.75; val bright = target * 1.34
         val wish = if (face != null) { seenAt = nowMillis
             when {
-                face < dark -> min(MOST_AT_ONCE, log2(target / max(4, face)) * 1.1)
-                face > BURNT -> -min(MOST_AT_ONCE, log2(face / 185.0) * 2.2 + 0.2)
+                face < dark -> min(reach.pace, log2(target / max(4, face)) * 1.1)
+                face > BURNT -> -min(reach.pace, log2(face / 185.0) * 2.2 + 0.2)
                 // Good again with help: take back only what is too much.
-                now > 0 && face > bright -> -min(now, log2(face / target) * 0.9)
+                now > 0 && face > bright -> -min(min(now, reach.pace), log2(face / target) * 0.9)
                 now < 0 && face < target -> min(-now, 0.4)
                 else -> 0.0
             }
@@ -47,7 +48,7 @@ class LightGovernor {
             reading.centre < 42 && reading.clipped > 0.05 && now < 0.7 -> 0.35
             // White that burnt out stays white, while the finishing of a photo opens what is only dark. So a photo gives way earlier than a video.
             reading.clipped > (if (reach.most < 1) 0.09 else 0.24) && reading.centre > (if (reach.most < 1) 62 else 120) && now > -0.95 -> -0.35
-            now > 0 && (now > 0.7 || reading.centre > 80 || reading.clipped < 0.01) -> -min(now, 0.7)
+            now > 0 && (now > 0.7 || reading.centre > 80 || reading.clipped < 0.01) -> -min(now, min(0.7, reach.pace))
             now < 0 && (reading.clipped < 0.03 || reading.centre < 45) -> min(-now, 0.35)
             else -> 0.0
         }
@@ -62,6 +63,7 @@ class LightGovernor {
     companion object {
         const val DARK = 66; const val BRIGHT = 118; const val BURNT = 205; const val TARGET = 88.0
         const val SETTLE_MILLIS = 380L; const val LOST_MILLIS = 1_200L; private const val MOST_AT_ONCE = 0.8
+        /** While a video is recorded every change can be seen, so the light glides instead of jumping. */ const val RECORDING_PACE = 0.34
         const val VIDEO = 2.0
         /** A photo is finished right afterwards, where the shadows are opened without costing the sky, so less is needed at the camera. */ const val PHOTO = 0.8; const val PHOTO_TARGET = 74.0
     }

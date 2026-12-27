@@ -27,6 +27,14 @@ class PortraitRowsTest {
         // Any band equals the same rows of the whole picture.
         val band = IntArray(1200 * 50); rows.read(333, 50, band); for (i in band.indices) assertEquals(out[333 * 1200 + i], band[i])
     }
+    @Test fun anotherBackdropLeavesThePersonAlone() {
+        val source = Rows(1200, 900, IntArray(1200 * 900) { i -> if (hypot(i % 1200 - 600.0, i / 1200 - 450.0) < 225) 0xffb06040.toInt() else 0xff2080c0.toInt() }); val small = source.reduced(600)
+        val outline = FloatArray(small.pixels.size) { i -> if (hypot(i % small.width - small.width / 2.0, i / small.width - small.height / 2.0) < small.height / 4.0) 1f else 0f }
+        val rows = PortraitRows(source, small, outline, 1f) { count, block -> block(0, count) }; val out = IntArray(1200 * 900)
+        for (backdrop in listOf(Backdrop.GREY, Backdrop.STUDIO)) { rows.before(backdrop).read(0, 900, out); assertEquals(source.pixels[450 * 1200 + 600], out[450 * 1200 + 600]); val wall = out[60 * 1200 + 60]; val r = wall shr 16 and 255; val b = wall and 255
+            assertTrue("$backdrop has no colour: $r $b", abs(r - b) < 8); if (backdrop == Backdrop.STUDIO) assertTrue(r < 40) else assertEquals(107, r, 2) }
+    }
+    private fun assertEquals(wanted: Int, found: Int, room: Int) = assertTrue("$found instead of $wanted", abs(wanted - found) <= room)
     @Test fun aWiderLensBlursMore() {
         val strengths = PortraitRows.APERTURES.map(PortraitRows::strength); assertEquals(strengths.sortedDescending(), strengths); assertEquals(PortraitRows.USUAL, PortraitRows.strength(2.8f), 1e-6f)
         for (a in PortraitRows.APERTURES) assertEquals(a, PortraitRows.aperture(PortraitRows.strength(a)), 1e-4f)

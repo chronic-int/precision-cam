@@ -96,7 +96,7 @@ import kotlinx.coroutines.withContext
     // A closer look needs more of the file's real detail than the screen-sized version holds.
     var close by remember(uri) { mutableStateOf(false) }
     LaunchedEffect(scale > 1.5f) { if (scale > 1.5f) close = true }
-    val image = rememberPhoto(uri, if (close) 4096 else 2048)
+    val image = rememberPhoto(uri, if (close) 4096 else 2048) ?: remember(uri) { Tiles.held(uri.toString()) }
     val original = rememberPhoto(before.takeIf { comparing || holding }, if (close) 4096 else 2048)
     val label = stringResource(R.string.gallery_photo); val position = stringResource(R.string.gallery_compare_slider)
     Box(Modifier.fillMaxSize().clipToBounds()

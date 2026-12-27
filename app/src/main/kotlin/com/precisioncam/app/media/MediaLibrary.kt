@@ -1,9 +1,12 @@
 package com.precisioncam.app.media
 
+import android.content.ContentResolver
 import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.MediaStore
 import androidx.annotation.RequiresApi
 import androidx.core.net.toUri
@@ -20,16 +23,23 @@ class MediaLibrary(context: Context) {
     fun load(): List<LibraryItem> {
         val notes = MediaNotes.of(app); val liked = notes.liked(); val selfies = notes.selfies(); val sources = notes.pairs() + runCatching { VideoRepository(app).sources() }.getOrDefault(emptyMap())
         val found = if (Build.VERSION.SDK_INT >= 29) rows(false) + rows(true) else PhotoRepository(app).published().map { LibraryItem(it.uri.toString(), false, it.createdMillis, it.tag) } + VideoRepository(app).published().map { LibraryItem(it.uri.toString(), true, it.createdMillis, finish = it.finish) }
-        return Library.arrange(found.map { item -> val uri = item.id.toUri(); item.copy(source = sources[uri]?.toString(), liked = uri in liked, selfie = uri in selfies) })
+        val all = Library.arrange(found.map { item -> val uri = item.id.toUri(); item.copy(source = sources[uri]?.toString(), liked = uri in liked, selfie = uri in selfies) })
+        return runCatching { LibraryReader.of(app).tell(all) }.getOrDefault(all)
     }
-    @RequiresApi(29) private fun rows(video: Boolean): List<LibraryItem> {
+    @RequiresApi(29) private fun rows(video: Boolean, thrownAway: Boolean = false): List<LibraryItem> {
         val base = if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         val columns = listOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.DATE_TAKEN, MediaStore.MediaColumns.DATE_ADDED) + if (video) listOf(MediaStore.MediaColumns.DURATION) else emptyList()
-        val rows = app.contentResolver.query(base, columns.toTypedArray(), "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.MediaColumns.MIME_TYPE} = ?",
-            arrayOf("${if (video) "Movies" else "Pictures"}/${BuildConfig.MEDIA_ALBUM}/", if (video) "video/mp4" else "image/jpeg"), null) ?: return emptyList()
+        val which = "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.MediaColumns.MIME_TYPE} = ?"; val values = arrayOf("${if (video) "Movies" else "Pictures"}/${BuildConfig.MEDIA_ALBUM}/", if (video) "video/mp4" else "image/jpeg")
+        val rows = (if (thrownAway && Build.VERSION.SDK_INT >= 30) app.contentResolver.query(base, columns.toTypedArray(), Bundle().apply { putString(ContentResolver.QUERY_ARG_SQL_SELECTION, which); putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, values); putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_ONLY) }, null)
+            else app.contentResolver.query(base, columns.toTypedArray(), which, values, null)) ?: return emptyList()
         return rows.use { row -> buildList { while (row.moveToNext()) { val name = row.getString(1).orEmpty(); val taken = row.getLong(2); val added = row.getLong(3) * 1_000
             add(LibraryItem(ContentUris.withAppendedId(base, row.getLong(0)).toString(), video, if (taken > 0) taken else added, if (video) null else Library.tag(name), if (video) Library.finish(name) else null, lengthMillis = if (video) row.getLong(4) else 0)) } } }
     }
     /** True when it is gone from the phone's gallery too. */
-    fun delete(id: String): Boolean { val uri = id.toUri(); val gone = runCatching { app.contentResolver.delete(uri, null, null) > 0 }.getOrDefault(false); if (gone) MediaNotes.of(app).forget(listOf(uri)); return gone }
+    fun delete(id: String): Boolean { val uri = id.toUri(); val gone = runCatching { app.contentResolver.delete(uri, null, null) > 0 }.getOrDefault(false); if (gone) { MediaNotes.of(app).forget(listOf(uri)); LibraryReader.of(app).forget(listOf(uri)) }; return gone }
+    /** From Android 11 on the phone keeps what was deleted for 30 days, and gives it back when asked. */
+    val keepsDeleted get() = Build.VERSION.SDK_INT >= 30
+    fun trash(id: String, away: Boolean): Boolean = keepsDeleted && runCatching { app.contentResolver.update(id.toUri(), ContentValues().apply { put(MediaStore.MediaColumns.IS_TRASHED, if (away) 1 else 0) }, null, null) > 0 }.getOrDefault(false)
+    /** What was deleted and can still come back, newest first. */
+    fun trashed(): List<LibraryItem> = if (keepsDeleted) runCatching { rows(false, true) + rows(true, true) }.getOrDefault(emptyList()).sortedByDescending { it.millis } else emptyList()
 }

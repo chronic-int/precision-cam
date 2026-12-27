@@ -32,7 +32,6 @@
     <string name="library_recent_days">Recent days</string>
     <string name="library_kinds">Modes and types</string>
     <string name="library_position">%1$d of %2$d</string>
-    <string name="library_delete_original">The version without processing stays in the gallery.</string>
     <plurals name="library_count"><item quantity="one">%1$d item</item><item quantity="other">%1$d items</item></plurals>
     <plurals name="library_selected"><item quantity="one">%1$d selected</item><item quantity="other">%1$d selected</item></plurals>
     <plurals name="library_delete_question"><item quantity="one">Delete %1$d item for good?</item><item quantity="other">Delete %1$d items for good?</item></plurals>

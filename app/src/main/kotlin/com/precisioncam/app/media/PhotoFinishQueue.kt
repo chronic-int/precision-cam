@@ -9,6 +9,7 @@ import androidx.core.content.edit
 import androidx.core.net.toUri
 import com.precisioncam.app.camera.Finish
 import com.precisioncam.core.camera.CaptureOutcome
+import com.precisioncam.core.processing.Backdrop
 import com.precisioncam.core.processing.BurstDevice
 import com.precisioncam.core.processing.BurstPlanner
 import com.precisioncam.core.processing.PhotoLook
@@ -31,12 +32,12 @@ internal object PhotoWorkers {
 
 /** One photo that still has to be finished. [keep] leaves its source in the gallery. */
 data class PhotoJob(val source: Uri, val finish: Finish, val keep: Boolean, val attempts: Int = 0) {
-    fun json(): JSONObject = JSONObject().put("source", source.toString()).put("keep", keep).put("attempts", attempts).put("tag", finish.tag).put("portrait", finish.portrait).put("document", finish.document).put("blur", finish.blur.toDouble())
+    fun json(): JSONObject = JSONObject().put("source", source.toString()).put("keep", keep).put("attempts", attempts).put("tag", finish.tag).put("portrait", finish.portrait).put("document", finish.document).put("blur", finish.blur.toDouble()).put("backdrop", finish.backdrop.name)
         .put("look", JSONArray(finish.look.values().map { it.toDouble() })).also { if (finish.enlarged != null) it.put("enlarged", finish.enlarged.toDouble()) }
     companion object {
         fun of(item: JSONObject): PhotoJob { val look = item.getJSONArray("look")
             return PhotoJob(item.getString("source").toUri(), Finish(PhotoLook.of(FloatArray(look.length()) { look.getDouble(it).toFloat() }), item.getString("tag"), item.getBoolean("portrait"), item.getBoolean("document"),
-                if (item.has("enlarged")) item.getDouble("enlarged").toFloat() else null, item.getDouble("blur").toFloat()), item.getBoolean("keep"), item.getInt("attempts")) }
+                if (item.has("enlarged")) item.getDouble("enlarged").toFloat() else null, item.getDouble("blur").toFloat(), Backdrop.entries.firstOrNull { it.name == item.optString("backdrop") } ?: Backdrop.BLUR), item.getBoolean("keep"), item.getInt("attempts")) }
     }
 }
 /** How one photo ended. [improved] is null when it failed, [kept] says whether the source is still there. */

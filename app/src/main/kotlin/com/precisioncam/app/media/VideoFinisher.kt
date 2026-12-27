@@ -23,8 +23,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.ThreadFactory
 import kotlin.math.cos
-import kotlin.math.exp
-import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -53,16 +51,21 @@ class VideoFinisher(private val context: Context) {
         fun finish() = GreyFrame(size.first, size.second, back.finish())
         fun take(from: Canvas2D? = null): GreyFrame { start(from); return finish() }
     }
-    internal class Watched(val times: LongArray, val motions: List<FrameMotion>, /** How much every frame has to be opened. */ val opening: DoubleArray, /** What evens out light and colour. */ val even: List<FloatArray>) {
+    internal class Watched(val times: LongArray, /** What the hand did, read from the scenery. */ val motions: List<FrameMotion>, /** What a person before it did; empty when nobody was looked for. */ val person: List<FrameMotion?>,
+        /** How much every frame has to be opened. */ val opening: DoubleArray, /** What evens out light and colour. */ val even: List<FloatArray>, val veil: List<FloatArray>, val warmth: FloatArray) {
         fun write(file: File) {
-            val fresh = File(file.path + ".new"); DataOutputStream(fresh.outputStream().buffered(65_536)).use { out -> out.writeInt(WATCHED); out.writeInt(times.size); times.forEach(out::writeLong); opening.forEach(out::writeDouble)
-                for (m in motions) for (v in doubleArrayOf(m.x, m.y, m.angle, m.scale, m.shear, m.stretch, m.trust, m.noise)) out.writeDouble(v); out.writeInt(even.size); for (e in even) e.forEach(out::writeFloat) }
+            val fresh = File(file.path + ".new"); DataOutputStream(fresh.outputStream().buffered(65_536)).use { out -> out.writeInt(WATCHED); out.writeInt(times.size); times.forEach(out::writeLong); opening.forEach(out::writeDouble); veil.forEach { it.forEach(out::writeFloat) }; warmth.forEach(out::writeFloat)
+                fun movement(m: FrameMotion) { for (v in doubleArrayOf(m.x, m.y, m.angle, m.scale, m.shear, m.stretch, m.trust, m.noise)) out.writeDouble(v) }
+                motions.forEach(::movement); out.writeInt(person.size); person.forEach { movement(it ?: FrameMotion.NONE) }; out.writeInt(even.size); for (e in even) e.forEach(out::writeFloat) }
             check(fresh.renameTo(file))
         }
-        companion object { private const val WATCHED = 1
+        /** Whether a person before the camera was most of what it saw: a selfie. */
+        val selfie: Boolean get() = person.count { it != null } > times.size / 2
+        companion object { private const val WATCHED = 2
             fun read(file: File): Watched? = if (!file.exists()) null else runCatching { DataInputStream(file.inputStream().buffered(65_536)).use { data -> check(data.readInt() == WATCHED); val n = data.readInt()
-                val times = LongArray(n) { data.readLong() }; val opening = DoubleArray(n) { data.readDouble() }; val d = { data.readDouble() }; val motions = List(n) { FrameMotion(d(), d(), d(), d(), d(), d(), d(), d()) }
-                Watched(times, motions, opening, List(data.readInt()) { FloatArray(3) { data.readFloat() } }) } }.getOrNull()
+                val times = LongArray(n) { data.readLong() }; val opening = DoubleArray(n) { data.readDouble() }; val veil = List(n) { FloatArray(3) { data.readFloat() } }; val warmth = FloatArray(n) { data.readFloat() }; val d = { data.readDouble() }; fun movement() = FrameMotion(d(), d(), d(), d(), d(), d(), d(), d())
+                val motions = List(n) { movement() }; val person = List(data.readInt()) { movement().takeIf { it.trust > 0 } }
+                Watched(times, motions, person, opening, List(data.readInt()) { FloatArray(3) { data.readFloat() } }, veil, warmth) } }.getOrNull()
         }
     }
     /**
@@ -70,47 +73,56 @@ class VideoFinisher(private val context: Context) {
      * The arithmetic runs beside the decoder on the other cores; results are joined in the order of the frames.
      */
     private class Watching(val uri: Uri, val recorded: Recorded, val sparse: Boolean, val people: Boolean, val colours: Boolean) {
-        val times = mutableListOf<Long>(); private val motions = mutableListOf<FrameMotion>(); private val changes = mutableListOf<FloatArray?>(); private val evenness = EvenMeter(); private val aspect = recorded.height.toDouble() / recorded.width
-        private var prepared: Future<MotionMeter.Prepared>? = null; private val open = ArrayDeque<Triple<Long, Future<FrameMotion>, ByteArray?>>()
+        val times = mutableListOf<Long>(); private val motions = mutableListOf<FrameMotion>(); private val person = mutableListOf<FrameMotion?>(); private val changes = mutableListOf<FloatArray?>(); private val evenness = EvenMeter(); private val aspect = recorded.height.toDouble() / recorded.width
+        private var prepared: Future<MotionMeter.Prepared>? = null; private val open = ArrayDeque<Triple<Long, Future<SceneFollower.Moved>, ByteArray?>>()
         /** Brightness of the face, if there is one, and of the whole. */ private val levels = mutableListOf<Pair<Int?, Int>>()
-        private val waiting = ArrayDeque<GreyFrame>(); private var last: PersonMap? = null; private var due = 0L; private var look: Triple<Int, Long, Future<PersonMap?>>? = null
+        private val waiting = ArrayDeque<GreyFrame>(); private var last: PersonMap? = null; private var due = 0L; private var look: Triple<Int, Long, Future<PersonMap?>>? = null; private var given = 0; private var asked: Pair<Int, Future<PersonMap?>>? = null
+        /** Faces and the frames they were seen in. */ private val faces = java.util.concurrent.ConcurrentLinkedQueue<Pair<Int, FaceColour>>(); /** Brightness of the head in the frame that was looked at. */ private val heads = mutableMapOf<Int, Int?>()
         private val turn = recorded.rotation; private val ratio = if (turn % 180 == 0) recorded.height.toDouble() / recorded.width else recorded.width.toDouble() / recorded.height
-        private var finder: PersonFinder? = null; private var blind = !people
+        private val follower = SceneFollower(turn); private var finder: PersonFinder? = null; @Volatile private var blind = !people
         /** Between two looks at the person the nearer one says where the head is. */
         private fun settle(until: Int, person: PersonMap?) { while (levels.size < until && waiting.isNotEmpty()) { val grey = waiting.removeFirst(); levels += person?.let { LightPath.face(it, grey, turn) } to LightPath.level(grey, 0.5) } }
         /** Only one look at a time, and never more than two seconds apart, however slow the phone is. */
         fun wantsLook(time: Long) = !blind && look == null && time >= due
         /** [frame] counts from the start of the recording and may still be on its way here as a grey picture. */
         fun look(frame: Int, time: Long, pixels: IntArray, workers: Workers) { due = time + EVERY_MICROS
-            look = Triple(frame, time, workers.finder.submit(Callable { runCatching { (finder ?: PersonFinder().also { finder = it }).find(Reduced(LOOK, LOOK, pixels), turn, ratio = ratio) }.onFailure { blind = true }.getOrNull() })) }
+            val answer = workers.finder.submit(Callable { runCatching { (finder ?: PersonFinder().also { finder = it }).find(Reduced(LOOK, LOOK, pixels), turn, ratio = ratio)?.also { seen -> FaceColour.of(seen, pixels, LOOK, turn)?.let { faces += frame to it } } }.onFailure { blind = true }.getOrNull() })
+            look = Triple(frame, time, answer); asked = frame to answer }
         private fun answered(time: Long, wait: Boolean) { val (frame, asked, answer) = look ?: return; val known = levels.size + waiting.size
             if (known <= frame || !wait && !answer.isDone && time - asked < MOST_MICROS) return
-            val seen = answer.get(); settle((levels.size + frame + 1) / 2, last); settle(frame + 1, seen); last = seen; look = null }
+            val seen = answer.get(); settle((levels.size + frame + 1) / 2, last); settle(frame + 1, seen); heads[frame] = levels.getOrNull(frame)?.first; last = seen; look = null }
         fun add(time: Long, grey: GreyFrame, spots: ByteArray?, workers: Workers) {
-            val before = prepared; val own = workers.pool.submit(Callable { MotionMeter.ready(grey) }); prepared = own
-            open += Triple(time, workers.pool.submit(Callable { val a = before?.get(); val b = own.get(); checkNotNull(workers.meters.get()).between(a, b) }), spots)
+            val before = prepared; val own = workers.pool.submit(Callable { MotionMeter.ready(grey) }); prepared = own; val answer = asked?.takeIf { it.first == given }?.second; if (answer != null) asked = null; given++
+            val tracks = workers.pool.submit(Callable { val a = before?.get(); val b = own.get(); checkNotNull(workers.meters.get()).tracks(a, b) })
+            // Frames are followed in their order, because each says where the person is in the next. A look at the person belongs to its own frame, however late it is answered.
+            open += Triple(time, workers.follower.submit(Callable { follower.next(tracks.get(), before?.get(), own.get()).also { if (answer != null) follower.look(answer.get()) } }), spots)
             if (blind && look == null) { waiting += grey; settle(Int.MAX_VALUE, last) } else { waiting += grey; answered(time, false) }
-            while (open.size > workers.ahead || open.isNotEmpty() && open.first().second.isDone) join()
+            while (open.size > WAITING || open.isNotEmpty() && open.first().second.isDone) join()
         }
-        private fun join() { val (time, found, spots) = open.removeFirst(); val motion = found.get(); times += time; motions += motion; if (spots != null) changes += evenness.next(spots, motion, aspect) }
+        private fun join() { val (time, found, spots) = open.removeFirst(); val moved = found.get(); val motion = moved.scenery; times += time; motions += motion; if (people) person += moved.person; if (spots != null) changes += evenness.next(spots, motion, aspect) }
         /** Everything that was given in is worked in; more may follow. */
         fun settleAll() { while (open.isNotEmpty()) join(); answered(0, true) }
         fun result(): Watched {
             settleAll(); settle(Int.MAX_VALUE, last); if (times.isEmpty()) throw IOException("No frames")
             val all = times.toLongArray(); val even = if (changes.size == all.size) EvenPath.plan(changes, all) else emptyList()
-            // What is still too dark is judged after the camera's own jumps are gone, or both would be answered twice.
-            val needs = DoubleArray(all.size) { i -> val gain = even.getOrNull(i)?.get(1) ?: 1f; val now = { v: Int -> (EvenPath.apply(v / 255f, gain) * 255).toInt() }; LightPath.need(levels[i].first?.let(now), now(levels[i].second)) }
-            return Watched(all, motions, LightPath.smooth(needs, all), even)
+            val colour = PersonColour.plan(faces.sortedBy { it.first }.filter { it.first < all.size }.map { (frame, face) -> Triple(frame, face, heads[frame]) }, all, even)
+            // What is still too dark is judged after the veil and the camera's own jumps are gone, or both would be answered twice.
+            fun now(i: Int, v: Int, gain: Float = even.getOrNull(i)?.get(1) ?: 1f): Int { val veil = colour.veil[i][1]; return (EvenPath.apply(((v / 255f - veil) / (1 - veil)).coerceAtLeast(0f), gain) * 255).toInt() }
+            fun face(i: Int, gain: Float = even.getOrNull(i)?.get(1) ?: 1f): Int? = levels[i].first?.let { now(i, (it * colour.skin[i]).toInt(), gain) }
+            val wanted = LightPath.wanted(all.indices.mapNotNull { face(it) }); val held = LightPath.smooth(DoubleArray(all.size) { i -> face(i)?.let { LightPath.expose(it, wanted) } ?: 1.0 }, all)
+            val evened = if (held.all { it in 0.99..1.01 }) even else List(all.size) { i -> val g = even.getOrNull(i); FloatArray(3) { (g?.get(it) ?: 1f) * held[i].toFloat() } }
+            val needs = DoubleArray(all.size) { i -> val gain = evened.getOrNull(i)?.get(1) ?: 1f; LightPath.need(face(i, gain), now(i, levels[i].second, gain), wanted) }
+            return Watched(all, motions, person, LightPath.smooth(needs, all), evened, colour.veil, colour.warmth)
         }
-        companion object { const val LOOK = 256; private const val EVERY_MICROS = 700_000L; private const val MOST_MICROS = 2_000_000L }
+        companion object { const val LOOK = 256; /** Frames that may wait for a look at the person; they are small. */ private const val WAITING = 48; private const val EVERY_MICROS = 700_000L; private const val MOST_MICROS = 1_300_000L }
     }
     /** The cores beside the one that feeds the codecs. They give way to the viewfinder, but unlike background work they may use the fast ones. */
     private class Workers : AutoCloseable {
-        private val count = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 4); val ahead = count * 2 + 2
+        private val count = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 4)
         private fun threads(name: String) = ThreadFactory { work -> Thread({ Process.setThreadPriority(GIVE_WAY); work.run() }, name) }
-        val pool: ExecutorService = Executors.newFixedThreadPool(count, threads("video-motion")); val finder: ExecutorService = Executors.newSingleThreadExecutor(threads("video-person")); val light: ExecutorService = Executors.newSingleThreadExecutor(threads("video-light"))
+        val pool: ExecutorService = Executors.newFixedThreadPool(count, threads("video-motion")); val finder: ExecutorService = Executors.newSingleThreadExecutor(threads("video-person")); val follower: ExecutorService = Executors.newSingleThreadExecutor(threads("video-follow")); val light: ExecutorService = Executors.newSingleThreadExecutor(threads("video-light"))
         val meters: ThreadLocal<MotionMeter> = object : ThreadLocal<MotionMeter>() { override fun initialValue() = MotionMeter() }
-        override fun close() { pool.shutdownNow(); finder.shutdownNow(); light.shutdownNow() }
+        override fun close() { pool.shutdownNow(); finder.shutdownNow(); follower.shutdownNow(); light.shutdownNow() }
     }
     private var watching: Watching? = null
     /** First pass: how did the picture move? [stopped] also waits while something more urgent needs the phone. An interrupted pass goes on where it stopped, as long as the process lives. */
@@ -137,8 +149,8 @@ class VideoFinisher(private val context: Context) {
     /** How a finished film grows out of its recording. The same recording and wishes always give the same film, so it can be continued later. */
     private class Plan(val recorded: Recorded, val watched: Watched, val kind: VideoFinish, choice: SteadyChoice, smooth: Boolean) {
         val lapse = kind == VideoFinish.TIME_LAPSE; val times: LongArray = watched.times; val speed: Int = VideoFinishPolicy.lapseSpeed(recorded.durationMillis); val sparse = lapse && VideoFinishPolicy.keyFramesOnly(speed)
-        val steady = SteadyPath.plan(watched.motions, recorded.height.toDouble() / recorded.width, VideoFinishPolicy.margin(choice)); val slower: Int = VideoFinishPolicy.slower(VideoFinishPolicy.rate(times))
-        val frames: List<FinishedFrame> = when (kind) { VideoFinish.TIME_LAPSE -> VideoFinishPolicy.lapse(times, speed); VideoFinish.SLOW_MOTION -> VideoFinishPolicy.slow(times, slower); else -> VideoFinishPolicy.steady(times, smooth) }
+        val steady = SteadyPath.plan(watched.motions, recorded.height.toDouble() / recorded.width, VideoFinishPolicy.margin(choice, watched.selfie)); val slower: Int = VideoFinishPolicy.slower(VideoFinishPolicy.rate(times))
+        val frames: List<FinishedFrame> = when (kind) { VideoFinish.TIME_LAPSE -> VideoFinishPolicy.lapse(times, speed); VideoFinish.SLOW_MOTION -> VideoFinishPolicy.slow(times, slower); else -> VideoFinishPolicy.steady(times, smooth, if (smooth) VideoFinishPolicy.calm(watched.motions, watched.person) else null) }
         val invented = frames.any { it.part < 1f }
         val rate = if (kind == VideoFinish.STEADY) VideoFinishPolicy.rate(LongArray(frames.size) { frames[it].timeMicros }).toInt().coerceIn(15, 120) else 30
         val noise = watched.motions.filter { it.trust > 0 }.map { it.noise }.sorted().let { if (it.isEmpty()) 1.0 else it[it.size / 2] }
@@ -180,13 +192,15 @@ class VideoFinisher(private val context: Context) {
                 else {
                     val shown = mutableListOf<Shown>(); while (next < frames.size && frames[next].sources.last == index) { val frame = frames[next++]; val here = plan.watched.even.getOrNull(index); val before = plan.watched.even.getOrNull(index - 1)
                         shown += Shown(frame.part, frame.timeMicros, if (here == null) NEUTRAL else if (frame.part >= 1f || before == null) here else FloatArray(3) { here[it] * frame.part + before[it] * (1 - frame.part) }) }
-                    studio.steady(placement, if (fresh) null else plan.steady.placements[index - 1], plan.watched.motions[index], plan.watched.opening[index].toFloat(), shown)
+                    studio.steady(placement, if (fresh) null else plan.steady.placements[index - 1], plan.watched.motions[index], plan.watched.person.getOrNull(index), Tone(plan.watched.opening[index].toFloat(), plan.watched.veil[index], plan.watched.warmth[index]), shown)
                 }
                 progress(index.toFloat() / times.size)
             }
             studio.end(); writer.drain(true)
         } } } }
     }
+    /** What a frame's light and colour need, see [VideoShaders.SHOW]. */
+    private class Tone(val open: Float, val veil: FloatArray, val warmth: Float)
     /** One finished picture that a frame of the recording leads to. */
     private class Shown(val part: Float, val timeMicros: Long, /** What takes the camera's own change of light and colour back. */ val even: FloatArray)
 
@@ -202,33 +216,31 @@ class VideoFinisher(private val context: Context) {
         private val fieldBytes = ByteBuffer.allocateDirect(if (lit) size.first * size.second * 4 else 4).order(ByteOrder.nativeOrder()); private val flowBytes = ByteBuffer.allocateDirect(cells.columns * cells.lines * 8).order(ByteOrder.nativeOrder())
         private var fine = true; private var drawn = 0; private var spent = 0L
         private val greys = if (later) Greys(gl, width, height) else null
-        private class Step(val slot: Int, val open: Float, val shown: List<Shown>, val globalX: Int, val globalY: Int) { var grey: GreyFrame? = null; var light: Future<ByteArray>? = null; var flow: Future<ByteArray>? = null }
+        private class Step(val slot: Int, val tone: Tone, val shown: List<Shown>, val globalX: Int, val globalY: Int) { var grey: GreyFrame? = null; var light: Future<ByteArray>? = null; var flow: Future<ByteArray>? = null }
         private val steps = ArrayDeque<Step>(); private var landed = 0; private var before: GreyFrame? = null
 
-        private fun warp(p: FramePlacement, history: Canvas2D?, keep: Float, limit: Float, back: FloatArray, backShift: FloatArray) {
-            val target = ring[(at + 1) % ring.size]; val c = (cos(p.angle) * p.size).toFloat(); val s = (sin(p.angle) * p.size).toFloat(); val began = System.nanoTime()
+        /** [back] and [own] are where the scenery and the person were in [history], null where nothing is known. */
+        private fun warp(p: FramePlacement, history: Canvas2D?, keep: Float, limit: Float, back: FloatArray?, own: FloatArray? = null) {
+            val target = ring[(at + 1) % ring.size]; val c = (cos(p.angle) * p.size).toFloat(); val s = (sin(p.angle) * p.size).toFloat(); val began = System.nanoTime(); val a = back ?: SAME; val b = own ?: SAME
             gl.draw(if (fine) VideoShaders.STEADY else VideoShaders.STEADY_LIGHT, target, width, height, null, width, height) {
                 picture("history", 1, (history ?: ring[at]).texture); set("turn", c, -s, s, c); set("shift", p.x.toFloat(), p.y.toFloat()); set("rows", p.rowX.toFloat(), p.rowY.toFloat())
-                set("back", back[0], back[1], back[2], back[3]); set("backShift", backShift[0], backShift[1]); set("keep", if (history == null) 0f else keep); set("limits", limit, limit * 3) }
+                set("back", a[0], a[1], a[2], a[3]); set("backShift", a[4], a[5]); set("own", b[0], b[1], b[2], b[3]); set("ownShift", b[4], b[5])
+                set("keep", if (history == null || back == null) 0f else keep, if (history == null || own == null) 0f else keep); set("limits", limit, limit * 3) }
             at = (at + 1) % ring.size
             // A weak graphics processor gets the lighter program instead of a wait of many minutes.
             if (fine && ++drawn in 5..14) { android.opengl.GLES20.glFinish(); spent += System.nanoTime() - began; if (drawn == 14 && spent / 10 > SLOW_NANOS) fine = false }
         }
-        fun steady(p: FramePlacement, last: FramePlacement?, motion: FrameMotion, open: Float, wanted: List<Shown>) {
-            var globalX = 0; var globalY = 0
-            if (last == null || motion.trust < 0.3) warp(p, null, 0f, low, SAME, NOWHERE)
-            else { // Where was this place in the finished frame before? The calm path moved only by what the correction left of the real movement.
-                val turn = motion.angle - (p.angle - last.angle); val grow = exp(motion.scale - (ln(p.size) - ln(last.size))); val dx = (motion.x - (p.x - last.x)) / p.size; val dy = (motion.y - (p.y - last.y)) / p.size
-                val c = (cos(turn) / grow).toFloat(); val s = (sin(turn) / grow).toFloat()
-                warp(p, ring[at], 0.75f, low, floatArrayOf(c, s, -s, c), floatArrayOf((-c * dx - s * dy).toFloat(), (s * dx - c * dy).toFloat()))
-                globalX = (dx * size.first).toInt(); globalY = (dy * size.first).toInt() }
-            val step = Step(at, open, wanted, globalX, globalY); if (greys == null) { present(step); return }
+        fun steady(p: FramePlacement, last: FramePlacement?, motion: FrameMotion, person: FrameMotion?, tone: Tone, wanted: List<Shown>) {
+            val back = if (last == null || motion.trust < 0.3) null else p.earlier(last, motion); val own = if (last == null || person == null || person.trust < 0.3) null else p.earlier(last, person)
+            warp(p, if (back == null && own == null) null else ring[at], 0.75f, low, back, own)
+            val globalX = if (back == null) 0 else (-back[4] * size.first).toInt(); val globalY = if (back == null) 0 else (-back[5] * size.first).toInt()
+            val step = Step(at, tone, wanted, globalX, globalY); if (greys == null) { present(step); return }
             greys.start(ring[at]); steps += step
             if (greys.waiting > 1) land(); if (steps.size > 2) present(steps.removeFirst())
         }
         /** The grey picture of the oldest frame without one is here, so the other cores can start on it. */
         private fun land() { val step = steps.first { it.grey == null }; val now = checkNotNull(greys).finish(); step.grey = now; val a = before; before = now
-            if (field != null) step.light = workers.light.submit(Callable { field.measure(now); if (step.open <= OPENED) return@Callable NOTHING; val out = ByteArray(size.first * size.second * 4); var to = 0
+            if (field != null) step.light = workers.light.submit(Callable { field.measure(now); if (step.tone.open <= OPENED) return@Callable NOTHING; val out = ByteArray(size.first * size.second * 4); var to = 0
                 for (i in field.slope.indices) { val s = (field.slope[i] * 65_535f).toInt().coerceIn(0, 65_535); val o = (field.offset[i] * 65_535f).toInt().coerceIn(0, 65_535); out[to++] = (s shr 8).toByte(); out[to++] = s.toByte(); out[to++] = (o shr 8).toByte(); out[to++] = o.toByte() }; out })
             if (a != null && step.shown.any { it.part < 1f }) step.flow = workers.pool.submit(Callable { val flow = BetweenFlow(size.first, size.second); flow.measure(a, now, step.globalX, step.globalY); val out = ByteArray(flow.columns * flow.lines * 8); var to = 0; val n = flow.columns
                 for (y in 0 until flow.lines) { for (x in 0 until n) for (k in 0..1) { val v = ((flow.movement[(y * n + x) * 2 + k] + 0.5f) * 65_535f).toInt().coerceIn(0, 65_535); out[to++] = (v shr 8).toByte(); out[to++] = v.toByte() }
@@ -236,7 +248,7 @@ class VideoFinisher(private val context: Context) {
         }
         fun end() { while (steps.any { it.grey == null }) land(); while (steps.isNotEmpty()) present(steps.removeFirst()) }
         private fun present(step: Step) {
-            val opened = step.open > OPENED; val light = step.light?.get()
+            val opened = step.tone.open > OPENED; val light = step.light?.get()
             if (step.shown.isEmpty()) return
             if (opened && light != null) { fieldBytes.position(0); fieldBytes.put(light); gl.fill(fieldTable, size.first, size.second, fieldBytes) }
             val flow = step.flow?.get(); if (flow != null) { flowBytes.position(0); flowBytes.put(flow); gl.fill(flowTable, cells.columns * 2, cells.lines, flowBytes) }
@@ -244,16 +256,16 @@ class VideoFinisher(private val context: Context) {
                 val from = if (one.part >= 1f || flow == null || made == null) ring[step.slot] else made.also {
                     gl.draw(VideoShaders.BETWEEN, it, width, height, ring[(step.slot + ring.size - 1) % ring.size], width, height) { picture("later", 1, ring[step.slot].texture); picture("flow", 2, flowTable); set("cells", cells.columns.toFloat(), cells.lines.toFloat())
                         set("span", size.first.toFloat() / BetweenFlow.CELL, size.second.toFloat() / BetweenFlow.CELL); set("part", one.part) } }
-                show(one.timeMicros, from, if (opened && light != null) step.open else 1f, one.even)
+                show(one.timeMicros, from, if (opened && light != null) step.tone else Tone(1f, step.tone.veil, step.tone.warmth), one.even)
             }
         }
         /** Several frames become one, each from its own steadied place. */
-        fun average(p: FramePlacement, position: Int) = warp(p, if (position == 0) null else ring[at], position / (position + 1f), 1_000f, SAME, NOWHERE)
-        fun show(time: Long, from: Canvas2D = ring[at], open: Float = 1f, even: FloatArray = NEUTRAL) {
-            gl.draw(VideoShaders.SHOW, null, width, height, from, width, height) { picture("field", 1, fieldTable); set("open", open); set("even", even[0], even[1], even[2], 1f); set("crisp", crisp); set("quiet", quiet); set("grain", (time / 1_000 % 977).toFloat()) }
+        fun average(p: FramePlacement, position: Int) = warp(p, if (position == 0) null else ring[at], position / (position + 1f), 1_000f, SAME)
+        fun show(time: Long, from: Canvas2D = ring[at], tone: Tone = PLAIN, even: FloatArray = NEUTRAL) {
+            gl.draw(VideoShaders.SHOW, null, width, height, from, width, height) { picture("field", 1, fieldTable); set("open", tone.open); set("veil", tone.veil[0], tone.veil[1], tone.veil[2], 0f); set("warmth", tone.warmth); set("even", even[0], even[1], even[2], 1f); set("crisp", crisp); set("quiet", quiet); set("grain", (time / 1_000 % 977).toFloat()) }
             gl.present(time); shown()
         }
-        private companion object { val SAME = floatArrayOf(1f, 0f, 0f, 1f); val NOWHERE = floatArrayOf(0f, 0f); val NOTHING = ByteArray(0); const val OPENED = 1.01f; const val SLOW_NANOS = 45_000_000L }
+        private companion object { val SAME = floatArrayOf(1f, 0f, 0f, 1f, 0f, 0f); val PLAIN = Tone(1f, FloatArray(3), 1f); val NOTHING = ByteArray(0); const val OPENED = 1.01f; const val SLOW_NANOS = 45_000_000L }
     }
 
     /** The picture of a sweep, or null when the camera hardly turned. [viewAngle] is the lens's angle across the picture's long side in degrees. */

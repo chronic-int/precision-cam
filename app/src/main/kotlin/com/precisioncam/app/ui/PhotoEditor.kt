@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.precisioncam.app.R
+import com.precisioncam.core.processing.Backdrop
 import com.precisioncam.core.processing.PhotoEnhancer
 import com.precisioncam.core.processing.PhotoLook
 import com.precisioncam.core.processing.PhotoStyle
@@ -67,24 +68,25 @@ private class BitmapRows(bitmap: Bitmap) : PixelRows {
 }
 
 /** Changes are shown on a small copy by the same engine that then works on the whole file. The photo itself is never changed. */
-@Composable internal fun PhotoEditor(uri: Uri, threads: () -> Int, save: (PhotoLook, Float) -> Unit, cancel: () -> Unit) {
+@Composable internal fun PhotoEditor(uri: Uri, threads: () -> Int, save: (PhotoLook, Float, Backdrop) -> Unit, cancel: () -> Unit) {
     val original = rememberPhoto(uri, 1024)
     var look by remember(uri) { mutableStateOf(PhotoLook.AUTOMATIC) }
     var style by remember(uri) { mutableStateOf<PhotoStyle?>(PhotoStyle.AUTO) }
     var blurred by remember(uri) { mutableStateOf(false) }
     var blur by remember(uri) { mutableFloatStateOf(PortraitRows.USUAL) }
+    var backdrop by remember(uri) { mutableStateOf(Backdrop.BLUR) }
     var nobody by remember(uri) { mutableStateOf(false) }
     var adjustment by remember(uri) { mutableStateOf(Adjustment.LIGHT) }
     var shown by remember(uri) { mutableStateOf<Bitmap?>(null) }
     var holding by remember(uri) { mutableStateOf(false) }
     val source = remember(original) { original?.let(::BitmapRows) }
     var portrait by remember(source) { mutableStateOf<PortraitRows?>(null) }
-    LaunchedEffect(source, look, blurred, blur) {
+    LaunchedEffect(source, look, blurred, blur, backdrop) {
         val rows = source ?: return@LaunchedEffect
         delay(60) // A moving slider asks many times; only where it rests is worth computing.
         val result = withContext(Dispatchers.Default) {
             try {
-                val behind = if (blurred) portrait?.let { if (it.strength == blur) it else it.blurred(blur) } ?: PortraitRows.of(rows, 0, blur) else null
+                val behind = if (blurred) (portrait ?: PortraitRows.of(rows, 0, blur))?.let { if (it.strength == blur && it.backdrop == backdrop) it else it.before(backdrop, blur) } else null
                 val out = ByteArrayOutputStream(512 * 1024)
                 PhotoEnhancer(threads()).use { it.enhance(behind ?: rows, out, look = look, cancelled = { !coroutineContext[kotlinx.coroutines.Job]!!.isActive }) }
                 ensureActive()
@@ -97,9 +99,9 @@ private class BitmapRows(bitmap: Bitmap) : PixelRows {
     BackHandler(onBack = cancel)
     val compare = stringResource(R.string.editor_compare)
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 64.dp, end = 12.dp).heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp).heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.gallery_edit), Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            TextButton(onClick = { look = PhotoLook.AUTOMATIC; style = PhotoStyle.AUTO; blurred = false; blur = PortraitRows.USUAL; nobody = false }) { Text(stringResource(R.string.editor_reset)) }
+            TextButton(onClick = { look = PhotoLook.AUTOMATIC; style = PhotoStyle.AUTO; blurred = false; backdrop = Backdrop.BLUR; blur = PortraitRows.USUAL; nobody = false }) { Text(stringResource(R.string.editor_reset)) }
         }
         Box(Modifier.weight(1f).fillMaxWidth().semantics { contentDescription = compare; role = Role.Image }
             .pointerInput(uri) { awaitEachGesture { awaitFirstDown(); holding = true; waitForUpOrCancellation(); holding = false } }, contentAlignment = Alignment.Center) {
@@ -111,13 +113,14 @@ private class BitmapRows(bitmap: Bitmap) : PixelRows {
             color = if (nobody) CamColors.Amber else CamColors.Secondary, fontSize = 12.sp)
         LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp)) {
             items(PhotoStyle.entries) { value -> EditorChip(stringResource(value.title), style == value) { style = value; look = value.look } }
-            item { EditorChip(stringResource(R.string.editor_background), blurred) { nobody = false; blurred = !blurred } }
+            // What stands behind the people, one at a time; the same chip takes it away again.
+            items(Backdrop.entries) { value -> val on = blurred && backdrop == value; EditorChip(stringResource(when (value) { Backdrop.BLUR -> R.string.editor_background; Backdrop.GREY -> R.string.editor_grey; Backdrop.STUDIO -> R.string.editor_studio }), on) { nobody = false; blurred = !on; backdrop = value } }
         }
         HorizontalDivider(Modifier.padding(vertical = 2.dp), color = CamColors.Hairline)
         LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp)) {
             items(Adjustment.entries) { value -> EditorChip(stringResource(value.title), adjustment == value) { adjustment = value } }
         }
-        if (blurred) {
+        if (blurred && backdrop == Backdrop.BLUR) {
             val title = stringResource(R.string.editor_blur)
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(title, fontSize = 13.sp, color = CamColors.Secondary)
@@ -133,7 +136,7 @@ private class BitmapRows(bitmap: Bitmap) : PixelRows {
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = cancel) { Text(stringResource(R.string.editor_cancel)) }
-            GalleryAction(stringResource(R.string.editor_save), source != null, Modifier.weight(1f)) { save(look, if (blurred) blur else 0f) }
+            GalleryAction(stringResource(R.string.editor_save), source != null, Modifier.weight(1f)) { save(look, if (blurred) blur else 0f, backdrop) }
         }
     }
 }

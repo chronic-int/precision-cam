@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.sp
 import com.precisioncam.app.R
 
 enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON, ARCHIVE, INFO, SUN, CLOSE, PAUSE, PLAY, TORCH, TIMER, SHARE, ADJUST, GRID, TRASH, SPARK, COMPARE,
-    BACK, CHECK, SELECT, FILTER, ALBUMS, CAMERA, HEART, HEART_FULL, PERSON, MOON, FLOWER, PAGE, WIDE, SLOW }
+    BACK, CHECK, SELECT, FILTER, ALBUMS, CAMERA, HEART, HEART_FULL, PERSON, MOON, FLOWER, PAGE, WIDE, SLOW, SEARCH, MORE, PLUS, FILM, COLLAGE, PEOPLE, RESTORE, MINUS }
 
 /** Small vector strokes, no icon font or bitmap assets. Labels live on the accessible parent. */
 @Composable fun CamIcon(glyph: CameraGlyph, modifier: Modifier = Modifier, color: Color = CamColors.Ink) {
@@ -99,6 +99,14 @@ enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON,
             CameraGlyph.PAGE -> { drawRoundRect(color, point(5f, 3f), Size(14 * unit, 18 * unit), androidx.compose.ui.geometry.CornerRadius(2 * unit), style = Stroke(1.8f * unit)); line(8.5f, 8f, 15.5f, 8f); line(8.5f, 12f, 15.5f, 12f); line(8.5f, 16f, 12.5f, 16f) }
             CameraGlyph.WIDE -> { drawRoundRect(color, point(2f, 7.5f), Size(20 * unit, 9 * unit), androidx.compose.ui.geometry.CornerRadius(2 * unit), style = Stroke(1.8f * unit)); line(4f, 15f, 9f, 11f); line(9f, 11f, 13f, 15f); line(12f, 14f, 16f, 10.5f); line(16f, 10.5f, 20f, 14f) }
             CameraGlyph.SLOW -> { for (i in 0..11) { val a = i * Math.PI / 6; drawCircle(color, 1.1f * unit, point(12 + 9 * kotlin.math.cos(a).toFloat(), 12 + 9 * kotlin.math.sin(a).toFloat())) }; drawCircle(color, 4 * unit, style = Stroke(1.8f * unit)) }
+            CameraGlyph.SEARCH -> { drawCircle(color, 6.5f * unit, point(10.5f, 10.5f), style = Stroke(1.8f * unit)); line(15.5f, 15.5f, 20.5f, 20.5f) }
+            CameraGlyph.MORE -> for (x in listOf(5f, 12f, 19f)) drawCircle(color, 1.7f * unit, point(x, 12f))
+            CameraGlyph.PLUS -> { line(12f, 5f, 12f, 19f); line(5f, 12f, 19f, 12f) }
+            CameraGlyph.MINUS -> { drawCircle(color, 9 * unit, style = Stroke(1.8f * unit)); line(8f, 12f, 16f, 12f) }
+            CameraGlyph.FILM -> { drawRoundRect(color, point(3f, 5f), Size(18 * unit, 14 * unit), androidx.compose.ui.geometry.CornerRadius(2.5f * unit), style = Stroke(1.8f * unit)); line(7.5f, 5.5f, 7.5f, 18.5f); line(16.5f, 5.5f, 16.5f, 18.5f); line(3.5f, 12f, 7f, 12f); line(17f, 12f, 20.5f, 12f) }
+            CameraGlyph.COLLAGE -> { drawRoundRect(color, point(3f, 3f), Size(18 * unit, 18 * unit), androidx.compose.ui.geometry.CornerRadius(3 * unit), style = Stroke(1.8f * unit)); line(12.5f, 3.5f, 12.5f, 20.5f); line(12.5f, 10.5f, 20.5f, 10.5f) }
+            CameraGlyph.PEOPLE -> { drawCircle(color, 3.4f * unit, point(9f, 8.5f), style = Stroke(1.8f * unit)); drawArc(color, 180f, 180f, false, point(2.5f, 14f), Size(13 * unit, 12 * unit), style = Stroke(1.8f * unit)); drawArc(color, 230f, 190f, false, point(13f, 5.5f), Size(6 * unit, 6 * unit), style = Stroke(1.8f * unit)); drawArc(color, 270f, 90f, false, point(12f, 14f), Size(9.5f * unit, 12 * unit), style = Stroke(1.8f * unit)) }
+            CameraGlyph.RESTORE -> { drawArc(color, 200f, 290f, false, point(4.5f, 4.5f), Size(15 * unit, 15 * unit), style = Stroke(1.8f * unit)); line(4f, 4.5f, 4.7f, 9.5f); line(4.7f, 9.5f, 9.5f, 8.7f) }
             CameraGlyph.CLOSE -> { line(6f, 6f, 18f, 18f); line(6f, 18f, 18f, 6f) }
             CameraGlyph.PAUSE -> { line(8f, 5f, 8f, 19f); line(16f, 5f, 16f, 19f) }
             CameraGlyph.PLAY -> {
