@@ -1,0 +1,27 @@
+name: Feature or licensing request
+description: Propose an improvement or ask about permission to reuse project material.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This request is public. For security concerns, follow the [security policy](https://github.com/chronic-int/precision-cam/security). Share only information suitable for public view.
+  - type: dropdown
+    id: request_type
+    attributes:
+      label: Request type
+      options:
+        - Feature or improvement
+        - Licensing permission
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: What do you want to do?
+      description: Describe the problem or intended use. For a licensing request, identify the material and how it would be used or distributed.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional public context
