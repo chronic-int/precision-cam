@@ -7,12 +7,15 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sqrt
 
+/** What stands behind the people: the place itself, out of focus; the place in black and white; or a dark studio with a little light behind them. */
+enum class Backdrop { BLUR, GREY, STUDIO }
+
 /**
  * A portrait: the people stay as they were photographed, and everything else is blurred the way a wide lens would,
  * as discs in linear light. The outline and the blur are computed on a small copy; full-size rows are mixed on demand,
  * and there every pixel of the photo decides again on which side of the outline it lies, so that hair stays hair.
  */
-class PortraitRows private constructor(private val source: PixelRows, private val small: Reduced, private val cut: Cut, val strength: Float, private val parallel: (Int, (Int, Int) -> Unit) -> Unit) : PixelRows {
+class PortraitRows private constructor(private val source: PixelRows, private val small: Reduced, private val cut: Cut, val strength: Float, private val parallel: (Int, (Int, Int) -> Unit) -> Unit, val backdrop: Backdrop = Backdrop.BLUR) : PixelRows {
     /** The outline with what a full-size pixel needs to refine it. [ground] is how far everything lies behind the person, from 0 to 1, or null when no floor is seen. */
     internal class Cut(val person: FloatArray, /** The same outline, melting over a few pixels to both sides. */ val soft: FloatArray, /** The person's colours, continued a little beyond the outline. */ val edge: Array<FloatArray>, val slopes: Array<FloatArray>, val offset: FloatArray, /** 1 where nothing but the picture's own edges drew the outline. */ val plain: FloatArray, val ground: FloatArray?)
     internal constructor(source: PixelRows, small: Reduced, outline: FloatArray, strength: Float, turn: Int = 0, parallel: (Int, (Int, Int) -> Unit) -> Unit) : this(source, small, Outline(small, parallel).follow(outline, turn), strength, parallel)
@@ -21,12 +24,21 @@ class PortraitRows private constructor(private val source: PixelRows, private va
     /** 0 is background and 1 a person, already following the picture's edges. */
     internal val person: FloatArray get() = cut.person
     private val radius = max(2f, max(w, h) * 0.024f * strength)
-    private val blurred: Array<FloatArray> = blur()
+    private val blurred: Array<FloatArray> = when (backdrop) { Backdrop.BLUR -> blur(); Backdrop.GREY -> small.pixels.let { all -> FloatArray(w * h) { grey(all[it]) }.let { arrayOf(it, it, it) } }; Backdrop.STUDIO -> studio() }
     /** Where the lens would still be sharp because the floor lies as near as the feet on it. */
-    private val near: FloatArray? = cut.ground?.let { far -> FloatArray(far.size) { val v = (far[it] * radius / 2.5f).coerceIn(0f, 1f); 1 - v * v * (3 - 2 * v) } }
+    private val near: FloatArray? = cut.ground?.takeIf { backdrop == Backdrop.BLUR }?.let { far -> FloatArray(far.size) { val v = (far[it] * radius / 2.5f).coerceIn(0f, 1f); 1 - v * v * (3 - 2 * v) } }
     override fun measure(top: Int, rows: Int, into: IntArray) = source.measure(top, rows, into)
     /** The same people before a background that is blurred more or less. */
-    fun blurred(strength: Float) = PortraitRows(source, small, cut, strength, parallel)
+    fun blurred(strength: Float) = PortraitRows(source, small, cut, strength, parallel, backdrop)
+    /** The same people before something else. */
+    fun before(backdrop: Backdrop, strength: Float = this.strength) = PortraitRows(source, small, cut, strength, parallel, backdrop)
+    private fun grey(pixel: Int) = 0.299f * (pixel shr 16 and 255) + 0.587f * (pixel shr 8 and 255) + 0.114f * (pixel and 255)
+    /** Nearly black towards the edges, with a soft light on the wall behind the people. */
+    private fun studio(): Array<FloatArray> { var sum = 0.0; var sx = 0.0; var sy = 0.0; for (i in cut.person.indices) { val v = cut.person[i]; sum += v; sx += v * (i % w); sy += v * (i / w) }
+        val cx = (sx / max(1.0, sum)).toFloat(); val cy = (sy / max(1.0, sum)).toFloat() * 0.8f; val reach = max(w, h) * 0.62f
+        // Uneven on purpose, by less than one step, so that the wall shows no rings.
+        val wall = FloatArray(w * h) { val d = sqrt(((it % w) - cx) * ((it % w) - cx) + ((it / w) - cy) * ((it / w) - cy)) / reach; 14f + 44f * exp(-2.2f * d * d) + ((it * 7919) % 17) / 17f - 0.5f }
+        return arrayOf(FloatArray(w * h) { wall[it] * 0.97f }, wall, FloatArray(w * h) { wall[it] * 1.06f }) }
 
     override fun read(top: Int, rows: Int, into: IntArray) {
         source.read(top, rows, into)
@@ -41,15 +53,18 @@ class PortraitRows private constructor(private val source: PixelRows, private va
                 fun at(plane: FloatArray) = (plane[a + c] * (1 - tx) + plane[a + c + step] * tx) * (1 - ty) + (plane[b + c] * (1 - tx) + plane[b + c + step] * tx) * ty
                 val round = at(cut.soft); if (round > 0.998f) continue
                 var keep = at(cut.person); val pixel = into[row + x]
-                if (keep <= 0.004f && round <= 0.004f && near == null) { into[row + x] = (255 shl 24) or ((at(blurred[0]) + 0.5f).toInt() shl 16) or ((at(blurred[1]) + 0.5f).toInt() shl 8) or (at(blurred[2]) + 0.5f).toInt(); continue }
+                if (keep <= 0.004f && round <= 0.004f && near == null) { if (backdrop == Backdrop.GREY) { val g = (grey(pixel) + 0.5f).toInt(); into[row + x] = (255 shl 24) or (g shl 16) or (g shl 8) or g; continue }; into[row + x] = (255 shl 24) or ((at(blurred[0]) + 0.5f).toInt() shl 16) or ((at(blurred[1]) + 0.5f).toInt() shl 8) or (at(blurred[2]) + 0.5f).toInt(); continue }
                 if (keep > 0.004f || round > 0.004f) { val own = at(cut.plain)
                     if (own > 0.01f) keep += (eased((at(s0) * (pixel shr 16 and 255) + at(s1) * (pixel shr 8 and 255) + at(s2) * (pixel and 255)) / 255f + at(cut.offset)) - keep) * own }
                 if (near != null) keep = max(keep, at(near))
+                // Before a dark wall a forgotten speck of the old place would shine.
+                if (backdrop == Backdrop.STUDIO) keep = min(keep, max(0f, round * 1.6f - 0.25f))
                 // The sharp decision keeps strands of hair, the round one lets the person end over a few pixels, as light does around an edge.
                 val even = max(round, near?.let(::at) ?: 0f); val cover = max(keep * (1 - MELTING) + even * MELTING, eased(even * 1.4f - 0.2f))
                 if (cover > 0.996f && keep > 0.996f) continue; val other = 1 - cover
                 // What the photo shows on and just outside the border belongs to the old, sharp background. The person's own colour goes on there instead.
-                val pr = pixel shr 16 and 255; val pg = pixel shr 8 and 255; val pl = pixel and 255; val br = at(blurred[0]); val bg = at(blurred[1]); val bl = at(blurred[2])
+                val pr = pixel shr 16 and 255; val pg = pixel shr 8 and 255; val pl = pixel and 255; val own = if (backdrop == Backdrop.GREY) grey(pixel) else 0f
+                val br = if (backdrop == Backdrop.GREY) own else at(blurred[0]); val bg = if (backdrop == Backdrop.GREY) own else at(blurred[1]); val bl = if (backdrop == Backdrop.GREY) own else at(blurred[2])
                 var er = 0f; var eg = 0f; var el = 0f; var trust = 1f
                 if (round < 0.98f || keep < 0.98f) {
                     er = at(cut.edge[0]); eg = at(cut.edge[1]); el = at(cut.edge[2])
@@ -99,7 +114,6 @@ class PortraitRows private constructor(private val source: PixelRows, private va
         private const val FLOOR_STEPS = 24
         /** Share of the round outline in what covers a pixel; the rest is the sharp one. */ private const val MELTING = 0.6f
         internal fun eased(value: Float): Float { val v = value.coerceIn(0f, 1f); return v * v * (3 - 2 * v) }
-        /** Null when no person was found: a portrait without a subject would only be a blurred photo. [turn] is the clockwise turn, in degrees, that sets the picture upright. */
         fun of(source: PixelRows, turn: Int, strength: Float = USUAL, network: SmallNetwork = SmallNetwork.person(), parallel: (Int, (Int, Int) -> Unit) -> Unit = { count, block -> block(0, count) }): PortraitRows? {
             val small = source.reduced(SIDE); val w = small.width; val h = small.height; val upright = turn.mod(360)
             // Blur would cut through a subject that the network has not understood.
