@@ -8,13 +8,9 @@
     <string name="session_error">Camera unavailable</string>
     <string name="session_not_ready">Camera not ready</string>
     <string name="session_permission">Camera permission required</string>
-    <string name="video_quality_balanced">Balanced advertised candidate</string>
-    <string name="video_quality_resource">Limited by current resource or thermal policy</string>
-    <string name="video_quality_requested">Requested profile admitted as a candidate</string>
-    <string name="video_quality_fallback">Requested profile unavailable; using an admitted alternative</string>
-    <string name="video_quality_none">No safe advertised candidate</string>
-    <string name="video_quality_pending">Awaiting capabilities</string>
-    <string name="video_quality_disclaimer">Advertised profiles need a successful session.</string>
+    <string name="video_quality_resource">Lower for now, so that the phone neither heats up nor stutters.</string>
+    <string name="video_quality_fallback">The chosen size does not work here; the nearest one is used.</string>
+    <string name="video_quality_none">This camera offers no video size that works.</string>
     <string name="zoom_ratio_state">%1$s times</string>
     <string name="live_telemetry">Current camera session</string>
     <string name="capture_history">Historical capture measurements</string>
@@ -32,10 +28,8 @@
     <string name="video_rate_value">%1$d fps</string>
     <string name="video_steady_label">Stabilization</string>
     <string name="video_steady_on">Stabilized</string>
-    <string name="video_steady_active">The phone steadies the video while it records, and Precision Cam evens out light and colour afterwards. The picture is slightly tighter.</string>
-    <string name="video_steady_off">Stabilization is off.</string>
-    <string name="video_bit_rate">Up to %1$s Mbit/s</string>
-    <string name="video_sound_note">Sound is recorded only with the microphone on, and the choice is remembered. A warm phone records shorter videos.</string>
+    <string name="video_steady_active">Done by the phone while it records. The picture is slightly tighter.</string>
+    <string name="video_steady_off">The video stays as the camera sees it.</string>
     <string name="focus_held_label">FOCUS AND LIGHT LOCKED</string>
     <string name="focus_held_status">Focus and light locked · touch another point to release</string>
 </resources>

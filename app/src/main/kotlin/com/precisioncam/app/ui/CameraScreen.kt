@@ -42,6 +42,8 @@ import com.precisioncam.app.media.RetainedPhoto
 import com.precisioncam.app.media.RetainedVideo
 import com.precisioncam.core.camera.*
 import com.precisioncam.core.device.Feature
+import com.precisioncam.core.video.FrameRate
+import com.precisioncam.core.video.SteadyChoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -121,7 +123,7 @@ import kotlin.math.roundToInt
             }) {
             model.sensor?.let { SensorOverlay(it, ready) }
             ShutterBlink(model.captureInFlight)
-            StageStatus(model, ready, Modifier.align(Alignment.TopCenter))
+            StageStatus(model, ready, filmNews(model), Modifier.align(Alignment.TopCenter))
             if (ready && !model.focusHeld && !model.camera.photo.busy) SceneBadges(model, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 68.dp))
             if (ready && zoom != null && zoom.maxRatio > zoom.minRatio && !(landscape && zoomOpen))
                 ZoomPills(zoom, model.zoomControl?.takeIf { it.pending }?.requestedRatio?.toFloat() ?: model.zoom, { if (model.zoomControl?.pending == true) controller.zoomShown else model.zoom }, controlInput, { haptic(); controller.glideZoom(it) }, { zoomOpen = !zoomOpen; evOpen = false }, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
@@ -174,7 +176,8 @@ import kotlin.math.roundToInt
         }
         Column(Modifier.fillMaxSize()) {
             val capsule: @Composable () -> Unit = {
-                TopInstrumentCapsule(model, interactive, flash && !model.torchOn, { haptic(); controller.cycleFlash() }, { haptic(); controller.setSelfTimer(SelfTimer.entries[(model.selfTimer.ordinal + 1) % SelfTimer.entries.size]) }, { haptic(); controller.cycleResolution() }, { trayOpen = true; zoomOpen = false; evOpen = false })
+                TopInstrumentCapsule(model, interactive, flash && !model.torchOn, { haptic(); controller.cycleFlash() }, { haptic(); controller.setSelfTimer(SelfTimer.entries[(model.selfTimer.ordinal + 1) % SelfTimer.entries.size]) }, { haptic(); controller.cycleResolution() },
+                    FilmChoices({ haptic(); if (model.recording.audioRequested) controller.setVideoAudio(false) else requestAudioPermission() }, { haptic(); controller.selectVideoQuality(it) }, { haptic(); controller.selectFrameRate(it) }, { haptic(); controller.setVideoSteady(it) }), { trayOpen = true; zoomOpen = false; evOpen = false })
             }
             val modes: @Composable () -> Unit = { ModeCarousel(model, controller::selectMode) { modesOpen = true } }
             // A 128dp grip cannot expose three primary modes. Give navigation its
@@ -244,11 +247,26 @@ import kotlin.math.roundToInt
 }
 @Composable private fun SceneBadge(text: String) = Text(text, Modifier.background(CamColors.Glass, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 5.dp), color = CamColors.Gold, fontSize = 12.sp)
 
-@Composable private fun StageStatus(model: CameraUiState, ready: Boolean, modifier: Modifier) {
+/** Says for a moment what a change of the video settings means, and what of it the app does after the recording. */
+@Composable private fun filmNews(model: CameraUiState): String? {
+    val video = model.recording; val filming = model.camera.mode == CameraMode.VIDEO && !ownSpeed(model.shownMode) && !model.camera.video.busy
+    var before by remember { mutableStateOf<Pair<FrameRate, SteadyChoice>?>(null) }; var news by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(filming, video.rate, video.steady) {
+        val old = before; before = if (filming) video.rate to video.steady else null
+        news = when { old == null || !filming -> null; old.first != video.rate -> if (video.rate != FrameRate.SMOOTH) R.string.video_news_30 else if (video.smoothMade) R.string.video_news_60_made else R.string.video_news_60
+            old.second != video.steady -> when (video.steady) { SteadyChoice.OFF -> R.string.video_news_steady_off; SteadyChoice.NORMAL -> if (video.steadyOffered) R.string.video_news_steady_phone else R.string.video_news_steady; SteadyChoice.STRONG -> R.string.video_news_steady_strong }
+            else -> null }
+        if (news != null) { delay(4_000); news = null }
+    }
+    return news?.let { stringResource(it) }
+}
+
+@Composable private fun StageStatus(model: CameraUiState, ready: Boolean, news: String?, modifier: Modifier) {
     val failed = model.camera.photo.outcome is CaptureOutcome.Failed && model.notice == CameraNotice.CAMERA_FAILED
     val working = model.camera.photo.busy || (model.ioBusy && model.sensor == null)
     val lasting = model.notice in setOf(CameraNotice.RETAINED, CameraNotice.STORAGE_FULL, CameraNotice.SAVE_FAILED)
     val message = when {
+        news != null -> news
         !ready || model.sensor != null -> null
         model.finishing.active != null && !working && !model.camera.video.busy && model.processing == null && model.improvement.active == null -> finishingText(model.finishing.kind)
         model.camera.mode != CameraMode.PHOTO -> if (model.notice in setOf(CameraNotice.VIDEO_FINISHED, CameraNotice.VIDEO_UNFINISHED) && !model.camera.video.busy) cameraNotice(model) else null

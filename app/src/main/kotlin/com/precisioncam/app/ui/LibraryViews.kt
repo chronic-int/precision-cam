@@ -135,7 +135,7 @@ internal fun length(millis: Long): String { val seconds = (millis + 500) / 1_000
 }
 
 /** The owner's own albums, and those that fill themselves: what was done to a photo or video, who and what is on it, the days it was taken on, and the mode. */
-@Composable internal fun CollectionList(items: List<LibraryItem>, front: List<LibraryItem>, own: List<OwnAlbum>, people: List<Portrayed>, reads: Boolean, reading: ReadingState, thrownAway: Int?, model: CameraUiState, state: LazyListState, top: Dp, bottom: Dp, new: () -> Unit, open: (GalleryPlace) -> Unit) {
+@Composable internal fun CollectionList(items: List<LibraryItem>, front: List<LibraryItem>, own: List<OwnAlbum>, ideas: List<Idea>, spare: Int, accept: (Idea) -> Unit, refuse: (Idea) -> Unit, people: List<Portrayed>, reads: Boolean, reading: ReadingState, thrownAway: Int?, model: CameraUiState, state: LazyListState, top: Dp, bottom: Dp, new: () -> Unit, open: (GalleryPlace) -> Unit) {
     val albums = remember(items) { Album.entries.associateWith { album -> items.filter(album::holds) } }; val days = remember(front) { Library.days(front).take(12) }; val known = remember(items) { items.associateBy { it.id } }
     val others = Album.entries.filter { !it.main && albums.getValue(it).isNotEmpty() }; val scenes = remember(front) { Scene.entries.associateWith { scene -> front.filter { scene in it.scenes } }.filterValues { it.isNotEmpty() } }
     BoxWithConstraints(Modifier.fillMaxSize()) { val beside = if (maxWidth >= 600.dp) 4 else 2
@@ -143,6 +143,8 @@ internal fun length(millis: Long): String { val seconds = (millis + 500) / 1_000
             if (working(model)) item(key = "work") { WorkCard(model, false, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)) }
             items(Album.entries.filter { it.main }.chunked(beside), key = { it.first().name }) { row ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) { for (album in row) AlbumCard(stringResource(albumName(album)), albumGlyph(album), albums.getValue(album), album == Album.IMPROVED_PHOTOS || album == Album.IMPROVED_VIDEOS, Modifier.weight(1f)) { open(GalleryPlace.OfAlbum(album)) } } }
+            if (ideas.isNotEmpty()) item(key = "ideas") { Column(Modifier.animateItem()) { Heading(R.string.ideas_title)
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(ideas, key = { it.key }) { idea -> IdeaCard(idea, people, Modifier.animateItem(), { open(GalleryPlace.OfIdea(idea.key)) }, { accept(idea) }) { refuse(idea) } } } } }
             item(key = "own") { Heading(R.string.albums_own, stringResource(R.string.album_new), new)
                 if (own.isEmpty()) Text(stringResource(R.string.albums_own_none), Modifier.padding(horizontal = 16.dp), color = CamColors.Secondary, fontSize = 14.sp, lineHeight = 20.sp)
                 else LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(own, key = { it.id }) { album -> val list = remember(album, known) { album.items.mapNotNull(known::get) }; AlbumCard(album.name, CameraGlyph.ALBUMS, list, false, Modifier.width(150.dp).animateItem()) { open(GalleryPlace.OfOwn(album.id)) } } } }
@@ -151,11 +153,33 @@ internal fun length(millis: Long): String { val seconds = (millis + 500) / 1_000
             if (days.isNotEmpty()) item(key = "days") { Heading(R.string.library_recent_days)
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { items(days, key = { it.items.first().id }) { day -> val name = dayName(day.millis)
                     Cover(day.cover, Modifier.size(150.dp, 190.dp), 18.dp, "$name, ${pluralStringResource(R.plurals.library_count, day.items.size, day.items.size)}", { open(GalleryPlace.OfDay(day.millis)) }) { Text(name, Modifier.padding(12.dp), fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold) } } } }
-            if (others.isNotEmpty() || thrownAway != null) item(key = "kinds") { Heading(R.string.library_kinds)
+            if (others.isNotEmpty() || thrownAway != null || spare > 0) item(key = "kinds") { Heading(R.string.library_kinds)
                 Column(Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(18.dp)).background(CamColors.Elevated)) {
                     others.forEachIndexed { at, album -> if (at > 0) RowLine(); AlbumRow(stringResource(albumName(album)), albumGlyph(album), "${albums.getValue(album).size}") { open(GalleryPlace.OfAlbum(album)) } }
-                    if (thrownAway != null) { if (others.isNotEmpty()) RowLine(); AlbumRow(stringResource(R.string.trash_title), CameraGlyph.TRASH, "$thrownAway") { open(GalleryPlace.Trash) } } } }
+                    if (spare > 0) { if (others.isNotEmpty()) RowLine(); AlbumRow(stringResource(R.string.alike_title), CameraGlyph.COMPARE, "$spare") { open(GalleryPlace.Alike) } }
+                    if (thrownAway != null) { if (others.isNotEmpty() || spare > 0) RowLine(); AlbumRow(stringResource(R.string.trash_title), CameraGlyph.TRASH, "$thrownAway") { open(GalleryPlace.Trash) } } } }
         } }
+}
+/** What the app would call a proposed album: who, what or when, whatever says most. */
+internal fun ideaName(context: android.content.Context, idea: Idea, people: List<Portrayed>): String {
+    val names = idea.people.mapNotNull { id -> people.firstOrNull { it.person.id == id }?.person?.name }; val flags = DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NO_YEAR
+    fun date(from: Long, to: Long) = DateUtils.formatDateRange(context, from, to + 1, flags)
+    return when (idea.kind) { IdeaKind.TOGETHER -> if (names.size == 2) context.getString(R.string.idea_together, names[0], names[1]) else context.getString(R.string.people_title)
+        IdeaKind.MONTH -> context.getString(R.string.idea_month, DateUtils.formatDateTime(context, idea.to, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NO_MONTH_DAY or DateUtils.FORMAT_NO_YEAR))
+        IdeaKind.YEARS_AGO -> if (idea.years == 1) context.getString(R.string.idea_year) else context.resources.getQuantityString(R.plurals.idea_years, idea.years, idea.years)
+        IdeaKind.EVENT -> { val time = if (idea.evening) context.getString(R.string.idea_evening, date(idea.from, idea.from)) else date(idea.from, idea.to); val about = names.firstOrNull()?.let { context.getString(R.string.idea_with, it) } ?: idea.scene?.let { context.getString(sceneName(it)) }; if (about == null) time.replaceFirstChar { it.uppercaseChar() } else "$about, ${time.replaceFirstChar { it.lowercaseChar() }}" } }
+}
+/** Three of its pictures, its name, and the two answers. */
+@Composable private fun IdeaCard(idea: Idea, people: List<Portrayed>, modifier: Modifier, open: () -> Unit, accept: () -> Unit, refuse: () -> Unit) {
+    val context = LocalContext.current; val name = remember(idea, people) { ideaName(context, idea, people) }; val count = pluralStringResource(R.plurals.library_count, idea.items.size, idea.items.size)
+    val shown = remember(idea) { val cover = Library.cover(idea.items); (listOf(cover) + idea.items.filter { it.id != cover.id }.let { rest -> if (rest.size < 3) rest else listOf(rest[rest.size / 3], rest[rest.size * 2 / 3]) }).take(3) }
+    Column(modifier.width(290.dp).clip(RoundedCornerShape(20.dp)).background(CamColors.Elevated)) {
+        Row(Modifier.fillMaxWidth().height(168.dp).clickable(role = Role.Button, onClick = open).clearAndSetSemantics { contentDescription = "$name, $count"; role = Role.Button; onClick { open(); true } }, Arrangement.spacedBy(2.dp)) {
+            TileImage(shown[0].id, shown[0].video, Tiles.LARGE, Modifier.weight(if (shown.size > 1) 1.9f else 1f).fillMaxHeight())
+            if (shown.size > 1) Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(2.dp)) { for (item in shown.drop(1)) TileImage(item.id, item.video, Tiles.SMALL, Modifier.fillMaxWidth().weight(1f)) } }
+        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 11.dp)) { Text(name, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(count, color = CamColors.Secondary, fontSize = 13.sp) }
+        Row(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) { TextButton(accept) { Text(stringResource(R.string.idea_make), fontSize = 14.sp) }; Spacer(Modifier.weight(1f)); TextButton(refuse) { Text(stringResource(R.string.idea_no), color = CamColors.Secondary, fontSize = 14.sp, fontWeight = FontWeight.Normal) } }
+    }
 }
 @Composable private fun RowLine() = Box(Modifier.fillMaxWidth().padding(start = 52.dp).height(1.dp).background(CamColors.Hairline))
 @Composable private fun AlbumRow(name: String, glyph: CameraGlyph, count: String, open: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button, onClick = open).padding(horizontal = 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_on">On</string>
+    <string name="settings_off">Off</string>
+    <string name="settings_on_she">On</string>
+    <string name="settings_off_she">Off</string>
+    <string name="settings_grid">Grid</string>
+    <string name="settings_level">Level</string>
+    <string name="settings_exposure">Exposure</string>
+    <string name="video_news_30">30 frames per second</string>
+    <string name="video_news_60">60 frames per second</string>
+    <string name="video_news_60_made">60 fps, half calculated after the recording</string>
+    <string name="video_news_steady_off">Stabilization off</string>
+    <string name="video_news_steady_phone">Stabilization on</string>
+    <string name="video_news_steady">Stabilization on · done after the recording</string>
+    <string name="video_news_steady_strong">Strong stabilization · done after the recording</string>
+    <string name="video_recovery_note">These recordings are kept inside the app and are lost if it is uninstalled. An interrupted video may not play.</string>
+    <string name="video_recovery_interrupted">Interrupted recording</string>
+    <string name="video_recovery_broken">Does not play</string>
+    <string name="video_recovery_retry">Put in the gallery</string>
+    <string name="video_recovery_export">Save elsewhere</string>
+</resources>

@@ -24,9 +24,11 @@ import com.precisioncam.app.media.MediaNotes
 import com.precisioncam.app.media.PhotoThumbnail
 import com.precisioncam.app.ui.GalleryActions
 import com.precisioncam.app.ui.MediaGallery
+import com.precisioncam.app.ui.ideaName
 import com.precisioncam.app.ui.ObsidianTheme
 import com.precisioncam.core.library.Album
 import com.precisioncam.core.library.Library
+import com.precisioncam.core.library.Ideas
 import com.precisioncam.core.library.LibraryItem
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -153,5 +155,29 @@ class GalleryUiTest {
             }
             reader.turn(false); assertTrue(library.load().all { it.scenes.isEmpty() && it.people.isEmpty() }); assertTrue(reader.shown().isEmpty())
         } finally { reader.turn(true); collage?.let { made += it }; for (uri in made) runCatching { context.contentResolver.delete(uri, null, null) }; notes.albums().filter { it.id !in before }.forEach { notes.removeAlbum(it.id) }; notes.forget(made) }
+    }
+
+    /** Eight photos of one day are proposed as an album, which one tap creates, and seven of them only repeat the first. */
+    @Test fun aDayWithManyPhotosIsProposedAsAnAlbumAndRepeatedPhotosAreFound() {
+        assumeTrue(Build.VERSION.SDK_INT >= 29); val library = MediaLibrary(context); val notes = MediaNotes.of(context); val reader = LibraryReader.of(context); val before = notes.albums().map { it.id }.toSet(); val answered = notes.answered()
+        try {
+            val day = List(8) { photo(null, 40, Color.rgb(40, 120, 200)).toString() }.toSet()
+            ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+                scenario.onActivity { activity -> activity.setContent { ObsidianTheme { MediaGallery(CameraUiState(), false, GalleryActions({}, { _, _, _, _ -> }, { 1 }, {}, {}, {}, { _, _ -> })) { } } } }
+                until("photos looked through", 60_000) { reader.state.version > 0 && reader.state.left == 0 && reader.looks().keys.containsAll(day) }
+                val front = Library.front(library.load()); assertEquals(7, Ideas.spare(Ideas.alike(front) { reader.looks()[it.id] }, emptyList()).count { it.id in day })
+                val idea = Ideas.of(front, emptySet(), notes.albums(), answered, System.currentTimeMillis()).first { it.items.map { item -> item.id }.toSet() == day }; val name = ideaName(context, idea, emptyList())
+                press(R.string.library_collections); lower("the proposed album") { it.startsWith("$name, ") }; EmulatedUiEvidence.capture("gallery-ideas")
+                find("the proposed album") { it.startsWith("$name, ") }.performAction(AccessibilityNodeInfo.ACTION_CLICK); shown(name); shown(many(R.plurals.library_count, 8)); UiSettle.briefly(); press(R.string.idea_make)
+                until("the album") { notes.albums().any { it.name == name && it.items.toSet() == day } }; assertTrue(idea.key in notes.answered())
+            }
+        } finally { for (uri in made) runCatching { context.contentResolver.delete(uri, null, null) }; notes.albums().filter { it.id !in before }.forEach { notes.removeAlbum(it.id) }; (notes.answered() - answered).forEach { notes.answer(it, false) }; notes.forget(made) }
+    }
+    /** Scrolls down until it is there. */
+    private fun lower(what: String, match: (String) -> Boolean) {
+        val end = SystemClock.elapsedRealtime() + 20_000
+        while (SystemClock.elapsedRealtime() < end) { val nodes = instrument.uiAutomation.liveNodes().filter { it.isVisibleToUser }; if (nodes.any { node -> node.contentDescription?.let { match(it.toString()) } == true }) return
+            nodes.filter { it.isScrollable }.forEach { it.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.id) }; UiSettle.briefly() }
+        throw AssertionError("Not in the list: $what")
     }
 }

@@ -94,15 +94,16 @@ import java.util.Locale
 
 @Composable internal fun RetainedVideoPanel(model: CameraUiState, controller: CameraCoordinator,
     review: (android.net.Uri) -> Unit, export: (RetainedVideo) -> Unit, dismiss: () -> Unit) {
-    AlertDialog(onDismissRequest = dismiss, title = { Text("Private video recovery") }, text = {
+    val interrupted = stringResource(R.string.video_recovery_interrupted); val broken = stringResource(R.string.video_recovery_broken)
+    AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(R.string.video_recovery)) }, text = {
         Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Private files can be lost on uninstall. Interrupted MP4 files may be unplayable; originals are preserved. No recording is published just because recording stopped.")
+            Text(stringResource(R.string.video_recovery_note))
             model.recording.retained.forEach { item ->
-                Text("${item.displayName}\n${item.error ?: "Interrupted recording"}${if (!item.decodable) " · Not playable" else ""}", fontSize = 12.sp)
-                TextButton(onClick = { review(controller.privateVideoUri(item.token)) }, enabled = item.decodable) { Text("Review retained video") }
-                TextButton(onClick = { controller.retryVideo(item.token) }, enabled = item.decodable && item.error != RecordingError.AUDIO_CAPTURE_FAILED && !model.recording.storageBusy && android.os.Build.VERSION.SDK_INT >= 29) { Text("Retry video publication") }
-                TextButton(onClick = { export(item); dismiss() }, enabled = item.decodable && !model.recording.storageBusy) { Text("Export video") }
+                Text("${item.displayName}\n${item.error ?: interrupted}${if (!item.decodable) " · $broken" else ""}", fontSize = 12.sp)
+                TextButton(onClick = { review(controller.privateVideoUri(item.token)) }, enabled = item.decodable) { Text(stringResource(R.string.video_review)) }
+                TextButton(onClick = { controller.retryVideo(item.token) }, enabled = item.decodable && item.error != RecordingError.AUDIO_CAPTURE_FAILED && !model.recording.storageBusy && android.os.Build.VERSION.SDK_INT >= 29) { Text(stringResource(R.string.video_recovery_retry)) }
+                TextButton(onClick = { export(item); dismiss() }, enabled = item.decodable && !model.recording.storageBusy) { Text(stringResource(R.string.video_recovery_export)) }
             }
         }
-    }, confirmButton = { TextButton(onClick = dismiss) { Text("Close") } })
+    }, confirmButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.close_panel)) } })
 }

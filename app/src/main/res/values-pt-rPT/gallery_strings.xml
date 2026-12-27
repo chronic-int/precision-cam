@@ -17,7 +17,7 @@
     <string name="video_position">Posição no vídeo</string>
     <string name="video_play">Reproduzir</string>
     <string name="video_cannot_play">Este telefone não consegue reproduzir o vídeo aqui.</string>
-    <string name="video_rate_made">Este telefone não dá 60 fps às aplicações neste vídeo. A Precision Cam grava a 30 e, depois da gravação, calcula um fotograma entre cada dois.</string>
+    <string name="video_rate_made">Este telefone dá 30 às aplicações. A Precision Cam calcula os restantes depois da gravação.</string>
     <string name="aperture_label">Desfoque do fundo</string>
     <string name="badge_motion">Movimento</string>
     <string name="badge_motion_time">Movimento · 1/%1$d s</string>

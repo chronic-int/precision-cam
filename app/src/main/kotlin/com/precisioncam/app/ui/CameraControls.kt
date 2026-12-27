@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.sp
 import com.precisioncam.app.R
 
 enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON, ARCHIVE, INFO, SUN, CLOSE, PAUSE, PLAY, TORCH, TIMER, SHARE, ADJUST, GRID, TRASH, SPARK, COMPARE,
-    BACK, CHECK, SELECT, FILTER, ALBUMS, CAMERA, HEART, HEART_FULL, PERSON, MOON, FLOWER, PAGE, WIDE, SLOW, SEARCH, MORE, PLUS, FILM, COLLAGE, PEOPLE, RESTORE, MINUS }
+    BACK, CHECK, SELECT, FILTER, ALBUMS, CAMERA, HEART, HEART_FULL, PERSON, MOON, FLOWER, PAGE, WIDE, SLOW, SEARCH, MORE, PLUS, FILM, COLLAGE, PEOPLE, RESTORE, MINUS, MIC, MIC_OFF, STEADY, STEADY_OFF, MIRROR, FLAG, NEXT }
 
 /** Small vector strokes, no icon font or bitmap assets. Labels live on the accessible parent. */
 @Composable fun CamIcon(glyph: CameraGlyph, modifier: Modifier = Modifier, color: Color = CamColors.Ink) {
@@ -65,6 +65,15 @@ enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON,
                 if (glyph == CameraGlyph.FLASH_OFF) line(3f, 3f, 21f, 21f)
                 if (glyph == CameraGlyph.FLASH_AUTO) { line(16f, 23f, 19f, 15f); line(19f, 15f, 22f, 23f); line(17f, 20f, 21f, 20f) }
             }
+            CameraGlyph.MIC, CameraGlyph.MIC_OFF -> { drawRoundRect(color, point(9f, 2.5f), Size(6 * unit, 11.5f * unit), androidx.compose.ui.geometry.CornerRadius(3 * unit), style = Stroke(1.8f * unit))
+                drawArc(color, 0f, 180f, false, point(5.5f, 5f), Size(13 * unit, 12.5f * unit), style = Stroke(1.8f * unit, cap = androidx.compose.ui.graphics.StrokeCap.Round)); line(12f, 17.5f, 12f, 21.5f)
+                if (glyph == CameraGlyph.MIC_OFF) line(3.5f, 3f, 20.5f, 21f) }
+            // Somebody on the run, whose video stays calm.
+            CameraGlyph.STEADY, CameraGlyph.STEADY_OFF -> { drawCircle(color, 2.1f * unit, point(15.5f, 4f)); for ((x, y, x2, y2) in RUNNER) line(x, y, x2, y2)
+                if (glyph == CameraGlyph.STEADY_OFF) line(3f, 3f, 21f, 21f) }
+            CameraGlyph.MIRROR -> { line(12f, 3f, 12f, 21f); for (side in listOf(-1, 1)) drawPath(Path().apply { moveTo((12 + side * 3.5f) * unit, 7 * unit); lineTo((12 + side * 9.5f) * unit, 18 * unit); lineTo((12 + side * 3.5f) * unit, 18 * unit); close() }, color, style = if (side < 0) Stroke(1.8f * unit) else androidx.compose.ui.graphics.drawscope.Fill) }
+            CameraGlyph.FLAG -> { drawRoundRect(color, point(3f, 4f), Size(18 * unit, 13 * unit), androidx.compose.ui.geometry.CornerRadius(3 * unit), style = Stroke(1.8f * unit)); line(8f, 17f, 8f, 21f); line(8f, 21f, 12f, 17f); line(7.5f, 10.5f, 16.5f, 10.5f) }
+            CameraGlyph.NEXT -> { line(9f, 5f, 16f, 12f); line(16f, 12f, 9f, 19f) }
             CameraGlyph.CHEVRON -> { line(6f, 9f, 12f, 15f); line(12f, 15f, 18f, 9f) }
             CameraGlyph.ARCHIVE -> { line(3f, 5f, 21f, 5f); line(4f, 5f, 4f, 20f); line(4f, 20f, 20f, 20f); line(20f, 20f, 20f, 5f); line(9f, 10f, 15f, 10f) }
             CameraGlyph.INFO -> { drawCircle(color, 9 * unit, style = Stroke(1.8f * unit)); line(12f, 10f, 12f, 17f); drawCircle(color, unit, point(12f, 7f)) }
@@ -178,3 +187,4 @@ enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON,
         if (busy) CircularProgressIndicator(Modifier.size(42.dp), color = CamColors.Base, strokeWidth = 2.dp)
     }
 }
+private val RUNNER = listOf(listOf(13.5f, 8.5f, 10.5f, 14f), listOf(13.5f, 8.5f, 8.5f, 8f), listOf(8.5f, 8f, 6f, 11f), listOf(13.5f, 8.5f, 16f, 11.5f), listOf(16f, 11.5f, 19.5f, 11f), listOf(10.5f, 14f, 14.5f, 16.5f), listOf(14.5f, 16.5f, 13.5f, 21.5f), listOf(10.5f, 14f, 8.5f, 18f), listOf(8.5f, 18f, 4f, 18f))

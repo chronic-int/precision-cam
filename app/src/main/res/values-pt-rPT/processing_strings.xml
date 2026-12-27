@@ -3,7 +3,7 @@
     <string name="resolution_state">Resolução em megapíxeis: %1$d</string>
     <string name="resolution_change">Mudar a resolução</string>
     <string name="resolution_label">Resolução</string>
-    <string name="resolution_note">Todos os tamanhos que este telefone oferece às aplicações e outros maiores, que esta aplicação constrói com várias fotografias. As fotografias com zoom usam o tamanho normal.</string>
+    <string name="resolution_note">Os tamanhos maiores são construídos com várias fotografias. As fotografias com zoom usam o tamanho normal.</string>
     <string name="resolution_only">Este é o maior tamanho que este telefone oferece às aplicações.</string>
     <string name="resolution_withheld">O sensor tem %1$d MP, mas este telefone entrega fotografias mais pequenas às aplicações.</string>
     <string name="profile_label">Processamento</string>
@@ -12,7 +12,7 @@
     <string name="profile_maximum">Máximo</string>
     <string name="profile_natural_note">A fotografia do próprio telefone, sem alterações.</string>
     <string name="profile_adaptive_note">Tira a fotografia de imediato e depois limpa o ruído e trabalha a luz e o detalhe em segundo plano.</string>
-    <string name="profile_maximum_note">Tira várias fotografias em tamanho total e junta-as numa só, também com zoom. Mantenha-se imóvel por um momento; o resto acontece em segundo plano. Com flash forçado ou pouca memória, usa o Adaptativo.</string>
+    <string name="profile_maximum_note">Junta várias fotografias em tamanho total numa só, também com zoom. Mantenha-se imóvel por um momento.</string>
     <string name="keep_originals">Guardar também a fotografia sem processamento</string>
     <string name="improving_status">A melhorar a fotografia…</string>
     <string name="improved_status">Fotografia melhorada guardada</string>
