@@ -3,6 +3,24 @@
   "certificate_sha256": "a1a2ac668e37a1428a637a948bd90b9cf9e52886b493b806163706effe5178ec",
   "versions": [
     {
+      "id": "0.5.0",
+      "name": "0.5.0",
+      "date": "2026-12-27",
+      "file": "precision-cam-0.5.0.apk",
+      "summary": "Vídeo que se guia pelo cenário, e uma galeria com pessoas, álbuns próprios, procura, colagens e filmes.",
+      "changes": [
+        "A estabilização de vídeo guia-se pelo cenário e já não segue a pessoa, também com a câmara frontal. Os movimentos bruscos deixam de deformar a imagem.",
+        "O vídeo tratado já não mostra contornos repetidos de quem se mexe.",
+        "A luz da pessoa e a do fundo são acertadas em separado, e a cor da pele mantém-se. Durante a gravação, a luz muda aos poucos.",
+        "A galeria tem três painéis que deslizam, com uma barra que fica parada: Fototeca, Colecções e Procurar.",
+        "Pode criar os seus álbuns e pôr a mesma fotografia em vários.",
+        "As fotografias da mesma pessoa juntam-se num grupo, a que pode dar um nome. Comida, animais, natureza, veículos e cidade também são reconhecidos. Tudo é feito no telemóvel e pode ser desligado.",
+        "A partir do Android 11, o que apaga fica até 30 dias em «Eliminadas recentemente» e pode ser recuperado.",
+        "Várias fotografias podem dar uma colagem ou um filme. Um retrato pode ficar com o fundo a preto e branco ou de estúdio.",
+        "O APK passou de 3,9 para 8,4 megabytes, por causa do reconhecimento de pessoas e de cenários."
+      ]
+    },
+    {
       "id": "0.4.1",
       "name": "0.4.1",
       "date": "2026-12-27",
