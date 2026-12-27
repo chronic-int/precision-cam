@@ -15,7 +15,10 @@ data class PhotoLook(
         require(listOf(denoise, detail, light, whiteBalance).all { it in 0f..3f })
         require(listOf(clarity, vibrance, exposure, contrast, highlights, shadows, warmth, tint, saturation, vignette).all { it in -1f..1f })
     }
+    /** All values in the order of the constructor, for keeping a look on disk. */
+    fun values() = floatArrayOf(denoise, detail, light, whiteBalance, clarity, vibrance, exposure, contrast, highlights, shadows, warmth, tint, saturation, vignette)
     companion object {
+        fun of(v: FloatArray): PhotoLook { require(v.size == 14); return PhotoLook(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12], v[13]) }
         /** Ordinary single photo: the phone already finished it once, so every step is moderate. */
         val AUTOMATIC = PhotoLook()
         /** Merged burst: little noise is left, so real detail can be brought out further. */

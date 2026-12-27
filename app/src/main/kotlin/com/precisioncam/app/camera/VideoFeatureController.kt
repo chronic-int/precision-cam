@@ -11,6 +11,7 @@ import androidx.camera.core.Preview
 import androidx.camera.video.*
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import com.precisioncam.app.media.Processing
 import com.precisioncam.app.media.*
 import com.precisioncam.core.camera.CameraEvent
 import com.precisioncam.core.camera.CameraMode
@@ -170,7 +171,7 @@ class VideoFeatureController(context: Context, private val main: Executor,
     }
     fun blocked(reasons: Set<VideoAdmissionBlock>) { update(ui.copy(blockers = reasons, storageBusy = false)) }
     fun reserve(id: String) {
-        check(activeId == null); activeId = id; stopping = false; finishing = false
+        check(activeId == null); Processing.hold(app); activeId = id; stopping = false; finishing = false
         timings = RecordingTimings(SystemClock.elapsedRealtimeNanos())
         update(ui.copy(storageBusy = true, elapsedNanos = 0, recordedBytes = 0, error = null, blockers = emptySet(), measurement = null, storageProfile = null, mediaNotice = VideoMediaNotice.NONE, timings = timings))
     }
@@ -273,7 +274,7 @@ class VideoFeatureController(context: Context, private val main: Executor,
                 update(ui.copy(storageBusy = false, error = (result.result as? RecordingResult.Failed)?.error, retained = items,
                     lastPublished = (result.result as? RecordingResult.Published)?.media?.uri?.value?.let(Uri::parse) ?: ui.lastPublished,
                     measurement = result.measurement, storageProfile = result.storageProfile, mediaNotice = if (result.result is RecordingResult.Published) VideoMediaNotice.PUBLISHED else VideoMediaNotice.NONE, timings = timings))
-                event(CameraEvent.VideoFinalized(id, result.result))
+                event(CameraEvent.VideoFinalized(id, result.result)); Processing.release(app)
             }
         }
     }

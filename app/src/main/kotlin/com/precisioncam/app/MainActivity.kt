@@ -16,11 +16,15 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.SystemBarStyle
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.precisioncam.app.camera.CameraCoordinator
+import com.precisioncam.app.media.Processing
 import com.precisioncam.app.ui.CamColors
 import com.precisioncam.app.ui.CameraScreen
 import com.precisioncam.app.ui.ObsidianTheme
@@ -30,6 +34,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     var exportToken: String? = null
     var legacyToken: String? = null
     var videoExportToken: String? = null
+    /** A notification asked for the gallery. */ var library by mutableStateOf(false)
     override fun onCleared() { camera.dispose() }
 }
 
@@ -39,7 +44,7 @@ class MainActivity : ComponentActivity() {
     private val legacyStoragePermissions = arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        model = ViewModelProvider(this)[CameraViewModel::class.java]
+        model = ViewModelProvider(this)[CameraViewModel::class.java]; if (savedInstanceState == null && intent.getBooleanExtra(LIBRARY, false)) model.library = true
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -97,8 +102,9 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-    override fun onStart() { super.onStart(); guard.start() }
-    override fun onStop() { guard.stop(); super.onStop() }
+    override fun onStart() { super.onStart(); guard.start(); Processing.seen(this) }
+    override fun onStop() { guard.stop(); if (!isChangingConfigurations) Processing.leaving(this); super.onStop() }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.getBooleanExtra(LIBRARY, false)) model.library = true }
     override fun onResume() {
         super.onResume()
         if (::model.isInitialized) model.camera.permissionChanged(shouldShowRequestPermissionRationale(Manifest.permission.CAMERA))
@@ -111,4 +117,5 @@ class MainActivity : ComponentActivity() {
         try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, contentResolver.getType(uri) ?: "image/jpeg").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
         catch (_: Exception) { Toast.makeText(this, R.string.cannot_open_photo, Toast.LENGTH_LONG).show() }
     }
+    companion object { const val LIBRARY = "library" }
 }

@@ -1,0 +1,12 @@
+<resources>
+    <string name="channel_working">Fotografias e vídeos a ser tratados</string>
+    <string name="channel_ready">Fotografias e vídeos prontos</string>
+    <plurals name="working_photos"><item quantity="one">A melhorar %1$d fotografia</item><item quantity="many">A melhorar %1$d fotografias</item><item quantity="other">A melhorar %1$d fotografias</item></plurals>
+    <string name="working_photo_joined">A guardar o que acabou de captar</string>
+    <plurals name="working_more"><item quantity="one">mais %1$d à espera</item><item quantity="many">mais %1$d à espera</item><item quantity="other">mais %1$d à espera</item></plurals>
+    <string name="time_left_short">falta menos de um minuto</string>
+    <plurals name="time_left_minutes"><item quantity="one">falta cerca de %1$d minuto</item><item quantity="many">faltam cerca de %1$d minutos</item><item quantity="other">faltam cerca de %1$d minutos</item></plurals>
+    <string name="ready_title">Prontos na galeria</string>
+    <plurals name="ready_photos"><item quantity="one">%1$d fotografia melhorada</item><item quantity="many">%1$d fotografias melhoradas</item><item quantity="other">%1$d fotografias melhoradas</item></plurals>
+    <plurals name="ready_videos"><item quantity="one">%1$d vídeo pronto</item><item quantity="many">%1$d vídeos prontos</item><item quantity="other">%1$d vídeos prontos</item></plurals>
+</resources>
