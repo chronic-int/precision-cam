@@ -21,6 +21,12 @@ class LightGovernorTest {
         repeat(25) { now += 330; level = phone.level(100.0, governor.index * reach.step); governor.next(seen(level), reach, now) }
         assertTrue("Left at ${governor.index}", governor.index * reach.step < 0.35); assertTrue(level < 125)
     }
+    @Test fun theLightGlidesWhileAVideoIsRecorded() {
+        for (step in listOf(1 / 6.0, 1 / 3.0, 0.5)) { val slow = LightGovernor.Reach(-(2 / step).toInt(), (2 / step).toInt(), step, LightGovernor.VIDEO, pace = LightGovernor.RECORDING_PACE)
+            val governor = LightGovernor(); val phone = Phone(); var now = 0L; var level = 0; var last = 0
+            fun live(base: Double, times: Int) = repeat(times) { now += 400; level = phone.level(base, governor.index * step); governor.next(seen(level), slow, now); assertTrue("$step", abs(governor.index - last) * step <= maxOf(step, 0.35)); last = governor.index }
+            live(30.0, 30); assertTrue("$level", level in LightGovernor.DARK..LightGovernor.BRIGHT); live(110.0, 30); assertTrue("Left at ${governor.index}", governor.index * step < 0.6) }
+    }
     @Test fun itSettlesInsteadOfSwinging() {
         for (step in listOf(1 / 6.0, 1 / 3.0, 0.5)) for (base in listOf(12.0, 25.0, 50.0, 80.0, 130.0, 230.0)) {
             val coarse = LightGovernor.Reach(-(2 / step).toInt(), (2 / step).toInt(), step, 2.0); val governor = LightGovernor(); val phone = Phone(); var now = 0L; val changes = mutableListOf<Int>()

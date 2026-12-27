@@ -1562,7 +1562,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         val light = controls?.exposureCompensation?.availableFor(token); burnt = reading.clipped
         if (light != null && guide.exposure == null && !guide.hurrying && ui.ev == 0 && ui.pro.iso == null && !ui.torchOn) {
             val reach = LightGovernor.Reach(light.minIndex, light.maxIndex, light.step.numerator.toDouble() / light.step.denominator,
-                if (state.mode == CameraMode.VIDEO) LightGovernor.VIDEO else LightGovernor.PHOTO, if (state.mode == CameraMode.VIDEO) LightGovernor.TARGET else LightGovernor.PHOTO_TARGET)
+                if (state.mode == CameraMode.VIDEO) LightGovernor.VIDEO else LightGovernor.PHOTO, if (state.mode == CameraMode.VIDEO) LightGovernor.TARGET else LightGovernor.PHOTO_TARGET).let { if (state.video.busy) it.copy(pace = LightGovernor.RECORDING_PACE) else it }
             if (governor.next(reading, reach, now)) camera.cameraControl.setExposureCompensationIndex(governor.index)
         }
         if (controls?.focus?.availableFor(token)?.supportsTapAf == true && ui.pro.focusDiopters == null) {
