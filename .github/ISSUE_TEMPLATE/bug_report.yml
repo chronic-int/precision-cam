@@ -1,0 +1,32 @@
+name: Bug report
+description: Report a reproducible problem with the Android app or website.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. For potential vulnerabilities or private data exposure, use the [security policy](https://github.com/chronic-int/precision-cam/security). Omit private photos and videos, credentials, device serial numbers, location, and EXIF data.
+  - type: input
+    id: version
+    attributes:
+      label: Version and environment
+      description: Include the APK version, device model and Android version, or the page URL and browser.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include the camera mode or website page and how often the problem occurs.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Optional redacted logs or screenshots
+      description: Include only material you are authorized to share publicly.

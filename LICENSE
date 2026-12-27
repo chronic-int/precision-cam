@@ -1,0 +1,63 @@
+Precision Cam Proprietary License
+
+Copyright (c) the respective rights holders of the original Precision Cam materials.
+All rights reserved except as expressly stated below.
+
+1. Scope
+
+This license covers the original material in this repository and in official
+Precision Cam releases to the extent the applicable rights holders have
+authority to license it. It applies to covered source code, object code,
+documentation, artwork, and other original project material. A separate
+license or permission applicable to a particular material governs that
+material. See THIRD_PARTY_NOTICES.md for known separately licensed items.
+
+2. Official application
+
+A recipient may download an unmodified official Precision Cam APK from an
+official distribution channel, install it on Android devices the recipient
+controls or is authorized to use, and run it for its intended camera and media
+functions. This permission covers personal and professional use. It covers
+the application itself and claims no rights over the recipient's photographs,
+videos or other content. Recipients may share links to the official download.
+
+3. Reserved rights
+
+Except as allowed by section 2, applicable law, the applicable GitHub Terms of
+Service, or separate written permission from the relevant rights holder, no
+permission is granted to copy, modify, adapt, translate, build, distribute,
+mirror, sublicense, sell, rent, or incorporate covered materials into another
+product or service. This reservation also applies to extracts and modified or
+repackaged versions. Public access to source code does not grant any additional
+license. GitHub's platform permissions, including viewing and forking on GitHub
+under its terms, apply on their own terms.
+
+No permission to use Precision Cam names, logos, or other marks as the branding
+of another product, or to imply endorsement or official status, is granted.
+Lawful descriptive references are permitted under applicable law. No patent
+license is granted by this document.
+
+4. Separately licensed material and mandatory rights
+
+Third-party terms, explicit public-domain dedications, and independently
+granted permissions continue to govern the materials to which they apply.
+This document does not revoke permissions already validly granted. Nothing
+here limits rights or exceptions that cannot lawfully be restricted, including
+any applicable consumer rights.
+
+5. Warranty and liability
+
+To the extent permitted by applicable law, the covered materials are provided
+"AS IS", without express or implied warranties, including merchantability,
+fitness for a particular purpose, and non-infringement. To the extent permitted
+by applicable law, the rights holders are not liable for indirect, incidental,
+special, or consequential damages arising from the use of the covered
+materials. This section does not exclude liability that applicable law makes
+non-excludable.
+
+6. Permission requests
+
+For requests that can be shared publicly, open a feature or licensing request
+at https://github.com/chronic-int/precision-cam/issues. State what material
+you want to use and for what purpose. An issue, comment, or pull request does
+not itself grant permission. Share only information suitable for public view.
