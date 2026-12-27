@@ -78,12 +78,23 @@ jobs:
           emulator_pid=$!
           trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
           adb="$ANDROID_HOME/platform-tools/adb"
-          booted=false
-          for attempt in $(seq 1 120); do
-            if ! kill -0 "$emulator_pid" 2>/dev/null; then break; fi
-            if [ "$(timeout 5s "$adb" -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then booted=true; break; fi
-            sleep 2
-          done
+          await_boot() {
+            booted=false
+            for attempt in $(seq 1 120); do
+              if ! kill -0 "$emulator_pid" 2>/dev/null; then break; fi
+              if [ "$(timeout 5s "$adb" -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then booted=true; break; fi
+              sleep 2
+            done
+          }
+          await_boot
+          # Now and then this image starts its apps before it has read how much memory they may use, and then gives them 16 MB instead of 512.
+          # Starting the framework once more, after the setting is there, gives every run the same phone.
+          if [ "$booted" = true ]; then
+            "$adb" -s emulator-5554 root; "$adb" -s emulator-5554 wait-for-device
+            "$adb" -s emulator-5554 shell 'stop; setprop sys.boot_completed 0; start'
+            await_boot
+            "$adb" -s emulator-5554 unroot; "$adb" -s emulator-5554 wait-for-device
+          fi
           if [ "$booted" != true ]; then
             python3 tools/emulator_startup_diagnostics.py --log "$RUNNER_TEMP/p112-boot.log" --output .verification/p112-evidence/startup.json
             exit 1

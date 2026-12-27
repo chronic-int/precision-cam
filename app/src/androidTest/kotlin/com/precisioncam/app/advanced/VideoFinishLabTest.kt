@@ -5,7 +5,6 @@ import android.net.Uri
 import android.os.SystemClock
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModelProvider
-import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.precisioncam.app.camera.CameraUiState
@@ -159,15 +158,6 @@ class VideoFinishLabTest {
         assertTrue("$mode records", recorded.await(95, java.util.concurrent.TimeUnit.SECONDS)); val stored = await(scenario, "$mode stored") { !it.camera.video.busy && !it.recording.storageBusy }
         assertTrue("${stored.camera.video.result}", stored.camera.video.result is RecordingResult.Published)
     }
-    @Test fun modesOpenOneAfterTheOther() { // DIAGNOSIS
-        com.precisioncam.app.camera.CameraCoordinator.openDeadline = InstrumentationRegistry.getArguments().getString("deadline")!!.toLong()
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            fun see(what: String) { val left = SystemClock.elapsedRealtime(); val ok = runCatching { await(scenario, what) { it.camera.preview == PreviewLifecycle.ACTIVE } }.isSuccess
-                android.util.Log.i("OpenDiagnosis", "RESULT $what ok=$ok ms=${SystemClock.elapsedRealtime() - left} issues=${camera(checkNotNull(activityOf(scenario))).bindingDiagnostics().map { it.point }}") }
-            see("START"); repeat(2) { for (mode in listOf(CameraMode.VIDEO, CameraMode.SLOW_MOTION, CameraMode.PHOTO, CameraMode.TIME_LAPSE, CameraMode.PORTRAIT)) { scenario.onActivity { camera(it).selectMode(mode) }; see("$it $mode") } }
-        }
-    }
-    private fun activityOf(scenario: ActivityScenario<MainActivity>): MainActivity? { var a: MainActivity? = null; scenario.onActivity { a = it }; return a }
     @Test fun recordingsAreFinishedInTheBackgroundAndStored() = withCamera { scenario, _, videos ->
         scenario.onActivity { camera(it).selectMode(CameraMode.VIDEO) }; await(scenario, "Video") { it.shownMode == CameraMode.VIDEO && idle(it) }
         scenario.onActivity { camera(it).setVideoSteady(SteadyChoice.STRONG); assertEquals(SteadyChoice.STRONG, camera(it).ui.recording.steady) }

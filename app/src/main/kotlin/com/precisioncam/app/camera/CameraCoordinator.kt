@@ -216,45 +216,9 @@ data class CameraUiState(
 @androidx.annotation.OptIn(markerClass = [ExperimentalCamera2Interop::class])
 class CameraCoordinator(context: Context) : CaptureSession {
     private val trace = BindingTrace()
-    companion object { @Volatile var openDeadline = 12_000L } // DIAGNOSIS
-    private var draws = 0; private var ticks = 0; private var beats = 0; private var preDraws = 0 // DIAGNOSIS
-    private fun pulse(shown: PreviewView) {
-        shown.viewTreeObserver.addOnDrawListener { draws++ }
-        shown.viewTreeObserver.addOnPreDrawListener { preDraws++; true }
-        android.view.Choreographer.getInstance().postFrameCallback(object : android.view.Choreographer.FrameCallback { override fun doFrame(now: Long) { ticks++; if (view === shown) android.view.Choreographer.getInstance().postFrameCallback(this) } })
-        fun inside(any: Any?, name: String): Any? = runCatching { generateSequence<Class<*>>(any!!.javaClass) { it.superclass }.firstNotNullOf { type -> runCatching { type.getDeclaredField(name).apply { isAccessible = true } }.getOrNull() }.get(any) }.getOrElse { "?" }
-        handler.post(object : Runnable { override fun run() {
-            if (view !== shown) return
-            val root = shown.rootView.parent; val info = inside(root, "mAttachInfo"); val renderer = inside(info, "mThreadedRenderer")
-            android.util.Log.i("OpenDiagnosis", "PULSE ${beats++} draws=$draws pre=$preDraws ticks=$ticks ${state.mode.name} ${state.preview} finishing=${ui.finishing.active} ${ui.finishing.toString().take(90)} dirty=${shown.rootView.isDirty} " +
-                listOf("mTraversalScheduled", "mStopped", "mPausedForTransition", "mDirty", "mFullRedrawNeeded", "mIsDrawing", "mAppVisible", "mReportNextDraw", "mDrawsNeededToReport", "mIsAnimating", "mWillDrawSoon", "mLayoutRequested").joinToString(" ") { "$it=${inside(root, it)}" } +
-                " display=${inside(info, "mDisplayState")} visible=${inside(info, "mWindowVisibility")} enabled=${inside(renderer, "mEnabled")} requested=${inside(renderer, "mRequested")} initialized=${inside(renderer, "mInitialized")} surface=${(inside(root, "mSurface") as? android.view.Surface)?.isValid} " +
-                "preListeners=${(inside(inside(shown.viewTreeObserver, "mOnPreDrawListeners"), "mData") as? List<*>)?.joinToString { it?.javaClass?.name.orEmpty() }}")
-            handler.postDelayed(this, 1_000)
-        } })
-    }
-    private fun look(token: SessionGeneration, step: Int) { // DIAGNOSIS
-        val root = view ?: return
-        val texture = root.getChildAt(0) as? android.view.TextureView
-        handler.postDelayed({
-            if (!usable(token) || view !== root) return@postDelayed
-            val chain = generateSequence<android.view.View>(texture) { it.parent as? android.view.View }.joinToString(" > ") { "${it.javaClass.simpleName}[${it.width}x${it.height} m${it.measuredWidth}x${it.measuredHeight} v${it.visibility} a${it.alpha} L${if (it.isLayoutRequested) 1 else 0} D${if (it.isDirty) 1 else 0} S${if (it.isShown) 1 else 0}]" }
-            android.util.Log.i("OpenDiagnosis", "LOOK $step ${token.number} ${state.mode.name} ${state.preview} available=${texture?.isAvailable} same=${root.getChildAt(0) === texture} attached=${texture?.isAttachedToWindow} hw=${texture?.isHardwareAccelerated} focus=${root.hasWindowFocus()} window=${root.windowVisibility} on=${app.getSystemService(android.os.PowerManager::class.java).isInteractive} $chain")
-            if (texture != null && !texture.isAvailable && step < 4) {
-                when (step) {
-                    1 -> { texture.invalidate(); root.invalidate(); root.rootView.invalidate() }
-                    2 -> { generateSequence<android.view.View>(texture) { it.parent as? android.view.View }.forEach { it.forceLayout() }; root.rootView.requestLayout(); (root.rootView.parent as? android.view.ViewParent)?.requestLayout() }
-                    3 -> { root.measure(android.view.View.MeasureSpec.makeMeasureSpec(root.width, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(root.height, android.view.View.MeasureSpec.EXACTLY)); root.layout(root.left, root.top, root.right, root.bottom); texture.invalidate() }
-                }
-                look(token, step + 1)
-            }
-        }, if (step == 0) 1_000 else 2_200)
-    }
-    private fun stacks() = Thread.getAllStackTraces().filter { (t, s) -> t.name.startsWith("video-encoder") || t.name.startsWith("CameraX") || t.name.startsWith("CXCP") || s.any { "MediaCodec" in it.className || "androidx.camera.video" in it.className } } // DIAGNOSIS
-        .forEach { (t, s) -> android.util.Log.i("OpenDiagnosis", "STACK ${t.name} ${t.state} ${s.take(14).joinToString(" < ") { it.className.substringAfterLast('.') + "." + it.methodName }}") }
     fun bindingTrace(): String = trace.json()
     private fun trace(point: String, token: SessionGeneration? = state.generation, code: Int? = null, width: Int? = null, height: Int? = null, candidate: Int? = null, retry: Boolean? = null, nativeState: String? = null) =
-        android.util.Log.i("OpenDiagnosis", "${android.os.SystemClock.elapsedRealtime()} $point ${token?.number} ${state.mode.name} ${state.preview} code=$code native=$nativeState").let { }.also { trace.add(point, token?.number, state.mode.name, code, width, height, candidate, retry, nativeState) }
+        trace.add(point, token?.number, state.mode.name, code, width, height, candidate, retry, nativeState)
     private fun traceCause(point: String, token: SessionGeneration, error: Throwable?) {
         if (error == null) return
         trace(point, token, when(error) { is android.hardware.camera2.CameraAccessException -> 100 + error.reason
@@ -431,7 +395,6 @@ class CameraCoordinator(context: Context) : CaptureSession {
         previewView.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         previewView.scaleType = PreviewView.ScaleType.FIT_CENTER
         owner.lifecycle.addObserver(lifecycle)
-        previewView.post { pulse(previewView) } // DIAGNOSIS
     }
     fun detach(previewView: PreviewView? = view) {
         if (previewView !== view) return
@@ -605,7 +568,6 @@ class CameraCoordinator(context: Context) : CaptureSession {
                 surfaceSize = request.resolution
                 request.addRequestCancellationListener(main) { trace("SURFACE_CANCELLED", token); if (usable(token)) fail(CameraError.CAMERA_DISCONNECTED, point = BindingIssuePoint.SURFACE_CANCELLED) }
                 view.surfaceProvider.onSurfaceRequested(request)
-                look(token, 0) // DIAGNOSIS
                 ready(token)
             }
             var sawIdle = view.previewStreamState.value != PreviewView.StreamState.STREAMING
@@ -644,11 +606,9 @@ class CameraCoordinator(context: Context) : CaptureSession {
             // Only an acknowledged command turns the indicator on; the system may turn the light off by itself.
             val lightObserver = Observer<Int> { value -> if (usable(token) && value == TorchState.OFF && ui.torchOn) ui = ui.copy(torchOn = false) }
             torchObserver = lightObserver; camera.cameraInfo.torchState.observe(owner, lightObserver)
-            handler.postDelayed({ if (usable(token) && state.preview == PreviewLifecycle.BINDING) { trace("TIMEOUT", token); stacks(); fail(CameraError.BIND_FAILED, point = BindingIssuePoint.BIND_TIMEOUT) } }, openDeadline)
+            handler.postDelayed({ if (usable(token) && state.preview == PreviewLifecycle.BINDING) fail(CameraError.BIND_FAILED, point = BindingIssuePoint.BIND_TIMEOUT) }, 12_000)
         } catch (error: Exception) {
             traceCause("BIND_CAUSE", token, error)
-            android.util.Log.i("OpenDiagnosis", "CAUSE ${error.message} at ${error.stackTrace.take(4).joinToString { it.fileName + ":" + it.lineNumber }}") // DIAGNOSIS
-            if (state.mode == CameraMode.VIDEO) provider.availableCameraInfos.forEach { info -> android.util.Log.i("OpenDiagnosis", "QUALITIES max=${Runtime.getRuntime().maxMemory() / 1048576} ${androidx.camera.video.Recorder.getVideoCapabilities(info).getSupportedQualities(DynamicRange.SDR)} thermal=${ui.thermal} free=${Runtime.getRuntime().run { maxMemory() - totalMemory() + freeMemory() } / 1048576} encoders=${runCatching { android.media.MediaCodecList(0).codecInfos.filter { c -> c.isEncoder }.map { c -> c.name } }} hd=${(0..8).filter { q -> android.media.CamcorderProfile.hasProfile(Camera2CameraInfo.from(info).cameraId.toInt(), q) }}") }
             // A synchronous observer may have already failed/released this generation.
             // Its enclosing bind exception must not fail or consume a retry of a newer one.
             if (usable(token)) fail(if (granted()) CameraError.BIND_FAILED else CameraError.PERMISSION_REVOKED, point = BindingIssuePoint.BIND_EXCEPTION)
