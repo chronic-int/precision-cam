@@ -21,7 +21,8 @@ import java.util.concurrent.CancellationException
 import java.util.concurrent.Executors
 
 /** What the app still has to do with a recording. [viewAngle] is only needed for a panorama. */
-data class FinishJob(val source: Uri, val kind: VideoFinish, val choice: SteadyChoice, val viewAngle: Double = 65.0, /** The recording was only the means and goes when the result is safe. */ val removeSource: Boolean = false, val attempts: Int = 0, /** How many finished pictures an earlier attempt left behind. */ val reached: Int = 0, /** Sixty frames a second, calculated where there are fewer. */ val smooth: Boolean = false)
+data class FinishJob(val source: Uri, val kind: VideoFinish, val choice: SteadyChoice, val viewAngle: Double = 65.0, /** The recording was only the means and goes when the result is safe. */ val removeSource: Boolean = false, val attempts: Int = 0, /** How many finished pictures an earlier attempt left behind. */ val reached: Int = 0, /** Sixty frames a second, calculated where there are fewer. */ val smooth: Boolean = false,
+    /** Only for a film made of photos; [source] is then the first of them. */ val photos: List<Chosen> = emptyList(), val title: String = "")
 data class FinishingState(val active: Uri? = null, val kind: VideoFinish? = null, val progress: Float = 0f, val waiting: Int = 0, /** Counts finished work, so that lists know when to look again. */ val done: Int = 0,
     val result: Uri? = null, val resultKind: VideoFinish? = null, val failed: VideoFinish? = null, /** Null as long as nobody can tell. */ val millisLeft: Long? = null)
 
@@ -41,18 +42,20 @@ class VideoFinishQueue private constructor(context: Context) {
     private var listener: ((FinishingState) -> Unit)? = null
     /** The camera needs the phone for itself. */ @Volatile var busy = false
     init { runCatching { val list = JSONArray(store.getString(JOBS, "[]")); for (i in 0 until list.length()) { val item = list.getJSONObject(i)
-        jobs += FinishJob(item.getString("source").toUri(), VideoFinish.valueOf(item.getString("kind")), SteadyChoice.valueOf(item.getString("choice")), item.getDouble("angle"), item.getBoolean("remove"), item.getInt("attempts"), item.optInt("reached"), item.optBoolean("smooth")) } } }
+        jobs += FinishJob(item.getString("source").toUri(), VideoFinish.valueOf(item.getString("kind")), SteadyChoice.valueOf(item.getString("choice")), item.getDouble("angle"), item.getBoolean("remove"), item.getInt("attempts"), item.optInt("reached"), item.optBoolean("smooth"),
+            item.optJSONArray("photos")?.let { all -> List(all.length()) { k -> val one = all.getJSONObject(k); Chosen(one.getString("id"), one.getDouble("x").toFloat(), one.getDouble("y").toFloat()) } }.orEmpty(), item.optString("title")) } } }
     /** Main thread, like every other public function here. */
     fun listen(listener: ((FinishingState) -> Unit)?) { this.listener = listener; if (listener != null) { show(state.copy(waiting = waiting())); start() } }
     fun resume() = start()
     val left: Int get() = synchronized(jobs) { jobs.size }
     fun add(job: FinishJob) {
-        if (Build.VERSION.SDK_INT < 29 || synchronized(jobs) { jobs.any { it.source == job.source && it.kind == job.kind } }) return
+        if (Build.VERSION.SDK_INT < 29 || synchronized(jobs) { jobs.any { it.source == job.source && it.kind == job.kind && it.photos == job.photos && it.title == job.title } }) return
         synchronized(jobs) { jobs += job; save() }; show(state.copy(waiting = waiting(), failed = null)); start()
     }
     private fun waiting() = synchronized(jobs) { jobs.size - if (state.active != null) 1 else 0 }.coerceAtLeast(0)
     private fun show(next: FinishingState) { state = next; listener?.invoke(next); Processing.changed(app) }
-    private fun save() { store.edit { putString(JOBS, JSONArray(jobs.map { JSONObject().put("source", it.source.toString()).put("kind", it.kind.name).put("choice", it.choice.name).put("angle", it.viewAngle).put("remove", it.removeSource).put("attempts", it.attempts).put("reached", it.reached).put("smooth", it.smooth) }).toString()) } }
+    private fun save() { store.edit { putString(JOBS, JSONArray(jobs.map { JSONObject().put("source", it.source.toString()).put("kind", it.kind.name).put("choice", it.choice.name).put("angle", it.viewAngle).put("remove", it.removeSource).put("attempts", it.attempts).put("reached", it.reached).put("smooth", it.smooth)
+        .put("photos", JSONArray(it.photos.map { one -> JSONObject().put("id", one.id).put("x", one.x.toDouble()).put("y", one.y.toDouble()) })).put("title", it.title) }).toString()) } }
     private fun start() {
         if (running || synchronized(jobs) { jobs.isEmpty() }) return
         running = true
@@ -81,13 +84,14 @@ class VideoFinishQueue private constructor(context: Context) {
         }
     }
     /** What a job has made so far lives here until it is done. */
-    private fun folder(job: FinishJob) = File(File(app.filesDir, "unfinished-films"), Integer.toHexString("${job.source} ${job.kind} ${job.choice} ${job.smooth}".hashCode()))
+    private fun folder(job: FinishJob) = File(File(app.filesDir, "unfinished-films"), Integer.toHexString(("${job.source} ${job.kind} ${job.choice} ${job.smooth}" + if (job.photos.isEmpty()) "" else "${job.photos} ${job.title}").hashCode()))
     /** Counts the pictures without opening them. */
     private fun made(job: FinishJob): Int = (File(folder(job), "index").length() / 16).toInt() + if (File(folder(job), "watched").exists()) 1 else 0
     private fun run(job: FinishJob, progress: (Float) -> Unit): Uri {
         // Photos are done in seconds and are looked at first, so a film stands still for them instead of slowing them down.
         val stopped = { while (PhotoFinishQueue.of(app).state.active != null && !busy && !hot()) Thread.sleep(50); busy || hot() }
         if (job.kind == VideoFinish.PANORAMA) return panorama(finisher, job, progress, stopped).also { removeSource(job) }
+        if (job.kind == VideoFinish.FILM) return film(job, progress, stopped)
         val repository = VideoRepository(app); val size = app.contentResolver.openFileDescriptor(job.source, "r")?.use { it.statSize } ?: throw IOException("Recording unavailable")
         check(repository.availableBytes() > size * 5 / 2 + VideoAdmissionPolicy.DISK_RESERVE) { "Not enough room" }
         val made = repository.prepareFinished(job.source, job.kind); var published: Uri? = null
@@ -95,6 +99,15 @@ class VideoFinishQueue private constructor(context: Context) {
             published = (repository.publishFinished(made.token).result as? RecordingResult.Published)?.media?.uri?.value?.toUri() ?: throw IOException("Not published")
         } finally { if (published == null) runCatching { repository.discardFinished(made.token) } }
         MediaNotes.of(app).carry(job.source, published); removeSource(job); return published
+    }
+    /** The film belongs to no single photo, so none of them passes its heart or albums on. */
+    private fun film(job: FinishJob, progress: (Float) -> Unit, stopped: () -> Boolean): Uri {
+        val repository = VideoRepository(app); check(repository.availableBytes() > 400L * 1024 * 1024 + VideoAdmissionPolicy.DISK_RESERVE) { "Not enough room" }
+        val made = repository.prepareFinished(null, job.kind); var published: Uri? = null
+        try { FilmMaker(app).make(job.photos, job.title, made.file, folder(job), progress, stopped)
+            published = (repository.publishFinished(made.token).result as? RecordingResult.Published)?.media?.uri?.value?.toUri() ?: throw IOException("Not published")
+        } finally { if (published == null) runCatching { repository.discardFinished(made.token) } }
+        return published
     }
     /** The sweep's strips and the finished picture live in the app's memory, so its size follows what this phone has. */
     private fun panorama(finisher: VideoFinisher, job: FinishJob, progress: (Float) -> Unit, stopped: () -> Boolean): Uri {

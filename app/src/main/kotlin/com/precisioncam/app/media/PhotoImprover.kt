@@ -16,6 +16,7 @@ import com.precisioncam.app.camera.SensorMetadata
 import com.precisioncam.core.camera.CaptureOutcome
 import com.precisioncam.core.camera.PhotoOrientation
 import com.precisioncam.core.media.TransferReceipt
+import com.precisioncam.core.processing.Backdrop
 import com.precisioncam.core.processing.DocumentRows
 import com.precisioncam.core.processing.DocumentScan
 import com.precisioncam.core.processing.EnhanceReport
@@ -77,7 +78,7 @@ class PhotoImprover(private val context: Context, private val repository: PhotoR
                 val strip = stripPixels()
                 JpegRows(decoder, if (Build.VERSION.SDK_INT >= 26) maxOf(strip, 24_000_000) else strip / 2) { side -> small(uri, side) }.use { rows ->
                     val page = if (finish.document) document(uri, rows) else null
-                    val portrait = page ?: if (finish.portrait) PortraitRows.of(rows, placed.first, finish.blur).also { person = it != null } else null
+                    val portrait = page ?: if (finish.portrait) PortraitRows.of(rows, placed.first, finish.blur).also { person = it != null }?.let { if (finish.backdrop == Backdrop.BLUR) it else it.before(finish.backdrop) } else null
                     PhotoEnhancer(threads, if (page != null) strip / 2 else strip).use { engine -> file.outputStream().buffered(256 * 1024).use { engine.enhance(portrait ?: rows, it, look = if (finish.automatic) lit(finish.look, rows.reduced(LOOKING), placed.first) else finish.look, enlarged = finish.enlarged ?: source.getAttributeDouble(ExifInterface.TAG_DIGITAL_ZOOM_RATIO, 0.0).takeIf { ratio -> ratio >= 1 }?.toFloat(), progress = progress, cancelled = cancelled) } }
                 }
             } ?: throw IOException("Photo unavailable")
@@ -94,6 +95,14 @@ class PhotoImprover(private val context: Context, private val repository: PhotoR
             val bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) } ?: throw IOException("Photo unavailable")
             try { bitmap.getPixels(pixels, 0, width, 0, 0, minOf(width, bitmap.width), minOf(height, bitmap.height)) } finally { bitmap.recycle() } }
         return DocumentRows(pixels, width, height, corners)
+    }
+    /** Stores a sheet that was drawn here. */
+    fun sheet(picture: Bitmap, tag: String): Uri {
+        val file = File.createTempFile("sheet", ".jpg", context.cacheDir)
+        try { file.outputStream().buffered(256 * 1024).use { check(picture.compress(Bitmap.CompressFormat.JPEG, 95, it)) }
+            val write = store(file, 0, false, tag) { it.setAttribute(ExifInterface.TAG_SOFTWARE, "Precision Cam") }
+            return (write.outcome as? CaptureOutcome.Published)?.media?.uri?.value?.toUri() ?: throw IOException("Not published")
+        } finally { file.delete() }
     }
     /** Stores the picture of a sweep. It stands upright already. */
     fun panorama(picture: PixelRows, threads: Int, progress: (Float) -> Unit, cancelled: () -> Boolean): Uri {

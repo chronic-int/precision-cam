@@ -83,10 +83,10 @@ class VideoRepository(context: Context) {
         return PreparedVideo(token, file(token))
     }
     /** Room for a video that the app makes from [source]. It becomes a gallery video like a recording, through the same checks. */
-    fun prepareFinished(source: Uri, finish: VideoFinish): PreparedVideo {
+    fun prepareFinished(source: Uri?, finish: VideoFinish): PreparedVideo {
         worker(); val token = UUID.randomUUID().toString()
         write(JSONObject().put("schema", 1).put("token", token).put("created", System.currentTimeMillis()).put("audioRequested", false).put("finalized", false)
-            .put("writer", VideoProcess.nonce).put("finish", finish.name).put("source", source.toString()))
+            .put("writer", VideoProcess.nonce).put("finish", finish.name).put("source", source?.toString()))
         return PreparedVideo(token, file(token))
     }
     fun publishFinished(token: String): VideoWriteResult {

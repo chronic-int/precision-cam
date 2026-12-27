@@ -107,4 +107,14 @@ uniform vec2 from; uniform vec2 span; uniform float focal; uniform vec4 turn; un
 void main() { vec2 s = from + vec2(gl_FragCoord.x, gl_FragCoord.y) * span; float a = s.x / focal; vec2 flat2 = vec2(focal * tan(a), s.y / cos(a)); vec2 p = vec2(dot(turn.xy, flat2), dot(turn.zw, flat2)) + shift; vec2 t = spot(p);
   float inside = step(abs(t.x - 0.5), 0.498) * step(abs(t.y - 0.5), 0.498); gl_FragColor = vec4(take(t), inside); }
 """
+    /** One moment of a film made of photos. Photos have their first row at the top; [turned] draws an upright film onto its side. */
+    const val FILM = """precision highp float;
+uniform sampler2D source; uniform sampler2D other; uniform sampler2D words; uniform vec4 first; uniform vec4 second; uniform float mixed; uniform float light; uniform float title; uniform float turned; varying vec2 unit;
+void main() {
+  vec2 at = vec2(unit.x, 1.0 - unit.y); if (turned > 0.5) at = vec2(1.0 - at.y, at.x);
+  vec3 c = mix(texture2D(source, first.xy + at * first.zw).rgb, texture2D(other, second.xy + at * second.zw).rgb, mixed);
+  vec4 w = texture2D(words, at); c = c * (1.0 - w.a * title) + w.rgb * title;
+  gl_FragColor = vec4(c * light, 1.0);
+}
+"""
 }

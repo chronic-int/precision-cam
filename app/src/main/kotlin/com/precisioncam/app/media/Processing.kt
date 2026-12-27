@@ -82,7 +82,7 @@ object Processing {
         channels(context); val photos = PhotoFinishQueue.of(context); val videos = VideoFinishQueue.of(context); val film = videos.state
         val title: String; val progress: Float?; var left: Long? = null
         if (photos.state.active != null) { title = context.resources.getQuantityString(R.plurals.working_photos, photos.left, photos.left); progress = photos.state.progress }
-        else if (film.active != null) { title = context.getString(when (film.kind) { VideoFinish.TIME_LAPSE -> R.string.video_finishing_lapse; VideoFinish.SLOW_MOTION -> R.string.video_finishing_slow; VideoFinish.PANORAMA -> R.string.video_finishing_panorama; else -> R.string.video_finishing_steady }); progress = film.progress; left = film.millisLeft }
+        else if (film.active != null) { title = context.getString(when (film.kind) { VideoFinish.TIME_LAPSE -> R.string.video_finishing_lapse; VideoFinish.SLOW_MOTION -> R.string.video_finishing_slow; VideoFinish.PANORAMA -> R.string.video_finishing_panorama; VideoFinish.FILM -> R.string.video_finishing_film; else -> R.string.video_finishing_steady }); progress = film.progress; left = film.millisLeft }
         else { title = context.getString(R.string.working_photo_joined); progress = null }
         val more = photos.left + videos.left - 1
         val text = listOfNotNull(progress?.let { "${(it * 100).toInt()} %" }, left?.let { timeLeft(context, it) }, if (more > 0) context.resources.getQuantityString(R.plurals.working_more, more, more) else null).joinToString(", ")
