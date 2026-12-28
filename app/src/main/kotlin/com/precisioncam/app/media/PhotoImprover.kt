@@ -14,6 +14,7 @@ import com.precisioncam.app.burst.BurstImages
 import com.precisioncam.app.camera.Finish
 import com.precisioncam.app.camera.SensorMetadata
 import com.precisioncam.core.camera.CaptureOutcome
+import com.precisioncam.core.camera.PhotoCut
 import com.precisioncam.core.camera.PhotoOrientation
 import com.precisioncam.core.media.TransferReceipt
 import com.precisioncam.core.processing.Backdrop
@@ -32,9 +33,9 @@ import java.io.File
 import java.io.IOException
 
 /** Decodes a JPEG in bands, so a 200 MP photo needs no more memory than one band. */
-internal class JpegRows(private val decoder: BitmapRegionDecoder, bandPixels: Int, private val small: (Int) -> Reduced?) : PixelRows, AutoCloseable {
-    override val width = decoder.width
-    override val height = decoder.height
+internal class JpegRows(private val decoder: BitmapRegionDecoder, bandPixels: Int, /** Only this part, or all of it. */ private val cut: PhotoCut? = null, private val small: (Int) -> Reduced?) : PixelRows, AutoCloseable {
+    override val width = cut?.width ?: decoder.width
+    override val height = cut?.height ?: decoder.height
     private val bandRows = (bandPixels / width).coerceAtLeast(64)
     private val options = BitmapFactory.Options().apply {
         inPreferredConfig = Bitmap.Config.ARGB_8888
@@ -49,7 +50,8 @@ internal class JpegRows(private val decoder: BitmapRegionDecoder, bandPixels: In
             held?.recycle(); band = null
             // The first reads only sample the picture; later ones advance steadily and profit from a deep band.
             val count = (if (reads++ < 4) rows else maxOf(rows, bandRows)).coerceAtMost(height - top)
-            band = decoder.decodeRegion(Rect(0, top, width, top + count), options) ?: throw IOException("JPEG region decode failed"); bandTop = top
+            val left = cut?.left ?: 0; val from = (cut?.top ?: 0) + top
+            band = decoder.decodeRegion(Rect(left, from, left + width, from + count), options) ?: throw IOException("JPEG region decode failed"); bandTop = top
         }
         checkNotNull(band).getPixels(into, 0, width, 0, top - bandTop, width, rows)
     }
@@ -146,7 +148,7 @@ class PhotoImprover(private val context: Context, private val repository: PhotoR
     companion object {
         const val TAG = "improved"
         /** Long side of the picture in which a face is looked for. */ private const val LOOKING = 512
-        private val COPIED = listOf(ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL, ExifInterface.TAG_DATETIME, ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_OFFSET_TIME_ORIGINAL,
+        internal val COPIED = listOf(ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL, ExifInterface.TAG_DATETIME, ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_OFFSET_TIME_ORIGINAL,
             ExifInterface.TAG_SUBSEC_TIME_ORIGINAL, ExifInterface.TAG_EXPOSURE_TIME, ExifInterface.TAG_F_NUMBER, ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, ExifInterface.TAG_FOCAL_LENGTH,
             ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM, ExifInterface.TAG_EXPOSURE_BIAS_VALUE, ExifInterface.TAG_EXPOSURE_PROGRAM, ExifInterface.TAG_METERING_MODE, ExifInterface.TAG_WHITE_BALANCE, ExifInterface.TAG_FLASH)
     }

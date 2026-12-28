@@ -44,9 +44,9 @@ import java.util.Locale
         } else CamIconButton(stringResource(R.string.video_switch), CameraGlyph.SWITCH, Modifier.size(52.dp).background(CamColors.Elevated, CircleShape), enabled = start && model.choices.size > 1) { controller.switchCamera() }
     }
     val gallery: @Composable () -> Unit = { VideoGallery(model, owner, review, recovery) }
-    if (landscape) Column(Modifier.width(104.dp).fillMaxHeight().background(CamColors.Base).padding(vertical = 12.dp),
+    if (landscape) Column(Modifier.width(104.dp).fillMaxHeight().padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) { secondary(); button(); gallery() }
-    else Row(Modifier.fillMaxWidth().height(96.dp).padding(horizontal = 28.dp).background(CamColors.Base),
+    else Row(Modifier.fillMaxWidth().height(96.dp).padding(horizontal = 28.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) { gallery(); button(); secondary() }
 }
 

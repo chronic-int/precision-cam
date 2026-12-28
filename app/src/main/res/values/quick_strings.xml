@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="format_label">Photo format</string>
+    <string name="format_screen">Full screen</string>
+    <string name="format_note">Photos are cut to this shape, so they have fewer megapixels than 4:3. Videos are always 16:9.</string>
+    <string name="quick_options">Quick options</string>
+    <string name="quick_close">Hide options</string>
+    <string name="quick_quality">Quality</string>
+    <string name="quick_rate">Speed</string>
+    <string name="quick_steady">Steady</string>
+    <string name="quick_sound">Sound</string>
+    <string name="quick_more">More</string>
+    <string name="wide_missing">This phone gives apps no ultrawide lens, so there is no 0.5×. Panorama takes in more of the scene.</string>
+</resources>

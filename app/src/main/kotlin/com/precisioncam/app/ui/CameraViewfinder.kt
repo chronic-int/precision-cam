@@ -7,6 +7,7 @@ import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
@@ -15,16 +16,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
@@ -47,8 +45,8 @@ private data class MeteringPointUi(val generation: com.precisioncam.core.device.
 
 @Composable fun CameraViewfinder(controller: CameraCoordinator, owner: LifecycleOwner, model: CameraUiState,
     landscape: Boolean, ready: Boolean, interactive: Boolean, grid: Boolean, gridCross: Boolean, level: Boolean, zoom: ZoomCapability?,
-    ev: ExposureCompensation?, zoomRequest: (Float) -> Unit, evRequest: (Int) -> Unit,
-    openSettings: () -> Unit, swipeMode: (Int) -> Unit,
+    ev: ExposureCompensation?, /** Long side of the photo divided by its short one. */ shape: Float, zoomRequest: (Float) -> Unit, /** Told how far the fingers want to go, also beyond this lens; true when another one takes over. */ beyondLens: (Float) -> Boolean, evRequest: (Int) -> Unit,
+    openSettings: () -> Unit, openQuick: () -> Unit, swipeMode: (Int) -> Unit,
     recovery: @Composable () -> Unit, overlay: @Composable BoxScope.() -> Unit) {
     val latestModel = rememberUpdatedState(model)
     val locale = LocalLocale.current.platformLocale
@@ -56,6 +54,8 @@ private data class MeteringPointUi(val generation: com.precisioncam.core.device.
     val latestMeteringLabel = rememberUpdatedState(meteringLabel)
     val exposureLabel = stringResource(R.string.ev_control)
     val latestZoom = rememberUpdatedState(zoomRequest)
+    val latestBeyond = rememberUpdatedState(beyondLens)
+    val latestQuick = rememberUpdatedState(openQuick)
     val latestInteractive = rememberUpdatedState(interactive)
     val latestZoomRange = rememberUpdatedState(zoom)
     val latestSettings = rememberUpdatedState(openSettings)
@@ -84,9 +84,7 @@ private data class MeteringPointUi(val generation: com.precisioncam.core.device.
     val edge by animateFloatAsState(if (model.focusFeedback == FocusFeedback.WORKING) 56f else 44f, tween(140), label = "Reticle focus")
     val description = stringResource(if (ready) R.string.live_viewfinder else R.string.unavailable_viewfinder)
     BoxWithConstraints(Modifier.fillMaxSize().background(CamColors.Void), contentAlignment = Alignment.Center) {
-        val dimensions = model.previewDimensions
-        val nativeRatio = dimensions?.let { maxOf(it.width, it.height).toFloat() / minOf(it.width, it.height) } ?: (4f / 3f)
-        val ratio = if (landscape) nativeRatio else 1f / nativeRatio
+        val ratio = if (landscape) shape else 1f / shape
         val stageWidth = minOf(maxWidth, maxHeight * ratio)
         val stageHeight = stageWidth / ratio
         val density = LocalDensity.current
@@ -116,13 +114,15 @@ private data class MeteringPointUi(val generation: com.precisioncam.core.device.
                         }
                     }
                     var pinchRatio = 1f
-                    var multiTouch = false
+                    var multiTouch = false; var handedOver = false
                     val scale = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
-                        override fun onScaleBegin(detector: ScaleGestureDetector): Boolean { pinchRatio = controller.zoomPosition() ?: latestModel.value.zoom; return latestZoomRange.value != null }
+                        override fun onScaleBegin(detector: ScaleGestureDetector): Boolean { pinchRatio = controller.zoomPosition() ?: latestModel.value.zoom; handedOver = false; return latestZoomRange.value != null }
                         override fun onScale(detector: ScaleGestureDetector): Boolean {
                             val range = latestZoomRange.value ?: return false
-                            pinchRatio = (pinchRatio * detector.scaleFactor).coerceIn(range.minRatio.toFloat(), range.maxRatio.toFloat())
-                            latestZoom.value(pinchRatio)
+                            if (handedOver) return true
+                            // A little further than the lens goes, so that another one can take over.
+                            pinchRatio = (pinchRatio * detector.scaleFactor).coerceIn(range.minRatio.toFloat() * 0.8f, range.maxRatio.toFloat())
+                            if (latestBeyond.value(pinchRatio)) handedOver = true else latestZoom.value(pinchRatio.coerceAtLeast(range.minRatio.toFloat()))
                             return true
                         }
                     })
@@ -144,6 +144,7 @@ private data class MeteringPointUi(val generation: com.precisioncam.core.device.
                             if (first != null && first.y < height / 2 && last.y - first.y > 80 * resources.displayMetrics.density && kotlin.math.abs(last.x - first.x) < last.y - first.y) {
                                 latestSettings.value(); return true
                             }
+                            if (first != null && first.y - last.y > 56 * resources.displayMetrics.density && kotlin.math.abs(last.x - first.x) < first.y - last.y) { latestQuick.value(); return true }
                             if (first != null && kotlin.math.abs(last.x - first.x) > 96 * resources.displayMetrics.density && kotlin.math.abs(last.x - first.x) > 2 * kotlin.math.abs(last.y - first.y)) {
                                 latestSwipe.value(if (last.x < first.x) 1 else -1); return true
                             }
@@ -164,13 +165,9 @@ private data class MeteringPointUi(val generation: com.precisioncam.core.device.
                     }
                     controller.attach(owner, this)
                 }
-            }, modifier = Modifier.fillMaxSize(), update = { it.contentDescription = description }, onRelease = { controller.detach(it) })
-            // Painted corners look like a clip, but a clip would make the GPU mask every camera frame.
-            Spacer(Modifier.fillMaxSize().drawWithCache {
-                val radius = CornerRadius(CamMetrics.StageRadius.toPx())
-                val corners = Path().apply { fillType = PathFillType.EvenOdd; addRect(Rect(Offset.Zero, size)); addRoundRect(RoundRect(Rect(Offset.Zero, size), radius)) }
-                onDrawBehind { drawPath(corners, CamColors.Void) }
-            })
+            }, modifier = Modifier.fillMaxSize().clipToBounds(), update = { it.contentDescription = description }, onRelease = { controller.detach(it) })
+            // The other lens needs a moment to open. Until then its predecessor's last view stays, darkened.
+            if (!ready) model.crossing?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.6f) }
             Canvas(Modifier.fillMaxSize()) {
                 if (pulse) drawRect(CamColors.Void.copy(alpha = 0.7f)) // The blink of a shutter.
                 if (grid && gridCross) {
@@ -206,8 +203,6 @@ private data class MeteringPointUi(val generation: com.precisioncam.core.device.
                 }
             }
             if (level && ready) HorizonLevelOverlay(owner, Modifier.align(Alignment.Center))
-            if (model.focusHeld && ready) Text(stringResource(R.string.focus_held_label), color = CamColors.Void, fontSize = 12.sp, modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp)
-                .background(CamColors.Gold, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite })
             model.countdown?.let { CountdownOverlay(it, Modifier.align(Alignment.Center)) }
             if (reticleVisible && point != null && ev != null && ready) {
                 val x = with(density) { point.x.toDp() + 32.dp }.coerceIn(0.dp, maxOf(0.dp, stageWidth - 56.dp))

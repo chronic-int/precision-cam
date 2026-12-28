@@ -117,6 +117,15 @@ class PhotoEnhancer(private val threads: Int, private val stripPixels: Int = 8_0
         return EnhanceReport(width, height, threads, grain.level(0, 0).toDouble(), grain.level(0, 1).toDouble(), tone.shadowLift, tone.highlightCut, tone.black, tone.white, (System.nanoTime() - started) / 1_000_000, grain.scales)
     }
 
+    /** Writes the picture as it is, for one that only had to be cut. */
+    fun copy(source: PixelRows, output: OutputStream, quality: Int) {
+        val picture = Pixels(source); val width = source.width; val height = source.height; val half = (width + 1) / 2
+        val rows = (stripPixels / width / 16 * 16).coerceIn(16, max(16, (height + 15) / 16 * 16)).coerceAtMost(256); val strip = min(rows, height)
+        val luma = FloatArray(width * strip); val blue = FloatArray(half * ((strip + 1) / 2)); val red = FloatArray(blue.size); val writer = JpegStripWriter(output, width, height, quality, ::parallel)
+        for (top in 0 until height step rows) { val count = min(rows, height - top); picture.read(top, count, luma, blue, red, ::rows); writer.write(luma, blue, red, 0, count, halved = true) }
+        writer.finish()
+    }
+
     private fun load(source: PlanarRows, strip: Strip, top: Int, count: Int) = source.read(top, count, strip.luma, strip.chroma[0], strip.chroma[1], ::rows)
 
     /** One row of the 1-4-6-4-1 filter with holes of [step]. */

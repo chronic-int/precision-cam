@@ -91,31 +91,59 @@ import com.precisioncam.core.video.SteadyChoice
 }
 
 /** [title] is what a screen reader says; [short] fits below the icon. */
-private class Tile(val title: String, val short: String, val state: String, val active: Boolean, val glyph: CameraGlyph, val enabled: Boolean = true, val touch: () -> Unit)
+internal class Tile(val title: String, val short: String, val state: String, val active: Boolean, val glyph: CameraGlyph, val enabled: Boolean = true, val touch: () -> Unit)
 /** What is changed often, one touch each: the icon says what it is, the word below says how it stands. */
-@Composable private fun SettingTiles(tiles: List<Tile>) {
-    val perRow = if (LocalDensity.current.fontScale > 1.4f) 2 else if (tiles.size == 4) 4 else 3
+@Composable internal fun SettingTiles(tiles: List<Tile>, most: Int = if (tiles.size == 4) 4 else 3, /** For a panel that must not hide the picture. */ low: Boolean = false) {
+    val perRow = if (LocalDensity.current.fontScale > 1.4f) 2 else most
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         tiles.chunked(perRow).forEach { line -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             line.forEach { tile -> val back by animateColorAsState(if (tile.active) CamColors.Gold else CamColors.Container, label = "Tile"); val ink = (if (tile.active) CamColors.Void else CamColors.Ink).copy(alpha = if (tile.enabled) 1f else 0.4f)
-                Column(Modifier.weight(1f).fillMaxHeight().heightIn(min = 88.dp).clip(RoundedCornerShape(CamMetrics.CardRadius)).background(back).clickable(enabled = tile.enabled, onClick = tile.touch)
+                Column(Modifier.weight(1f).fillMaxHeight().heightIn(min = if (low) 72.dp else 88.dp).clip(RoundedCornerShape(CamMetrics.CardRadius)).background(back).clickable(enabled = tile.enabled, onClick = tile.touch)
                     .clearAndSetSemantics { contentDescription = tile.title; stateDescription = tile.state; role = Role.Button; if (tile.enabled) onClick { tile.touch(); true } else disabled() }
-                    .padding(horizontal = 6.dp, vertical = 11.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-                    CamIcon(tile.glyph, Modifier.size(24.dp), ink); Spacer(Modifier.height(7.dp))
+                    .padding(horizontal = if (low) 3.dp else 6.dp, vertical = if (low) 8.dp else 11.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+                    CamIcon(tile.glyph, Modifier.size(24.dp), ink); Spacer(Modifier.height(if (low) 5.dp else 7.dp))
                     Text(tile.short, color = ink, fontSize = badgeText(12, 1.6f), lineHeight = badgeText(15, 1.6f), fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(tile.state, color = ink.copy(alpha = ink.alpha * 0.72f), fontSize = 11.sp, lineHeight = 14.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (tile.state.isNotEmpty()) Text(tile.state, color = ink.copy(alpha = ink.alpha * 0.72f), fontSize = 11.sp, lineHeight = 14.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 } }
             repeat(perRow - line.size) { Spacer(Modifier.weight(1f)) }
         } }
     }
 }
 
+/** What the quick bar and the settings both offer, one touch each. */
+@Composable internal fun sharedTiles(model: CameraUiState, controller: CameraCoordinator, enabled: Boolean, guides: Guides, openEv: (() -> Unit)?): List<Tile> {
+    val photo = model.camera.mode == CameraMode.PHOTO
+    val on = stringResource(R.string.settings_on); val off = stringResource(R.string.settings_off); val onShe = stringResource(R.string.settings_on_she); val offShe = stringResource(R.string.settings_off_she)
+    return buildList {
+        if (photo && model.camera.generation?.let { model.capabilities?.supports(Feature.FLASH, it) } == true)
+            add(Tile(stringResource(R.string.flash_label), stringResource(R.string.flash_label), stringResource(when (model.flash) { FlashSetting.OFF -> R.string.flash_option_off; FlashSetting.AUTO -> R.string.flash_option_auto; FlashSetting.ON -> R.string.flash_option_on }), model.flash != FlashSetting.OFF,
+                when (model.flash) { FlashSetting.OFF -> CameraGlyph.FLASH_OFF; FlashSetting.AUTO -> CameraGlyph.FLASH_AUTO; FlashSetting.ON -> CameraGlyph.FLASH }, enabled && !model.torchOn) { controller.selectFlash(FlashSetting.entries[(model.flash.ordinal + 1) % FlashSetting.entries.size]) })
+        if (photo) add(Tile(stringResource(R.string.timer_label), stringResource(R.string.settings_timer), if (model.selfTimer == SelfTimer.OFF) off else stringResource(R.string.timer_seconds, model.selfTimer.seconds), model.selfTimer != SelfTimer.OFF, CameraGlyph.TIMER) {
+            controller.setSelfTimer(SelfTimer.entries[(model.selfTimer.ordinal + 1) % SelfTimer.entries.size]) })
+        if (torchAvailable(model)) add(Tile(stringResource(R.string.torch_label), stringResource(R.string.torch_label), if (model.torchOn) onShe else offShe, model.torchOn, CameraGlyph.TORCH, enabled) { controller.toggleTorch() })
+        // Thirds, then the cross, then nothing again.
+        add(Tile(stringResource(R.string.grid_label), stringResource(R.string.settings_grid), if (!guides.grid) offShe else stringResource(if (guides.cross) R.string.grid_cross else R.string.grid_thirds), guides.grid, CameraGlyph.GRID) {
+            when { !guides.grid -> { guides.setCross(false); guides.setGrid(true) }; !guides.cross -> guides.setCross(true); else -> { guides.setGrid(false); guides.setCross(false) } } })
+        guides.setLevel?.let { set -> add(Tile(stringResource(R.string.level_label), stringResource(R.string.settings_level), if (guides.level) on else off, guides.level, CameraGlyph.WIDE) { set(!guides.level) }) }
+        if (openEv != null) add(Tile(stringResource(R.string.ev_control), stringResource(R.string.settings_exposure), if (model.ev > 0) "+${model.ev}" else "${model.ev}", model.ev != 0, CameraGlyph.SUN, enabled) { openEv() })
+    }
+}
+
+/** Only the rear camera is expected to see wider than 1×. */
+private fun widelyMissing(model: CameraUiState): Boolean { val token = model.camera.generation ?: return false; val zoom = model.capabilities?.controls?.zoom?.availableFor(token) ?: return false
+    return model.capabilities.facing == Facing.BACK && model.wideLens == null && model.lensScale == 1f && model.shownMode in setOf(CameraMode.PHOTO, CameraMode.PRO_PHOTO, CameraMode.NIGHT) && zoom.minRatio >= 0.95 }
+
 @Composable private fun PhotoCard(model: CameraUiState, controller: CameraCoordinator, enabled: Boolean) = SettingsCard {
-    val ordinary = model.photoDimensions?.let { Math.round(it.pixels / 1_000_000.0).toInt() }
+    val ordinary = model.photoDimensions?.let(model::kept)
     val sizes = listOf<ResolutionOption?>(null) + model.resolutionOptions
-    if (ordinary != null || model.resolutionOptions.isNotEmpty()) SettingChoice(stringResource(R.string.resolution_label), if (ordinary == null) sizes.drop(1) else sizes, model.resolution, { "${it?.megapixels ?: ordinary} MP" }, enabled) { controller.selectResolution(it) }
+    if (ordinary != null || model.resolutionOptions.isNotEmpty()) SettingChoice(stringResource(R.string.resolution_label), if (ordinary == null) sizes.drop(1) else sizes, model.resolution, { "${it?.size?.let(model::kept) ?: ordinary} MP" }, enabled) { controller.selectResolution(it) }
     val withheld = model.withheldMegapixels
     SettingNote(if (withheld != null) stringResource(R.string.resolution_withheld, withheld) else stringResource(if (model.resolutionOptions.isEmpty()) R.string.resolution_only else R.string.resolution_note))
+    if (widelyMissing(model)) SettingNote(stringResource(R.string.wide_missing))
+    if (model.shownMode != CameraMode.DOCUMENT) {
+        SettingChoice(stringResource(R.string.format_label), PhotoFormat.entries, model.format, { formatName(it) }, !model.captureInFlight && model.countdown == null) { controller.selectFormat(it) }
+        SettingNote(stringResource(R.string.format_note))
+    }
     SettingChoice(stringResource(R.string.profile_label), photoProfiles, photoProfiles.first { it.first == model.profile }, { stringResource(it.second) }, true) { controller.selectProfile(it.first) }
     SettingNote(stringResource(when (model.profile) { PhotoProfile.NATURAL -> R.string.profile_natural_note; PhotoProfile.PRECISION_ADAPTIVE -> R.string.profile_adaptive_note; PhotoProfile.MAXIMUM_QUALITY -> R.string.profile_maximum_note }))
     if (model.profile != PhotoProfile.NATURAL) SettingSwitch(stringResource(R.string.keep_originals), model.keepOriginals) { controller.setKeepOriginals(it) }
@@ -141,24 +169,11 @@ private class Tile(val title: String, val short: String, val state: String, val 
 }
 
 @Composable internal fun UnifiedSettingsSheet(model: CameraUiState, controller: CameraCoordinator,
-    grid: Boolean, setGrid: (Boolean) -> Unit, gridCross: Boolean, setGridCross: (Boolean) -> Unit, level: Boolean, setLevel: ((Boolean) -> Unit)?, openEv: (() -> Unit)?, requestAudio: () -> Unit,
+    guides: Guides, openEv: (() -> Unit)?, requestAudio: () -> Unit,
     info: () -> Unit, feedback: () -> Unit, laboratory: () -> Unit, retained: () -> Unit, dismiss: () -> Unit) {
     val enabled = navigationEnabled(model) && model.camera.preview == PreviewLifecycle.ACTIVE
     val photo = model.camera.mode == CameraMode.PHOTO
-    val on = stringResource(R.string.settings_on); val off = stringResource(R.string.settings_off); val onShe = stringResource(R.string.settings_on_she); val offShe = stringResource(R.string.settings_off_she)
-    val tiles = buildList {
-        if (photo && model.camera.generation?.let { model.capabilities?.supports(Feature.FLASH, it) } == true)
-            add(Tile(stringResource(R.string.flash_label), stringResource(R.string.flash_label), stringResource(when (model.flash) { FlashSetting.OFF -> R.string.flash_option_off; FlashSetting.AUTO -> R.string.flash_option_auto; FlashSetting.ON -> R.string.flash_option_on }), model.flash != FlashSetting.OFF,
-                when (model.flash) { FlashSetting.OFF -> CameraGlyph.FLASH_OFF; FlashSetting.AUTO -> CameraGlyph.FLASH_AUTO; FlashSetting.ON -> CameraGlyph.FLASH }, enabled && !model.torchOn) { controller.selectFlash(FlashSetting.entries[(model.flash.ordinal + 1) % FlashSetting.entries.size]) })
-        if (photo) add(Tile(stringResource(R.string.timer_label), stringResource(R.string.timer_label), if (model.selfTimer == SelfTimer.OFF) off else stringResource(R.string.timer_seconds, model.selfTimer.seconds), model.selfTimer != SelfTimer.OFF, CameraGlyph.TIMER) {
-            controller.setSelfTimer(SelfTimer.entries[(model.selfTimer.ordinal + 1) % SelfTimer.entries.size]) })
-        if (torchAvailable(model)) add(Tile(stringResource(R.string.torch_label), stringResource(R.string.torch_label), if (model.torchOn) onShe else offShe, model.torchOn, CameraGlyph.TORCH, enabled) { controller.toggleTorch() })
-        // Thirds, then the cross, then nothing again.
-        add(Tile(stringResource(R.string.grid_label), stringResource(R.string.settings_grid), if (!grid) offShe else stringResource(if (gridCross) R.string.grid_cross else R.string.grid_thirds), grid, CameraGlyph.GRID) {
-            when { !grid -> { setGridCross(false); setGrid(true) }; !gridCross -> setGridCross(true); else -> { setGrid(false); setGridCross(false) } } })
-        if (setLevel != null) add(Tile(stringResource(R.string.level_label), stringResource(R.string.settings_level), if (level) on else off, level, CameraGlyph.WIDE) { setLevel(!level) })
-        if (photo && openEv != null) add(Tile(stringResource(R.string.ev_control), stringResource(R.string.settings_exposure), if (model.ev > 0) "+${model.ev}" else "${model.ev}", model.ev != 0, CameraGlyph.SUN, enabled) { dismiss(); openEv() })
-    }
+    val tiles = sharedTiles(model, controller, enabled, guides, openEv?.let { open -> { dismiss(); open() } })
     TacticalSheet(stringResource(R.string.quick_settings), dismiss) {
         SettingTiles(tiles)
         if (photo) PhotoCard(model, controller, enabled) else VideoCard(model, controller, enabled, requestAudio)

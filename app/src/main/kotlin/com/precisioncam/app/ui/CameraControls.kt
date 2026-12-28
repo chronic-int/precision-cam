@@ -161,10 +161,10 @@ enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON,
             modifier = Modifier.size(52.dp).background(CamColors.Elevated, CircleShape).rotate(angle), enabled = interactive) { turns++; switch() }
         else Spacer(Modifier.size(52.dp))
     }
-    if (landscape) Column(Modifier.width(104.dp).fillMaxHeight().background(CamColors.Base).padding(vertical = 16.dp),
+    if (landscape) Column(Modifier.width(104.dp).fillMaxHeight().padding(vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
         swap(); Shutter(shutterReady || counting || queueing, busy && !queueing, counting, exposures, shutter); gallery()
-    } else Column(Modifier.fillMaxWidth().background(CamColors.Base), horizontalAlignment = Alignment.CenterHorizontally) {
+    } else Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().height(96.dp).padding(horizontal = 28.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) { gallery(); Shutter(shutterReady || counting || queueing, busy && !queueing, counting, exposures, shutter); swap() }
     }

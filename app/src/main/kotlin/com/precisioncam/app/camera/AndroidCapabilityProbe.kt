@@ -26,6 +26,7 @@ data class CameraDescription(
     val professional: ProfessionalCameraInventory,
     /** Full-size uncompressed frames for the burst engine. */ val burstSizes: List<PhotoDimensions> = emptyList(),
     /** Degrees across the long side of the picture without zoom. */ val viewAngle: Double = 65.0,
+    /** Below 1 when this camera reaches the ultrawide lens with its own zoom. */ val leastZoom: Float = 1f,
 )
 
 /** Real Camera2 API inspection; advertised individual outputs are never invented combinations. */
@@ -127,7 +128,7 @@ class AndroidCapabilityProbe(context: Context) : CapabilityProbe {
             outputs?.getOutputSizes(ImageFormat.JPEG)?.toList().orEmpty(),
             characteristics.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE) == CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME,
             inventory, professional,
-            yuv, viewAngle(characteristics) ?: 65.0,
+            yuv, viewAngle(characteristics) ?: 65.0, (if (Build.VERSION.SDK_INT >= 30) characteristics.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)?.lower else null) ?: 1f,
         )
     }
     private fun viewAngle(facts: CameraCharacteristics): Double? {

@@ -8,11 +8,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -23,6 +24,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
@@ -42,6 +45,7 @@ import com.precisioncam.app.media.RetainedPhoto
 import com.precisioncam.app.media.RetainedVideo
 import com.precisioncam.core.camera.*
 import com.precisioncam.core.device.Feature
+import com.precisioncam.core.device.ZoomCapability
 import com.precisioncam.core.video.FrameRate
 import com.precisioncam.core.video.SteadyChoice
 import kotlinx.coroutines.Dispatchers
@@ -69,6 +73,7 @@ import kotlin.math.roundToInt
     var labTelemetry by remember { mutableStateOf(false) }
     var zoomOpen by remember { mutableStateOf(false) }
     var evOpen by remember { mutableStateOf(false) }
+    var quickOpen by remember { mutableStateOf(false) }
     var galleryOpen by remember { mutableStateOf(false) }
     var libraryOpen by remember { mutableStateOf(false) }
     LaunchedEffect(library) { if (library) { galleryOpen = false; libraryOpen = true; libraryOpened() } }
@@ -95,7 +100,7 @@ import kotlin.math.roundToInt
     }
     LaunchedEffect(current, ready) { zoomOpen = false; evOpen = false; desiredEv = null }
     LaunchedEffect(model.camera.video.busy) {
-        if (model.camera.video.busy) { trayOpen = false; modesOpen = false; infoOpen = false; feedbackOpen = false; labOpen = false; videosOpen = false; retainedOpen = false; galleryOpen = false; libraryOpen = false }
+        if (model.camera.video.busy) { quickOpen = false; trayOpen = false; modesOpen = false; infoOpen = false; feedbackOpen = false; labOpen = false; videosOpen = false; retainedOpen = false; galleryOpen = false; libraryOpen = false }
     }
     val thumbnailUri = model.lastPublished ?: model.retained.firstOrNull { it.decodable }?.let { controller.privateViewUri(it.token) }
     var thumbnail by remember { mutableStateOf<Bitmap?>(null) }
@@ -104,60 +109,95 @@ import kotlin.math.roundToInt
         if (thumbnailUri != null) thumbnail = withContext(Dispatchers.IO) { PhotoThumbnail.load(context.applicationContext, thumbnailUri) }
     }
     BackHandler(zoomOpen || evOpen) { zoomOpen = false; evOpen = false }
+    BackHandler(quickOpen) { quickOpen = false }
     BackHandler(model.countdown != null) { controller.cancelCountdown() }
     BackHandler(model.camera.video.busy && !zoomOpen && !evOpen) { controller.stopVideo() }
     val haptic = { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); Unit }
     val recoverMedia = { if (model.camera.mode == CameraMode.VIDEO) videosOpen = true else retainedOpen = true }
-    BoxWithConstraints(Modifier.fillMaxSize().background(CamColors.Base).safeDrawingPadding()) {
+    val guides = Guides(grid, gridCross, level, { grid = it; composition.write(CompositionPreferences.GRID, it) }, { gridCross = it; composition.write(CompositionPreferences.GRID_CROSS, it) },
+        if (levelAvailable) ({ level = it; composition.write(CompositionPreferences.LEVEL, it) }) else null)
+    val openSettings = { if (!model.camera.video.busy) { quickOpen = false; trayOpen = true; zoomOpen = false; evOpen = false } }
+    val openQuick = { if (navigationEnabled(model) && !quickOpen) { haptic(); zoomOpen = false; evOpen = false; quickOpen = true } }
+    val openEv: (() -> Unit)? = if (ev == null) null else ({ evOpen = true; zoomOpen = false })
+    // The zoom as people know it: 1 is the main camera, whichever lens is open.
+    val lens = model.lensScale; val wide = model.wideLens.takeIf { !model.camera.video.busy }
+    val reach = if (zoom != null && wide != null) ZoomCapability(wide.ratio.toDouble(), maxOf(zoom.maxRatio, 1.0)) else zoom?.let { if (lens == 1f) it else ZoomCapability(it.minRatio * lens, it.maxRatio * lens) }
+    val shape = model.cut?.toFloat() ?: model.previewDimensions?.let { maxOf(it.width, it.height).toFloat() / minOf(it.width, it.height) } ?: if (model.camera.mode == CameraMode.VIDEO) 16f / 9 else 4f / 3
+    BoxWithConstraints(Modifier.fillMaxSize().background(CamColors.Void)) {
         val landscape = maxWidth > maxHeight
         val wideRail = maxHeight < 340.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.4f
         val narrowText = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.4f
         val sideBySideHeader = landscape && maxWidth >= 600.dp && !wideRail
-        val stage: @Composable () -> Unit = {
-            CameraViewfinder(controller, owner, model, landscape, ready, interactive, grid, gridCross, level && levelAvailable, zoom, ev,
-                zoomRequest = { if (controlInput) controller.setZoom(it) }, evRequest = { if (controlInput) desiredEv = it },
-                openSettings = { if (!model.camera.video.busy) trayOpen = true },
-                swipeMode = { step -> if (navigationEnabled(model)) carouselModes(model.shownMode).let { modes -> modes.getOrNull(modes.indexOf(model.shownMode) + if (step > 0) 1 else -1) }?.let { haptic(); controller.selectMode(it) } },
-                recovery = {
-                if (model.sensor == null) CameraRecovery(model, requestPermission, settings, controller::retry)
-            }) {
-            model.sensor?.let { SensorOverlay(it, ready) }
-            ShutterBlink(model.captureInFlight)
-            StageStatus(model, ready, filmNews(model), Modifier.align(Alignment.TopCenter))
-            if (ready && !model.focusHeld && !model.camera.photo.busy) SceneBadges(model, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 68.dp))
-            if (ready && zoom != null && zoom.maxRatio > zoom.minRatio && !(landscape && zoomOpen))
-                ZoomPills(zoom, model.zoomControl?.takeIf { it.pending }?.requestedRatio?.toFloat() ?: model.zoom, { if (model.zoomControl?.pending == true) controller.zoomShown else model.zoom }, controlInput, { haptic(); controller.glideZoom(it) }, { zoomOpen = !zoomOpen; evOpen = false }, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
-            if (ready) ViewfinderTools(model, canDispatch, { haptic(); controller.toggleTorch() }, Modifier.align(Alignment.TopEnd))
-            if (landscape && zoomOpen && zoom != null) Surface(color = CamColors.Base,
-                modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 400.dp).fillMaxWidth()) {
-                FluidZoomControl(model, zoom, controlInput, controller)
+        val recovery: @Composable () -> Unit = { if (model.sensor == null && model.crossing == null) CameraRecovery(model, requestPermission, settings, controller::retry) }
+        val panels: @Composable () -> Unit = {
+            if (!landscape && zoomOpen && zoom != null) FluidZoomControl(model, zoom, controlInput, controller)
+            if (evOpen && ev != null) Column(Modifier.widthIn(max = 320.dp).padding(horizontal = 16.dp)) {
+                Slider(value = (desiredEv ?: model.ev).toFloat(), onValueChange = { desiredEv = it.roundToInt() }, enabled = controlInput,
+                    valueRange = ev.minIndex.toFloat()..ev.maxIndex.toFloat(), steps = (ev.maxIndex - ev.minIndex - 1).coerceAtLeast(0),
+                    modifier = Modifier.clearAndSetSemantics { contentDescription = evLabel
+                        progressBarRangeInfo = ProgressBarRangeInfo(model.ev.toFloat(), ev.minIndex.toFloat()..ev.maxIndex.toFloat())
+                        setProgress { if (controlInput) desiredEv = it.roundToInt().coerceIn(ev.minIndex, ev.maxIndex); controlInput } })
+                TextButton(onClick = { desiredEv = 0 }, enabled = controlInput) { Text(stringResource(R.string.ev_reset)) }
             }
-            }
+            if ((model.shownMode == CameraMode.PRO_PHOTO || model.shownMode == CameraMode.PRO_VIDEO && !model.camera.video.busy) && !zoomOpen) ProControls(model, controller, controlInput, ev, desiredEv ?: model.ev) { desiredEv = it }
         }
         val status: @Composable () -> Unit = {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (model.camera.mode == CameraMode.PHOTO && BuildConfig.EXPERIMENTAL_BUILD && labEnabled && labTelemetry && ready)
-                    BoundResolutionTelemetry(model.photoDimensions?.width ?: 0, model.photoDimensions?.height ?: 0)
-                if (model.camera.mode == CameraMode.VIDEO) {
-                    val phase = model.camera.video.phase
-                    if (phase in setOf(com.precisioncam.core.video.RecordingState.STARTING, com.precisioncam.core.video.RecordingState.FINALIZING, com.precisioncam.core.video.RecordingState.FINALIZED, com.precisioncam.core.video.RecordingState.FAILED) ||
-                        model.recording.error != null || model.recording.blockers.isNotEmpty() || model.recording.storageBusy) VideoStatus(model)
+            if (model.camera.mode == CameraMode.PHOTO && BuildConfig.EXPERIMENTAL_BUILD && labEnabled && labTelemetry && ready)
+                BoundResolutionTelemetry(model.photoDimensions?.width ?: 0, model.photoDimensions?.height ?: 0)
+            if (model.camera.mode == CameraMode.VIDEO) {
+                val phase = model.camera.video.phase
+                if (phase in setOf(com.precisioncam.core.video.RecordingState.STARTING, com.precisioncam.core.video.RecordingState.FINALIZING, com.precisioncam.core.video.RecordingState.FINALIZED, com.precisioncam.core.video.RecordingState.FAILED) ||
+                    model.recording.error != null || model.recording.blockers.isNotEmpty() || model.recording.storageBusy) VideoStatus(model, if (landscape) Modifier else Modifier.background(CamColors.Glass, RoundedCornerShape(16.dp)))
+            }
+        }
+        val floating: @Composable () -> Unit = {
+            Box(Modifier.fillMaxSize()) {
+                Column(Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (model.focusHeld && ready) Text(stringResource(R.string.focus_held_label), color = CamColors.Void, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp)
+                        .background(CamColors.Gold, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite })
+                    StageStatus(model, ready, filmNews(model), Modifier)
+                }
+                if (BuildConfig.EXPERIMENTAL_BUILD) { val lab = stringResource(R.string.lab_build_label)
+                    // The laboratory build says what it is without competing with the picture.
+                    Text("LAB", Modifier.align(Alignment.TopStart).padding(12.dp).semantics { contentDescription = lab }, color = CamColors.Ink.copy(alpha = 0.55f), fontSize = badgeText(10), letterSpacing = 0.8.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1) }
+                if (ready) ViewfinderTools(model, canDispatch, { haptic(); controller.toggleTorch() }, Modifier.align(Alignment.TopEnd))
+                if (!ready && !landscape) recovery()
+                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (ready && !model.focusHeld && !model.camera.photo.busy && !quickOpen) SceneBadges(model, Modifier.align(Alignment.Start).padding(start = 12.dp, bottom = 8.dp))
+                    if (!landscape) status()
+                    if (!quickOpen) Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
+                        if (ready && zoom != null && reach != null && reach.maxRatio > reach.minRatio && !(landscape && zoomOpen))
+                            ZoomPills(reach, (model.zoomControl?.takeIf { it.pending }?.requestedRatio?.toFloat() ?: model.zoom) * lens, { (if (model.zoomControl?.pending == true) controller.zoomShown else model.zoom) * lens }, controlInput, { haptic(); controller.zoomTo(it) }, { zoomOpen = !zoomOpen; evOpen = false }, Modifier.align(Alignment.Center))
+                        if (ready && !model.camera.video.busy) CamIconButton(stringResource(R.string.quick_options), CameraGlyph.CHEVRON, Modifier.align(Alignment.CenterEnd).rotate(180f), navigationEnabled(model), action = openQuick)
+                    }
+                    if (!landscape && (zoomOpen && zoom != null || evOpen && ev != null || model.shownMode in setOf(CameraMode.PRO_PHOTO, CameraMode.PRO_VIDEO)) && !quickOpen)
+                        Column(Modifier.fillMaxWidth().background(CamColors.Shade).verticalSwipe({}, {}), horizontalAlignment = Alignment.CenterHorizontally) { panels() }
+                    if (landscape && zoomOpen && zoom != null) Surface(color = CamColors.Base, modifier = Modifier.widthIn(max = 400.dp).fillMaxWidth()) { FluidZoomControl(model, zoom, controlInput, controller) }
+                }
+                // Beside the bar any touch only puts it away.
+                if (quickOpen) Box(Modifier.fillMaxSize().verticalSwipe({}, { quickOpen = false }).pointerInput(Unit) { detectTapGestures { quickOpen = false } })
+                AnimatedVisibility(quickOpen, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), enter = slideInVertically { it / 2 } + fadeIn(), exit = slideOutVertically { it / 2 } + fadeOut()) {
+                    QuickBar(model, controller, guides, openEv, requestAudioPermission, openSettings, { quickOpen = false })
                 }
             }
         }
-        val controls: @Composable () -> Unit = {
+        val stage: @Composable () -> Unit = {
+            CameraViewfinder(controller, owner, model, landscape, ready, interactive, grid, gridCross, level && levelAvailable, zoom, ev, shape,
+                zoomRequest = { if (controlInput) controller.setZoom(it) },
+                beyondLens = { asked -> if (controlInput && wide != null && (if (lens == 1f) asked < 0.88f else asked * lens > 1.08f)) { haptic(); controller.zoomTo(if (lens == 1f) wide.ratio else asked * lens); true } else false },
+                evRequest = { if (controlInput) desiredEv = it }, openSettings = openSettings, openQuick = openQuick,
+                swipeMode = { step -> if (navigationEnabled(model)) carouselModes(model.shownMode).let { modes -> modes.getOrNull(modes.indexOf(model.shownMode) + if (step > 0) 1 else -1) }?.let { haptic(); controller.selectMode(it) } },
+                recovery = { if (landscape) recovery() }) {
+                model.sensor?.let { SensorOverlay(it, ready) }
+                ShutterBlink(model.captureInFlight)
+                if (landscape) floating()
+            }
+        }
+        // What always stands below the picture. Anything that opens for a moment floats instead, so that the picture stays where it is.
+        val choices: @Composable () -> Unit = {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (!landscape && zoomOpen && zoom != null) FluidZoomControl(model, zoom, controlInput, controller)
-                if (evOpen && ev != null) Column(Modifier.widthIn(max = 320.dp).padding(horizontal = 16.dp)) {
-                    Slider(value = (desiredEv ?: model.ev).toFloat(), onValueChange = { desiredEv = it.roundToInt() }, enabled = controlInput,
-                        valueRange = ev.minIndex.toFloat()..ev.maxIndex.toFloat(), steps = (ev.maxIndex - ev.minIndex - 1).coerceAtLeast(0),
-                        modifier = Modifier.clearAndSetSemantics { contentDescription = evLabel
-                            progressBarRangeInfo = ProgressBarRangeInfo(model.ev.toFloat(), ev.minIndex.toFloat()..ev.maxIndex.toFloat())
-                            setProgress { if (controlInput) desiredEv = it.roundToInt().coerceIn(ev.minIndex, ev.maxIndex); controlInput } })
-                    TextButton(onClick = { desiredEv = 0 }, enabled = controlInput) { Text(stringResource(R.string.ev_reset)) }
-                }
-                if ((model.shownMode == CameraMode.PRO_PHOTO || model.shownMode == CameraMode.PRO_VIDEO && !model.camera.video.busy) && !zoomOpen) ProControls(model, controller, controlInput, ev, desiredEv ?: model.ev) { desiredEv = it }
-                if (model.shownMode == CameraMode.PORTRAIT && !zoomOpen) ApertureSelector(model.aperture, !model.captureInFlight && model.countdown == null) { haptic(); controller.selectAperture(it) }
+                if (landscape) panels()
+                if (model.shownMode == CameraMode.PORTRAIT && !(landscape && zoomOpen)) ApertureSelector(model.aperture, !model.captureInFlight && model.countdown == null) { haptic(); controller.selectAperture(it) }
                 val note = if (model.camera.video.busy || model.shownMode == CameraMode.PORTRAIT && !landscape) null else modeHint(model)
                 if (note != null) { if (!landscape) Text(note, Modifier.padding(horizontal = 24.dp).heightIn(min = 48.dp).wrapContentHeight(), color = CamColors.Secondary, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                 else if (model.camera.mode == CameraMode.PHOTO && model.shownMode != CameraMode.PORTRAIT && !(evOpen && landscape))
@@ -174,40 +214,35 @@ import kotlin.math.roundToInt
                 review = { if (model.retained.isNotEmpty()) retainedOpen = true else galleryOpen = true },
                 switch = { haptic(); controller.switchCamera() })
         }
-        Column(Modifier.fillMaxSize()) {
-            val capsule: @Composable () -> Unit = {
-                TopInstrumentCapsule(model, interactive, flash && !model.torchOn, { haptic(); controller.cycleFlash() }, { haptic(); controller.setSelfTimer(SelfTimer.entries[(model.selfTimer.ordinal + 1) % SelfTimer.entries.size]) }, { haptic(); controller.cycleResolution() },
-                    FilmChoices({ haptic(); if (model.recording.audioRequested) controller.setVideoAudio(false) else requestAudioPermission() }, { haptic(); controller.selectVideoQuality(it) }, { haptic(); controller.selectFrameRate(it) }, { haptic(); controller.setVideoSteady(it) }), { trayOpen = true; zoomOpen = false; evOpen = false })
-            }
-            val modes: @Composable () -> Unit = { ModeCarousel(model, controller::selectMode) { modesOpen = true } }
+        val capsule: @Composable () -> Unit = {
+            TopInstrumentCapsule(model, interactive, flash && !model.torchOn, { haptic(); controller.cycleFlash() }, { haptic(); controller.setSelfTimer(SelfTimer.entries[(model.selfTimer.ordinal + 1) % SelfTimer.entries.size]) }, { haptic(); controller.cycleResolution() }, { haptic(); controller.selectFormat(model.format.next) },
+                FilmChoices({ haptic(); if (model.recording.audioRequested) controller.setVideoAudio(false) else requestAudioPermission() }, { haptic(); controller.selectVideoQuality(it) }, { haptic(); controller.selectFrameRate(it) }, { haptic(); controller.setVideoSteady(it) }), openSettings)
+        }
+        val modes: @Composable () -> Unit = { ModeCarousel(model, controller::selectMode) { modesOpen = true } }
+        val safe = WindowInsets.safeDrawing
+        if (!landscape) UprightStage(shape,
+            above = { Box(Modifier.windowInsetsPadding(safe.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) { capsule() } },
+            below = { Column(Modifier.verticalSwipe(openQuick) { quickOpen = false }.windowInsetsPadding(safe.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))) { choices(); modes(); deck(false) } },
+            floating = floating, stage = stage)
+        else Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             // A 128dp grip cannot expose three primary modes. Give navigation its
             // own real width instead of making a clipped neighbouring tab the only
             // pointer route. Large text uses a full-width row below the capsule.
             if (sideBySideHeader) Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { capsule() }
                 Box(Modifier.width(288.dp)) { modes() }
-            } else {
-                capsule()
-                if (landscape) modes()
-            }
-            if (landscape) Row(Modifier.weight(1f)) {
-                Column(Modifier.weight(1f)) { Box(Modifier.weight(1f)) { stage() }; status() }
+            } else { capsule(); modes() }
+            Row(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f)) { Box(Modifier.weight(1f)) { stage() }; Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) { status() } }
                 Column(Modifier.width(if (wideRail) 208.dp else 128.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    controls()
+                    choices()
                     if (wideRail) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { deck(false) }
                     else Box(Modifier.weight(1f)) { deck(true) }
                 }
-            } else {
-                Box(Modifier.weight(1f)) { stage() }
-                status(); controls()
-                modes()
-                deck(false)
             }
         }
     }
-    if (trayOpen) UnifiedSettingsSheet(model, controller, grid, { grid = it; composition.write(CompositionPreferences.GRID, it) },
-        gridCross, { gridCross = it; composition.write(CompositionPreferences.GRID_CROSS, it) },
-        level, if (levelAvailable) ({ level = it; composition.write(CompositionPreferences.LEVEL, it) }) else null, if (ev == null) null else ({ evOpen = true; zoomOpen = false }),
+    if (trayOpen) UnifiedSettingsSheet(model, controller, guides, openEv,
         requestAudioPermission, { infoOpen = true }, { feedbackOpen = true }, { labOpen = true }, recoverMedia, { trayOpen = false })
     if (retainedOpen) RetainedMediaPanel(controller, model, review, save, export) { retainedOpen = false }
     if (galleryOpen || libraryOpen) MediaGallery(model, !libraryOpen, remember(controller) { GalleryActions(controller::improve, controller::edit, controller::processingThreads, controller::steadyVideo, shareAll, review, controller::film) }) {
@@ -286,7 +321,7 @@ import kotlin.math.roundToInt
             Text("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             Text(stringResource(R.string.live_telemetry), color = CamColors.Sage, style = MaterialTheme.typography.titleSmall)
             Text("${model.camera.mode} · ${model.camera.preview} · ${model.capabilities?.facing ?: "unknown"}")
-            Text("Preview ${model.previewDimensions ?: "unknown"}; bound still ${model.photoDimensions ?: "unknown"}. FIT_CENTER.")
+            Text("Preview ${model.previewDimensions ?: "unknown"}; bound still ${model.photoDimensions ?: "unknown"}. FILL_CENTER, format ${model.format}.")
             Text("Thermal ${model.thermal}; applied zoom ${String.format(Locale.ROOT, "%.1f", model.zoom)}×. No verified optical lens routing.")
             if (model.camera.mode == CameraMode.VIDEO) Text("Selected SDR candidate ${model.recording.selectedQuality ?: "unknown"}; requested ${model.recording.stream}; not measured.")
             responsiveness?.let { Text(FeedbackReport.previewCadence(it).toString(2), style = CamTelemetry.copy(fontSize = 11.sp)) }
