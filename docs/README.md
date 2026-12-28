@@ -54,7 +54,7 @@ Videos go the same way through `camera/VideoFeatureController`, `media/VideoRepo
 | `recent-android.yml` | The same tests on Android 14 and 15 |
 | `download.yml` | The APK of the website: updating from the version before it, a photo and a video, on Android 10 and 15 |
 | `start-time.yml` | How long a cold start takes without and with `baseline-prof.txt`, when that file changes |
-| `site.yml` | Builds, checks and publishes the website from `main` |
+| `site.yml` | Builds and checks the website, and publishes it from `main` |
 
 An emulator has a drawn scene instead of a lens, so quality, speed and heat can only be judged on phones. The settings hold
 "Test this phone", whose report has no photos and no model name in it.
