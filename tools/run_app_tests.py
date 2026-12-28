@@ -9,7 +9,6 @@ import argparse
 import subprocess
 import sys
 import time
-from pathlib import Path
 
 from try_download import Phone, foreign_stall
 
@@ -17,7 +16,6 @@ APP = "app/build/outputs/apk/lab/app-lab.apk"
 TESTS = "app/build/outputs/apk/androidTest/lab/app-lab-androidTest.apk"
 PACKAGE = "com.precisioncam.app.lab"
 RUNNER = f"{PACKAGE}.test/androidx.test.runner.AndroidJUnitRunner"
-NEWER = "/data/local/tmp/newer.apk"
 # They drive the camera by themselves and have a harness of their own.
 ELSEWHERE = ["ManualCameraLabTest", "RawCameraLabTest", "BurstCameraLabTest", "VideoFinishLabTest"]
 DEADLINE = 1200
@@ -46,44 +44,9 @@ def read(output):
     return tests, ended, running
 
 
-def version(phone):
-    text = phone.shell("dumpsys", "package", PACKAGE)
-    return int(text.split("versionCode=", 1)[1].split()[0])
-
-
-def update(serial, newer):
-    """Lets the app install a newer version of itself, and answers Android's question the way its owner would."""
-    phone = Phone(serial)
-    before = version(phone)
-    phone.run("push", newer, NEWER, timeout=120)
-    phone.shell("chmod", "644", NEWER)
-    phone.shell("pm", "grant", PACKAGE, "android.permission.CAMERA")
-    # The owner's yes to "install from this source", which Android asks for once.
-    phone.shell("appops", "set", PACKAGE, "REQUEST_INSTALL_PACKAGES", "allow")
-    test = subprocess.Popen(["adb", "-s", serial, "shell", "am", "instrument", "-w", "-r", "-e", "newer", NEWER, "-e", "class",
-                             "com.precisioncam.app.UpdateInstallTest", RUNNER], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
-    problem = None
-    try:
-        print("Android asks:", phone.tap("Update", "UPDATE", "Install", "INSTALL", seconds=90))
-        end = time.monotonic() + 60
-        while version(phone) <= before and time.monotonic() < end:
-            time.sleep(1)
-    except RuntimeError as error:
-        problem = str(error)
-    after = version(phone)
-    print(f"{'passed' if after > before else 'FAILED':9} the app installs a newer version of itself: {before} -> {after}")
-    if after <= before:
-        print(problem or "")
-        test.kill()
-        print(test.communicate()[0][-2000:])
-    test.kill()
-    return after > before
-
-
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--serial", required=True)
-    parser.add_argument("--newer", type=Path, help="an APK with a higher version code and the same signature")
     options = parser.parse_args()
     serial = options.serial
     adb = ["adb", "-s", serial]
@@ -132,8 +95,6 @@ def main():
         print(output[-1500:])
     # A run that shrinks without anybody noticing would prove less and less.
     fine = ended and not count["FAILED"] and count["passed"] >= 60
-    if options.newer:
-        fine = update(serial, options.newer) and fine
     sys.exit(0 if fine else 1)
 
 

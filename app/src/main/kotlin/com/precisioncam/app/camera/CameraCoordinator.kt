@@ -270,7 +270,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         thermal.start()
         display.registerDisplayListener(displayListener, handler)
         runCatching { app.getSystemService(android.hardware.camera2.CameraManager::class.java).registerAvailabilityCallback(availability, handler) }
-        Trail.start(app)
+        Trail.start(app); com.precisioncam.app.media.WorkKept.start(app)
         mediaExecutor.execute { runCatching { repository.reconcile() }; refreshInventory(); runCatching { com.precisioncam.app.media.Leftovers.clear(app) } }
         video.refresh()
         // Unfinished work of an earlier start goes on, but the viewfinder comes first.

@@ -47,11 +47,7 @@ jobs:
           printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
           echo "$sdk/platform-tools" >> "$GITHUB_PATH"
       - name: Build the app and its tests
-        run: |
-          # First the version that the app will update itself to.
-          ./gradlew -PprecisionVersionName=9.9.9 -PprecisionVersionCode=9999 :app:assembleLab --console=plain
-          cp app/build/outputs/apk/lab/app-lab.apk "$RUNNER_TEMP/newer.apk"
-          ./gradlew -PcameraTestBuildType=lab :app:assembleLab :app:assembleLabAndroidTest --console=plain
+        run: ./gradlew -PcameraTestBuildType=lab :app:assembleLab :app:assembleLabAndroidTest --console=plain
       - name: Run the app's own tests
         shell: bash
         run: |
@@ -73,4 +69,4 @@ jobs:
           adb -s emulator-5554 shell 'stop; setprop sys.boot_completed 0; start'; await_boot
           for attempt in 1 2 3 4 5; do adb -s emulator-5554 unroot && break; [ "$attempt" -lt 5 ]; sleep 3; adb -s emulator-5554 wait-for-device; done
           adb -s emulator-5554 wait-for-device; await_boot; sleep 30
-          python3 tools/run_app_tests.py --serial emulator-5554 --newer "$RUNNER_TEMP/newer.apk"
+          python3 tools/run_app_tests.py --serial emulator-5554

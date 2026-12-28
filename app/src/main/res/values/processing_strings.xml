@@ -114,4 +114,8 @@
     <string name="wb_cloudy">Cloudy</string>
     <string name="wb_twilight">Twilight</string>
     <string name="wb_shade">Shade</string>
+    <string name="stopped_title">This phone stops the app</string>
+    <string name="stopped_note">It closed the app while a photo or video was still being improved. Nothing is lost: the original is in the gallery, and the work goes on when the app is open. To let it finish while the app is closed, open the app\'s page and choose Battery, then Unrestricted. On a Redmi, also turn on Autostart.</string>
+    <string name="stopped_open">Open the app\'s page</string>
+    <string name="stopped_done">Don\'t show again</string>
 </resources>

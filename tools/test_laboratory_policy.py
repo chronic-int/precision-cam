@@ -11,27 +11,32 @@ from test_apk_bundle import BADGING
 
 
 class LaboratoryPolicyTest(unittest.TestCase):
-    def test_only_the_version_check_and_the_wanted_update_touch_the_network(self):
+    def test_only_the_version_check_touches_the_network(self):
         source = Path(__file__).resolve().parents[1]
         network = re.compile(r"java\.net\.|HttpURLConnection|HttpsURLConnection|okhttp|openConnection|DownloadManager|WebView|Socket\(")
         users = [p for root in ("app/src/main", "core/contracts/src/main") for p in (source / root).rglob("*.kt") if network.search(p.read_text("utf-8"))]
         texts = {p.name: p.read_text("utf-8") for p in users}
-        self.assertEqual({"UpdateCheck.kt", "UpdateInstall.kt"}, set(texts))
+        self.assertEqual({"UpdateCheck.kt"}, set(texts))
         self.assertEqual({"https://chronic-int.github.io/precision-cam/"}, set(re.findall(r"https?://[^\"\s]*", "".join(texts.values()))))
         for name, text in texts.items():
             for sender in ("doOutput", "connection.outputStream", "requestMethod", "Build.MODEL", "ANDROID_ID", "Cookie"):
                 self.assertNotIn(sender, text, name)
-        # One address in each, below the project's site, and an update is fetched only from the button in the settings.
-        self.assertEqual(["URL(address)", "URL(UpdateCheck.SITE + "], re.findall(r"\bURL\((?:address\)|UpdateCheck\.SITE \+ |[^)]*)", texts["UpdateCheck.kt"] + texts["UpdateInstall.kt"]))
-        starts = {p.name for p in (source / "app/src/main").rglob("*.kt") if "UpdateInstall.start(" in p.read_text("utf-8")}
-        self.assertEqual({"SettingsPage.kt"}, starts)
+        # One address, below the project's site.
+        self.assertEqual(["URL(address)"], re.findall(r"\bURL\([^)]*\)?", texts["UpdateCheck.kt"]))
+
+    def test_the_app_never_installs_anything(self):
+        """Play Protect and other scanners take an app that may install others for malware, and Google allows it to nobody who only updates himself."""
+        source = Path(__file__).resolve().parents[1] / "app/src/main"
+        for file in [source / "AndroidManifest.xml", *source.rglob("*.kt")]:
+            for word in ("REQUEST_INSTALL_PACKAGES", "PackageInstaller", "package-archive"):
+                self.assertNotIn(word, file.read_text("utf-8"), file.name)
 
     def test_p2_video_audio_permission_is_explicit_and_does_not_relax_p1_or_network_policy(self):
         camera = self.camera().replace("versionCode='5'", "versionCode='6'").replace('0.1.12-p1', '0.2.1-p2')
         audio = camera + "uses-permission: name='android.permission.RECORD_AUDIO'\n"
         self.assertIn('android.permission.RECORD_AUDIO', manifest_policy(audio, '', 'lab', 'p2')['permissions'])
         with self.assertRaises(ValueError): manifest_policy(audio, '', 'lab', 'p1')
-        # The camera reads the number of the newest version from the project's site, and fetches that version when its owner says so.
+        # The camera reads the number of the newest version from the project's site.
         manifest_policy(audio + "uses-permission: name='android.permission.INTERNET'\n", '', 'lab', 'p2')
         # A photo says where it was taken only when its owner turns that on, and only while the camera is on the screen: never in the background.
         manifest_policy(audio + "".join(f"uses-permission: name='android.permission.{name}'\n" for name in ('ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION')), '', 'lab', 'p2')
@@ -41,7 +46,7 @@ class LaboratoryPolicyTest(unittest.TestCase):
         for loose in (legacy.replace(" maxSdkVersion='32'", ''), legacy.replace('32', '36'), legacy + legacy.replace(" maxSdkVersion='32'", '')):
             with self.subTest(loose=loose), self.assertRaises(ValueError): manifest_policy(whole + loose, 'android.permission.READ_EXTERNAL_STORAGE', 'lab', 'p2')
         with self.assertRaises(ValueError): manifest_policy(self.camera() + "uses-permission: name='android.permission.READ_MEDIA_VIDEO'\n", '', 'lab', 'p1')
-        for permission in ['ACCESS_NETWORK_STATE','ACCESS_BACKGROUND_LOCATION','ACCESS_MEDIA_LOCATION','MANAGE_EXTERNAL_STORAGE','READ_MEDIA_AUDIO','FOREGROUND_SERVICE_MICROPHONE']:
+        for permission in ['ACCESS_NETWORK_STATE','ACCESS_BACKGROUND_LOCATION','ACCESS_MEDIA_LOCATION','MANAGE_EXTERNAL_STORAGE','READ_MEDIA_AUDIO','FOREGROUND_SERVICE_MICROPHONE','REQUEST_INSTALL_PACKAGES']:
             with self.subTest(permission=permission), self.assertRaises(ValueError):
                 manifest_policy(audio + f"uses-permission: name='android.permission.{permission}'\n", '', 'lab', 'p2')
         for old,new in [("versionCode='6'", "versionCode='5'"), ('0.2.1-p2', '0.1.12-p1'), ("minSdkVersion:'23'", "minSdkVersion:'24'")]:

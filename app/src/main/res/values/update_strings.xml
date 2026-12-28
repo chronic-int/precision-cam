@@ -2,21 +2,10 @@
 <resources>
     <string name="update_channel">New versions</string>
     <string name="update_available">Version %1$s is out</string>
-    <string name="update_open">Open the page to download it</string>
+    <string name="update_open">Open the download page</string>
     <string name="update_switch">Tell me about new versions</string>
-    <string name="update_note">Reads one small file from the Precision Cam site once a day. A new version is only downloaded when you ask for it. It sends no photos, no personal data and not even the phone model.</string>
+    <string name="update_note">Reads one small file from the Precision Cam site once a day. It downloads nothing else and sends no photos, no personal data and not even the phone model.</string>
     <string name="update_allow">Allow notifications</string>
-    <string name="update_look">Open it to download and install it</string>
-    <string name="update_how">Downloaded from the Precision Cam site and checked before anything is installed. Android asks you at the end. Your photos and settings stay.</string>
-    <string name="update_install">Install · %1$s</string>
-    <string name="update_loading">Downloading, %1$d%%</string>
-    <string name="update_checking">Checking the file…</string>
-    <string name="update_asking">Checked. Now Android is waiting for your answer. The app closes while it is replaced.</string>
-    <string name="update_confirm">Continue</string>
-    <string name="update_again">Try again</string>
-    <string name="update_stop">Stop</string>
-    <string name="update_failed_connection">The download broke off. The connection may be weak.</string>
-    <string name="update_failed_file">The file was not the published one, so nothing was installed.</string>
-    <string name="update_failed_room">There is not enough free space on the phone.</string>
-    <string name="update_failed_refused">The phone did not install it. The file on the site can be installed by hand.</string>
+    <string name="update_look">Open it to download the new version</string>
+    <string name="update_how">The page opens in your browser. Download the file there and open it: it is installed over this version, and your photos and settings stay.</string>
 </resources>

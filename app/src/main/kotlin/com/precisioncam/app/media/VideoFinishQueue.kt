@@ -16,6 +16,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import com.precisioncam.core.performance.TimeLeft
+import com.precisioncam.core.performance.UnfinishedWork
 import com.precisioncam.core.processing.BurstDevice
 import com.precisioncam.core.processing.BurstPlanner
 import com.precisioncam.core.video.*
@@ -49,7 +50,8 @@ class VideoFinishQueue private constructor(context: Context) {
     /** The camera needs the phone for itself. */ @Volatile var busy = false
     init { runCatching { val list = JSONArray(store.getString(JOBS, "[]")); for (i in 0 until list.length()) { val item = list.getJSONObject(i)
         jobs += FinishJob(item.getString("source").toUri(), VideoFinish.valueOf(item.getString("kind")), SteadyChoice.valueOf(item.getString("choice")), item.getDouble("angle"), item.getBoolean("remove"), item.getInt("attempts"), item.optInt("reached"), item.optBoolean("smooth"),
-            item.optJSONArray("photos")?.let { all -> List(all.length()) { k -> val one = all.getJSONObject(k); Chosen(one.getString("id"), one.getDouble("x").toFloat(), one.getDouble("y").toFloat()) } }.orEmpty(), item.optString("title"), item.optBoolean("asked")) } } }
+            item.optJSONArray("photos")?.let { all -> List(all.length()) { k -> val one = all.getJSONObject(k); Chosen(one.getString("id"), one.getDouble("x").toFloat(), one.getDouble("y").toFloat()) } }.orEmpty(), item.optString("title"), item.optBoolean("asked")) } }
+        jobs.firstOrNull()?.takeIf { it.attempts > 0 }?.let { jobs[0] = it.copy(attempts = UnfinishedWork.attempts(it.attempts, WorkKept.lastEnd(app))); WorkKept.interrupted(app) } }
     init { ContextCompat.registerReceiver(app, object : BroadcastReceiver() { override fun onReceive(context: Context, intent: Intent) { if (synchronized(jobs) { jobs.isNotEmpty() }) charged() } },
         IntentFilter(Intent.ACTION_POWER_CONNECTED).apply { addAction(Intent.ACTION_POWER_DISCONNECTED) }, ContextCompat.RECEIVER_NOT_EXPORTED) }
     /** Main thread, like every other public function here. */
@@ -132,9 +134,9 @@ class VideoFinishQueue private constructor(context: Context) {
     }
     /** The sweep's strips and the finished picture live in the app's memory, so its size follows what this phone has. */
     private fun panorama(finisher: VideoFinisher, job: FinishJob, progress: (Float) -> Unit, stopped: () -> Boolean): Uri {
-        val runtime = Runtime.getRuntime(); val free = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())
+        val free = PhoneMemory.room(app)
         val picture = finisher.panorama(job.source, job.viewAngle, (free / 20).coerceIn(2_500_000, 32_000_000), { progress(it * 0.85f) }, stopped) ?: throw IOException("No sweep")
-        val photos = PhotoRepository(app); val threads = BurstPlanner.threads(BurstDevice(runtime.availableProcessors(), 0, 1.0, Processing.thermal(app)))
+        val photos = PhotoRepository(app); val threads = BurstPlanner.threads(BurstDevice(Runtime.getRuntime().availableProcessors(), 0, 1.0, Processing.thermal(app)))
         return PhotoImprover(app, photos).panorama(picture, threads, { progress(0.85f + it * 0.15f) }, stopped)
     }
     /** Only ever after the result was read back from the gallery. */

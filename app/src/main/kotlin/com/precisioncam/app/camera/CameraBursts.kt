@@ -138,8 +138,7 @@ internal fun CameraCoordinator.ownZoom(): Float = if (description?.logical != fa
 internal fun CameraCoordinator.share(zoom: Float): Double = (1.0 / zoom + 0.05).coerceAtMost(1.0).let { it * it }
 
 internal fun CameraCoordinator.engineDevice(): BurstDevice {
-    val runtime = Runtime.getRuntime()
-    return BurstDevice(runtime.availableProcessors(), runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory()),
+    return BurstDevice(Runtime.getRuntime().availableProcessors(), com.precisioncam.app.media.PhoneMemory.room(app),
         capturePreferences.getFloat(ENGINE_SPEED, 200f).toDouble().coerceAtLeast(0.1), if (state.thermalBlocked) ThermalState.CRITICAL else ui.thermal)
 }
 

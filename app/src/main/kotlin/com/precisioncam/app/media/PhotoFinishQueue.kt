@@ -9,6 +9,7 @@ import androidx.core.content.edit
 import androidx.core.net.toUri
 import com.precisioncam.app.camera.Finish
 import com.precisioncam.core.camera.CaptureOutcome
+import com.precisioncam.core.performance.UnfinishedWork
 import com.precisioncam.core.processing.Backdrop
 import com.precisioncam.core.processing.BurstDevice
 import com.precisioncam.core.processing.BurstPlanner
@@ -54,7 +55,8 @@ class PhotoFinishQueue private constructor(context: Context) {
     @Volatile var state = PhotoQueueState(); private set
     /** A recording cannot catch up on lost time, so everything waits for it. */ @Volatile var busy = false
     /** Something else in the app needs the pictures of these jobs untouched. */ val sources: Set<Uri> get() = jobs.mapTo(HashSet()) { it.source }
-    init { runCatching { val list = JSONArray(store.getString(JOBS, "[]")); for (i in 0 until list.length()) runCatching { jobs += PhotoJob.of(list.getJSONObject(i)) } }; state = state.copy(waiting = jobs.size) }
+    init { runCatching { val list = JSONArray(store.getString(JOBS, "[]")); for (i in 0 until list.length()) runCatching { jobs += PhotoJob.of(list.getJSONObject(i)) } }
+        jobs.firstOrNull()?.takeIf { it.attempts > 0 }?.let { jobs[0] = it.copy(attempts = UnfinishedWork.attempts(it.attempts, WorkKept.lastEnd(app))); WorkKept.interrupted(app) }; state = state.copy(waiting = jobs.size) }
     val left: Int get() = jobs.size
     fun listen(listener: ((PhotoQueueState, PhotoEnded?) -> Unit)?) { this.listener = listener; if (listener != null) { listener(state, null); resume() } }
     fun add(uri: Uri, finish: Finish, keep: Boolean, instead: Uri? = null) { jobs += PhotoJob(uri, finish, keep, instead = instead); save(); show(state.copy(waiting = jobs.size - if (state.active != null) 1 else 0)); resume() }

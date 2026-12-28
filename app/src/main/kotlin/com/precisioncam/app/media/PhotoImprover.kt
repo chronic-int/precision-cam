@@ -84,7 +84,7 @@ class PhotoImprover(private val context: Context, private val repository: PhotoR
     /** [person] is null unless a portrait was asked for, and false when nobody was found and the background therefore stayed as it was. */
     data class Improved(val write: PhotoWriteResult, val report: EnhanceReport, val person: Boolean? = null)
     /** Working planes take about 34 bytes per pixel. */
-    private fun stripPixels(): Int { val runtime = Runtime.getRuntime(); val free = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory()); return (free / 5 * 2 / 34).coerceIn(300_000, 8_000_000).toInt() }
+    private fun stripPixels(): Int { val free = PhoneMemory.room(context); return (free / 5 * 2 / 34).coerceIn(300_000, 8_000_000).toInt() }
 
     fun improve(uri: Uri, threads: Int, finish: Finish, progress: (Float) -> Unit, cancelled: () -> Boolean): Improved {
         val resolver = context.contentResolver
@@ -119,7 +119,7 @@ class PhotoImprover(private val context: Context, private val repository: PhotoR
     }
     /** The page alone, seen from above. The photo is read at the largest size whose pixels fit into memory twice. */
     private fun document(uri: Uri, rows: JpegRows): DocumentRows {
-        val runtime = Runtime.getRuntime(); val free = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory()); val corners = DocumentScan.find(rows.reduced(DocumentScan.SIDE))
+        val free = PhoneMemory.room(context); val corners = DocumentScan.find(rows.reduced(DocumentScan.SIDE))
         var sample = 1; while (rows.width.toLong() / sample * (rows.height / sample) * 4 > minOf(free / 5 * 2, 100_000_000)) sample *= 2
         val width = rows.width / sample; val height = rows.height / sample; val pixels = IntArray(width * height)
         if (sample == 1) { val band = IntArray(width * 64); for (top in 0 until height step 64) { val count = minOf(64, height - top); rows.read(top, count, band); band.copyInto(pixels, top * width, 0, count * width) } }

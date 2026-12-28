@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: play-protect-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   # The published files, and the present code once with the usual key and once with one that nobody has seen yet.
@@ -53,9 +53,10 @@ jobs:
             "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks "$RUNNER_TEMP/trial.jks" --ks-pass pass:trial-only "$RUNNER_TEMP/$1-new-key.apk"
           }
           make now
-          # The same app without the right to ask Android for an installation.
-          sed -i '/REQUEST_INSTALL_PACKAGES/d' app/src/main/AndroidManifest.xml
-          make no-installer
+          # The same app with the right to ask Android for an installation, as 0.12.0 had it.
+          sed -i 's#^    <uses-permission android:name="android.permission.INTERNET" />#&<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />#' app/src/main/AndroidManifest.xml
+          grep -q REQUEST_INSTALL_PACKAGES app/src/main/AndroidManifest.xml
+          make installer
       - name: Install and listen
         shell: bash
         run: |
@@ -74,7 +75,7 @@ jobs:
           sleep 90
           python3 .github/scripts/ask_play_protect.py --serial emulator-5554 --out "$RUNNER_TEMP/shots" $(python3 -c "
           import json
-          print(*[f\"{v['name']}=site/apk/{v['file']}\" for v in json.load(open('site/versions.json'))['versions'] if 'file' in v])") $(for name in now now-new-key no-installer no-installer-new-key; do echo "$name=$RUNNER_TEMP/$name.apk"; done)
+          print(*[f\"{v['name']}=site/apk/{v['file']}\" for v in json.load(open('site/versions.json'))['versions'] if 'file' in v])") $(for name in now now-new-key installer installer-new-key; do echo "$name=$RUNNER_TEMP/$name.apk"; done)
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:

@@ -4,19 +4,8 @@
     <string name="update_available">Já saiu a versão %1$s</string>
     <string name="update_open">Abrir a página para descarregar</string>
     <string name="update_switch">Avisar de versões novas</string>
-    <string name="update_note">Lê uma vez por dia um pequeno ficheiro do site da Precision Cam. Só descarrega uma versão nova quando lho pedem. Não envia fotografias, dados pessoais nem o modelo do telemóvel.</string>
+    <string name="update_note">Lê uma vez por dia um pequeno ficheiro do site da Precision Cam. Não descarrega mais nada, e não envia fotografias, dados pessoais nem o modelo do telemóvel.</string>
     <string name="update_allow">Permitir notificações</string>
-    <string name="update_look">Abrir para descarregar e instalar</string>
-    <string name="update_how">Vem do site da Precision Cam e é conferida antes de se instalar seja o que for. No fim, o Android pede a confirmação. As fotografias e as definições ficam.</string>
-    <string name="update_install">Instalar · %1$s</string>
-    <string name="update_loading">A descarregar, %1$d%%</string>
-    <string name="update_checking">A conferir o ficheiro…</string>
-    <string name="update_asking">Conferida. O Android espera agora pela resposta. A aplicação fecha enquanto é substituída.</string>
-    <string name="update_confirm">Continuar</string>
-    <string name="update_again">Tentar de novo</string>
-    <string name="update_stop">Parar</string>
-    <string name="update_failed_connection">A descarga foi interrompida. A ligação pode estar fraca.</string>
-    <string name="update_failed_file">O ficheiro não era o publicado, por isso nada foi instalado.</string>
-    <string name="update_failed_room">Não há espaço livre que chegue no telemóvel.</string>
-    <string name="update_failed_refused">O telemóvel não a instalou. O ficheiro do site pode ser instalado à mão.</string>
+    <string name="update_look">Toque para descarregar a versão nova</string>
+    <string name="update_how">A página abre no navegador. Descarregue lá o ficheiro e abra-o: instala-se por cima desta versão, e as fotografias e as definições ficam.</string>
 </resources>
