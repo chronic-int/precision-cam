@@ -11,6 +11,7 @@ from pathlib import Path
 PACKAGE = 'com.precisioncam.app.lab'
 # Android's own button when the app asks for the microphone, on old and on recent versions.
 GRANT = ('ALLOW', 'Allow', 'WHILE USING THE APP', 'While using the app')
+WENT_ON = 'Went on after a leftover of a closed camera'
 STARTED = ('Take photo', 'Record silent video', 'Record video with audio')
 
 
@@ -45,6 +46,11 @@ def crash(log):
     lines = log.splitlines()
     for index, line in enumerate(lines):
         if 'FATAL EXCEPTION' in line and any(PACKAGE in near for near in lines[index:index + 3]):
+            # Android writes this line before the app has a say. The app survives one failure of Android's own and says so at once.
+            process = re.search(r'\(\s*(\d+)\)', line)
+            if process and any(WENT_ON in near and re.search(rf'\(\s*{process[1]}\)', near) for near in lines[index:index + 60]):
+                print(json.dumps({'note': 'Android tripped over a closed camera, and the app went on'}), flush=True)
+                continue
             return [entry[:220] for entry in lines[index:index + 14]]
     return []
 

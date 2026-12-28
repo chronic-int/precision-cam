@@ -11,7 +11,7 @@ import sys
 import time
 from pathlib import Path
 
-from try_download import Phone
+from try_download import Phone, foreign_stall
 
 APP = "app/build/outputs/apk/lab/app-lab.apk"
 TESTS = "app/build/outputs/apk/androidTest/lab/app-lab-androidTest.apk"
@@ -98,6 +98,14 @@ def main():
     # On a slow machine Android's own interface stands still now and then, and its message would cover the app for the rest of the run.
     # An app of ours that stands still is ended without a message, which breaks the run off and is seen.
     shell("settings", "put", "global", "hide_error_dialogs", "1")
+    # One that is already there stays until somebody answers it.
+    for _ in range(6):
+        stall = foreign_stall(Phone(serial).screen())
+        if not stall:
+            break
+        print("Android's own interface stood still before the tests")
+        shell("input", "tap", *map(str, stall))
+        time.sleep(5)
     print("On the screen before the tests:", next((l.strip() for l in shell("dumpsys", "window").splitlines() if "mCurrentFocus" in l), "unknown"))
     shell("logcat", "-c")
     began = time.monotonic()
