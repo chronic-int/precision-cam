@@ -32,8 +32,9 @@ class VisitsTest {
         while (SystemClock.elapsedRealtime() < end) { camera { now = it.ui }; if (until(now!!)) return now!!; Thread.sleep(100) }; throw AssertionError("$what: ${now?.camera?.preview} ${now?.notice}") }
     private fun gone() { for (uri in taken) runCatching { context.contentResolver.delete(uri, null, null) }; MediaNotes.of(context).forget(taken) }
 
+    /** From Android 11 on, an app that wants a photo gets the phone's own camera unless it names another one. */
     @Test fun thePhoneFindsThisCameraForEveryWayInToOne() { for (action in listOf(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA, MediaStore.INTENT_ACTION_VIDEO_CAMERA, MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE, MediaStore.ACTION_IMAGE_CAPTURE, MediaStore.ACTION_VIDEO_CAPTURE))
-        assertTrue(action, context.packageManager.queryIntentActivities(Intent(action), 0).any { it.activityInfo.packageName == context.packageName }) }
+        assertTrue(action, context.packageManager.queryIntentActivities(Intent(action).apply { if (android.os.Build.VERSION.SDK_INT >= 30 && action in listOf(MediaStore.ACTION_IMAGE_CAPTURE, MediaStore.ACTION_VIDEO_CAPTURE)) setPackage(context.packageName) }, 0).any { it.activityInfo.packageName == context.packageName }) }
 
     @Test fun anotherAppGetsTheSmallPictureItAskedFor() { allow()
         try { ActivityScenario.launchActivityForResult<AskedCameraActivity>(Intent(context, AskedCameraActivity::class.java).setAction(MediaStore.ACTION_IMAGE_CAPTURE)).use { scenario ->

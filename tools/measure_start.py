@@ -14,7 +14,7 @@ import sys
 import time
 
 PACKAGE = "com.precisioncam.app.lab"
-STARTS, ROUNDS = 8, 3
+STARTS, ROUNDS = 8, 6
 
 
 def main():
