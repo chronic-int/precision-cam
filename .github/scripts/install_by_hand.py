@@ -26,7 +26,7 @@ FOLDER = '/sdcard/Download'
 
 class Hand:
     def __init__(self, phone, out):
-        self.phone, self.out = phone, out
+        self.phone, self.out, self.file = phone, out, None
         self.api = int(phone.shell('getprop', 'ro.build.version.sdk'))
 
     def picture(self, name):
@@ -55,11 +55,12 @@ class Hand:
         except RuntimeError:
             self.picture(f'{label}-list')
             raise
+        self.file = file
         phone.shell('input', 'tap', x, y)
 
     def follow(self, label, seconds, installs):
         """Reads each screen that comes and presses Install. Returns the screens and what went wrong."""
-        phone, screens, pressed = self.phone, [], 0
+        phone, screens, pressed = self.phone, [], time.monotonic()
         end = time.monotonic() + seconds
         while time.monotonic() < end:
             found = phone.screen()
@@ -73,9 +74,17 @@ class Hand:
             if installs and PACKAGE in phone.shell('pm', 'list', 'packages', PACKAGE, check=False):
                 return screens, None
             go = next(((x, y) for word, x, y, enabled in found if enabled and word.lower() in GO), None)
-            if go and installs and time.monotonic() > pressed + 8:
+            asked = any('allowed to install unknown apps' in word for word in words)
+            allow = next(((x, y) for word, x, y, _ in found if word == 'Allow from this source'), None)
+            again = next(((x, y) for word, x, y, _ in found if self.file and word.split(',')[0].strip() in (self.file, self.file[:-4])), None)
+            go = next(((x, y) for word, x, y, _ in found if word == 'Settings'), None) if asked else allow or go or again
+            # The list may still have been moving when it was touched first. Android asks once whether this source may install.
+            if go and (installs or go == again or asked or allow) and time.monotonic() > pressed + 6:
                 phone.shell('input', 'tap', *go)
                 pressed = time.monotonic()
+                if go == allow:
+                    time.sleep(2)
+                    phone.shell('input', 'keyevent', 'KEYCODE_BACK')
             time.sleep(0.5)
         return screens, 'Android never finished'
 
@@ -83,12 +92,12 @@ class Hand:
         self.phone.run('uninstall', PACKAGE, check=False)
         try:
             self.open(version, apk)
-            screens, problem = self.follow(version, 60, True)
+            screens, problem = self.follow(version, 75, True)
         except RuntimeError as error:
             screens, problem = [], str(error)
         print(json.dumps({'android_api': self.api, 'version': version, 'status': 'FAIL' if problem else 'PASS', **({'problem': problem} if problem else {}), 'screens': screens[-4:]}), flush=True)
         if problem:
-            print(self.phone.shell("logcat -d | grep -iE 'packageinstaller|InstallStaging|InstallStart|PackageParser|ParsingPackage|PackageManager' | tail -30", check=False)[-4000:], flush=True)
+            print(self.phone.shell("logcat -d | grep -iE 'packageinstaller|InstallStaging|InstallStart|PackageParser|ParsingPackage|START u0' | grep -v INSTANT_APP | tail -30", check=False)[-4000:], flush=True)
         self.phone.shell('input', 'keyevent', 'KEYCODE_HOME')
         return problem is None
 
@@ -97,7 +106,7 @@ class Hand:
         half.write_bytes(apk.read_bytes()[:apk.stat().st_size // 2])
         try:
             self.open('half', half)
-            screens, problem = self.follow('half', 15, False)
+            screens, problem = self.follow('half', 25, False)
         except RuntimeError as error:
             screens, problem = [], str(error)
         half.unlink()
@@ -118,6 +127,7 @@ def main():
     apks = [(name, Path(file)) for name, file in (entry.split('=', 1) for entry in options.apks)]
     good = [hand.install(name, file) for name, file in apks]
     hand.cut_short(apks[0][1])
+    hand.file = None
     if hand.api >= 35:
         # Only here does Android open a file for the cable. A file that is gone cannot even be copied.
         phone.shell('am', 'start', '-a', 'android.intent.action.VIEW', '-d', 'content://media/external/downloads/99999999', '-t', 'application/vnd.android.package-archive', '--grant-read-uri-permission', '-f', '0x10000001', check=False)
