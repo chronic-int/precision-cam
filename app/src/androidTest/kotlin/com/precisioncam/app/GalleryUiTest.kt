@@ -138,15 +138,17 @@ class GalleryUiTest {
         assumeTrue(Build.VERSION.SDK_INT >= 29); val library = MediaLibrary(context); val notes = MediaNotes.of(context); val reader = LibraryReader.of(context); var collage: Uri? = null; val before = notes.albums().map { it.id }.toSet()
         try {
             val macro = photo("macro", 3, Color.rgb(200, 90, 40)); val night = photo("night", 4, Color.rgb(50, 40, 90)); val front = Library.front(library.load()); val filmed = AtomicReference<Pair<List<Chosen>, String>>()
-            fun name(tag: Int) = "${context.getString(tag)}, "
+            // Other tests leave photos of the same kinds behind, and newer ones stand first. The time belongs to this photo alone.
+            fun name(tag: Int, photo: Uri) = "${context.getString(tag)}, ${DateUtils.formatDateTime(context, library.load().first { it.id == photo.toString() }.millis, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_ALL)}"
+            val macroName = name(R.string.gallery_tag_macro, macro); val nightName = name(R.string.gallery_tag_night, night)
             ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
                 scenario.onActivity { activity -> activity.setContent { ObsidianTheme { MediaGallery(CameraUiState(), false, GalleryActions({}, {}, { 1 }, {}, {}, {}, { photos, title -> filmed.set(photos to title) })) { } } } }
                 shown(many(R.plurals.library_count, front.size))
                 // Every photo is looked through on the phone itself, by the networks that come with the app.
                 until("photos looked through", 60_000) { reader.state.version > 0 && reader.state.left == 0 }; assertTrue(library.load().filter { it.id == macro.toString() || it.id == night.toString() }.all { it.faces == 0 && it.people.isEmpty() })
 
-                fun choose() { assertTrue(find("a macro photo", AccessibilityNodeInfo.ACTION_LONG_CLICK) { it.startsWith(name(R.string.gallery_tag_macro)) }.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)); shown(many(R.plurals.library_selected, 1))
-                    find("a night photo") { it.startsWith(name(R.string.gallery_tag_night)) }.performAction(AccessibilityNodeInfo.ACTION_CLICK); shown(many(R.plurals.library_selected, 2)) }
+                fun choose() { assertTrue(find("a macro photo", AccessibilityNodeInfo.ACTION_LONG_CLICK) { it.startsWith(macroName) }.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)); shown(many(R.plurals.library_selected, 1))
+                    find("a night photo") { it.startsWith(nightName) }.performAction(AccessibilityNodeInfo.ACTION_CLICK); shown(many(R.plurals.library_selected, 2)) }
                 choose(); press(R.string.album_add_title); press(R.string.album_new); write("Tofo"); press(R.string.album_create)
                 until("an album") { notes.albums().any { it.name == "Tofo" } }; assertEquals(setOf(macro.toString(), night.toString()), notes.albums().first { it.name == "Tofo" }.items.toSet())
 
