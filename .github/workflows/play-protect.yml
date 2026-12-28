@@ -83,7 +83,10 @@ jobs:
           import json
           print(*[f\"{v['name']}=site/apk/{v['file']}\" for v in json.load(open('site/versions.json'))['versions'] if 'file' in v])")
           trials=$(for name in now now-new-key installer installer-new-key; do [ ! -f "$RUNNER_TEMP/$name.apk" ] || echo "$name=$RUNNER_TEMP/$name.apk"; done)
-          python3 .github/scripts/ask_play_protect.py --serial emulator-5554 --out "$RUNNER_TEMP/shots" $(for one in $published; do echo "--must-be-quiet ${one%%=*}"; done) $published $trials
+          # The published file that Google blocked, from the history of this repository.
+          curl --fail --location --retry 3 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/5a7a5ac/site/apk/precision-cam-0.12.0.apk" --output "$RUNNER_TEMP/blocked.apk"
+          echo "2dec117f5f54d3e4fd6e5317ebbaca707cf9326209ba5128b264e6e95f36f4f9  $RUNNER_TEMP/blocked.apk" | sha256sum --check
+          python3 .github/scripts/ask_play_protect.py --serial emulator-5554 --out "$RUNNER_TEMP/shots" --known-blocked "$RUNNER_TEMP/blocked.apk" $(for one in $published; do echo "--must-be-quiet ${one%%=*}"; done) $published $trials
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:

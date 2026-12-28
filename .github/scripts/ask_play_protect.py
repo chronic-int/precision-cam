@@ -53,6 +53,8 @@ def main():
     parser.add_argument("--serial", required=True)
     parser.add_argument("--out", type=Path, default=Path("play-protect"))
     parser.add_argument("--must-be-quiet", action="append", default=[])
+    # A file that Google is known to block. Silence about the others means something only while this one is blocked.
+    parser.add_argument("--known-blocked", type=Path)
     parser.add_argument("apks", nargs="+", metavar="name=file")
     options = parser.parse_args()
     phone = Phone(options.serial)
@@ -62,9 +64,15 @@ def main():
         phone.shell("settings", "put", "global", key, str(value))
     print("Google Play Services", re.findall(r"versionName=(\S+)", phone.shell("dumpsys", "package", "com.google.android.gms"))[:1], flush=True)
     print("Play Store", re.findall(r"versionName=(\S+)", phone.shell("dumpsys", "package", "com.android.vending"))[:1], flush=True)
+    awake = [ask(phone, "control-before", options.known_blocked, options.out)] if options.known_blocked else []
     warned = {name for name, file in (entry.split("=", 1) for entry in options.apks) if ask(phone, name, Path(file), options.out)}
     print("Verifier:", phone.shell("logcat -d | grep -iE 'VerifyApps|verification timed out|PackageVerif|Verification' | tail -40", check=False)[-5000:])
-    sys.exit(1 if warned & set(options.must_be_quiet) else 0)
+    if options.known_blocked:
+        awake.append(ask(phone, "control-after", options.known_blocked, options.out))
+    phone.run("uninstall", PACKAGE, check=False)
+    if not all(awake):
+        print("Play Protect let the known file pass, so its silence about the others proves nothing.")
+    sys.exit(1 if warned & set(options.must_be_quiet) or not all(awake) else 0)
 
 
 if __name__ == "__main__":
