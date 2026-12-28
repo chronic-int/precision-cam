@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Installs downloaded APKs the way a person does: open the file on the phone, read Android's screen, press Install.
+"""Installs downloaded APKs the way a person does: find the file in the phone's Files app, open it, press Install.
 
     python3 .github/scripts/install_by_hand.py --serial emulator-5554 --out shots 0.12.2=a.apk 0.5.0=b.apk
 
-`adb install` never passes through that screen, so a file that only the phone's own installer refuses would go unnoticed.
+`adb install` never passes through Android's own screens, so a file that only they refuse would go unnoticed.
+At the end it shows what this Android says about a file that is cut short, because people report many causes with the same words.
 """
 import argparse
 import json
@@ -16,76 +17,87 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
 from try_download import PACKAGE, Phone  # noqa: E402
 
-GO = {'install', 'update', 'install anyway'}
+GO = {'install', 'update', 'install anyway', 'continue'}
 REFUSED = re.compile(r'problem parsing|not installed|isn.t compatible|can.t be installed|invalid|harmful|blocked', re.I)
-KIND = 'application/vnd.android.package-archive'
+FILES = ('com.google.android.documentsui', 'com.android.documentsui')
+FOLDER = '/sdcard/Download'
 
 
-def address(phone, api, apk):
-    """Where the installer finds the file: in the phone's own list of downloads, as after a browser."""
-    if api < 29:
-        phone.run('push', apk, '/data/local/tmp/download.apk', timeout=120)
-        phone.shell('chmod', '644', '/data/local/tmp/download.apk')
-        return 'file:///data/local/tmp/download.apk'
-    downloads = 'content://media/external/downloads'
-    phone.shell('content', 'delete', '--uri', downloads, '--where', "\"_display_name like 'by-hand%'\"", check=False)
-    name = f'by-hand-{time.time_ns()}.apk'
-    phone.shell('content', 'insert', '--uri', downloads, '--bind', f'_display_name:s:{name}', '--bind', f'mime_type:s:{KIND}')
-    row = re.search(r'_id=(\d+)', phone.shell('content', 'query', '--uri', downloads, '--projection', '_id', '--where', f"\"_display_name='{name}'\""))
-    if not row:
-        raise RuntimeError('The phone did not take the file into its downloads')
-    with apk.open('rb') as content:
-        subprocess.run(['adb', '-s', phone.serial, 'exec-in', 'content', 'write', '--uri', f'{downloads}/{row[1]}'], stdin=content, check=True, timeout=120)
-    time.sleep(1)
-    return f'{downloads}/{row[1]}'
+class Hand:
+    def __init__(self, phone, out):
+        self.phone, self.out = phone, out
+        self.api = int(phone.shell('getprop', 'ro.build.version.sdk'))
 
+    def picture(self, name):
+        (self.out / f'{name}.png').write_bytes(subprocess.run(['adb', '-s', self.phone.serial, 'exec-out', 'screencap', '-p'], capture_output=True, timeout=30).stdout)
 
-def refusal(phone, name, where):
-    """What this Android shows for a file it cannot use. Tells apart what people report with the same words."""
-    phone.shell('am', 'start', '-a', 'android.intent.action.VIEW', '-d', where, '-t', KIND, '--grant-read-uri-permission', '-f', '0x10000001', check=False)
-    screens = []
-    end = time.monotonic() + 12
-    while time.monotonic() < end:
-        words = [word[:90] for word, *_ in phone.screen()]
-        if words and words not in screens:
-            screens.append(words)
-        if any(REFUSED.search(word) for word in words):
-            break
-    print(json.dumps({'cannot_use': name, 'screens': screens}), flush=True)
-    phone.shell('input', 'keyevent', 'KEYCODE_BACK')
-    phone.shell('input', 'keyevent', 'KEYCODE_HOME')
+    def open(self, label, apk):
+        """Puts the file where a browser puts it and touches it in the list."""
+        phone = self.phone
+        for app in FILES:
+            phone.shell('am', 'force-stop', app, check=False)
+            # The owner has allowed this source, as Android asks the first time.
+            phone.shell('appops', 'set', app, 'REQUEST_INSTALL_PACKAGES', 'allow', check=False)
+        phone.shell(f'rm -f {FOLDER}/cam*.apk', check=False)
+        file = f'cam{time.time_ns() % 1_000_000}.apk'
+        phone.run('push', apk, f'{FOLDER}/{file}', timeout=120)
+        if self.api >= 29:
+            phone.shell('content', 'call', '--uri', 'content://media', '--method', 'scan_file', '--arg', f'/storage/emulated/0/Download/{file}', check=False)
+        phone.shell('am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE', '-d', f'file:///storage/emulated/0/Download/{file}', check=False)
+        phone.shell('logcat', '-c', check=False)
+        phone.shell('am', 'start', '-a', 'android.intent.action.VIEW_DOWNLOADS')
+        try:
+            _, x, y = phone.wait(lambda name: name.split(',')[0].strip() in (file, file[:-4]), f'{file} in the list', 40)
+        except RuntimeError:
+            self.picture(f'{label}-list')
+            raise
+        phone.shell('input', 'tap', x, y)
 
+    def follow(self, label, seconds, installs):
+        """Reads each screen that comes and presses Install. Returns the screens and what went wrong."""
+        phone, screens, pressed = self.phone, [], 0
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            found = phone.screen()
+            words = sorted({word[:90] for word, *_ in found if not re.match(r'cam\d+|\d', word)})[:14]
+            if words and words not in screens:
+                screens.append(words)
+                self.picture(f'{label}-{len(screens)}')
+            refused = next((word for word in words if REFUSED.search(word)), None)
+            if refused:
+                return screens, refused
+            if installs and PACKAGE in phone.shell('pm', 'list', 'packages', PACKAGE, check=False):
+                return screens, None
+            go = next(((x, y) for word, x, y, enabled in found if enabled and word.lower() in GO), None)
+            if go and installs and time.monotonic() > pressed + 8:
+                phone.shell('input', 'tap', *go)
+                pressed = time.monotonic()
+            time.sleep(0.5)
+        return screens, 'Android never finished'
 
-def install(phone, api, name, apk, out):
-    phone.run('uninstall', PACKAGE, check=False)
-    where = address(phone, api, apk)
-    phone.shell('logcat', '-c', check=False)
-    print(name, ' '.join(phone.shell('am', 'start', '-a', 'android.intent.action.VIEW', '-d', where, '-t', KIND, '--grant-read-uri-permission', '-f', '0x10000001').split())[:200], flush=True)
-    seen, problem, pressed = [], 'Android never finished', 0
-    end = time.monotonic() + 100
-    while time.monotonic() < end:
-        found = phone.screen()
-        fresh = [word for word, *_ in found if word not in seen]
-        if fresh:
-            seen += fresh
-            (out / f'{name}-{len(seen)}.png').write_bytes(subprocess.run(['adb', '-s', phone.serial, 'exec-out', 'screencap', '-p'], capture_output=True, timeout=30).stdout)
-        refusal = next((word for word in fresh if REFUSED.search(word)), None)
-        if refusal:
-            problem = refusal
-            break
-        if PACKAGE in phone.shell('pm', 'list', 'packages', PACKAGE, check=False):
-            problem = None
-            break
-        go = next(((x, y) for word, x, y, enabled in found if enabled and word.lower() in GO), None)
-        if go and time.monotonic() > pressed + 8:
-            phone.shell('input', 'tap', *go)
-            pressed = time.monotonic()
-        time.sleep(1)
-    print(json.dumps({'android_api': api, 'version': name, 'status': 'FAIL' if problem else 'PASS', **({'problem': problem} if problem else {}), 'screens': [word[:90] for word in seen][:40]}), flush=True)
-    if problem:
-        print(phone.shell("logcat -d | grep -iE 'packageinstaller|InstallStaging|PackageParser|ParsingPackage|PackageManager|InstallInstalling' | tail -40", check=False)[-5000:], flush=True)
-    phone.shell('input', 'keyevent', 'KEYCODE_HOME')
-    return problem is None
+    def install(self, version, apk):
+        self.phone.run('uninstall', PACKAGE, check=False)
+        try:
+            self.open(version, apk)
+            screens, problem = self.follow(version, 60, True)
+        except RuntimeError as error:
+            screens, problem = [], str(error)
+        print(json.dumps({'android_api': self.api, 'version': version, 'status': 'FAIL' if problem else 'PASS', **({'problem': problem} if problem else {}), 'screens': screens[-4:]}), flush=True)
+        if problem:
+            print(self.phone.shell("logcat -d | grep -iE 'packageinstaller|InstallStaging|InstallStart|PackageParser|ParsingPackage|PackageManager' | tail -30", check=False)[-4000:], flush=True)
+        self.phone.shell('input', 'keyevent', 'KEYCODE_HOME')
+        return problem is None
+
+    def cut_short(self, apk):
+        half = self.out / 'half.apk'
+        half.write_bytes(apk.read_bytes()[:apk.stat().st_size // 2])
+        try:
+            self.open('half', half)
+            screens, problem = self.follow('half', 15, False)
+        except RuntimeError as error:
+            screens, problem = [], str(error)
+        half.unlink()
+        print(json.dumps({'half_a_file': problem, 'screens': screens[-3:]}), flush=True)
 
 
 def main():
@@ -96,18 +108,17 @@ def main():
     options = parser.parse_args()
     phone = Phone(options.serial)
     options.out.mkdir(exist_ok=True)
-    api = int(phone.shell('getprop', 'ro.build.version.sdk'))
     phone.shell('input', 'keyevent', '82')
     phone.shell('wm', 'dismiss-keyguard', check=False)
-    phone.shell('appops', 'set', 'com.android.shell', 'REQUEST_INSTALL_PACKAGES', 'allow', check=False)
-    good = [install(phone, api, name, Path(file), options.out) for name, file in (entry.split('=', 1) for entry in options.apks)]
-    if api >= 29:
-        first = Path(options.apks[0].split('=', 1)[1])
-        half = options.out / 'half.apk'
-        half.write_bytes(first.read_bytes()[:first.stat().st_size // 2])
-        refusal(phone, 'half of the file', address(phone, api, half))
-        half.unlink()
-        refusal(phone, 'a file that cannot be read', 'content://media/external/downloads/99999999')
+    hand = Hand(phone, options.out)
+    apks = [(name, Path(file)) for name, file in (entry.split('=', 1) for entry in options.apks)]
+    good = [hand.install(name, file) for name, file in apks]
+    hand.cut_short(apks[0][1])
+    if hand.api >= 35:
+        # Only here does Android open a file for the cable. A file that is gone cannot even be copied.
+        phone.shell('am', 'start', '-a', 'android.intent.action.VIEW', '-d', 'content://media/external/downloads/99999999', '-t', 'application/vnd.android.package-archive', '--grant-read-uri-permission', '-f', '0x10000001', check=False)
+        screens, problem = hand.follow('gone', 12, False)
+        print(json.dumps({'a_file_that_is_gone': problem, 'screens': screens[-3:]}), flush=True)
     sys.exit(0 if all(good) else 1)
 
 
