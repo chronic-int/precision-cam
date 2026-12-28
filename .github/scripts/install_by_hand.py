@@ -57,9 +57,17 @@ class Hand:
         file = f'cam{time.time_ns() % 1_000_000}.apk'
         if self.api >= 30:
             downloads = 'content://media/external/downloads'
-            phone.shell('content', 'insert', '--uri', downloads, '--bind', f'_display_name:s:{file}', '--bind', 'mime_type:s:application/vnd.android.package-archive', '--bind', f'owner_package_name:s:{self.source}')
-            rows = phone.shell('content', 'query', '--uri', downloads, '--projection', '_id:_display_name:owner_package_name')
-            row = next((line for line in rows.splitlines() if file in line), '')
+            row = ''
+            # A phone that has just started is not ready to keep files yet.
+            for _ in range(20):
+                phone.shell('content', 'insert', '--uri', downloads, '--bind', f'_display_name:s:{file}', '--bind', 'mime_type:s:application/vnd.android.package-archive', '--bind', f'owner_package_name:s:{self.source}', check=False)
+                rows = phone.shell('content', 'query', '--uri', downloads, '--projection', '_id:_display_name:owner_package_name', check=False)
+                row = next((line for line in rows.splitlines() if file in line), '')
+                if row:
+                    break
+                time.sleep(3)
+            else:
+                raise RuntimeError('The phone keeps no files')
             print('   ', row.strip()[:200], flush=True)
             with apk.open('rb') as content:
                 subprocess.run(['adb', '-s', phone.serial, 'exec-in', 'content', 'write', '--uri', f"{downloads}/{re.search(r'_id=([0-9]+)', row)[1]}"], stdin=content, check=True, timeout=120)

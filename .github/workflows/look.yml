@@ -1,0 +1,114 @@
+name: Look at Android 9
+
+on:
+  push:
+    branches: [main, claude/zealous-curie-kyh10e]
+    paths: ['.github/workflows/look.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: look-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'chronic-int/precision-cam'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6
+        with:
+          distribution: temurin
+          java-version: '25.0.1'
+          cache: gradle
+      - uses: gradle/actions/wrapper-validation@0723195856401067f7a2779048b490ace7a47d7c # v5
+      - name: Install a pinned Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="$RUNNER_TEMP/recent-sdk"
+          curl --fail --location --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-16111833_latest.zip --output "$RUNNER_TEMP/tools.zip"
+          echo "0877a1d048fe4a24efe2eff536ca4223f7adeb58648bb81909d33c446918cfa8  $RUNNER_TEMP/tools.zip" | sha256sum --check
+          mkdir -p "$sdk/cmdline-tools"
+          unzip -q "$RUNNER_TEMP/tools.zip" -d "$RUNNER_TEMP/tools"
+          mv "$RUNNER_TEMP/tools/cmdline-tools" "$sdk/cmdline-tools/latest"
+          "$sdk/cmdline-tools/latest/bin/android" --no-metrics --sdk "$sdk" sdk install 'platforms/android-37.0' 'build-tools/36.0.0' 'platform-tools'
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+      - run: ./gradlew -PcameraTestBuildType=lab :app:assembleLab :app:assembleLabAndroidTest --console=plain
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: look-app
+          path: |
+            app/build/outputs/apk/lab/app-lab.apk
+            app/build/outputs/apk/androidTest/lab/app-lab-androidTest.apk
+          if-no-files-found: error
+          retention-days: 3
+  # The limits of the phones that most people here own: little memory, few pixels, larger letters, 32 bits, and the newest Android as well.
+  # An emulator has no maker's camera, so this says nothing about picture quality or about what a maker changed in Android.
+  phone:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: 'older Samsung, Android 9, 32 bits, 2 GB', image: android-28, kind: default, abi: x86, memory: 2048, cores: 2, size: 720x1480, density: 320, letters: '1.1', heap: 256, low: 'false', buttons: 'true'}
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: look-app
+          path: app/build/outputs/apk
+      - name: Install a pinned Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="$RUNNER_TEMP/recent-sdk"
+          curl --fail --location --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-16111833_latest.zip --output "$RUNNER_TEMP/tools.zip"
+          echo "0877a1d048fe4a24efe2eff536ca4223f7adeb58648bb81909d33c446918cfa8  $RUNNER_TEMP/tools.zip" | sha256sum --check
+          mkdir -p "$sdk/cmdline-tools"
+          unzip -q "$RUNNER_TEMP/tools.zip" -d "$RUNNER_TEMP/tools"
+          mv "$RUNNER_TEMP/tools/cmdline-tools" "$sdk/cmdline-tools/latest"
+          "$sdk/cmdline-tools/latest/bin/android" --no-metrics --sdk "$sdk" sdk install 'platform-tools' 'emulator' 'system-images/${{ matrix.image }}/${{ matrix.kind }}/${{ matrix.abi }}'
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+      - name: Become this phone
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo chmod a+rw /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name phone --path "$ANDROID_AVD_HOME/phone.avd" --package 'system-images;${{ matrix.image }};${{ matrix.kind }};${{ matrix.abi }}' --device pixel_2
+          sed -i 's/^disk.dataPartition.size=.*/disk.dataPartition.size=4G/' "$ANDROID_AVD_HOME/phone.avd/config.ini"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -accel on -gpu swiftshader -feature -Vulkan -memory ${{ matrix.memory }} -cores ${{ matrix.cores }} -camera-back emulated -camera-front emulated -no-metrics > "$RUNNER_TEMP/boot.log" 2>&1 &
+          .github/scripts/become.sh '${{ matrix.size }}' '${{ matrix.density }}' '${{ matrix.letters }}' '${{ matrix.heap }}' '${{ matrix.low }}' '${{ matrix.buttons }}' || { tail -20 "$RUNNER_TEMP/boot.log"; exit 1; }
+      - name: Look
+        shell: bash
+        run: |
+          A="adb -s emulator-5554"; P=com.precisioncam.app.lab
+          look() {
+            echo "=== $1"; $A shell dumpsys power | grep -E 'mWakefulness=|Display Power' ; $A shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'
+            for pid in $($A shell pidof $P); do echo "pid $pid"; $A shell "top -H -b -n 1 -p $pid | head -16"; $A shell "debuggerd -j $pid" | grep -A32 '"main"' | cut -c1-170; sleep 2; echo again; $A shell "debuggerd -j $pid" | grep -A22 '"main"' | cut -c1-170; done
+            $A shell 'uiautomator dump /sdcard/x.xml; head -c 700 /sdcard/x.xml'; echo
+            $A logcat -d -v brief | cut -c1-170 | sed 's/([ 0-9]*)//' | sort | uniq -c | sort -rn | head -12
+          }
+          $A install -r -t app/build/outputs/apk/lab/app-lab.apk; $A install -r -t app/build/outputs/apk/androidTest/lab/app-lab-androidTest.apk
+          for p in CAMERA READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE; do $A shell pm grant $P android.permission.$p; done
+          $A root; $A wait-for-device
+          for t in 'CompositionToolsRuntimeTest#aHeldShutterTakesASeriesAndNamesTheBest' VideoGalleryTest; do
+            $A logcat -c; ($A shell am instrument -w -r -e class com.precisioncam.app.$t $P.test/androidx.test.runner.AndroidJUnitRunner > "$RUNNER_TEMP/one.txt" 2>&1 &)
+            for i in $(seq 1 20); do sleep 5; grep -q 'INSTRUMENTATION_CODE\|FAILED' "$RUNNER_TEMP/one.txt" && break; done
+            grep -vE 'INSTRUMENTATION_STATUS: (id|numtests|current)' "$RUNNER_TEMP/one.txt" | cut -c1-200 | head -30
+            [ "$i" -lt 20 ] || look "$t stands still"; $A shell am force-stop $P
+          done
+          $A shell am start -W -n $P/com.precisioncam.app.MainActivity; sleep 45; look 'the app itself'
