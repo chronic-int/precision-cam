@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+import re
 import tempfile
 import unittest
 import zipfile
@@ -10,12 +11,24 @@ from test_apk_bundle import BADGING
 
 
 class LaboratoryPolicyTest(unittest.TestCase):
+    def test_only_the_version_check_touches_the_network(self):
+        source = Path(__file__).resolve().parents[1]
+        network = re.compile(r"java\.net\.|HttpURLConnection|HttpsURLConnection|okhttp|openConnection|DownloadManager|WebView|Socket\(")
+        users = [p for root in ("app/src/main", "core/contracts/src/main") for p in (source / root).rglob("*.kt") if network.search(p.read_text("utf-8"))]
+        self.assertEqual(["UpdateCheck.kt"], [p.name for p in users])
+        text = users[0].read_text("utf-8")
+        self.assertEqual({"https://chronic-int.github.io/precision-cam/"}, set(re.findall(r"https?://[^\"\s]*", text)))
+        for sender in ("doOutput", "outputStream", "requestMethod", "Build.MODEL", "ANDROID_ID", "Cookie"):
+            self.assertNotIn(sender, text)
+
     def test_p2_video_audio_permission_is_explicit_and_does_not_relax_p1_or_network_policy(self):
         camera = self.camera().replace("versionCode='5'", "versionCode='6'").replace('0.1.12-p1', '0.2.1-p2')
         audio = camera + "uses-permission: name='android.permission.RECORD_AUDIO'\n"
         self.assertIn('android.permission.RECORD_AUDIO', manifest_policy(audio, '', 'lab', 'p2')['permissions'])
         with self.assertRaises(ValueError): manifest_policy(audio, '', 'lab', 'p1')
-        for permission in ['INTERNET','ACCESS_FINE_LOCATION','READ_MEDIA_VIDEO','FOREGROUND_SERVICE_MICROPHONE']:
+        # The camera reads the number of the newest version from the project's site, and nothing else.
+        manifest_policy(audio + "uses-permission: name='android.permission.INTERNET'\n", '', 'lab', 'p2')
+        for permission in ['ACCESS_NETWORK_STATE','ACCESS_FINE_LOCATION','READ_MEDIA_VIDEO','FOREGROUND_SERVICE_MICROPHONE']:
             with self.subTest(permission=permission), self.assertRaises(ValueError):
                 manifest_policy(audio + f"uses-permission: name='android.permission.{permission}'\n", '', 'lab', 'p2')
         for old,new in [("versionCode='6'", "versionCode='5'"), ('0.2.1-p2', '0.1.12-p1'), ("minSdkVersion:'23'", "minSdkVersion:'24'")]:

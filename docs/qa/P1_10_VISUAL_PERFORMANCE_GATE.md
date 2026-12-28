@@ -71,7 +71,7 @@ To support voluntary user troubleshooting, the voluntary feedback panel plans gu
 8. "Installation / update failure" (Package version / ABI)
 
 ### 2.3 Strict Privacy & Offline-First Guarantees
-- **No Automatic Network Calls:** Precision Cam contains zero telemetry SDKs, zero crash-reporting daemons, and zero internet permissions (`android.permission.INTERNET` is absent from `AndroidManifest.xml`).
+- **No Automatic Network Calls:** Precision Cam contains zero telemetry SDKs, zero crash-reporting daemons, and one network use since 0.7.0: `UpdateCheck` reads the newest version number from the project's site once a day, sends nothing about the owner or the phone, and can be switched off.
 - **Complete User Inspection:** The user sees the full formatted diagnostic JSON report directly on screen before choosing to share it via Android Sharesheet.
 - **Excluded PII:** Reports strictly exclude personal photos, device serial numbers, IMEI/MAC addresses, GPS coordinates, local file paths, unredacted EXIF headers, or system logcat dumps.
 - **Opt-In Capture Metrics:** Capture measurements (dimensions, bytes, relative timing) are gated behind an unchecked checkbox (`include = false` by default).

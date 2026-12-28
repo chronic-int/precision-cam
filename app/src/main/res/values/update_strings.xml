@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_channel">New versions</string>
+    <string name="update_available">Version %1$s is out</string>
+    <string name="update_open">Open the page to download it</string>
+    <string name="update_switch">Tell me about new versions</string>
+    <string name="update_note">Reads one small file from the Precision Cam site once a day. It sends no photos, no personal data and not even the phone model.</string>
+    <string name="update_allow">Allow notifications</string>
+</resources>

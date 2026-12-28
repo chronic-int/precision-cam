@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.precisioncam.app.R
+import com.precisioncam.app.UpdateCheck
 import com.precisioncam.app.camera.CameraUiState
 import com.precisioncam.core.video.SteadyChoice
 import com.precisioncam.core.video.FrameRate
@@ -88,8 +89,11 @@ internal fun flashDescription(value: FlashSetting) = when (value) {
         }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
             if (active && model.camera.mode == CameraMode.PHOTO && model.shownMode != CameraMode.DOCUMENT) FormatButton(model, !model.captureInFlight && model.countdown == null, cycleFormat)
-            CamIconButton(stringResource(R.string.quick_settings), CameraGlyph.ADJUST,
+            // A dot says that something waits in the settings: there is a newer version.
+            val news = UpdateCheck.available?.let { stringResource(R.string.update_available, it) }
+            Box { CamIconButton(stringResource(R.string.quick_settings), CameraGlyph.ADJUST, if (news == null) Modifier else Modifier.semantics { stateDescription = news },
                 enabled = !model.camera.video.busy && !model.captureInFlight && model.countdown == null, action = settings)
+                if (news != null) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(8.dp).background(CamColors.Gold, CircleShape)) }
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.precisioncam.app.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -18,6 +20,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -30,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.precisioncam.app.BuildConfig
 import com.precisioncam.app.R
+import com.precisioncam.app.UpdateCheck
 import com.precisioncam.app.camera.CameraCoordinator
 import com.precisioncam.app.camera.CameraUiState
 import com.precisioncam.core.camera.*
@@ -168,6 +172,23 @@ private fun widelyMissing(model: CameraUiState): Boolean { val token = model.cam
     SettingsCard { SettingSwitch(stringResource(R.string.video_record_audio), video.audioRequested, enabled, if (video.audioRequested) CameraGlyph.MIC else CameraGlyph.MIC_OFF) { if (it) requestAudio() else controller.setVideoAudio(false) } }
 }
 
+/** There is a newer version: the page to download it is one touch away. */
+@Composable private fun UpdateCard(version: String) {
+    val context = LocalContext.current; val title = stringResource(R.string.update_available, version); val open = { runCatching { context.startActivity(UpdateCheck.page()) }; Unit }
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(CamMetrics.CardRadius)).background(CamColors.Gold).clickable(role = Role.Button, onClick = open).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Text(title, color = CamColors.Void, fontSize = 15.sp, fontWeight = FontWeight.SemiBold); Text(stringResource(R.string.update_open), color = CamColors.Void.copy(alpha = 0.72f), fontSize = 13.sp) }
+        CamIcon(CameraGlyph.NEXT, color = CamColors.Void)
+    }
+}
+@Composable private fun UpdateSwitch() {
+    if (!UpdateCheck.possible) return
+    val context = LocalContext.current; var allowed by remember { mutableStateOf(UpdateCheck.allowed(context)) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it }
+    SettingSwitch(stringResource(R.string.update_switch), UpdateCheck.enabled, glyph = CameraGlyph.RESTORE) { UpdateCheck.choose(context, it) }
+    SettingNote(stringResource(R.string.update_note))
+    if (UpdateCheck.enabled && !allowed && android.os.Build.VERSION.SDK_INT >= 33) SettingLink(stringResource(R.string.update_allow), CameraGlyph.FLAG) { ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
+}
+
 @Composable internal fun UnifiedSettingsSheet(model: CameraUiState, controller: CameraCoordinator,
     guides: Guides, openEv: (() -> Unit)?, requestAudio: () -> Unit,
     info: () -> Unit, feedback: () -> Unit, laboratory: () -> Unit, retained: () -> Unit, dismiss: () -> Unit) {
@@ -175,12 +196,14 @@ private fun widelyMissing(model: CameraUiState): Boolean { val token = model.cam
     val photo = model.camera.mode == CameraMode.PHOTO
     val tiles = sharedTiles(model, controller, enabled, guides, openEv?.let { open -> { dismiss(); open() } })
     TacticalSheet(stringResource(R.string.quick_settings), dismiss) {
+        UpdateCheck.available?.let { UpdateCard(it) }
         SettingTiles(tiles)
         if (photo) PhotoCard(model, controller, enabled) else VideoCard(model, controller, enabled, requestAudio)
         SettingsCard {
             if (photo && model.choices.any { it.facing == Facing.FRONT }) SettingSwitch(stringResource(R.string.mirror_selfies_label), model.mirrorSelfies, glyph = CameraGlyph.MIRROR) { controller.setMirrorSelfies(it) }
             if (model.retained.isNotEmpty() || model.recording.retained.isNotEmpty())
                 SettingLink(if (photo && model.retained.isNotEmpty()) pluralStringResource(R.plurals.unexported_count, model.retained.size, model.retained.size) else stringResource(R.string.video_private_media), CameraGlyph.ARCHIVE) { dismiss(); retained() }
+            UpdateSwitch()
             SettingLink(stringResource(R.string.technical_info), CameraGlyph.INFO) { dismiss(); info() }
             SettingLink(stringResource(R.string.feedback_title), CameraGlyph.FLAG) { dismiss(); feedback() }
             if (BuildConfig.EXPERIMENTAL_BUILD) SettingLink(stringResource(R.string.lab_settings), CameraGlyph.SPARK) { dismiss(); laboratory() }

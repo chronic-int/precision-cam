@@ -192,8 +192,9 @@ edit/commit the same working tree or silently change ownership. Review the
 Commit related units; include commands and observed results. No force pushes,
 protected/default branch integration without owner approval.
 
-The normal camera has no accounts, telemetry SDKs, INTERNET permission, model downloads
-or third-party neural runtime. The gallery groups people and scenery with three small networks that
+The normal camera has no accounts, telemetry SDKs, model downloads or third-party neural runtime.
+It uses the network for one thing: `UpdateCheck` reads the number of the newest version from the project's
+site once a day, sends nothing about the owner or the phone, and can be switched off in the settings. The gallery groups people and scenery with three small networks that
 run in this project's own Kotlin code; what they find stays in the app's private storage, and the
 owner can switch it off, which erases it. Its application ID remains com.precisioncam.app. Optional P1.12
 laboratories use separate IDs and private storage; see the [laboratory guide](docs/coordination/P1_12_LABORATORY_GUIDE.md).

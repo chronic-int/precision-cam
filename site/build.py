@@ -23,7 +23,7 @@ MONTHS = "Janeiro Fevereiro Março Abril Maio Junho Julho Agosto Setembro Outubr
 
 # Name, picture and what the mode does, in the order of the app.
 MODES = [
-    ("photo", "Foto", "Junta várias exposições sem que dê por isso. Escolha entre Natural, Adaptativo e Máximo.", "uma girafa"),
+    ("photo", "Foto", "Junta várias exposições sem que dê por isso, em 4:3, 16:9, 1:1 ou no formato do ecrã.", "uma girafa"),
     ("night", "Noite", "Até 12 fotografias seguidas numa só. Basta segurar o telemóvel uns segundos.", "uma cidade à noite, junto ao rio"),
     ("portrait", "Retrato", "Desfoca o fundo atrás das pessoas, com abertura à escolha de f/1.0 a f/5.6.", "duas estátuas em frente de um arco"),
     ("pro", "Pro", "ISO, tempo de exposição, foco e balanço de brancos à mão.", "um copo de chá quente à janela"),
@@ -164,6 +164,8 @@ def build(out):
         target.write_text(re.sub(r"\n\s*\n+", "\n", text), "utf-8")
     entries = "".join(f"<url><loc>{URL}{p['path']}</loc><lastmod>{latest['date']}</lastmod></url>" for p in PAGES.values() if p["path"] is not None)
     (out / "sitemap.xml").write_text(f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{entries}</urlset>\n', "utf-8")
+    # Installed apps read this once a day to tell their owners about a new version.
+    (out / "versao.json").write_text(json.dumps({"version": latest["name"], "minimum_sdk": data["minimum_sdk"]}) + "\n", "utf-8")
     (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {URL}sitemap.xml\n", "utf-8")
     return out
 

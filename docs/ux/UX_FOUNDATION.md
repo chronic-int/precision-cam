@@ -323,7 +323,7 @@ Every failure state in [SYSTEM_ARCHITECTURE.md](../architecture/SYSTEM_ARCHITECT
 
 ### 7.1 Local-First Privacy UX
 - **Zero Cloud / Zero Account Onboarding:** First launch goes straight to the camera (or single camera permission card in P1) with **zero sign-in walls, analytics consent popups, or network calls**. Works identically in Airplane Mode.
-- **Privacy Assurance Badge:** On the first-time permission card and at the top of Settings, a clear statement reads: *"100% On-Device · No internet permission, no cloud uploads, no telemetry."*
+- **Privacy Assurance Badge:** On the first-time permission card and at the top of Settings, a clear statement reads: *"100% On-Device · No cloud uploads, no telemetry."*
 
 ### 7.2 Ordinary Photographs vs. Diagnostic Exports ([MEDIA_AND_PRIVACY_CONTRACT.md](../architecture/MEDIA_AND_PRIVACY_CONTRACT.md))
 - **Ordinary Photographs Preserve Useful EXIF/DNG Metadata:**

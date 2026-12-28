@@ -103,8 +103,8 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-    override fun onStart() { super.onStart(); guard.start(); Processing.seen(this) }
-    override fun onStop() { guard.stop(); if (!isChangingConfigurations) Processing.leaving(this); super.onStop() }
+    override fun onStart() { super.onStart(); guard.start(); Processing.seen(this); UpdateCheck.opened(this) }
+    override fun onStop() { guard.stop(); if (!isChangingConfigurations) Processing.leaving(this); UpdateCheck.closed(); super.onStop() }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.getBooleanExtra(LIBRARY, false)) model.library = true }
     override fun onResume() {
         super.onResume()

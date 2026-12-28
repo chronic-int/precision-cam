@@ -1,5 +1,6 @@
 {
   "minimum_android": "6.0",
+  "minimum_sdk": 23,
   "certificate_sha256": "a1a2ac668e37a1428a637a948bd90b9cf9e52886b493b806163706effe5178ec",
   "versions": [
     {

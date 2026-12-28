@@ -171,7 +171,8 @@ a valid binding when its configuration is unchanged and invalidate when changed.
 Test fold/unfold, resized multi-window and large screens. Do not add an orientation
 lock or promise a universal rebind blackout duration (C-08).
 
-No INTERNET permission, ads, telemetry, accounts, remote model resolution or
+The INTERNET permission serves `UpdateCheck` alone, which reads the newest version number from the
+project's site once a day unless it is switched off (owner decision, 2026-12-28). No ads, telemetry, accounts, remote model resolution or
 photos in logs. Geolocation is absent until a separately consented feature.
 P0 disables legacy app backup and declares explicit API 31+ cloud/device-transfer
 exclusions for all app storage domains. This does not control a user's separate

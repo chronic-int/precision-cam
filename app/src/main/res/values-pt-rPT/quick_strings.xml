@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="format_label">Formato da fotografia</string>
-    <string name="format_screen">Ecrã inteiro</string>
+    <string name="format_screen">Cheio</string>
     <string name="format_note">A fotografia é cortada com esta forma e fica com menos megapíxeis do que em 4:3. Os vídeos são sempre 16:9.</string>
     <string name="quick_options">Opções rápidas</string>
     <string name="quick_close">Esconder opções</string>
