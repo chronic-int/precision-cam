@@ -67,9 +67,11 @@ def megabytes(size):
 
 
 def load():
-    """versions.json, with the size and the checksum read from the files themselves."""
+    """versions.json, with the size and the checksum read from the files themselves. A version without a file is history: only its text and checksum stay."""
     data = json.loads((HERE / "versions.json").read_text("utf-8"))
     for version in data["versions"]:
+        if "file" not in version:
+            continue
         content = (HERE / "apk" / version["file"]).read_bytes()
         version |= {"size": len(content), "sha256": hashlib.sha256(content).hexdigest(), "url": f"{BASE}apk/{version['file']}"}
     return data
@@ -78,12 +80,13 @@ def load():
 def older(versions):
     out = []
     for v in versions:
+        download = f"""<a class="link-download" href="{v['url']}" download>Descarregar <span class="hidden">a versão {html.escape(v['name'])}</span> ({megabytes(v['size'])})</a>""" if "file" in v else '<p class="link-gone">Já não se descarrega</p>'
         changes = "".join(f"<li>{html.escape(c)}</li>" for c in v["changes"])
         out.append(f"""<li class="version" id="v{v['id'].replace('.', '-')}">
   <div class="version-head"><h3>{html.escape(v['name'])}</h3><p><time datetime="{v['date']}">{day(v['date'])}</time></p></div>
   <div class="version-body"><p>{html.escape(v['summary'])}</p>
     <details><summary>Novidades e código de verificação</summary><ul>{changes}</ul><p class="hash"><span>SHA-256</span> <code>{v['sha256']}</code></p></details></div>
-  <a class="link-download" href="{v['url']}" download>Descarregar <span class="hidden">a versão {html.escape(v['name'])}</span> ({megabytes(v['size'])})</a>
+  {download}
 </li>""")
     return "\n".join(out)
 
@@ -129,7 +132,7 @@ def build(out):
         shutil.rmtree(out)
     shutil.copytree(HERE / "assets", out / "assets")
     (out / "apk").mkdir()
-    for v in data["versions"]:
+    for v in (v for v in data["versions"] if "file" in v):
         shutil.copy2(HERE / "apk" / v["file"], out / "apk")
     # Styles and scripts carry their content's hash, so a visitor never mixes an old one with a new page.
     named = {}

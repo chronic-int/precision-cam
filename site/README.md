@@ -21,7 +21,10 @@ once, in the repository settings: Pages, Source, GitHub Actions.
    Android 10 and 15, takes a photo, records a video and looks for both in the gallery.
 5. Merge to `main`. Size, checksum, sitemap and structured data are generated.
 
-Each APK adds 4 to 9 MB to the repository for good. GitHub Pages allows about 1 GB per site.
+The five newest versions can be downloaded. When a sixth arrives, delete the file of the oldest one, take `file` out of its
+entry and write its checksum there as `sha256`: its history stays on the page.
+
+Each APK adds 4 to 9 MB to the repository for good, also after it has been deleted here. GitHub Pages allows about 1 GB per site.
 
 ## Images
 

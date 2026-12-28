@@ -159,6 +159,7 @@ figcaption{padding:.9rem var(--side) 0;max-width:62em;font-size:1rem;color:var(-
 .hash{margin-top:.8rem}
 code{font:inherit;font-size:1rem;overflow-wrap:anywhere}
 .link-download{font-weight:650;white-space:nowrap}
+.link-gone{opacity:.75}
 .check{padding:clamp(3.5rem,7vw,6rem) var(--side);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:1.4rem clamp(2rem,6vw,6rem)}
 .check dt{margin-top:1.3rem;font-weight:700}
 .copy{font:inherit;font-weight:600;font-size:1rem;color:inherit;background:none;border:1.5px solid var(--bottle);border-radius:.35rem;padding:.15rem .6rem;margin-left:.4rem;cursor:pointer}
