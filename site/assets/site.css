@@ -41,27 +41,27 @@ a:hover{text-decoration-thickness:2px}
 .ui{position:absolute;inset:auto 0 0;width:100%}
 .view{position:absolute;overflow:hidden}
 /* One picture lies behind the whole row; each viewfinder shows the part behind it. */
-.scene{position:absolute;max-width:none;width:calc(var(--u)*2456);height:calc(var(--u)*642);left:calc(var(--u)*var(--x)*-1);bottom:calc(var(--u)*var(--y)*-1);transform-origin:61% 97%;transform:scale(var(--z));will-change:transform}
+.scene{position:absolute;max-width:none;width:calc(var(--u)*2456);height:calc(var(--u)*841);left:calc(var(--u)*var(--x)*-1);bottom:calc(var(--u)*var(--y)*-1);transform-origin:61% 76.07%;transform:scale(var(--z));will-change:transform}
 .scene.near{opacity:0;transition:opacity .25s}
-.near img{position:absolute;max-width:none;left:40.4%;top:61.87%;width:33.75%;height:38.22%}
+.near img{position:absolute;max-width:none;left:40.4%;top:49.27%;width:33.75%;height:35.39%}
 .scene.near.on{opacity:1}
 .device-a{width:calc(var(--u)*384);padding:calc(var(--u)*58) calc(var(--u)*12) calc(var(--u)*60);border-radius:calc(var(--u)*46)}
 .device-a::before{content:"";position:absolute;left:50%;top:calc(var(--u)*28);width:calc(var(--u)*70);height:calc(var(--u)*7);margin-left:calc(var(--u)*-35);border-radius:9px;background:#333c38}
 .device-a::after{content:"";position:absolute;left:50%;bottom:calc(var(--u)*12);width:calc(var(--u)*92);height:calc(var(--u)*34);margin-left:calc(var(--u)*-46);border-radius:99px;box-shadow:inset 0 0 0 1.5px #3b4541}
 .device-a .screen{height:calc(var(--u)*640)}
-.device-a .view{left:calc(var(--u)*33);top:calc(var(--u)*56);width:calc(var(--u)*294);height:calc(var(--u)*392);--x:45;--y:52}
+.device-a .view{left:0;top:calc(var(--u)*56);width:calc(var(--u)*360);height:calc(var(--u)*480);--x:12;--y:146}
 .device-d{width:calc(var(--u)*400);padding:calc(var(--u)*8);border-radius:calc(var(--u)*50)}
 .device-d .screen{height:calc(var(--u)*862);padding-top:calc(var(--u)*30);border-radius:calc(var(--u)*42)}
-.device-d .view{left:0;top:calc(var(--u)*122);width:calc(var(--u)*384);height:calc(var(--u)*512);--x:431;--y:36}
+.device-d .view{left:0;top:calc(var(--u)*122);width:calc(var(--u)*384);height:calc(var(--u)*512);--x:431;--y:218}
 .device-c{width:calc(var(--u)*427);padding:calc(var(--u)*8);border-radius:calc(var(--u)*34)}
 .device-c .screen{height:calc(var(--u)*921);border-radius:calc(var(--u)*26)}
-.device-c .view{left:0;top:calc(var(--u)*133.5);width:calc(var(--u)*411);height:calc(var(--u)*548);--x:870;--y:47.5}
+.device-c .view{left:0;top:calc(var(--u)*133.5);width:calc(var(--u)*411);height:calc(var(--u)*548);--x:870;--y:229.5}
 .device-b{width:calc(var(--u)*380);padding:calc(var(--u)*10) calc(var(--u)*10) calc(var(--u)*24);border-radius:calc(var(--u)*38)}
 .device-b .screen{height:calc(var(--u)*808);border-radius:calc(var(--u)*28)}
-.device-b .view{left:0;top:calc(var(--u)*110);width:calc(var(--u)*360);height:calc(var(--u)*480);--x:1338;--y:42}
+.device-b .view{left:0;top:calc(var(--u)*110);width:calc(var(--u)*360);height:calc(var(--u)*480);--x:1338;--y:224}
 .device-e{width:calc(var(--u)*709);padding:calc(var(--u)*18);border-radius:calc(var(--u)*40)}
 .device-e .screen{height:calc(var(--u)*841);border-radius:calc(var(--u)*22)}
-.device-e .view{left:calc(var(--u)*114);top:calc(var(--u)*56);width:calc(var(--u)*445);height:calc(var(--u)*593);--x:1879;--y:10}
+.device-e .view{left:calc(var(--u)*21);top:0;width:calc(var(--u)*631);height:calc(var(--u)*841);--x:1786;--y:0}
 /* Cameras in the glass: a hole at the side, one in the middle, and a drop. */
 .device-d .screen::after,.device-c .screen::after,.device-b .screen::after{content:"";position:absolute;background:#0b0d0c;box-shadow:0 0 0 1.5px #2b3330;top:calc(var(--u)*7);width:calc(var(--u)*17);height:calc(var(--u)*17);left:50%;margin-left:calc(var(--u)*-8.5);border-radius:50%}
 .device-d .screen::after{left:calc(var(--u)*34);margin:0}

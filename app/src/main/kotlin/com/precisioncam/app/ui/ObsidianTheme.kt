@@ -20,6 +20,8 @@ object CamColors {
     val Elevated = Color(0xFF1C1C1E)
     val Container = Color(0xFF2C2C2E)
     val Glass = Color(0x73000000)
+    /** Behind controls that stand on the picture itself. */ val Shade = Color(0x80000000)
+    /** Behind words and icons that have to be readable over any picture. */ val Panel = Color(0xD9101012)
     val Hairline = Color(0x1FFFFFFF)
     val HairlineStrong = Color(0x3DFFFFFF)
     val Ink = Color(0xFFFFFFFF)
@@ -34,7 +36,6 @@ object CamColors {
 object CamMetrics {
     val TouchTarget = 48.dp
     val Shutter = 76.dp
-    val StageRadius = 14.dp
     val CapsuleRadius = 28.dp
     val CardRadius = 20.dp
     val Gap = 8.dp

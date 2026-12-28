@@ -1,7 +1,22 @@
 {
   "minimum_android": "6.0",
+  "minimum_sdk": 23,
   "certificate_sha256": "a1a2ac668e37a1428a637a948bd90b9cf9e52886b493b806163706effe5178ec",
   "versions": [
+    {
+      "id": "0.7.0",
+      "name": "0.7.0",
+      "date": "2026-12-28",
+      "file": "precision-cam-0.7.0.apk",
+      "summary": "Visor sem bordas, quatro formatos de fotografia, 0,5× em Foto e Vídeo, e aviso quando sai uma versão nova.",
+      "changes": [
+        "O visor ocupa toda a largura do ecrã, sem bordas dos lados, e os controlos ficaram mais perto do polegar.",
+        "Escolha o formato da fotografia: 4:3, 16:9, 1:1 ou cheio, com a forma do ecrã. O visor mostra exactamente o que fica guardado.",
+        "A grande angular (0,5× ou o valor que o telemóvel tiver) aparece em Foto e em Vídeo, também nos telemóveis que a apresentam como uma câmara à parte. Se o fabricante não a abre às aplicações, as definições dizem-no.",
+        "Deslize para cima no visor para abrir uma barra com as opções mais usadas. Deslize para baixo para a fechar.",
+        "Uma vez por dia, a aplicação lê deste site o número da versão mais recente e avisa se houver uma nova. Para isso passa a usar a Internet, sem enviar fotografias, dados pessoais nem o modelo do telemóvel. Pode desligar o aviso nas definições. No Android 6 e 7.0 o aviso não chega, porque esses sistemas não reconhecem o certificado do site."
+      ]
+    },
     {
       "id": "0.6.0",
       "name": "0.6.0",

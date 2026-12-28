@@ -5,6 +5,7 @@
     <string name="settings_on_she">On</string>
     <string name="settings_off_she">Off</string>
     <string name="settings_grid">Grid</string>
+    <string name="settings_timer">Timer</string>
     <string name="settings_level">Level</string>
     <string name="settings_exposure">Exposure</string>
     <string name="video_news_30">30 frames per second</string>

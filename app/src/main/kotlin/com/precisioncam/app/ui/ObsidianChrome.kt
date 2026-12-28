@@ -40,8 +40,8 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.precisioncam.app.BuildConfig
 import com.precisioncam.app.R
+import com.precisioncam.app.UpdateCheck
 import com.precisioncam.app.camera.CameraUiState
 import com.precisioncam.core.video.SteadyChoice
 import com.precisioncam.core.video.FrameRate
@@ -60,7 +60,7 @@ internal fun flashDescription(value: FlashSetting) = when (value) {
 }
 
 @Composable internal fun TopInstrumentCapsule(model: CameraUiState, interactive: Boolean, flash: Boolean,
-    toggleFlash: () -> Unit, cycleTimer: () -> Unit, cycleResolution: () -> Unit, filming: FilmChoices, settings: () -> Unit) {
+    toggleFlash: () -> Unit, cycleTimer: () -> Unit, cycleResolution: () -> Unit, cycleFormat: () -> Unit, filming: FilmChoices, settings: () -> Unit) {
     if (model.camera.mode == CameraMode.VIDEO && model.camera.video.busy && model.camera.preview != PreviewLifecycle.ERROR) { VideoRecordingHud(model); return }
     val active = model.camera.preview == PreviewLifecycle.ACTIVE
     val telemetry = when {
@@ -74,9 +74,8 @@ internal fun flashDescription(value: FlashSetting) = when (value) {
     }
     // What was chosen stays in sight while the camera opens again for it.
     val choosing = model.camera.mode == CameraMode.VIDEO && model.recording.qualities.isNotEmpty() && !model.reopening && model.camera.preview in setOf(PreviewLifecycle.ACTIVE, PreviewLifecycle.BINDING, PreviewLifecycle.DISCOVERING)
-    val lab = stringResource(R.string.lab_build_label)
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).heightIn(min = CamMetrics.TouchTarget), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f)) {
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (flash) CamIconButton(stringResource(flashDescription(model.flash)),
                 when (model.flash) { FlashSetting.OFF -> CameraGlyph.FLASH_OFF; FlashSetting.AUTO -> CameraGlyph.FLASH_AUTO; FlashSetting.ON -> CameraGlyph.FLASH },
                 enabled = interactive, color = if (model.flash == FlashSetting.OFF) CamColors.Ink else CamColors.Gold, action = toggleFlash)
@@ -88,11 +87,13 @@ internal fun flashDescription(value: FlashSetting) = when (value) {
             else if (choosing) FilmCapsule(model, interactive, filming)
             else Text(telemetry, color = CamColors.Secondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         }
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            // The laboratory build says what it is without competing with the picture.
-            if (BuildConfig.EXPERIMENTAL_BUILD) Text("LAB", Modifier.padding(end = 4.dp).semantics { contentDescription = lab }, color = CamColors.Muted, fontSize = badgeText(10), letterSpacing = 0.8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            CamIconButton(stringResource(R.string.quick_settings), CameraGlyph.ADJUST,
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+            if (active && model.camera.mode == CameraMode.PHOTO && model.shownMode != CameraMode.DOCUMENT) FormatButton(model, !model.captureInFlight && model.countdown == null, cycleFormat)
+            // A dot says that something waits in the settings: there is a newer version.
+            val news = UpdateCheck.available?.let { stringResource(R.string.update_available, it) }
+            Box { CamIconButton(stringResource(R.string.quick_settings), CameraGlyph.ADJUST, if (news == null) Modifier else Modifier.semantics { stateDescription = news },
                 enabled = !model.camera.video.busy && !model.captureInFlight && model.countdown == null, action = settings)
+                if (news != null) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(8.dp).background(CamColors.Gold, CircleShape)) }
         }
     }
 }
@@ -105,6 +106,16 @@ internal fun flashDescription(value: FlashSetting) = when (value) {
         val shade = if (enabled) 1f else 0.4f
         if (timer == SelfTimer.OFF) CamIcon(CameraGlyph.TIMER, color = CamColors.Ink.copy(alpha = shade))
         else Text("${timer.seconds}s", Modifier.clearAndSetSemantics {}, color = CamColors.Gold.copy(alpha = shade), fontSize = badgeText(15), fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/** The shape of the next photo; a touch goes to the next one. */
+@Composable private fun FormatButton(model: CameraUiState, enabled: Boolean, next: () -> Unit) {
+    val title = stringResource(R.string.format_label); val state = formatName(model.format); val ink = (if (model.format == PhotoFormat.CLASSIC) CamColors.Ink else CamColors.Gold).copy(alpha = if (enabled) 1f else 0.4f)
+    Box(Modifier.size(48.dp).clip(CircleShape).background(CamColors.Glass).clickable(enabled = enabled, role = Role.Button, onClick = next)
+        .semantics(mergeDescendants = true) { contentDescription = title; stateDescription = state; if (!enabled) disabled() }, contentAlignment = Alignment.Center) {
+        val numbers = formatNumbers(model.format)
+        if (numbers == null) FormatGlyph(model.format.ratio(model.screenRatio), ink) else Text(numbers, Modifier.clearAndSetSemantics {}, color = ink, fontSize = badgeText(13), fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -126,7 +137,7 @@ internal fun ownSpeed(mode: CameraMode) = mode in setOf(CameraMode.SLOW_MOTION, 
     val video = model.recording; val still = ownSpeed(model.shownMode)
     var known by remember { mutableStateOf(video.selectedQuality) }; video.selectedQuality?.let { if (known != it) SideEffect { known = it } }
     val quality = video.selectedQuality ?: known
-    Row(Modifier.drawBehind { val inset = 8.dp.toPx(); val high = size.height - 2 * inset; drawRoundRect(CamColors.Elevated, Offset(0f, inset), Size(size.width, high), CornerRadius(high / 2)) }, verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.drawBehind { val inset = 8.dp.toPx(); val high = size.height - 2 * inset; drawRoundRect(CamColors.Glass, Offset(0f, inset), Size(size.width, high), CornerRadius(high / 2)) }, verticalAlignment = Alignment.CenterVertically) {
         if (quality != null) FilmPart(stringResource(R.string.video_quality_label), quality, enabled && video.eligibleQualities.size > 1, { choices.quality(video.eligibleQualities[(video.eligibleQualities.indexOf(quality) + 1) % video.eligibleQualities.size]) }) { color ->
             FilmWord(qualityName(quality), if (quality == "UHD") CamColors.Gold else color) }
         if (still) video.fast?.let { fast -> FilmPart(stringResource(R.string.video_rate_label), "$fast", false, {}) { FilmWord("$fast", CamColors.Gold) } }
@@ -148,14 +159,14 @@ internal fun ownSpeed(mode: CameraMode) = mode in setOf(CameraMode.SLOW_MOTION, 
 @Composable private fun FilmWord(text: String, color: Color) = Text(text, color = color, fontSize = badgeText(13, 1.6f), fontWeight = FontWeight.SemiBold, maxLines = 1, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
 
 @Composable private fun ResolutionChip(model: CameraUiState, enabled: Boolean, cycle: () -> Unit) {
-    val megapixels = model.activeResolution?.megapixels ?: model.photoDimensions?.let { Math.round(it.pixels / 1_000_000.0).toInt() } ?: return
+    val megapixels = (model.activeResolution?.size ?: model.photoDimensions)?.let(model::kept) ?: return
     val choice = model.resolutionOptions.isNotEmpty() && model.scene in setOf(CameraMode.PHOTO, CameraMode.PRO_PHOTO, CameraMode.HIGH_RESOLUTION)
     val label = stringResource(R.string.resolution_state, megapixels)
     val change = stringResource(R.string.resolution_change)
     val high = model.activeResolution != null
-    Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable(enabled = enabled && choice, onClickLabel = change, role = Role.Button, onClick = cycle)
-        .semantics { contentDescription = label }.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
-        Text("$megapixels MP", Modifier.border(1.2.dp, if (high) CamColors.Gold else if (choice) CamColors.Ink else CamColors.Muted, RoundedCornerShape(8.dp)).padding(horizontal = 9.dp, vertical = 3.dp),
+    Box(Modifier.heightIn(min = 48.dp).clip(CircleShape).background(CamColors.Glass).clickable(enabled = enabled && choice, onClickLabel = change, role = Role.Button, onClick = cycle)
+        .semantics { contentDescription = label }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+        Text("$megapixels MP", maxLines = 1,
             color = if (high) CamColors.Gold else CamColors.Ink, fontSize = badgeText(13, 1.6f), fontWeight = FontWeight.SemiBold)
     }
 }

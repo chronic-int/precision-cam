@@ -25,9 +25,9 @@ import com.precisioncam.core.device.ZoomCapability
     var drag by remember(model.camera.generation) { mutableStateOf<Float?>(null) }
     val label = stringResource(R.string.zoom_control)
     val locale = LocalLocale.current.platformLocale
-    val confirmed = stringResource(R.string.zoom_confirmed, String.format(locale, "%.1f", model.zoom))
+    val confirmed = stringResource(R.string.zoom_confirmed, String.format(locale, "%.1f", model.zoom * model.lensScale))
     val pending = if (control?.pending == true) stringResource(R.string.zoom_requested,
-        String.format(locale, "%.1f", control.requestedRatio)) else null
+        String.format(locale, "%.1f", control.requestedRatio * model.lensScale)) else null
     val failure = stringResource(R.string.zoom_request_failed)
     val decrease = stringResource(R.string.zoom_decrease)
     val increase = stringResource(R.string.zoom_increase)

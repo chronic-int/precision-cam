@@ -145,6 +145,16 @@ class SiteTest(unittest.TestCase):
                 self.assertIn("AndroidManifest.xml", apk.namelist())
             self.assertEqual(self.certificate(file), self.data["certificate_sha256"], v["file"])
 
+    def test_installed_apps_learn_about_the_latest_version(self):
+        text = (self.out / "versao.json").read_text("utf-8")
+        self.assertLess(len(text), 4096)
+        self.assertEqual(json.loads(text), {"version": self.data["versions"][0]["name"], "minimum_sdk": 23})
+        self.assertRegex(self.data["versions"][0]["name"], r"^\d+\.\d+\.\d+$")
+        source = (SITE.parent / "app/src/main/kotlin/com/precisioncam/app/UpdateCheck.kt").read_text("utf-8")
+        self.assertIn(f'"{build.URL}"', source)
+        self.assertIn('"versao.json"', source)
+        self.assertIn('"descarregar/"', source)
+
     @staticmethod
     def certificate(file):
         """The signer's certificate, from the APK signature scheme v2 block. All versions must install over each other."""

@@ -92,7 +92,7 @@ internal fun zoomStops(range: ZoomCapability): List<Float> = buildList {
     var last by remember { mutableLongStateOf(0L) }
     // Waiting for the lens and exposing are two steps of one photo and get one answer.
     LaunchedEffect(exposing) { val now = android.os.SystemClock.uptimeMillis(); if (exposing && now - last > 500) { last = now; shade.snapTo(0.75f); shade.animateTo(0f, tween(220)) } else shade.snapTo(0f) }
-    if (shade.value > 0f) Box(Modifier.matchParentSize().graphicsLayer { alpha = shade.value }.background(CamColors.Void, RoundedCornerShape(CamMetrics.StageRadius)))
+    if (shade.value > 0f) Box(Modifier.matchParentSize().graphicsLayer { alpha = shade.value }.background(CamColors.Void))
 }
 
 /** Keeps the last view on screen while another session owns the camera, and says what is happening. */
@@ -100,7 +100,7 @@ internal fun zoomStops(range: ZoomCapability): List<Float> = buildList {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         if (!live) {
             Box(Modifier.fillMaxSize().background(CamColors.Void))
-            work.frozen?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize().clip(RoundedCornerShape(CamMetrics.StageRadius)), contentScale = ContentScale.Fit, alpha = 0.6f) }
+            work.frozen?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, alpha = 0.6f) }
         }
         Column(Modifier.padding(24.dp).background(CamColors.Void.copy(alpha = 0.62f), RoundedCornerShape(20.dp)).padding(horizontal = 22.dp, vertical = 18.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {

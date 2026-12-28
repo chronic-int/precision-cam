@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="format_label">Formato da fotografia</string>
+    <string name="format_screen">Cheio</string>
+    <string name="format_note">A fotografia é cortada com esta forma e fica com menos megapíxeis do que em 4:3. Os vídeos são sempre 16:9.</string>
+    <string name="quick_options">Opções rápidas</string>
+    <string name="quick_close">Esconder opções</string>
+    <string name="quick_quality">Qualidade</string>
+    <string name="quick_rate">Fluidez</string>
+    <string name="quick_steady">Estabilizar</string>
+    <string name="quick_sound">Som</string>
+    <string name="quick_more">Mais</string>
+    <string name="wide_missing">Este telemóvel não dá às aplicações uma lente ultragrande-angular, por isso não há 0,5×. O modo Panorama apanha mais da cena.</string>
+</resources>

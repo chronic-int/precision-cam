@@ -79,7 +79,7 @@ def manifest_policy(badging, xmltree, variant, phase="p0"):
     if phase == "p2" and not neural:
         allowed.add("android.permission.RECORD_AUDIO")
         # Photos and videos are finished on the phone after the app is closed. Networking stays forbidden.
-        allowed |= {"android.permission." + name for name in ("FOREGROUND_SERVICE", "FOREGROUND_SERVICE_DATA_SYNC", "FOREGROUND_SERVICE_MEDIA_PROCESSING", "WAKE_LOCK", "POST_NOTIFICATIONS")}
+        allowed |= {"android.permission." + name for name in ("FOREGROUND_SERVICE", "FOREGROUND_SERVICE_DATA_SYNC", "FOREGROUND_SERVICE_MEDIA_PROCESSING", "WAKE_LOCK", "POST_NOTIFICATIONS", "INTERNET")}
     require(permissions <= allowed, "Unexpected camera foundation permission")
     if phase == "p2" and not neural:
         require("-p2" in version_name and int(version_code) >= 6, "P2 requires its own preview version/code")

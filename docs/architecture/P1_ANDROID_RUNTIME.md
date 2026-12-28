@@ -132,7 +132,8 @@ only promotes an interrupted original whose full length and digest match, never
 a merely decodable prefix. Media can still be lost by uninstall/data clearing;
 the persistent count/panel explicitly warns users to export.
 
-No permission for microphone, location, INTERNET or modern read-media is added.
+No permission for microphone, location, INTERNET or modern read-media is added in P1. Since 0.7.0 INTERNET serves
+the daily version check (`UpdateCheck`) alone.
 An unused Media3 transitive ACCESS_NETWORK_STATE declaration is explicitly removed.
 Android implies READ_EXTERNAL_STORAGE from legacy WRITE through API 28; it is not
 declared separately, and APK policy checks require that exact bounded implication.

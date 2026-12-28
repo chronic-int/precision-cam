@@ -188,4 +188,38 @@ class PhotoRepositoryTest {
         context.contentResolver.query(uri, arrayOf(MediaStore.Images.Media._ID), null, null, null)!!.use { assertFalse(it.moveToFirst()) }
         assertTrue(original(token).exists()); assertTrue(repository.retained().any { it.token == token })
     }
+    @Test fun aFormatCutsOnlyThePhotoAndSurvivesRecovery() {
+        val whole = fixture()
+        for ((ratio, width, height) in listOf(Triple(1.0, 48, 48), Triple(16.0 / 9, 64, 36), Triple(2.0, 64, 32))) {
+            val token = (repository.save(whole, 90, publish = false, ratio = ratio).outcome as CaptureOutcome.Retained).media.token.also { ownedTokens += it }
+            assertArrayEquals("The untouched photo stays whole", whole, original(token).readBytes())
+            markInterrupted(token); repository.reconcile()
+            val stored = android.graphics.BitmapFactory.decodeFile(derived(token).path); val before = android.graphics.BitmapFactory.decodeByteArray(whole, 0, whole.size)
+            assertEquals(width to height, stored.width to stored.height)
+            val left = (64 - width) / 2 and 1.inv(); val top = (48 - height) / 2 and 1.inv(); var apart = 0L
+            for (y in 0 until height) for (x in 0 until width) apart += kotlin.math.abs(Color.green(stored.getPixel(x, y)) - Color.green(before.getPixel(left + x, top + y)))
+            assertTrue("Another part of the picture: ${apart.toDouble() / (width * height)}", apart.toDouble() / (width * height) < 12)
+            stored.recycle(); before.recycle()
+            val exif = ExifInterface(derived(token))
+            assertEquals(ExifInterface.ORIENTATION_ROTATE_90, exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 0))
+            assertEquals(1.0 / 125, exif.getAttributeDouble(ExifInterface.TAG_EXPOSURE_TIME, 0.0), 0.0001); assertEquals(100, exif.getAttributeInt(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, 0))
+            assertNull(exif.latLong); assertNull(exif.getAttribute(ExifInterface.TAG_BODY_SERIAL_NUMBER)); assertFalse(exif.hasThumbnail())
+        }
+    }
+    @Test fun aPhotoTooLargeForMemoryIsCutInStrips() {
+        val source = File(context.cacheDir, "strip-fixture.jpg"); val out = File(context.cacheDir, "strip-fixture-cut.jpg")
+        try {
+            Bitmap.createBitmap(4400, 3300, Bitmap.Config.RGB_565).apply {
+                android.graphics.Canvas(this).apply { drawColor(Color.rgb(40, 90, 160)); drawRect(2200f, 0f, 4400f, 3300f, android.graphics.Paint().apply { color = Color.rgb(200, 160, 60) }) }
+                source.outputStream().use { compress(Bitmap.CompressFormat.JPEG, 90, it) }; recycle()
+            }
+            val cut = checkNotNull(com.precisioncam.core.camera.PhotoCut.of(4400, 3300, 1.4)); assertTrue(cut.width.toLong() * cut.height > 12_800_000L)
+            out.outputStream().use { com.precisioncam.app.media.PhotoCutter.write(source, cut, it) }
+            val seen = android.graphics.BitmapFactory.decodeFile(out.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 })
+            assertEquals(cut.width / 4.0, seen.width.toDouble(), 1.0); assertEquals(cut.height / 4.0, seen.height.toDouble(), 1.0)
+            for (row in listOf(3, seen.height / 2, seen.height - 4)) { assertEquals(40, Color.red(seen.getPixel(20, row)), 8f); assertEquals(200, Color.red(seen.getPixel(seen.width - 20, row)), 8f) }
+            seen.recycle()
+        } finally { source.delete(); out.delete() }
+    }
+    private fun assertEquals(expected: Int, actual: Int, apart: Float) = assertEquals(expected.toFloat(), actual.toFloat(), apart)
 }

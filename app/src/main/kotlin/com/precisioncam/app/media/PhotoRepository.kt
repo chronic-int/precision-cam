@@ -30,6 +30,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
@@ -64,6 +65,7 @@ class PhotoRepository(private val context: Context) {
         val legacyWritten: Boolean = false, val rotation: Int = 0,
         val capturedLength: Int = 0, val capturedSha256: String? = null,
         val schema: Int = 1, val mirrored: Boolean = false, val tag: String? = null,
+        /** Format that the photo is cut to, or null for the whole picture. The untouched one stays private until then. */ val ratio: Double? = null,
     ) {
         val name: String get() {
             val format = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
@@ -77,7 +79,7 @@ class PhotoRepository(private val context: Context) {
     private fun write(entry: Entry) {
         val value = JSONObject().put("schema", entry.schema).put("token", entry.token).put("created", entry.created)
             .put("complete", entry.complete).put("pending", entry.pending).put("document", entry.document)
-            .put("published", entry.published).put("legacyWritten", entry.legacyWritten).put("rotation", entry.rotation).put("mirrored", entry.mirrored).put("tag", entry.tag)
+            .put("published", entry.published).put("legacyWritten", entry.legacyWritten).put("rotation", entry.rotation).put("mirrored", entry.mirrored).put("tag", entry.tag).put("ratio", entry.ratio)
             .put("capturedLength", entry.capturedLength).put("capturedSha256", entry.capturedSha256)
         val file = record(entry.token)
         val stream = file.startWrite()
@@ -93,7 +95,7 @@ class PhotoRepository(private val context: Context) {
         fun nullable(key: String) = if (json.isNull(key)) null else json.getString(key)
         return Entry(token, json.getLong("created"), json.getBoolean("complete"), nullable("pending"),
             nullable("document"), nullable("published"), json.optBoolean("legacyWritten"), json.optInt("rotation", 0),
-            json.optInt("capturedLength", 0), nullable("capturedSha256"), schema, json.optBoolean("mirrored"), nullable("tag")?.takeIf(tagPattern::matches))
+            json.optInt("capturedLength", 0), nullable("capturedSha256"), schema, json.optBoolean("mirrored"), nullable("tag")?.takeIf(tagPattern::matches), json.optDouble("ratio").takeIf { it in 1.0..PhotoFormat.LONGEST })
     }
     private fun entries(): List<Entry> = journal.listFiles().orEmpty().map { it.name.removeSuffix(".bak").removeSuffix(".new") }
         .filter { it.endsWith(".json") }.distinct().mapNotNull { runCatching { read(it.removeSuffix(".json")) }.getOrNull() }
@@ -109,9 +111,9 @@ class PhotoRepository(private val context: Context) {
         .mapNotNull { entry -> val uri = entry.published!!.toUri(); if (runCatching { rowExists(uri) }.getOrNull() == false) null else PublishedPhoto(uri, entry.created, entry.tag) }
 
     /** A finished picture that is too large for memory, from a full-sensor capture or from post-processing. */
-    @Synchronized fun saveFile(file: File, receipt: TransferReceipt, rotation: Int, mirrored: Boolean = false, tag: String? = null): PhotoWriteResult {
+    @Synchronized fun saveFile(file: File, receipt: TransferReceipt, rotation: Int, mirrored: Boolean = false, tag: String? = null, ratio: Double? = null): PhotoWriteResult {
         require(tag == null || tagPattern.matches(tag))
-        val result = transfer({ FileInputStream(file) }, receipt, rotation, true, 180_000, { false }, MAX_FILE_BYTES, mirrored, tag)
+        val result = transfer({ FileInputStream(file) }, receipt, rotation, true, 180_000, { false }, MAX_FILE_BYTES, mirrored, tag, ratio)
         return if (result.failure == FileFirstFailure.DISK) PhotoWriteResult(CaptureOutcome.Failed(CameraError.STORAGE_FULL), CameraError.STORAGE_FULL) else result.write
     }
 
@@ -138,14 +140,14 @@ class PhotoRepository(private val context: Context) {
         entries().filter { it.published != null }.sortedByDescending { it.created }.drop(128).forEach { record(it.token).delete() }
     }
 
-    @Synchronized fun save(bytes: ByteArray, rotation: Int, publish: Boolean = true, mirrored: Boolean = false, tag: String? = null): PhotoWriteResult {
+    @Synchronized fun save(bytes: ByteArray, rotation: Int, publish: Boolean = true, mirrored: Boolean = false, tag: String? = null, ratio: Double? = null): PhotoWriteResult {
         val started = System.nanoTime()
         var written: Double? = null
         var rendered: Double? = null
         var published: Double? = null
         fun elapsed(since: Long) = (System.nanoTime() - since) / 1_000_000.0
         fun measured(result: PhotoWriteResult) = result.copy(timings = PhotoStorageTimings(written, rendered, published, elapsed(started)))
-        var entry = Entry(UUID.randomUUID().toString().replace("-", ""), System.currentTimeMillis(), rotation = rotation, mirrored = mirrored, tag = tag,
+        var entry = Entry(UUID.randomUUID().toString().replace("-", ""), System.currentTimeMillis(), rotation = rotation, mirrored = mirrored, tag = tag, ratio = ratio,
             capturedLength = bytes.size, capturedSha256 = hex(MessageDigest.getInstance("SHA-256").digest(bytes)))
         try {
             require(rotation in setOf(0, 90, 180, 270) && (tag == null || tagPattern.matches(tag)))
@@ -166,7 +168,7 @@ class PhotoRepository(private val context: Context) {
             val measurement = PhotoFileMeasurement(bounds.outWidth, bounds.outHeight, file.length(),
                 exif.getAttributeDouble(ExifInterface.TAG_EXPOSURE_TIME, 0.0).takeIf { it > 0 && it.isFinite() },
                 exif.getAttributeInt(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, 0).takeIf { it > 0 },
-                exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 0), true)
+                exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 0), ratio == null)
             val publishStarted = System.nanoTime()
             val result = if (publish) publishEntry(entry) else PhotoWriteResult(CaptureOutcome.Retained(entry.retained()))
             published = if (publish) elapsed(publishStarted) else null
@@ -194,7 +196,7 @@ class PhotoRepository(private val context: Context) {
     }
 
     private fun transfer(openSource: () -> InputStream, receipt: TransferReceipt, rotation: Int, publish: Boolean, deadlineMillis: Long,
-        cancelled: () -> Boolean, limit: Long, mirrored: Boolean, tag: String?): FileFirstResult {
+        cancelled: () -> Boolean, limit: Long, mirrored: Boolean, tag: String?, ratio: Double? = null): FileFirstResult {
         fun rejected(failure: FileFirstFailure) = FileFirstResult(PhotoWriteResult(CaptureOutcome.Failed(CameraError.SAVE_FAILED), CameraError.SAVE_FAILED), failure)
         if (receipt.length !in 4..limit || !receipt.sha256.matches(Regex("[0-9a-f]{64}")) || rotation !in setOf(0, 90, 180, 270))
             return rejected(FileFirstFailure.LIMIT)
@@ -212,7 +214,7 @@ class PhotoRepository(private val context: Context) {
             }
         }
         var entry = Entry(UUID.randomUUID().toString().replace("-", ""), System.currentTimeMillis(), rotation = rotation,
-            capturedLength = receipt.length.toInt(), capturedSha256 = receipt.sha256, schema = 2, mirrored = mirrored, tag = tag)
+            capturedLength = receipt.length.toInt(), capturedSha256 = receipt.sha256, schema = 2, mirrored = mirrored, tag = tag, ratio = ratio)
         try {
             checkpoint(); write(entry)
             val atomic = AtomicFile(original(entry.token))
@@ -237,7 +239,7 @@ class PhotoRepository(private val context: Context) {
             val exif = ExifInterface(file)
             val measured = PhotoFileMeasurement(bounds.outWidth, bounds.outHeight, file.length(),
                 exif.getAttributeDouble(ExifInterface.TAG_EXPOSURE_TIME, 0.0).takeIf { it > 0 && it.isFinite() },
-                exif.getAttributeInt(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, 0).takeIf { it > 0 }, exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 0), true)
+                exif.getAttributeInt(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, 0).takeIf { it > 0 }, exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 0), ratio == null)
             val publicationStarted = System.nanoTime()
             val result = if (publish) publishEntry(entry, checkpoint) else PhotoWriteResult(CaptureOutcome.Retained(entry.retained()))
             return FileFirstResult(result.copy(measurement = measured, timings = PhotoStorageTimings(written, rendered,
@@ -407,10 +409,12 @@ class PhotoRepository(private val context: Context) {
     }
     private fun render(entry: Entry): Entry {
         check(restoreOriginal(entry))
-        val atomic = AtomicFile(image(entry.token))
-        val stream = atomic.startWrite()
-        try { FileInputStream(original(entry.token)).use { it.copyTo(stream) }; stream.fd.sync(); atomic.finishWrite(stream) }
-        catch (error: Exception) { atomic.failWrite(stream); throw error }
+        val source = original(entry.token)
+        fun store(fill: (OutputStream) -> Unit) { val atomic = AtomicFile(image(entry.token)); val stream = atomic.startWrite()
+            try { fill(stream); stream.fd.sync(); atomic.finishWrite(stream) } catch (error: Throwable) { atomic.failWrite(stream); throw error } }
+        // A photo that cannot be cut is still the photo: it is then kept whole.
+        val cut = try { PhotoCutter.of(source, entry.ratio)?.also { cut -> store { PhotoCutter.write(source, cut, it) }; PhotoCutter.describe(source, image(entry.token)) } } catch (_: Exception) { null } catch (_: OutOfMemoryError) { null }
+        if (cut == null) store { into -> FileInputStream(source).use { it.copyTo(into) } }
         sanitize(image(entry.token), PhotoOrientation.exif(entry.rotation, entry.mirrored))
         validate { FileInputStream(image(entry.token)) }
         return entry.copy(complete = true).also(::write)

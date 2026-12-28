@@ -178,9 +178,18 @@ class ObsidianUiTest {
                     assertTrue("A failed Video bind must retain explicit Photo navigation", com.precisioncam.app.ui.navigationEnabled(first.copy(camera = first.camera.copy(mode = CameraMode.VIDEO, preview = PreviewLifecycle.ERROR))))
                     val preview = Rect().also(find(context.getString(R.string.live_viewfinder))::getBoundsInScreen)
                     val shutter = target(context.getString(R.string.take_photo))
-                    assertFalse("Static shutter must not occlude preview", Rect.intersects(preview, shutter))
                     val capsule = target(context.getString(R.string.quick_settings))
-                    assertFalse("Capsule must not occlude preview", Rect.intersects(preview, capsule))
+                    // An upright picture reaches both sides of the screen; on a short one the controls may stand on it, but never on each other.
+                    if (orientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) {
+                        val window = Rect().also(instrument.uiAutomation.rootInActiveWindow!!::getBoundsInScreen)
+                        assertTrue("No borders beside the picture: $preview in $window", kotlin.math.abs(preview.width() - window.width()) <= 2)
+                    } else {
+                        assertFalse("Static shutter must not occlude preview", Rect.intersects(preview, shutter))
+                        assertFalse("Capsule must not occlude preview", Rect.intersects(preview, capsule))
+                    }
+                    assertFalse("Shutter and capsule must stay apart", Rect.intersects(shutter, capsule))
+                    val quick = target(context.getString(R.string.quick_options))
+                    assertFalse("Options must not cover the shutter", Rect.intersects(quick, shutter)); assertFalse("Options must not cover the capsule", Rect.intersects(quick, capsule))
                     if (android.os.Build.VERSION.SDK_INT >= 29) {
                         progress(direction, "photo")
                         val previousPhoto = snapshot(scenario).lastPublished
@@ -240,6 +249,38 @@ class ObsidianUiTest {
                 failureState(snapshot(scenario), captureFailure = false)
             }
         } finally { generated.forEach { context.contentResolver.delete(it, null, null) } }
+    }
+
+    @Test fun quickOptionsChangeTheShapeOfTheStoredPhoto() {
+        org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 29)
+        shell("pm grant ${context.packageName} ${Manifest.permission.CAMERA}")
+        val generated = mutableSetOf<android.net.Uri>()
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                activeScenario = scenario
+                scenario.onActivity { camera(it).selectProfile(com.precisioncam.core.processing.PhotoProfile.NATURAL); camera(it).selectFormat(PhotoFormat.CLASSIC) }
+                orient(scenario, ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)
+                val first = await(scenario, ::ready)
+                for ((name, ratio) in listOf("1:1" to 1.0, "16:9" to 16.0 / 9)) {
+                    click(context.getString(R.string.quick_options)); target(name); click(name)
+                    assertEquals("A format needs no other session", first.camera.generation, snapshot(scenario).camera.generation)
+                    EmulatedUiEvidence.capture(if (name == "1:1") "quick-options-square" else "quick-options-wide")
+                    click(context.getString(R.string.quick_close))
+                    val preview = Rect().also(find(context.getString(R.string.live_viewfinder))::getBoundsInScreen)
+                    if (name == "1:1") assertEquals("Square viewfinder", preview.width().toDouble(), preview.height().toDouble(), 3.0)
+                    val before = snapshot(scenario).lastPublished
+                    click(context.getString(R.string.take_photo))
+                    val uri = await(scenario) { !it.captureInFlight && !it.ioBusy && it.lastPublished != before && it.lastPublished != null }.lastPublished!!.also { generated += it }
+                    val size = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    context.contentResolver.openInputStream(uri).use { android.graphics.BitmapFactory.decodeStream(it, null, size) }
+                    assertEquals("$name in the stored photo ${size.outWidth} x ${size.outHeight}", ratio, maxOf(size.outWidth, size.outHeight).toDouble() / minOf(size.outWidth, size.outHeight), 0.02)
+                }
+            }
+        } finally {
+            activeScenario = null
+            ActivityScenario.launch(MainActivity::class.java).use { scenario -> scenario.onActivity { camera(it).selectFormat(PhotoFormat.CLASSIC) } }
+            generated.forEach { context.contentResolver.delete(it, null, null) }
+        }
     }
 
     @Test fun doubleFontScaleKeepsShutterAndSheetDismissAccessible() {
