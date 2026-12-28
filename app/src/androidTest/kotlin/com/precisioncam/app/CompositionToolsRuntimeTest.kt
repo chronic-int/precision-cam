@@ -8,6 +8,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.precisioncam.app.camera.CameraUiState
+import com.precisioncam.app.camera.testPhone
 import com.precisioncam.core.camera.*
 import com.precisioncam.core.device.Facing
 import com.precisioncam.core.device.Feature

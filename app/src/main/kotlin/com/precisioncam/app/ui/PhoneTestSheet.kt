@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.precisioncam.app.R
 import com.precisioncam.app.camera.CameraCoordinator
+import com.precisioncam.app.camera.testPhone
 import com.precisioncam.app.camera.CameraUiState
 import com.precisioncam.app.feedback.PhoneTest
 

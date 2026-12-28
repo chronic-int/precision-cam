@@ -46,6 +46,7 @@ import com.precisioncam.app.R
 import com.precisioncam.app.UpdateCheck
 import com.precisioncam.app.UpdateInstall
 import com.precisioncam.app.camera.CameraCoordinator
+import com.precisioncam.app.camera.compareMakers
 import com.precisioncam.app.camera.CameraUiState
 import com.precisioncam.app.camera.ProAid
 import com.precisioncam.app.media.Whereabouts
