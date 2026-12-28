@@ -76,11 +76,11 @@ class PhotoFinishQueue private constructor(context: Context) {
                 val runtime = Runtime.getRuntime(); val threads = BurstPlanner.threads(BurstDevice(runtime.availableProcessors(), 0, 1.0, Processing.thermal(app)))
                 Result.success(PhotoImprover(app, PhotoRepository(app)).improve(job.source, threads, job.finish, { value -> if (value - shown > 0.02f || value >= 1f) { shown = value; main.post { if (state.active == job.source) show(state.copy(progress = value)) } } }) { while (busy) Thread.sleep(200); hot() })
             } catch (error: Exception) { Result.failure(error) } catch (error: OutOfMemoryError) { Result.failure(error) }
-            Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT)
+            Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT); result.exceptionOrNull()?.takeIf { it !is CancellationException }?.let { com.precisioncam.app.feedback.Trail.note("IMPROVE", it) }
             val improved = (result.getOrNull()?.write?.outcome as? CaptureOutcome.Published)?.media?.uri?.value?.toUri(); val paused = result.exceptionOrNull() is CancellationException
             // Only an automatic step may replace its source, only on request, and only after the new photo is in the gallery.
             val replaced = improved != null && !job.keep && runCatching { app.contentResolver.delete(job.source, null, null) == 1 }.getOrDefault(false)
-            if (improved != null) MediaNotes.of(app).run { carry(job.source, improved); if (replaced) forget(listOf(job.source)) else pair(improved, job.source) }
+            if (improved != null) MediaNotes.of(app).run { carry(job.source, improved); if (replaced) { val first = pairs()[job.source]; forget(listOf(job.source)); if (first != null) pair(improved, first) } else pair(improved, job.source) }
             main.post { running = false
                 if (paused) { jobs[0] = job; save(); show(PhotoQueueState(waiting = jobs.size)) }
                 else { jobs.removeFirst(); save(); Processing.finished(app, improved != null, video = false); show(PhotoQueueState(waiting = jobs.size), PhotoEnded(job.source, improved, !replaced, job.finish, result.getOrNull()?.person)) }

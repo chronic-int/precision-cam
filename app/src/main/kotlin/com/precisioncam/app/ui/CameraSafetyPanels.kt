@@ -72,14 +72,14 @@ import com.precisioncam.core.camera.*
     }, confirmButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.close_panel)) } })
 }
 
-@Composable fun cameraNotice(model: CameraUiState): String = stringResource(when {
+@Composable fun cameraNotice(model: CameraUiState): String = if (model.notice == CameraNotice.SERIES && !model.camera.photo.busy && !model.ioBusy && model.lastSeries != null) stringResource(R.string.series_status, model.lastSeries.photos.size, model.lastSeries.best + 1) else stringResource(when {
     model.camera.photo.exposure == ExposureState.EXPOSING -> R.string.capturing_status
     model.camera.photo.saving == MediaSavingState.WRITING || model.ioBusy -> R.string.saving_status
     model.camera.thermalBlocked -> R.string.cooling_title
     else -> when (model.notice) {
         CameraNotice.STARTING -> R.string.starting_title
         CameraNotice.READY -> R.string.ready_status
-        CameraNotice.SAVED -> R.string.saved_status
+        CameraNotice.SAVED, CameraNotice.SERIES -> R.string.saved_status
         CameraNotice.RETAINED -> R.string.retained_status
         CameraNotice.STORAGE_FULL -> R.string.storage_full_status
         CameraNotice.SAVE_FAILED -> R.string.save_failed_status

@@ -65,7 +65,7 @@ import kotlin.math.roundToInt
     val evLabel = stringResource(R.string.ev_control)
     var retainedOpen by remember { mutableStateOf(false) }
     var trayOpen by remember { mutableStateOf(false) }
-    var infoOpen by remember { mutableStateOf(false) }
+    var infoOpen by remember { mutableStateOf(false) }; var testOpen by remember { mutableStateOf(false) }
     var feedbackOpen by remember { mutableStateOf(false) }
     var labOpen by remember { mutableStateOf(false) }
     var modesOpen by remember { mutableStateOf(false) }
@@ -216,7 +216,7 @@ import kotlin.math.roundToInt
                 queueing = ready && model.sensor == null && !model.queued && (model.camera.photo.busy || model.ioBusy || model.captureInFlight), exposures = model.exposures,
                 shutter = { haptic(); controller.pressShutter() },
                 review = { if (model.retained.isNotEmpty()) retainedOpen = true else galleryOpen = true },
-                switch = { haptic(); controller.switchCamera() })
+                switch = { haptic(); controller.switchCamera() }, hold = { controller.startSeries().also { if (it) haptic() } }, release = controller::endSeries)
         }
         val capsule: @Composable () -> Unit = {
             TopInstrumentCapsule(model, interactive, flash && !model.torchOn, { haptic(); controller.cycleFlash() }, { haptic(); controller.setSelfTimer(SelfTimer.entries[(model.selfTimer.ordinal + 1) % SelfTimer.entries.size]) }, { haptic(); controller.cycleResolution() }, { haptic(); controller.selectFormat(model.format.next) },
@@ -250,12 +250,13 @@ import kotlin.math.roundToInt
     WindowCare(model, (owner as? android.app.Activity)?.window)
     if (model.screenLight) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFFFFF6EC)).pointerInput(Unit) { detectTapGestures { } })
     if (trayOpen) UnifiedSettingsSheet(model, controller, guides, openEv,
-        requestAudioPermission, { infoOpen = true }, { feedbackOpen = true }, { labOpen = true }, recoverMedia, { trayOpen = false })
+        requestAudioPermission, { infoOpen = true }, { feedbackOpen = true }, { labOpen = true }, recoverMedia, { trayOpen = false }, { testOpen = true })
     if (retainedOpen) RetainedMediaPanel(controller, model, review, save, export) { retainedOpen = false }
     if (galleryOpen || libraryOpen) MediaGallery(model, !libraryOpen, remember(controller) { GalleryActions(controller::improve, controller::edit, controller::processingThreads, controller::steadyVideo, shareAll, review, controller::film) }) {
         galleryOpen = false; libraryOpen = false }
     if (modesOpen) ModeLibrarySheet(model, controller::selectMode) { modesOpen = false }
     if (videosOpen) RetainedVideoPanel(model, controller, review, exportVideo) { videosOpen = false }
+    if (testOpen) PhoneTestSheet(model, controller, shareFeedback) { testOpen = false; controller.closePhoneTest() }
     if (infoOpen) TechnicalPanel(model, remember(current) { controller.previewResponsiveness() }) { infoOpen = false }
     if (feedbackOpen) FeedbackPanel(model, shareFeedback) { feedbackOpen = false }
     if (BuildConfig.EXPERIMENTAL_BUILD && labOpen) LaboratoryPanel(model, labEnabled, labTelemetry,
@@ -303,6 +304,7 @@ private const val DARK_AFTER = 20_000L
     Column(modifier, Arrangement.spacedBy(6.dp)) {
         if (freezing != null) SceneBadge(if (freezing > 0) stringResource(R.string.badge_motion_time, (1e9 / freezing).roundToInt()) else stringResource(R.string.badge_motion))
         if (model.wide) SceneBadge(stringResource(R.string.badge_landscape))
+        if (model.resting) SceneBadge(stringResource(R.string.badge_resting))
     }
 }
 @Composable private fun SceneBadge(text: String) = Text(text, Modifier.background(CamColors.Glass, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 5.dp), color = CamColors.Gold, fontSize = 12.sp)
@@ -330,6 +332,7 @@ private const val DARK_AFTER = 20_000L
         !ready || model.sensor != null -> null
         model.finishing.active != null && !working && !model.camera.video.busy && model.processing == null && model.improvement.active == null -> finishingText(model.finishing.kind)
         model.camera.mode != CameraMode.PHOTO -> if (model.notice in setOf(CameraNotice.VIDEO_FINISHED, CameraNotice.VIDEO_UNFINISHED) && !model.camera.video.busy) cameraNotice(model) else null
+        model.series -> stringResource(R.string.series_running, model.exposures?.done ?: 0)
         model.exposures != null -> stringResource(R.string.sensor_hold)
         failed -> stringResource(R.string.capture_failed_status)
         model.processing != null && !working -> pluralStringResource(R.plurals.sensor_processing, model.processing.frames, model.processing.frames)

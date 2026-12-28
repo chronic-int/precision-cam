@@ -173,6 +173,17 @@ private fun widelyMissing(model: CameraUiState): Boolean { val token = model.cam
     SettingsCard { SettingSwitch(stringResource(R.string.video_record_audio), video.audioRequested, enabled, if (video.audioRequested) CameraGlyph.MIC else CameraGlyph.MIC_OFF) { if (it) requestAudio() else controller.setVideoAudio(false) } }
 }
 
+/** The phone maker's own ways of taking a photo. The app can find out by itself which way does better on this phone. */
+@Composable private fun MakerCard(model: CameraUiState, controller: CameraCoordinator) = SettingsCard {
+    SettingTitle(stringResource(R.string.maker_title)); SettingNote(stringResource(R.string.maker_note))
+    for (mode in model.makersOffered) SettingSwitch(stringResource(when (mode) { CameraMode.NIGHT -> R.string.maker_night; CameraMode.PORTRAIT -> R.string.maker_portrait; else -> R.string.maker_hdr }), mode in model.makers) { controller.setMaker(mode, it) }
+    val mode = model.shownMode.takeIf { it in model.makersOffered && it != CameraMode.PORTRAIT }; val now = model.comparison
+    if (now?.running == true) SettingNote(stringResource(R.string.maker_comparing))
+    else if (mode != null) { TextButton({ controller.compareMakers(mode) }, enabled = model.camera.preview == PreviewLifecycle.ACTIVE && !model.captureInFlight) { Text(stringResource(R.string.maker_compare)) }
+        if (now != null) SettingNote(stringResource(when (now.maker) { true -> R.string.maker_better; false -> R.string.maker_worse; null -> R.string.maker_failed })) }
+    else if (model.makersOffered.any { it != CameraMode.PORTRAIT }) SettingNote(stringResource(R.string.maker_where))
+}
+
 /** There is a newer version: the page to download it is one touch away. */
 @Composable private fun UpdateCard(version: String) {
     val context = LocalContext.current; val title = stringResource(R.string.update_available, version); val open = { runCatching { context.startActivity(UpdateCheck.page()) }; Unit }
@@ -192,7 +203,7 @@ private fun widelyMissing(model: CameraUiState): Boolean { val token = model.cam
 
 @Composable internal fun UnifiedSettingsSheet(model: CameraUiState, controller: CameraCoordinator,
     guides: Guides, openEv: (() -> Unit)?, requestAudio: () -> Unit,
-    info: () -> Unit, feedback: () -> Unit, laboratory: () -> Unit, retained: () -> Unit, dismiss: () -> Unit) {
+    info: () -> Unit, feedback: () -> Unit, laboratory: () -> Unit, retained: () -> Unit, dismiss: () -> Unit, test: () -> Unit = {}) {
     val enabled = navigationEnabled(model) && model.camera.preview == PreviewLifecycle.ACTIVE
     val photo = model.camera.mode == CameraMode.PHOTO
     val tiles = sharedTiles(model, controller, enabled, guides, openEv?.let { open -> { dismiss(); open() } })
@@ -200,6 +211,7 @@ private fun widelyMissing(model: CameraUiState): Boolean { val token = model.cam
         UpdateCheck.available?.let { UpdateCard(it) }
         SettingTiles(tiles)
         if (photo) PhotoCard(model, controller, enabled) else VideoCard(model, controller, enabled, requestAudio)
+        if (photo && model.makersOffered.isNotEmpty()) MakerCard(model, controller)
         SettingsCard {
             if (photo && model.choices.any { it.facing == Facing.FRONT }) SettingSwitch(stringResource(R.string.mirror_selfies_label), model.mirrorSelfies, glyph = CameraGlyph.MIRROR) { controller.setMirrorSelfies(it) }
             if (model.retained.isNotEmpty() || model.recording.retained.isNotEmpty())
@@ -208,6 +220,7 @@ private fun widelyMissing(model: CameraUiState): Boolean { val token = model.cam
             SettingSwitch(stringResource(R.string.keep_setup), model.keepSetup, glyph = CameraGlyph.RESTORE) { controller.setKeepSetup(it) }
             SettingNote(stringResource(R.string.keep_setup_note))
             UpdateSwitch()
+            SettingLink(stringResource(R.string.phone_test), CameraGlyph.SPARK) { dismiss(); test() }
             SettingLink(stringResource(R.string.technical_info), CameraGlyph.INFO) { dismiss(); info() }
             SettingLink(stringResource(R.string.feedback_title), CameraGlyph.FLAG) { dismiss(); feedback() }
             if (BuildConfig.EXPERIMENTAL_BUILD) SettingLink(stringResource(R.string.lab_settings), CameraGlyph.SPARK) { dismiss(); laboratory() }

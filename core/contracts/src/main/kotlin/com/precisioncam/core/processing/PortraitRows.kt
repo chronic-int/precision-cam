@@ -194,11 +194,16 @@ internal class Outline(private val small: Reduced, private val parallel: (Int, (
         val apart = FloatArray(n) { at -> if (room[at] < 0.08f) 0f else (0..2).maxOf { abs(planes[it][at] - usual[it][at] / room[at]) } }
         val odd = box(FloatArray(n) { if (away[it] > 0 && apart[it] > 16f) 1f else 0f }, reach)
         val out = person.copyOf(); var ring = (0 until n).filter { person[it] > 0.5f && (0..3).any { k -> beside(it, k).let { b -> b >= 0 && person[b] <= 0.5f } } }.toIntArray()
-        repeat(reach) {
+        val grown = FloatArray(n); val last = ArrayList<Int>()
+        repeat(reach) { round ->
             val next = ArrayList<Int>()
-            for (at in ring) for (k in 0..3) { val to = beside(at, k); if (to < 0 || out[to] > 0.5f || room[to] < 0.08f || apart[to] < 22f || odd[to] > room[to] * 0.08f) continue; out[to] = 1f; next.add(to) }
-            ring = next.toIntArray()
+            for (at in ring) for (k in 0..3) { val to = beside(at, k); if (to < 0 || out[to] > 0.5f || room[to] < 0.08f || apart[to] < 22f || odd[to] > room[to] * 0.08f) continue; out[to] = 1f; grown[to] = 1f; next.add(to) }
+            ring = next.toIntArray(); if (round == reach - 1) last.addAll(next)
         }
+        // The frame of a pair of glasses may be as long, but it bends back and stays near the face.
+        if (last.isNotEmpty()) { val near = box(FloatArray(n) { if (person[it] > 0.5f) 1f else 0f }, reach * 3 / 4); last.removeAll { near[it] > 0f } }
+        // What is still going on where the search ends is no part of a person but a line of the place: the edge of a door, a shelf, a tile.
+        while (last.isNotEmpty()) { val at = last.removeAt(last.size - 1); if (grown[at] == 0f) continue; grown[at] = 0f; out[at] = person[at]; for (k in 0..3) { val to = beside(at, k); if (to >= 0 && grown[to] != 0f) last.add(to) } }
         // What the frame of a pair of glasses encloses belongs to it as well.
         val gaps = patches(FloatArray(n) { if (out[it] < 0.5f) 1f else 0f }, max(1, n / 300))
         for (at in 0 until n) if (out[at] < 0.5f && gaps[at] == 0f) out[at] = 1f

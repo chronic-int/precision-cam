@@ -51,6 +51,8 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.Observer
 import com.google.common.util.concurrent.ListenableFuture
 import com.precisioncam.app.burst.BurstImages
+import com.precisioncam.app.feedback.PhoneTest
+import com.precisioncam.app.feedback.Trail
 import com.precisioncam.app.media.Chosen
 import com.precisioncam.app.media.FinishJob
 import com.precisioncam.app.media.FinishingState
@@ -65,6 +67,7 @@ import com.precisioncam.app.media.PhotoWorkers
 import com.precisioncam.app.media.PhotoWriteResult
 import com.precisioncam.app.media.Processing
 import com.precisioncam.app.media.RetainedPhoto
+import com.precisioncam.app.media.ShotJudge
 import com.precisioncam.app.media.VideoFinishQueue
 import com.precisioncam.core.camera.*
 import com.precisioncam.core.device.*
@@ -81,6 +84,10 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 
+/** What the maker's modes are called here. */
+internal val MAKERS = mapOf(CameraMode.PHOTO to OemExtension.HDR, CameraMode.NIGHT to OemExtension.NIGHT, CameraMode.PORTRAIT to OemExtension.BOKEH)
+private const val MAKER_MODES = "maker_modes"
+/** The longest series. The files go to the gallery one by one, so this bounds time and room, not memory. */ private const val MOST_SERIES = 20
 /** Video modes that share one session and differ only in what may be set by hand. */
 private val LIVE_VIDEO = setOf(CameraMode.VIDEO, CameraMode.PRO_VIDEO)
 private const val MIRROR_SELFIES = "mirror_selfies"
@@ -107,6 +114,7 @@ private const val LARGER_MILLIS = 2_200L
 private const val LEAST_STILLS = 3
 /** Photos for a scene that is too bright for one of them, when nobody asked for the most. */
 private const val BRIGHT_STILLS = 3
+/** The most that the ordinary profile takes, how long it may hold the phone still for them, and how long it may work on them afterwards. */ private const val ADAPTIVE_STILLS = 4; private const val BRIEF_MILLIS = 900L; private const val ADAPTIVE_MILLIS = 6_000L
 /** Part of the viewfinder that has to be burnt out before a darker photo is worth its time. */
 private const val BURNT = 0.035
 /** From here on it is worth it even to somebody who wants a single quick photo. */
@@ -131,7 +139,11 @@ private const val SILENT_RUNS = "silent_runs_camera_"
 private const val TOUCH_SECONDS = 8L
 
 enum class VolumeKeys { SHUTTER, ZOOM, SOUND }
-enum class CameraNotice { STARTING, READY, SAVED, RETAINED, STORAGE_FULL, SAVE_FAILED, EXPORTED, PERMISSION, NO_CAMERA, CAMERA_FAILED, COOLING, CONTROL_FAILED, FOCUSED, FOCUS_NOT_LOCKED, FOCUS_HELD, METERED, TIMER_MISSED, IMPROVED, IMPROVE_FAILED, SENSOR_FALLBACK, NO_PERSON, VIDEO_FINISHED, VIDEO_UNFINISHED }
+enum class CameraNotice { STARTING, READY, SAVED, RETAINED, STORAGE_FULL, SAVE_FAILED, EXPORTED, PERMISSION, NO_CAMERA, CAMERA_FAILED, COOLING, CONTROL_FAILED, FOCUSED, FOCUS_NOT_LOCKED, FOCUS_HELD, METERED, TIMER_MISSED, IMPROVED, IMPROVE_FAILED, SENSOR_FALLBACK, NO_PERSON, VIDEO_FINISHED, VIDEO_UNFINISHED, SERIES }
+/** A series that was taken while the shutter was held. [best] is the one the app thinks is worth keeping. */
+data class Series(val photos: List<Uri>, val best: Int)
+/** The same scene through this app and through the mode of the phone's maker. */
+data class Comparison(val mode: CameraMode, val running: Boolean, /** Whether the maker's photo won; null when one of the two failed. */ val maker: Boolean? = null)
 enum class SensorStage { PREPARING, EXPOSING, PROCESSING, SAVING }
 /** A capture that needed the camera for itself. The viewfinder shows [frozen] until it is live again. */
 data class SensorWork(val stage: SensorStage, val megapixels: Int, val frames: Int, val frozen: android.graphics.Bitmap?)
@@ -203,11 +215,17 @@ data class CameraUiState(
     /** What the volume keys do while the camera is on the screen. */ val volumeKeys: VolumeKeys = VolumeKeys.SHUTTER,
     /** The next start continues with the mode, flash and timer of this one. */ val keepSetup: Boolean = false,
     /** Degrees by which icons have to turn to stand upright on a screen that does not turn itself. */ val tilt: Int = 0,
+    /** Modes in which the phone maker's own way takes the photo. */ val makers: Set<CameraMode> = emptySet(), val comparison: Comparison? = null,
+    /** The shutter is held and photos follow one another. */ val series: Boolean = false, val lastSeries: Series? = null,
+    /** The phone lies or stands still, so that a night photo may expose for longer. */ val resting: Boolean = false,
+    /** The test of this phone, as far as it has come. */ val phoneTest: PhoneTest? = null,
     /** The shutter was pressed while the previous photo was still being stored. */ val queued: Boolean = false,
 ) {
     val shownMode: CameraMode get() = if (camera.mode == CameraMode.PHOTO) scene else videoScene
     /** A front camera without a lamp of its own: the screen lights the face instead. */
     val screenFlash: Boolean get() = camera.mode == CameraMode.PHOTO && capabilities?.facing == Facing.FRONT && !capabilities.advertises(Feature.FLASH)
+    /** Modes for which this phone's maker offers a way of its own. */
+    val makersOffered: List<CameraMode> get() = MAKERS.filter { (_, kind) -> extensions?.observations?.get(kind)?.availability == ExtensionAvailability.ADVERTISED_BIND_REQUIRED }.keys.toList()
     /** A flash is possible now, from whatever lights it. */
     val flashOffered: Boolean get() = camera.mode == CameraMode.PHOTO && (screenFlash || camera.generation?.let { capabilities?.supports(Feature.FLASH, it) } == true)
     /** What the photo is cut to, or null for all of it. A page has its own shape. */
@@ -336,6 +354,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         profile = capturePreferences.getString(PROFILE, null)?.let { saved -> PhotoProfile.entries.firstOrNull { it.name == saved } } ?: PhotoProfile.PRECISION_ADAPTIVE,
         keepOriginals = capturePreferences.getBoolean(KEEP_ORIGINALS, true), aperture = capturePreferences.getFloat(APERTURE, 2.8f),
         format = capturePreferences.getString(FORMAT, null)?.let { saved -> PhotoFormat.entries.firstOrNull { it.name == saved } } ?: PhotoFormat.CLASSIC,
+        makers = capturePreferences.getStringSet(MAKER_MODES, null).orEmpty().mapNotNull { name -> CameraMode.entries.firstOrNull { it.name == name } }.toSet(),
         volumeKeys = capturePreferences.getString(VOLUME_KEYS, null)?.let { saved -> VolumeKeys.entries.firstOrNull { it.name == saved } } ?: VolumeKeys.SHUTTER, keepSetup = capturePreferences.getBoolean(KEEP_SETUP, false),
         selfTimer = SelfTimer.entries.takeIf { capturePreferences.getBoolean(KEEP_SETUP, false) }?.getOrNull(capturePreferences.getInt(KEPT_TIMER, 0)) ?: SelfTimer.OFF))
         private set
@@ -349,6 +368,8 @@ class CameraCoordinator(context: Context) : CaptureSession {
         val next = HeldTurn.next(degrees, HeldTurn.of(held)); if (next == HeldTurn.of(held)) return
         held = HeldTurn.surface(next); updateRotation()
     } }
+    private val rest = RestWatch(app) { still -> ui = ui.copy(resting = still) }
+    private fun watchRest() = rest.run(!disposed && foreground && ui.shownMode == CameraMode.NIGHT && state.preview == PreviewLifecycle.ACTIVE)
     private var reopenings = 0
     /** Somebody else had the camera when this app could not open it. */ private var taken = false
     private val reopen = Runnable {
@@ -419,6 +440,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         thermal.start()
         display.registerDisplayListener(displayListener, handler)
         runCatching { app.getSystemService(android.hardware.camera2.CameraManager::class.java).registerAvailabilityCallback(availability, handler) }
+        Trail.start(app)
         mediaExecutor.execute { runCatching { repository.reconcile() }; refreshInventory(); runCatching { com.precisioncam.app.media.Leftovers.clear(app) } }
         video.refresh()
         // Unfinished work of an earlier start goes on, but the viewfinder comes first.
@@ -429,7 +451,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         if (ended == null) { ui = ui.copy(improvement = state); return }
         val made = ended.improved
         ui = ui.copy(notice = if (made == null) CameraNotice.IMPROVE_FAILED else if (ended.finish.portrait && ended.person == false) CameraNotice.NO_PERSON else CameraNotice.IMPROVED,
-            improvement = state.copy(failed = if (made == null) ended.source else null, pairs = if (made != null && ended.kept) state.pairs + (made to ended.source) else state.pairs))
+            improvement = state.copy(failed = if (made == null) ended.source else null, pairs = if (made == null) state.pairs else if (ended.kept) state.pairs + (made to ended.source) else state.pairs[ended.source]?.let { state.pairs + (made to it) } ?: state.pairs))
         mediaExecutor.execute { refreshInventory() }
     }
     private fun finished(next: FinishingState) {
@@ -737,7 +759,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
             provider?.let { currentProvider -> extensionDiscovery.discover(currentProvider, token) { inventory ->
                 if (!disposed && usable(token)) ui = ui.copy(extensions = inventory)
             } }
-            responsiveness.start(token); paceFrom = SystemClock.elapsedRealtime() + PACE_SETTLES; handler.removeCallbacks(paceTick); handler.postDelayed(paceTick, PACE_SETTLES)
+            watchRest(); responsiveness.start(token); paceFrom = SystemClock.elapsedRealtime() + PACE_SETTLES; handler.removeCallbacks(paceTick); handler.postDelayed(paceTick, PACE_SETTLES)
             runCatching { qualifyControls(token) }.onFailure { ui = ui.copy(controlsBusy = false, settling = false, notice = CameraNotice.CONTROL_FAILED) }
         }
     }
@@ -831,7 +853,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
     }
     private fun fail(error: CameraError, autoRetry: Boolean = true, point: BindingIssuePoint = BindingIssuePoint.UNSPECIFIED, nativeCode: Int? = null) {
         if (disposed) return
-        noteBinding(point, nativeCode)
+        noteBinding(point, nativeCode); Trail.note("CAMERA_$error", detail = listOfNotNull(point.name, state.mode.name, nativeCode?.toString()).joinToString(" "))
         trace("FAILURE", code = nativeCode, retry = autoRetry && error != CameraError.PERMISSION_REVOKED && foreground && state.retriesRemaining > 0 && !state.thermalBlocked)
         if (error == CameraError.BIND_FAILED && state.mode == CameraMode.VIDEO && !state.video.busy)
             ui.selected?.let(video::bindingFailed)
@@ -870,7 +892,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         cameraObserver?.let { boundCamera?.cameraInfo?.cameraState?.removeObserver(it) }; cameraObserver = null
         torchObserver?.let { boundCamera?.cameraInfo?.torchState?.removeObserver(it) }; torchObserver = null
         follower.reset(); followed = null; touchedUntil = 0
-        watch.stop(); governor.reset(); focusWatch.reset(); guide.reset(); distant.reset(); wideScene.reset(); shaded = null; burnt = 0.0; ui = ui.copy(freezing = null, wide = false)
+        rest.run(false); watch.stop(); governor.reset(); focusWatch.reset(); guide.reset(); distant.reset(); wideScene.reset(); shaded = null; burnt = 0.0; ui = ui.copy(freezing = null, wide = false)
         val oldPreview = preview; val oldCapture = imageCapture; val oldVideo = video.useCase
         preview = null; imageCapture = null; boundCamera = null
         val oldSession = fastSession; fastSession = null; sweeping = false
@@ -1003,6 +1025,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         val improved = if (ui.profile == PhotoProfile.NATURAL) null else Finish()
         when (ui.scene) {
             CameraMode.NIGHT -> {
+                if (quiet && makerPhoto(CameraMode.NIGHT)) return true
                 if (burst) burstWork(BurstPlanner.MAX_FRAMES, 15_000, PhotoLook.NIGHT, "night")?.let { return sensorBurst(it) }
                 if (burst) ordinaryStills(PhotoLook.NIGHT, "night")?.let { return sensorStills(it) }
                 return takePhoto(Finish(PhotoLook.NIGHT, "night"))
@@ -1014,15 +1037,22 @@ class CameraCoordinator(context: Context) : CaptureSession {
             }
             CameraMode.DOCUMENT -> return takePhoto(Finish(PhotoLook.DOCUMENT, "document", document = true))
             CameraMode.RAW_DNG -> return sensorRaw()
-            CameraMode.PORTRAIT -> return takePhoto(Finish(PhotoLook.PORTRAIT, "portrait", portrait = true, blur = PortraitRows.strength(ui.aperture)))
+            CameraMode.PORTRAIT -> { if (quiet && makerPhoto(CameraMode.PORTRAIT)) return true
+                val portrait = Finish(PhotoLook.PORTRAIT, "portrait", portrait = true, blur = PortraitRows.strength(ui.aperture))
+                // Merged first and cut out afterwards: less noise on the skin, and an outline that is easier to find.
+                if (quiet && ui.profile != PhotoProfile.NATURAL && burst) { val most = if (ui.profile == PhotoProfile.MAXIMUM_QUALITY) maxOf(BRIGHT_STILLS, adaptive()) else adaptive(); val ordinary = ui.photoDimensions
+                    if (most > 1 && ownZoom() == 1f && ordinary != null && ordinary.pixels <= JpegCapturePolicy.MAX_PIXELS) stillWork(ResolutionOption(ordinary, SensorRoute.STANDARD, stills = true), most = most, budget = ADAPTIVE_MILLIS, then = portrait)?.takeIf(::live)?.let { return liveBurst(it) } }
+                return takePhoto(portrait)
+            }
             CameraMode.PRO_PHOTO -> {
                 ui.activeResolution?.let { return sensorPhoto(it) }
                 return takePhoto(if (improved == null) null else Finish(PhotoLook.PRO))
             }
             else -> Unit
         }
+        if (quiet && ui.scene == CameraMode.PHOTO && burnt > MUCH_BURNT && ui.activeResolution == null && makerPhoto(CameraMode.PHOTO)) return true
         // The running viewfinder takes the photos at once. Closing it for a session of the engine's own would cost seconds, and the moment with them.
-        if (quiet && ui.scene == CameraMode.PHOTO && PhotoWorkers.burst.availablePermits() > 0 && liveWaiting < MOST_WAITING) liveOption()?.let { option -> stillWork(option, most = if (ui.profile == PhotoProfile.MAXIMUM_QUALITY || option.route == SensorRoute.MERGED) MOST_STILLS else BRIGHT_STILLS)?.takeIf(::live)?.let { return liveBurst(it) } }
+        if (quiet && ui.scene == CameraMode.PHOTO && PhotoWorkers.burst.availablePermits() > 0 && liveWaiting < MOST_WAITING) liveOption()?.let { option -> val full = ui.profile == PhotoProfile.MAXIMUM_QUALITY || option.route == SensorRoute.MERGED; stillWork(option, most = if (full) MOST_STILLS else adaptive(), budget = if (full) 12_000 else ADAPTIVE_MILLIS)?.takeIf(::live)?.let { return liveBurst(it) } }
         // Closing the viewfinder takes longer than somebody needs to run out of the picture.
         if (ui.freezing != null && ui.activeResolution == null) return takePhoto(improved)
         ui.activeResolution?.let { option ->
@@ -1046,16 +1076,18 @@ class CameraCoordinator(context: Context) : CaptureSession {
         }
         return takePhoto(improved)
     }
+    /** What the light asks for at this moment. */
+    private fun adaptive(): Int { val now = state.generation?.let(frames::latest); return AdaptiveBurst.frames(now?.iso, now?.exposureNanos, burnt > MUCH_BURNT, ui.freezing != null) }
     /** One burst: what is taken and what becomes of it. [area] rebuilds a part of the frames at another size, and [zoom] is what the camera itself does. */
-    private class BurstWork(val plan: BurstPlan, val look: PhotoLook, val tag: String, val area: Reconstruction? = null, val zoom: Float, val option: ResolutionOption? = null) {
+    private class BurstWork(/** The merged photo is only the beginning of this. */ val then: Finish? = null, val plan: BurstPlan, val look: PhotoLook, val tag: String, val area: Reconstruction? = null, val zoom: Float, val option: ResolutionOption? = null) {
         /** What is kept of each frame. */ val interest: Float get() = area?.let { plan.size.width.toFloat() / it.width } ?: 1f
         val size: PhotoDimensions get() = area?.let { PhotoDimensions(it.outputWidth, it.outputHeight) } ?: plan.size
     }
     /** Finished photos of the full size, merged at that size or, for a MERGED option, at a larger one. Each may take a second, so they are few. */
-    private fun stillWork(option: ResolutionOption, look: PhotoLook = PhotoLook.MERGED, tag: String = if (option.route == SensorRoute.MERGED) "merged" else "burst", most: Int = MOST_STILLS): BurstWork? {
+    private fun stillWork(option: ResolutionOption, look: PhotoLook = PhotoLook.MERGED, tag: String = if (option.route == SensorRoute.MERGED) "merged" else "burst", most: Int = MOST_STILLS, budget: Long = 12_000, then: Finish? = null): BurstWork? {
         val source = PhotoDimensions(option.source.width and 1.inv(), option.source.height and 1.inv()); val larger = option.route == SensorRoute.MERGED
-        val plan = BurstPlanner.plan(engineDevice(), PhotoProfile.MAXIMUM_QUALITY, listOf(source), most = most, budget = 12_000) ?: return null
-        return BurstWork(plan, look, tag, if (larger) Reconstruction(0, 0, source.width, source.height, option.size.width, option.size.height) else null, ui.zoom, option)
+        val plan = BurstPlanner.plan(engineDevice(), PhotoProfile.MAXIMUM_QUALITY, listOf(source), most = most, budget = budget) ?: return null
+        return BurstWork(then, plan, look, tag, if (larger) Reconstruction(0, 0, source.width, source.height, option.size.width, option.size.height) else null, ui.zoom, option)
     }
     /** For phones whose uncompressed frames are smaller than their ordinary photo, which would otherwise never merge anything. */
     private fun ordinaryStills(look: PhotoLook, tag: String): BurstWork? {
@@ -1066,10 +1098,10 @@ class CameraCoordinator(context: Context) : CaptureSession {
     private fun frameWork(option: ResolutionOption): BurstWork? {
         if (option.route == SensorRoute.FRAMES) {
             val plan = BurstPlanner.plan(engineDevice(), PhotoProfile.MAXIMUM_QUALITY, listOf(option.size)) ?: return null
-            return BurstWork(plan, PhotoLook.MERGED, "burst", zoom = ui.zoom, option = option)
+            return BurstWork(null, plan, PhotoLook.MERGED, "burst", zoom = ui.zoom, option = option)
         }
         val plan = BurstPlanner.plan(engineDevice(), PhotoProfile.MAXIMUM_QUALITY, listOf(option.source), budget = 12_000) ?: return null
-        return BurstWork(plan, PhotoLook.MERGED, "merged", Reconstruction(0, 0, option.source.width, option.source.height, option.size.width, option.size.height), ui.zoom, option)
+        return BurstWork(null, plan, PhotoLook.MERGED, "merged", Reconstruction(0, 0, option.source.width, option.source.height, option.size.width, option.size.height), ui.zoom, option)
     }
     /**
      * The part of the zoom that the engine does itself: all of it, up to a limit. It has several samples for each new pixel and
@@ -1091,7 +1123,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         val zoom = ownZoom()
         val plan = BurstPlanner.plan(engineDevice(), PhotoProfile.MAXIMUM_QUALITY, sizes, most, budget, share(zoom)) ?: return null
         val area = if (zoom == 1f) null else Reconstruction.zoomed(plan.size.width, plan.size.height, zoom, plan.size.width, plan.size.height)
-        return BurstWork(plan, look, tag, area, ui.zoom / zoom)
+        return BurstWork(null, plan, look, tag, area, ui.zoom / zoom)
     }
     /** Runs the real engine on a small synthetic burst. The first run warms the runtime and is not counted. */
     private fun measureEngine() {
@@ -1108,7 +1140,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
      * Hands the camera to [SensorCapture] and back. [store] runs while the viewfinder is already live again; for a burst it runs
      * beside the improvements, so that the next photo does not wait for it.
      */
-    private fun <T> withSensor(work: SensorWork, refusal: ResolutionOption?, zoom: Float, finish: Finish?, interest: Float = 1f, capture: (SensorCapture, () -> Unit) -> T, store: (T, Boolean) -> PhotoWriteResult?): Boolean {
+    private fun <T> withSensor(work: SensorWork, refusal: ResolutionOption?, zoom: Float, finish: Finish?, interest: Float = 1f, /** Takes the photo without a session of this app. */ maker: ((() -> Unit) -> T)? = null, capture: (SensorCapture, () -> Unit) -> T, store: (T, Boolean) -> PhotoWriteResult?): Boolean {
         val current = state.generation ?: return false
         val id = ui.selected ?: return false
         val merging = work.frames > 1
@@ -1116,7 +1148,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
             ui.capabilities == null || !memoryPermit.tryAcquire()) return false
         if (merging && !PhotoWorkers.burst.tryAcquire()) { memoryPermit.release(); return false }
         val degrees = when (turned()) { Surface.ROTATION_90 -> 90; Surface.ROTATION_180 -> 180; Surface.ROTATION_270 -> 270; else -> 0 }
-        val settings = SensorSettings(refusal?.camera ?: id, degrees, zoom, ui.ev + if (ui.ev == 0) governor.index else 0, if (merging || ui.screenFlash) FlashSetting.OFF else ui.flash, ui.torchOn, interest, frames.newest(current)?.subject, ui.zoom)
+        val settings = SensorSettings(refusal?.camera ?: id, degrees, zoom, ui.ev + if (ui.ev == 0) governor.index else 0, if (merging || ui.screenFlash) FlashSetting.OFF else ui.flash, ui.torchOn, interest, frames.newest(current)?.subject, ui.zoom, merging && ui.scene == CameraMode.NIGHT && rest.still)
         val mirrored = ui.capabilities?.facing == Facing.FRONT && ui.mirrorSelfies
         val enlarged = if (description?.logical != false) null else zoom
         val instead = finish ?: Finish().takeIf { ui.profile != PhotoProfile.NATURAL }
@@ -1126,12 +1158,13 @@ class CameraCoordinator(context: Context) : CaptureSession {
         send(CameraEvent.SessionInvalidated(InvalidationReason.CONFIGURATION_CHANGED))
         captureExecutor.execute {
             val taken = try {
-                Result.success(SensorCapture(app, settings) { sensorCancelled }.use { sensor ->
+                val exposing = { main.execute { ui = ui.copy(sensor = ui.sensor?.copy(stage = SensorStage.EXPOSING)) } }
+                Result.success(if (maker != null) maker(exposing) else SensorCapture(app, settings) { sensorCancelled }.use { sensor ->
                     sensor.open()
-                    capture(sensor) { main.execute { ui = ui.copy(sensor = ui.sensor?.copy(stage = SensorStage.EXPOSING)) } }
+                    capture(sensor, exposing)
                 })
             } catch (error: Exception) { Result.failure(error) } catch (error: OutOfMemoryError) { Result.failure(error) }
-            memoryPermit.release()
+            memoryPermit.release(); if (!sensorCancelled) noted(if (maker != null) "MAKER_MODE" else "OWN_SESSION", taken.exceptionOrNull())
             main.execute {
                 sensorActive = false
                 if (taken.isFailure) {
@@ -1152,7 +1185,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
                 }
                 Processing.hold(app)
                 (if (merging) PhotoWorkers.improve else mediaExecutor).execute {
-                    val result = try { store(taken.getOrThrow(), mirrored) } catch (_: Exception) { null } catch (_: OutOfMemoryError) { null } finally { if (merging) PhotoWorkers.burst.release() }
+                    val result = try { store(taken.getOrThrow(), mirrored) } catch (error: Exception) { noted("STORE", error); null } catch (error: OutOfMemoryError) { noted("STORE", error); null } finally { if (merging) PhotoWorkers.burst.release() }
                     main.execute {
                         // The queue takes the photo even when the app has been closed meanwhile.
                         val published = published(result); if (published != null && finish != null) improvePhoto(published, automatic = true, finish.copy(enlarged = enlarged))
@@ -1198,12 +1231,101 @@ class CameraCoordinator(context: Context) : CaptureSession {
                 if (android.os.Build.VERSION.SDK_INT >= 29) runCatching { NegativeStore.publish(app, taken.negative) }.onFailure { main.execute { ui = ui.copy(notice = CameraNotice.SAVE_FAILED) } }
                 repository.saveFile(taken.photo.file, taken.photo.receipt, taken.photo.rotation, mirrored, "raw", ratio)
             } finally { taken.photo.file.delete(); taken.negative.delete() } }) }
+    fun setMaker(mode: CameraMode, on: Boolean) { val next = if (on) ui.makers + mode else ui.makers - mode; capturePreferences.edit { putStringSet(MAKER_MODES, next.map { it.name }.toSet()) }; ui = ui.copy(makers = next) }
+    /** The maker's own mode takes this photo, where it was chosen and exists. Nothing is improved afterwards: the maker has finished it. */
+    private fun makerPhoto(mode: CameraMode, wanted: Boolean = mode in ui.makers): Boolean {
+        val token = state.generation ?: return false; val size = ui.photoDimensions ?: return false
+        if (!wanted) return false; val selector = extensionDiscovery.selectorFor(MAKERS[mode] ?: return false, token) ?: return false; val from = provider ?: return false; val surface = view ?: return false
+        val ratio = ui.cut; val rotation = turned(); val zoom = ui.zoom
+        return withSensor(SensorWork(SensorStage.PREPARING, ui.kept(size), 1, null), null, zoom, null, maker = { exposing ->
+            val file = java.io.File.createTempFile("sensor", ".jpg", app.cacheDir)
+            try { MakerCapture(from, selector, surface, rotation, zoom) { sensorCancelled }.photo(file, exposing) } catch (error: Throwable) { file.delete(); throw error }
+        }, capture = { _, _ -> error("Not used") }, store = { photo, mirrored -> try { repository.saveFile(photo.file, photo.receipt, photo.rotation, mirrored, "maker", ratio) } finally { photo.file.delete() } })
+    }
+    /** Takes the scene twice, once in each way, and from then on uses the way that did better. Both photos stay in the gallery. */
+    fun compareMakers(mode: CameraMode) {
+        if (ui.comparison?.running == true || ui.shownMode != mode || mode !in ui.makersOffered || !photoAllowed()) return
+        ui = ui.copy(comparison = Comparison(mode, true))
+        scope.launch {
+            suspend fun taken(start: () -> Boolean): Uri? {
+                val before = ui.lastPublished
+                if (withTimeoutOrNull(15_000) { while (!photoAllowed() || !start()) delay(100); true } != true) return null
+                withTimeoutOrNull(120_000) { while (ui.captureInFlight || ui.sensor != null || ui.ioBusy || ui.processing != null || state.photo.busy || ui.improvement.active != null || ui.improvement.waiting > 0 || ui.lastPublished == before) delay(150) }
+                return ui.lastPublished?.takeIf { it != before }
+            }
+            val chosen = ui.makers; val winner = try {
+                ui = ui.copy(makers = chosen - mode); val own = taken { expose() }; val theirs = if (own == null) null else taken { makerPhoto(mode, wanted = true) }
+                if (own == null || theirs == null) null else withContext(mediaExecutor.asCoroutineDispatcher()) { runCatching { ShotJudge.reading(app, theirs).score > ShotJudge.reading(app, own).score }.onFailure { noted("COMPARE", it) }.getOrNull() }
+            } finally { ui = ui.copy(makers = chosen) }
+            if (winner != null) setMaker(mode, winner)
+            ui = ui.copy(comparison = Comparison(mode, false, winner))
+        }
+    }
+    @Volatile private var seriesHeld = false
+    /** Photos one after the other for as long as the shutter is held. All of them are kept, and the best one is improved. */
+    fun startSeries(): Boolean {
+        val token = state.generation ?: return false; val capture = imageCapture ?: return false
+        if (ui.scene != CameraMode.PHOTO || ui.selfTimer != SelfTimer.OFF || ui.activeResolution != null || !photoAllowed() || zoomController.hasWork() || !usable(token) || !memoryPermit.tryAcquire()) return false
+        val started = SystemClock.elapsedRealtime(); val mirrored = ui.capabilities?.facing == Facing.FRONT && ui.mirrorSelfies; val ratio = ui.cut; val finish = if (ui.profile == PhotoProfile.NATURAL) null else Finish()
+        seriesHeld = true; ui = ui.copy(captureInFlight = true, series = true, exposures = Exposures(0, MOST_SERIES))
+        scope.launch {
+            val files = List(MOST_SERIES) { java.io.File.createTempFile("series", ".jpg", app.cacheDir) }; var stills = emptyList<Still>(); val flash = capture.flashMode
+            try { capture.flashMode = ImageCapture.FLASH_MODE_OFF; stills = exposures(capture, token, files, started, Long.MAX_VALUE / 2, { seriesHeld }) { done -> ui = ui.copy(exposures = ui.exposures?.copy(done = done)) } }
+            finally { seriesHeld = false; capture.flashMode = flash; memoryPermit.release(); ui = ui.copy(captureInFlight = false, series = false, exposures = null) }
+            files.filterNot { file -> stills.any { it.file == file } }.forEach { it.delete() }
+            if (stills.isEmpty()) { ordinaryInstead(finish); return@launch }
+            ui = ui.copy(ioBusy = true); Processing.hold(app)
+            mediaExecutor.execute {
+                val kept = mutableListOf<Pair<Uri, BestShot.Shot>>(); var last: PhotoWriteResult? = null
+                for (still in stills) try {
+                    last = repository.save(still.file.readBytes(), still.rotation, mirrored = mirrored, tag = "series", ratio = ratio)
+                    published(last)?.let { uri -> kept += uri to runCatching { ShotJudge.shot(still.file, still.rotation) }.getOrElse { noted("SERIES", it); BestShot.Shot(0.0) } }
+                } catch (error: Exception) { noted("SERIES", error) } catch (error: OutOfMemoryError) { noted("SERIES", error) } finally { still.file.delete() }
+                val best = if (kept.isEmpty()) -1 else BestShot.pick(kept.map { it.second })
+                main.execute {
+                    if (best >= 0 && finish != null) improvePhoto(kept[best].first, automatic = true, finish)
+                    Processing.release(app); if (disposed) return@execute
+                    ui = ui.copy(ioBusy = false); applyOutcome(null, last ?: PhotoWriteResult(CaptureOutcome.Failed(CameraError.SAVE_FAILED)), false)
+                    if (best >= 0) ui = ui.copy(lastSeries = Series(kept.map { it.first }, best), notice = if (kept.size > 1) CameraNotice.SERIES else ui.notice)
+                    if (best >= 0 && ui.capabilities?.facing == Facing.FRONT) kept.forEach { selfie(it.first) }
+                }
+                refreshInventory()
+            }
+        }
+        return true
+    }
+    fun endSeries() { seriesHeld = false }
+    /** Measures what this phone does with the app: the viewfinder, the shutter and the engine. No picture of it is kept. */
+    fun testPhone() {
+        if (ui.phoneTest?.running == true) return
+        ui = ui.copy(phoneTest = PhoneTest(PhoneTest.Step.VIEWFINDER))
+        scope.launch {
+            try {
+                check(withTimeoutOrNull(12_000) { while (!photoAllowed()) delay(100); true } == true) { "No viewfinder" }
+                val token = checkNotNull(state.generation); responsiveness.start(token); delay(3_500)
+                val gaps = responsiveness.snapshot()?.previewResultGaps; ui = ui.copy(phoneTest = ui.phoneTest?.copy(step = PhoneTest.Step.SHUTTER, flow = gaps?.medianNanos?.let { 1e9 / it }, longestGap = gaps?.maxNanos?.let { it / 1e6 }))
+                val times = mutableListOf<Long>(); val capture = imageCapture
+                if (capture != null && usable(token) && photoAllowed() && memoryPermit.tryAcquire()) {
+                    val files = List(3) { java.io.File.createTempFile("still", ".jpg", app.cacheDir) }; val flash = capture.flashMode; ui = ui.copy(captureInFlight = true)
+                    try { capture.flashMode = ImageCapture.FLASH_MODE_OFF; val from = SystemClock.elapsedRealtime(); exposures(capture, token, files, from) { times += SystemClock.elapsedRealtime() - from } }
+                    finally { capture.flashMode = flash; memoryPermit.release(); files.forEach { it.delete() }; ui = ui.copy(captureInFlight = false) }
+                }
+                ui = ui.copy(phoneTest = ui.phoneTest?.copy(step = PhoneTest.Step.ENGINE, shutter = times.firstOrNull(), shutterNext = if (times.size < 2) null else (times.last() - times.first()) / (times.size - 1)))
+                val engine = withContext(mediaExecutor.asCoroutineDispatcher()) { measureEngine(); (capturePreferences.getFloat(ENGINE_SPEED, 200f) * 12_000_000.0 * 4 / 1e6).toLong() }
+                val video = org.json.JSONObject().put("sizes", org.json.JSONArray(ui.recording.eligibleQualities)).put("rates", org.json.JSONArray(ui.recording.rates.map { it.fps }))
+                val offered = ui.extensions?.observations?.filterValues { it.availability == ExtensionAvailability.ADVERTISED_BIND_REQUIRED }?.keys.orEmpty(); val done = ui.phoneTest?.copy(engine = engine) ?: return@launch
+                val report = withContext(Dispatchers.Default) { PhoneTest.report(app, done, offered, video) }
+                ui = ui.copy(phoneTest = done.copy(step = PhoneTest.Step.DONE, report = report))
+            } catch (error: Exception) { noted("PHONE_TEST", error); ui = ui.copy(phoneTest = ui.phoneTest?.copy(step = PhoneTest.Step.FAILED)); if (error is CancellationException) throw error }
+        }
+    }
+    fun closePhoneTest() { if (ui.phoneTest?.running != true) ui = ui.copy(phoneTest = null) }
     private var liveWaiting = 0
     /** Cameras whose viewfinder session did not deliver the photos that a burst needs. */ private val notLive = mutableSetOf<String>()
     /** What a burst through the viewfinder's session makes: the chosen computed size, or a cleaner photo of the ordinary one. */
     private fun liveOption(): ResolutionOption? {
         val ordinary = ui.photoDimensions ?: return null; val chosen = ui.activeResolution
-        if (chosen == null) return ResolutionOption(ordinary, SensorRoute.STANDARD, stills = true).takeIf { (ui.profile == PhotoProfile.MAXIMUM_QUALITY || ui.profile == PhotoProfile.PRECISION_ADAPTIVE && burnt > MUCH_BURNT && ui.freezing == null) && ownZoom() == 1f && ordinary.pixels <= JpegCapturePolicy.MAX_PIXELS }
+        if (chosen == null) return ResolutionOption(ordinary, SensorRoute.STANDARD, stills = true).takeIf { (ui.profile == PhotoProfile.MAXIMUM_QUALITY || ui.profile == PhotoProfile.PRECISION_ADAPTIVE && adaptive() > 1) && ownZoom() == 1f && ordinary.pixels <= JpegCapturePolicy.MAX_PIXELS }
         if (chosen.route != SensorRoute.MERGED || ordinary.pixels * 10 < chosen.source.pixels * 9) return null
         val shape = chosen.size.width.toDouble() / chosen.size.height / (ordinary.width.toDouble() / ordinary.height)
         return if (shape in 0.99..1.01) chosen.copy(source = ordinary, stills = true) else null
@@ -1212,7 +1334,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         return imageCapture != null && id !in notLive && source == ui.photoDimensions && (work.option.camera == null || work.option.camera == id) && work.interest == 1f && ui.torchOn.not() }
     private class Still(val file: java.io.File, val rotation: Int, val timestamp: Long, val width: Int, val height: Int, val atMillis: Long)
     /** Takes up to files.size photos; two are always under way, so that the sensor does not wait for the file of the one before. */
-    private suspend fun exposures(capture: ImageCapture, token: SessionGeneration, files: List<java.io.File>, started: Long, limit: Long = STILLS_MILLIS, shown: (Int) -> Unit = {}): List<Still> {
+    private suspend fun exposures(capture: ImageCapture, token: SessionGeneration, files: List<java.io.File>, started: Long, limit: Long = STILLS_MILLIS, more: () -> Boolean = { true }, shown: (Int) -> Unit = {}): List<Still> {
         val answers = Channel<Result<Still>>(Channel.UNLIMITED); val taken = mutableListOf<Still>(); var asked = 0; var ended = 0; var failed = false
         fun ask() {
             val file = files[asked++]
@@ -1230,7 +1352,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
             val answer = withTimeoutOrNull(12_000) { answers.receive() } ?: break
             ended++; answer.onSuccess { taken += it; shown(taken.size) }.onFailure { failed = true }
             val enough = SystemClock.elapsedRealtime() - started > limit && asked >= LEAST_STILLS
-            if (asked < files.size && !failed && !enough && usable(token)) ask()
+            if (asked < files.size && !failed && !enough && more() && usable(token)) ask()
         }
         return taken.sortedBy { it.timestamp }
     }
@@ -1261,14 +1383,14 @@ class CameraCoordinator(context: Context) : CaptureSession {
         if (!photoAllowed() || zoomController.hasWork() || !usable(token) ||
             ui.capabilities == null || !memoryPermit.tryAcquire()) return false
         val started = SystemClock.elapsedRealtime(); val mirrored = ui.capabilities?.facing == Facing.FRONT && ui.mirrorSelfies; val plan = work.plan; val keep = ui.keepOriginals; val ratio = ui.cut
-        val megapixels = ui.kept(work.size); val instead = Finish()
+        val megapixels = ui.kept(work.size); val instead = work.then ?: Finish(); val brief = work.then != null || plan.frames <= ADAPTIVE_STILLS && ui.profile != PhotoProfile.MAXIMUM_QUALITY
         ui = ui.copy(captureInFlight = true, exposures = Exposures(0, plan.frames))
         scope.launch {
             val files = List(plan.frames) { java.io.File.createTempFile("still", ".jpg", app.cacheDir) }; var stills = emptyList<Still>(); val shade = java.io.File.createTempFile("shade", ".jpg", app.cacheDir); var dark: Still? = null
             try {
                 sharpen(token); ui = ui.copy(captureInFlight = true)
                 val flash = capture.flashMode; holding = true
-                try { applyRequest(camera); capture.flashMode = ImageCapture.FLASH_MODE_OFF; if (usable(token)) stills = exposures(capture, token, files, started, if (work.size.pixels > plan.size.pixels) LARGER_MILLIS else STILLS_MILLIS) { done -> ui = ui.copy(exposures = ui.exposures?.copy(done = done)) }
+                try { applyRequest(camera); capture.flashMode = ImageCapture.FLASH_MODE_OFF; if (usable(token)) stills = exposures(capture, token, files, started, if (work.size.pixels > plan.size.pixels) LARGER_MILLIS else if (brief) BRIEF_MILLIS else STILLS_MILLIS) { done -> ui = ui.copy(exposures = ui.exposures?.copy(done = done)) }
                     if (stills.size > 1) dark = darker(capture, camera, token, shade, stills.first(), started) }
                 finally { holding = false; capture.flashMode = flash; if (usable(token)) applyRequest(camera) }
             } finally { memoryPermit.release(); ui = ui.copy(captureInFlight = false, exposures = null) }
@@ -1291,11 +1413,13 @@ class CameraCoordinator(context: Context) : CaptureSession {
                     main.execute { ui = ui.copy(processing = BurstProgress(stills.size, megapixels)) }
                     val pictures = stills.mapTo(mutableListOf()) { still -> improver.frame(still.file).also { check(it.width == plan.size.width && it.height == plan.size.height) { "Unexpected photo size" } } }
                     finishBurst(work, SensorBurst(pictures, stills.first().rotation, metadata), mirrored, ratio, original, stills.first().atMillis to stills.maxOf { it.atMillis }, if (darkest == null) null else ({ improver.frame(darkest.file) }))
-                } catch (_: Exception) { null } catch (_: OutOfMemoryError) { null } finally { stills.forEach { it.file.delete() }; shade.delete() }
+                } catch (error: Exception) { noted("MERGE", error); null } catch (error: OutOfMemoryError) { noted("MERGE", error); null } finally { stills.forEach { it.file.delete() }; shade.delete() }
                 val before = published(original); val after = published(result)
                 if (!keep && before != null && after != null && after != before) runCatching { app.contentResolver.delete(before, null, null) }
                 main.execute {
                     liveWaiting--; if (result == null && before != null) improvePhoto(before, automatic = true, instead)
+                    // The merged picture was only a step on the way, so the finished one takes its place.
+                    if (after != null && after != before && work.then != null) { ui = ui.copy(improvement = ui.improvement.copy(failed = null)); photos.add(after, work.then, keep = false) }
                     Processing.release(app); if (disposed) return@execute
                     ui = ui.copy(processing = if (liveWaiting > 0) ui.processing else null)
                     if (result != null) applyOutcome(null, result, false)
@@ -1404,7 +1528,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         fun saveOriginal() = repository.save(BurstImages.withMetadata(BurstImages.jpeg(checkNotNull(merged.original)), burst.metadata, app.cacheDir), burst.rotation, mirrored = mirrored, tag = "single")
         var original = if (published(stored) != null) stored else if (ui.keepOriginals) saveOriginal() else null
         if (merged.picture !== merged.original && original != null) merged.original = null
-        val look = if (merged.report == null && work.look == PhotoLook.MERGED) PhotoLook.AUTOMATIC else work.look
+        val look = if (work.then != null) PhotoLook.PLAIN else if (merged.report == null && work.look == PhotoLook.MERGED) PhotoLook.AUTOMATIC else work.look
         // What the burst itself resolves is real detail and no stretched grain. A single frame has none of that.
         val stretched = (work.area?.scale ?: 1f) / if (merged.report == null) 1f else Reconstruction.RESOLVED
         val finished = runCatching { improver.finish(checkNotNull(merged.picture), look, burst.metadata, burst.rotation, mirrored, work.tag, plan.threads, stretched, { shown(0.5f + it / 2) }, ::giveWay) }.getOrNull()
@@ -1577,10 +1701,11 @@ class CameraCoordinator(context: Context) : CaptureSession {
                         main.execute { captureFailed(id) }
                     }
                 }
-                override fun onError(exception: ImageCaptureException) { main.execute { captureFailed(id) } }
-            }) } catch (_: Exception) { captureFailed(id) }
+                override fun onError(exception: ImageCaptureException) { noted("PHOTO", exception); main.execute { captureFailed(id) } }
+            }) } catch (error: Exception) { noted("PHOTO", error); captureFailed(id) }
         }
     }
+    private fun noted(place: String, error: Throwable?) { if (error !is kotlin.coroutines.cancellation.CancellationException && error != null) Trail.note(place, error) }
     private fun captureFailed(id: String) {
         if (disposed || captureId.get() != id) {
             if (!disposed && captureId.get() == null && state.photo.id == id && !ui.ioBusy) ui = ui.copy(captureInFlight = false)
@@ -1636,7 +1761,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         ui = if (session == CameraMode.PHOTO) ui.copy(scene = mode, selected = lens, pro = ProSettings(), queued = false, largest = null) else ui.copy(videoScene = mode, selected = lens, pro = ProSettings(), queued = false)
         if (manual) updatePro(ProSettings()) else if (state.preview == PreviewLifecycle.ACTIVE) boundCamera?.let(::applyRequest)
         if (mode == CameraMode.MACRO) approach() else if (near && ui.zoom > 1f && state.preview == PreviewLifecycle.ACTIVE) glideZoom(1f)
-        maybeOpen()
+        watchRest(); maybeOpen()
     }
     private fun raw(camera: CameraDescription) = camera.professional.rawSizes.isNotEmpty() && camera.capabilities.advertises(Feature.RAW)
     /** The camera that a mode needs, or null when the one in use is right. */

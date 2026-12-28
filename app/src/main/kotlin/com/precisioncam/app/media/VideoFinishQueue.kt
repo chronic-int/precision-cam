@@ -74,7 +74,7 @@ class VideoFinishQueue private constructor(context: Context) {
             main.post { show(state.copy(active = job.source, kind = job.kind, progress = 0f, waiting = synchronized(jobs) { jobs.size - 1 }, failed = null)) }
             var shown = 0f; var at = 0L
             val result = runCatching { run(job) { value -> val now = SystemClock.elapsedRealtime(); if (value - shown > 0.01f && now - at > 250) { shown = value; at = now; val rest = pace.next(now, value); main.post { if (state.active == job.source) show(state.copy(progress = value, millisLeft = rest)) } } } }
-            val error = result.exceptionOrNull(); val interrupted = error is CancellationException
+            val error = result.exceptionOrNull(); val interrupted = error is CancellationException; if (error != null && !interrupted) com.precisioncam.app.feedback.Trail.note("VIDEO_${job.kind}", error)
             val again = interrupted || error != null && tried.attempts < 3
             synchronized(jobs) { if (interrupted) jobs[0] = job.copy(reached = reached) else if (!again) jobs.removeFirst(); save() }; if (!again) folder(job).deleteRecursively()
             main.post { if (!again) Processing.finished(app, error == null, video = true); show(FinishingState(waiting = synchronized(jobs) { jobs.size }, done = state.done + 1, result = result.getOrNull() ?: state.result, resultKind = if (result.isSuccess) job.kind else null, failed = if (error == null || again) null else job.kind)) }

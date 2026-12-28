@@ -33,7 +33,8 @@ import java.util.concurrent.atomic.AtomicReference
 /** What the photographer had set in the viewfinder when the shutter was pressed. */
 data class SensorSettings(val cameraId: String, val displayDegrees: Int, val zoom: Float, val exposureIndex: Int, val flash: FlashSetting, val torch: Boolean,
     /** How much of the middle is kept afterwards: light and focus are measured there. */ val interest: Float = 1f,
-    /** The touched point or face that the viewfinder focused on, on the sensor as it was shown with [subjectZoom]. */ val subject: SubjectBox? = null, val subjectZoom: Float = 1f)
+    /** The touched point or face that the viewfinder focused on, on the sensor as it was shown with [subjectZoom]. */ val subject: SubjectBox? = null, val subjectZoom: Float = 1f,
+    /** Nothing moves the phone, so that a burst may expose for longer. */ val resting: Boolean = false)
 /** Written into processed pictures, which otherwise would carry no capture data at all. */
 data class SensorMetadata(val exposureNanos: Long?, val iso: Int?, val aperture: Float?, val focalLength: Float?, val takenMillis: Long)
 class SensorPhoto(val file: File, val receipt: TransferReceipt, val rotation: Int)
@@ -290,7 +291,9 @@ class SensorCapture(private val context: Context, private val settings: SensorSe
         settle(2_500) { exposed(it) && focused(it) }
         holdFocus(active, request)
         // One exposure and white balance for the whole burst; frames that still differ are rejected by the engine.
-        if (facts.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE) == true) request.set(CaptureRequest.CONTROL_AE_LOCK, true)
+        val longer = if (settings.resting) unhurried() else null
+        if (longer != null) { request.set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF); request.set(CaptureRequest.SENSOR_SENSITIVITY, longer.first); request.set(CaptureRequest.SENSOR_EXPOSURE_TIME, longer.second); request.set(CaptureRequest.SENSOR_FRAME_DURATION, longer.second) }
+        else if (facts.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE) == true) request.set(CaptureRequest.CONTROL_AE_LOCK, true)
         if (facts.get(CameraCharacteristics.CONTROL_AWB_LOCK_AVAILABLE) == true) request.set(CaptureRequest.CONTROL_AWB_LOCK, true)
         val locked = AtomicReference<TotalCaptureResult?>(null)
         exposing()
@@ -299,11 +302,18 @@ class SensorCapture(private val context: Context, private val settings: SensorSe
                 if (locked.compareAndSet(null, result)) from.set(result.get(CaptureResult.SENSOR_TIMESTAMP) ?: 0)
             }
         }, handler)
-        val answer = await(done, 15_000, "Burst")
+        val answer = await(done, if (longer != null) 40_000 else 15_000, "Burst")
         if (answer is Throwable) throw answer
         return SensorBurst(frames, rotation, metadata(locked.get()))
     }
 
+    /** The light of this moment with less sensitivity and more time, where the phone lets an app choose both. */
+    private fun unhurried(): Pair<Int, Long>? {
+        val seen = latest.get() ?: return null; val isos = facts.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE) ?: return null; val times = facts.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE) ?: return null
+        if (CameraMetadata.CONTROL_AE_MODE_OFF !in modes(CameraCharacteristics.CONTROL_AE_AVAILABLE_MODES) || CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR !in modes(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)) return null
+        val boost = (if (android.os.Build.VERSION.SDK_INT >= 24) seen.get(CaptureResult.CONTROL_POST_RAW_SENSITIVITY_BOOST) else null) ?: 100
+        return Resting.exposure(((seen.get(CaptureResult.SENSOR_SENSITIVITY) ?: return null).toLong() * boost / 100).toInt(), seen.get(CaptureResult.SENSOR_EXPOSURE_TIME) ?: return null, isos.lower..isos.upper, times.upper)
+    }
     /**
      * Several finished photos with one exposure, for phones that give their full picture only as a JPEG. They go to files,
      * because a phone may need a second for each and compressed they take little room.
