@@ -123,7 +123,10 @@ def use(phone, new, old):
     phone.run('uninstall', PACKAGE, check=False)
     began = time.monotonic(); phone.run('install', old, timeout=180); step('older version installed', began, megabytes=round(old.stat().st_size / 1e6, 1))
     began = time.monotonic(); phone.run('install', '-r', new, timeout=180); step('updated', began, megabytes=round(new.stat().st_size / 1e6, 1))
-    phone.shell('pm', 'grant', PACKAGE, 'android.permission.CAMERA')
+    # Until Android 9 the app asks for the storage together with the camera.
+    storage = ('READ_EXTERNAL_STORAGE', 'WRITE_EXTERNAL_STORAGE') if int(phone.shell('getprop', 'ro.build.version.sdk')) < 29 else ()
+    for permission in ('CAMERA', *storage):
+        phone.shell('pm', 'grant', PACKAGE, f'android.permission.{permission}')
     phone.shell('input', 'keyevent', '82'); phone.shell('wm', 'dismiss-keyguard', check=False); phone.shell('logcat', '-c', check=False)
 
     began = time.monotonic(); phone.shell('am', 'start', '-W', '-n', f'{PACKAGE}/com.precisioncam.app.MainActivity')

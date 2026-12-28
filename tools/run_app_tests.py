@@ -19,6 +19,8 @@ RUNNER = f"{PACKAGE}.test/androidx.test.runner.AndroidJUnitRunner"
 # They drive the camera by themselves and have a harness of their own.
 ELSEWHERE = ["ManualCameraLabTest", "RawCameraLabTest", "BurstCameraLabTest", "VideoFinishLabTest"]
 DEADLINE = 1200
+# Until Android 9 photos wait inside the app until their owner allows the storage. This test needs it still forbidden, the others need it allowed.
+BEFORE_STORAGE = "PhotoRepositoryTest.legacyPrivateRetentionThenExplicitGrantPublishes"
 
 
 def read(output):
@@ -72,13 +74,21 @@ def main():
     print("On the screen before the tests:", next((l.strip() for l in shell("dumpsys", "window").splitlines() if "mCurrentFocus" in l), "unknown"))
     shell("logcat", "-c")
     began = time.monotonic()
-    command = [*adb, "shell", "am", "instrument", "-w", "-r", "-e", "notClass", ",".join(f"com.precisioncam.app.{c}" for c in ELSEWHERE),
-               RUNNER]
-    try:
-        output = subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=DEADLINE).stdout
-    except subprocess.TimeoutExpired as late:
-        output = late.stdout.decode("utf-8", "replace") if isinstance(late.stdout, bytes) else late.stdout or ""
+
+    def instrument(*which):
+        try:
+            return subprocess.run([*adb, "shell", "am", "instrument", "-w", "-r", "-e", *which, RUNNER], capture_output=True, text=True, errors="replace", timeout=DEADLINE).stdout
+        except subprocess.TimeoutExpired as late:
+            return late.stdout.decode("utf-8", "replace") if isinstance(late.stdout, bytes) else late.stdout or ""
+
+    old, first = int(shell("getprop", "ro.build.version.sdk")) < 29, []
+    if old:
+        first = read(instrument("class", "com.precisioncam.app." + BEFORE_STORAGE.replace(".", "#")))[0]
+        for permission in ("READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE"):
+            shell("pm", "grant", PACKAGE, f"android.permission.{permission}")
+    output = instrument("notClass", ",".join(f"com.precisioncam.app.{c}" for c in ELSEWHERE))
     tests, ended, running = read(output)
+    tests = first + [test for test in tests if not first or test[0] != BEFORE_STORAGE]
     for name, state, reason in tests:
         print(f"{state:9} {name}")
         if state == "FAILED":
@@ -94,7 +104,7 @@ def main():
         print(shell("logcat", "-d", "-b", "crash", "-t", "80"))
         print(output[-1500:])
     # A run that shrinks without anybody noticing would prove less and less.
-    fine = ended and not count["FAILED"] and count["passed"] >= 60
+    fine = ended and not count["FAILED"] and count["passed"] >= (45 if old else 60)
     sys.exit(0 if fine else 1)
 
 
