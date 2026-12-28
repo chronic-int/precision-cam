@@ -129,6 +129,12 @@ class VideoRuntimeTest {
                     val metered = await(scenario, "Metering during recording") { !it.controlsBusy && it.focusFeedback != FocusFeedback.WORKING }
                     assertEquals(RecordingState.RECORDING, metered.camera.video.phase)
                 }
+                probe?.step("TURN")
+                scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+                val before90 = snapshot(scenario).recording.elapsedNanos
+                val sideways = await(scenario, "Recording goes on while the phone turns") { it.camera.video.phase == RecordingState.RECORDING && it.recording.elapsedNanos > before90 + 1_500_000_000 }
+                assertEquals("Turning the phone keeps the session", generation, sideways.camera.generation)
+                scenario.onActivity { assertEquals(android.content.res.Configuration.ORIENTATION_LANDSCAPE, it.resources.configuration.orientation); it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
                 probe?.step("PAUSE")
                 scenario.onActivity { val c = controller(it); c.selectMode(CameraMode.PHOTO); c.switchCamera(); c.takePhoto(); c.pauseVideo() }
                 val paused = await(scenario, "Native Pause") { it.camera.video.phase == RecordingState.PAUSED }

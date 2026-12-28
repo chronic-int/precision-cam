@@ -7,23 +7,24 @@ import java.util.TimeZone
 /** One photo or video of this app. [source] is what it was made from, [tag] and [finish] say which mode or step made it. */
 data class LibraryItem(val id: String, val video: Boolean, val millis: Long, val tag: String? = null, val finish: VideoFinish? = null, val source: String? = null,
     val liked: Boolean = false, val selfie: Boolean = false, val lengthMillis: Long = 0,
-    /** What the app recognised in it, see [Recognizer]. [faces] also counts people nobody has a group for. */ val scenes: Set<Scene> = emptySet(), val people: Set<Int> = emptySet(), val faces: Int = 0) {
+    /** What the app recognised in it, see [Recognizer]. [faces] also counts people nobody has a group for. */ val scenes: Set<Scene> = emptySet(), val people: Set<Int> = emptySet(), val faces: Int = 0,
+    val bytes: Long = 0, val name: String = "", /** Not made by this app; seen only because the owner wanted the whole phone here. */ val foreign: Boolean = false) {
     /** Something was done to it after the exposure. A photo exactly as the phone gave it, and a bare recording, are not. */
-    val improved: Boolean get() = if (video) finish != null else tag !in PLAIN
-    private companion object { val PLAIN = setOf(null, "single", "sensor", "raw") }
+    val improved: Boolean get() = if (foreign) false else if (video) finish != null else tag !in PLAIN
+    private companion object { val PLAIN = setOf(null, "single", "sensor", "raw", "shared", "still") }
 }
 
 /** Albums that fill themselves. The first four hold everything, each photo and video in exactly one of them. */
 enum class Album(val main: Boolean = false) {
     IMPROVED_PHOTOS(true), PLAIN_PHOTOS(true), IMPROVED_VIDEOS(true), PLAIN_VIDEOS(true),
-    LIKED, SELFIES, PORTRAIT, NIGHT, MACRO, DOCUMENT, PANORAMA, RAW, EDITED, COLLAGE, GROUPS, SLOW_MOTION, TIME_LAPSE, FILM;
+    LIKED, SELFIES, PORTRAIT, NIGHT, MACRO, DOCUMENT, PANORAMA, RAW, EDITED, COLLAGE, GROUPS, SLOW_MOTION, TIME_LAPSE, FILM, CUT_VIDEOS, SHARED, OTHERS;
 
     fun holds(item: LibraryItem): Boolean = when (this) {
-        IMPROVED_PHOTOS -> !item.video && item.improved; PLAIN_PHOTOS -> !item.video && !item.improved
-        IMPROVED_VIDEOS -> item.video && item.improved; PLAIN_VIDEOS -> item.video && !item.improved
+        OTHERS -> item.foreign; IMPROVED_PHOTOS -> !item.video && item.improved; PLAIN_PHOTOS -> !item.video && !item.improved && !item.foreign
+        IMPROVED_VIDEOS -> item.video && item.improved; PLAIN_VIDEOS -> item.video && !item.improved && !item.foreign
         LIKED -> item.liked; SELFIES -> item.selfie
         PORTRAIT -> item.tag == "portrait"; NIGHT -> item.tag == "night"; MACRO -> item.tag == "macro"; DOCUMENT -> item.tag == "document"
-        PANORAMA -> item.tag == "panorama"; RAW -> item.tag == "raw"; EDITED -> item.tag == "edited"; COLLAGE -> item.tag == "collage"; GROUPS -> item.faces >= 3; FILM -> item.finish == VideoFinish.FILM
+        PANORAMA -> item.tag == "panorama"; RAW -> item.tag == "raw"; EDITED -> item.tag == "edited"; COLLAGE -> item.tag == "collage"; GROUPS -> item.faces >= 3; FILM -> item.finish == VideoFinish.FILM; CUT_VIDEOS -> item.finish == VideoFinish.CUT; SHARED -> item.tag == "shared"
         SLOW_MOTION -> item.finish == VideoFinish.SLOW_MOTION; TIME_LAPSE -> item.finish == VideoFinish.TIME_LAPSE
     }
 }

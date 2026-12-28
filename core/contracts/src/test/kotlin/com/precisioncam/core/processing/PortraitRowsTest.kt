@@ -69,6 +69,13 @@ class PortraitRowsTest {
         assertTrue("Far rim ${found[295 * w + 421]}", found[295 * w + 421] > 0.6f); assertTrue("Lens ${found[295 * w + 410]}", found[295 * w + 410] > 0.6f)
         assertTrue("Wall above ${found[250 * w + 412]}", found[250 * w + 412] < 0.05f); assertTrue("Loose ${found[295 * w + 502]}", found[295 * w + 502] < 0.05f)
     }
+    /** The gap between two boards of a door begins at the ear and goes on. It is no part of the head. */
+    @Test fun aLineOfTheWallThatStartsAtThePersonIsNotKept() {
+        val w = 1000; val h = 1000; val person = 0xff6a4634.toInt(); val wall = 0xffd0cfcc.toInt(); val gap = 0xff403a38.toInt()
+        val source = Rows(w, h, IntArray(w * h) { i -> val x = i % w; val y = i / w; if (x in 200 until 400 && y >= 200) person else if (x >= 400 && y in 300 until 302) gap else wall })
+        val found = PortraitRows(source, source.reduced(1000), FloatArray(w * h) { i -> if (i % w in 200 until 400 && i / w >= 200) 1f else 0f }, 1f) { count, block -> block(0, count) }.person
+        assertTrue("Gap ${found[300 * w + 425]}", found[300 * w + 425] < 0.05f); assertTrue("Head ${found[300 * w + 380]}", found[300 * w + 380] > 0.95f)
+    }
     /** Before a boarded wall the hinge of the glasses is still recognised, because it ends beside the face; before leaves nothing can be told apart. */
     @Test fun aHingeStaysWithTheFaceBeforeABusyWallButLeavesDoNot() {
         val w = 1000; val h = 1000; val person = 0xff6a4634.toInt(); val metal = 0xffe4e6e0.toInt(); val outline = FloatArray(w * h) { i -> if (i % w in 200 until 500 && i / w >= 200) 1f else 0f }

@@ -90,7 +90,7 @@ internal class FilmMaker(private val context: Context) {
         // Encoders like lying pictures best, so an upright film lies on its side and carries a mark that turns it.
         var last: Exception? = null
         for (long in intArrayOf(1920, 1280)) { val short = long * 9 / 16
-            try { EncodedFilm(folder).use { film -> val recorded = Recorded(long, short, if (upright) 90 else 0, 0, MediaFormat())
+            try { EncodedFilm(folder, FilmFormat.mime(context)).use { film -> val recorded = Recorded(long, short, if (upright) 90 else 0, 0, MediaFormat())
                 try { draw(there, title, film, recorded, upright, progress, stopped) } catch (_: FrameWriter.Unlike) { film.clear(); draw(there, title, film, recorded, upright, progress, stopped) }
                 film.store(context, there.first().id.toUri(), file, recorded.rotation, false, 0) { if (stopped()) throw CancellationException("Finishing cancelled") } }; progress(1f); return
             } catch (error: CancellationException) { throw error } catch (error: Exception) { last = error; File(folder, "index").delete(); File(folder, "pictures").delete(); File(folder, "setup").delete() } }

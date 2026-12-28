@@ -116,7 +116,8 @@
 
   document.querySelectorAll(".copy").forEach(function (b) {
     b.addEventListener("click", function () {
-      navigator.clipboard.writeText(b.dataset.copy).then(function () { b.textContent = "Copiado"; setTimeout(function () { b.textContent = "Copiar"; }, 2000); });
+      var name = b.dataset.name = b.dataset.name || b.textContent;
+      navigator.clipboard.writeText(b.dataset.copy).then(function () { b.textContent = root.lang === "en" ? "Copied" : "Copiado"; setTimeout(function () { b.textContent = name; }, 2000); });
     });
   });
 })();

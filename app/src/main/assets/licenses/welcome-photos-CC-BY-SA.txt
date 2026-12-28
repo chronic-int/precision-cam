@@ -1,0 +1,4 @@
+The two pictures of the introduction (welcome_single.webp and welcome_joined.webp) are derived from
+the HDR+ Burst Photography Dataset by Samuel W. Hasinoff and others (2016), https://hdrplusdata.org/,
+licensed under CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/. They show one exposure
+and eight exposures merged by this app's engine, cropped. The derived pictures keep that licence.

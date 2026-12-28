@@ -4,8 +4,8 @@ on:
   push:
     branches: [main]
     paths: ['site/**', '.github/workflows/site.yml']
+  # Every pull request, whatever it changes: main only takes one when this has passed, and a check that never starts would hold it back for good.
   pull_request:
-    paths: ['site/**', '.github/workflows/site.yml']
   workflow_dispatch:
 
 permissions:

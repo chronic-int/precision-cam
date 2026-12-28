@@ -38,7 +38,7 @@ internal object Tiles {
     suspend fun load(context: Context, id: String, video: Boolean, side: Int): Bitmap? { val uri = id.toUri(); held.get("$side $id")?.let { return it }
         // Android keeps small pictures of its own, which are far quicker than reading a photo of many megapixels.
         val quick = if (Build.VERSION.SDK_INT >= 29) withContext(readers) { runCatching { context.contentResolver.loadThumbnail(uri, Size(side, side), null) }.getOrNull() } else null
-        val made = quick ?: if (video) { var found: Bitmap? = null; for (attempt in 0 until 6) { found = VideoThumbnail.load(context, uri); if (found != null) break; delay(400L + 200 * attempt) }; found } else withContext(readers) { PhotoThumbnail.load(context, uri, side) }
+        val made = quick ?: if (video) { var found: Bitmap? = null; for (attempt in 0 until 6) { found = VideoThumbnail.load(context, uri, side); if (found != null) break; delay(400L + 200 * attempt) }; found } else withContext(readers) { PhotoThumbnail.load(context, uri, side) }
         return made?.also { held.put("$side $id", it) }
     }
     private fun key(face: KnownFace) = "face ${face.item} ${face.face.left} ${face.face.top}"

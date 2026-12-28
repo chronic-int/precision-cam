@@ -23,6 +23,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import com.precisioncam.core.release.ReleaseClock
+import com.precisioncam.core.release.ReleaseFile
 import com.precisioncam.core.release.ReleaseNumber
 import org.json.JSONObject
 import java.io.InputStream
@@ -31,20 +32,22 @@ import java.net.URL
 import java.util.concurrent.Executors
 
 /**
- * Asks this project's site once a day whether there is a newer version. This is the only place in the app that uses
- * the network: it reads one small file, sends nothing about the owner or the phone, and downloads no app. The owner can switch it off.
+ * Asks this project's site once a day whether there is a newer version: it reads one small file, sends nothing about the owner
+ * or the phone, and the owner can switch it off. Nothing else in the app uses the network, except [UpdateInstall] when the owner asks for the new version.
  */
 object UpdateCheck {
-    private const val SITE = "https://chronic-int.github.io/precision-cam/"
+    internal const val SITE = "https://chronic-int.github.io/precision-cam/"
     private const val JOB = 45; private const val NOTE = 44; private const val CHANNEL = "updates"
-    private const val WANTED = "wanted"; private const val LAST = "last"; private const val NEWEST = "newest"; private const val TOLD = "told"
+    private const val WANTED = "wanted"; private const val LAST = "last"; private const val NEWEST = "newest"; private const val TOLD = "told"; private const val BYTES = "bytes"; private const val SUM = "sum"
     private const val MOST_BYTES = 4_096
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "update-check").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
     private val main = Handler(Looper.getMainLooper())
     /** Number of the newer version, or null while there is none. */ var available by mutableStateOf<String?>(null); private set
+    /** Its file, if the site describes it well enough to be fetched from here. */ var file by mutableStateOf<ReleaseFile?>(null); private set
     var enabled by mutableStateOf(true); private set
     private fun preferences(context: Context) = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
     private val installed = ReleaseNumber.installed(BuildConfig.VERSION_NAME)
+    /** The announcement was touched, and the settings with the card about it should open. */ var opening by mutableStateOf(false)
     /** Builds made while developing never ask. */ val possible get() = installed != null
 
     fun opened(context: Context) {
@@ -57,7 +60,7 @@ object UpdateCheck {
     fun closed() = main.removeCallbacksAndMessages(null)
     fun choose(context: Context, value: Boolean) {
         val app = context.applicationContext; preferences(app).edit { putBoolean(WANTED, value) }; enabled = value
-        if (!value) { closed(); app.getSystemService(JobScheduler::class.java)?.cancel(JOB); app.getSystemService(NotificationManager::class.java)?.cancel(NOTE); available = null } else opened(app)
+        if (!value) { closed(); app.getSystemService(JobScheduler::class.java)?.cancel(JOB); app.getSystemService(NotificationManager::class.java)?.cancel(NOTE); available = null; file = null } else opened(app)
     }
     fun page(): Intent = Intent(Intent.ACTION_VIEW, (SITE + "descarregar/").toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
@@ -88,13 +91,15 @@ object UpdateCheck {
         while (size < into.size) { val count = from.read(into, size, into.size - size); if (count < 0) break; size += count }
         check(size <= MOST_BYTES) { "Too long for a version" }; return String(into, 0, size, Charsets.UTF_8) }
 
-    /** What the site said. Only a number is taken from it; the page that opens is always the same one. */
+    /** What the site said. A number is taken from it, and how large the file is and its checksum; every address is made up here. */
     internal fun offer(context: Context, text: String, than: ReleaseNumber? = installed) {
-        val news = runCatching { val json = JSONObject(text); if (json.optInt("minimum_sdk", 1) > Build.VERSION.SDK_INT) null else ReleaseNumber.of(json.getString("version")) }.getOrNull() ?: return
-        preferences(context).edit { putString(NEWEST, news.toString()) }; main.post { show(context) }; tell(context, news, than)
+        val json = runCatching { JSONObject(text) }.getOrNull() ?: return; if (json.optInt("minimum_sdk", 1) > Build.VERSION.SDK_INT) return
+        val news = ReleaseNumber.of(json.optString("version")) ?: return
+        preferences(context).edit { putString(NEWEST, news.toString()); putLong(BYTES, json.optLong("bytes")); putString(SUM, json.optString("sha256")) }; main.post { show(context) }; tell(context, news, than)
     }
     private fun newer(context: Context, than: ReleaseNumber?) = ReleaseNumber.of(preferences(context).getString(NEWEST, null))?.takeIf { than != null && it > than }
-    private fun show(context: Context) { available = if (enabled) newer(context, installed)?.toString() else null }
+    private fun show(context: Context) { val news = if (enabled) newer(context, installed) else null; val saved = preferences(context)
+        available = news?.toString(); file = news?.let { ReleaseFile.of(it, saved.getLong(BYTES, 0), saved.getString(SUM, null)) } }
 
     /** One notification for each version, however often the site is asked. */
     private fun tell(context: Context, news: ReleaseNumber, than: ReleaseNumber?) {
@@ -104,8 +109,8 @@ object UpdateCheck {
         manager.notify(NOTE, note(context, news)); saved.edit { putString(TOLD, news.toString()) }
     }
     internal fun note(context: Context, news: ReleaseNumber) = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_update).setContentTitle(context.getString(R.string.update_available, news.toString()))
-        .setContentText(context.getString(R.string.update_open)).setAutoCancel(true).setOnlyAlertOnce(true).setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
-        .setContentIntent(PendingIntent.getActivity(context, 2, page(), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).build()
+        .setContentText(context.getString(R.string.update_look)).setAutoCancel(true).setOnlyAlertOnce(true).setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
+        .setContentIntent(PendingIntent.getActivity(context, 2, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(MainActivity.NEWS, true), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).build()
     fun allowed(context: Context) = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     internal fun run(context: Context, done: () -> Unit) = worker.execute { try { ask(context.applicationContext) } finally { done() } }
 }

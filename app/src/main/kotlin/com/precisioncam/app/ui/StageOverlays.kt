@@ -62,7 +62,7 @@ internal fun zoomStops(range: ZoomCapability): List<Float> = buildList {
             Box(Modifier.size(48.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button) { if (isActive) more() else select(stop) }
                 .clearAndSetSemantics { contentDescription = title; stateDescription = state; role = Role.Button; selected = isActive
                     if (enabled) onClick { if (isActive) more() else select(stop); true } else disabled() }, contentAlignment = Alignment.Center) {
-                Box(Modifier.size(size).background(CamColors.Glass, CircleShape), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(size).upright().background(CamColors.Glass, CircleShape), contentAlignment = Alignment.Center) {
                     Text(if (isActive) "${number(ratio)}×" else number(stop).removePrefix("0"), color = if (isActive) CamColors.Gold else CamColors.Ink,
                         fontSize = badgeText(if (isActive) 13 else 12, 1.1f), lineHeight = badgeText(16, 1.1f), fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
@@ -96,11 +96,11 @@ internal fun zoomStops(range: ZoomCapability): List<Float> = buildList {
 }
 
 /** Keeps the last view on screen while another session owns the camera, and says what is happening. */
-@Composable internal fun SensorOverlay(work: SensorWork, live: Boolean, modifier: Modifier = Modifier) {
+@Composable internal fun SensorOverlay(work: SensorWork, live: Boolean, modifier: Modifier = Modifier, colours: androidx.compose.ui.graphics.ColorFilter? = null) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         if (!live) {
             Box(Modifier.fillMaxSize().background(CamColors.Void))
-            work.frozen?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, alpha = 0.6f) }
+            work.frozen?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, alpha = 0.6f, colorFilter = colours) }
         }
         Column(Modifier.padding(24.dp).background(CamColors.Void.copy(alpha = 0.62f), RoundedCornerShape(20.dp)).padding(horizontal = 22.dp, vertical = 18.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -33,7 +33,7 @@ internal class RuntimeThreadProbe(private val caseName: String) : AutoCloseable 
         } catch (_: InterruptedException) { /* bounded test cleanup */ }
     }, "TestOnlyRuntimeProbe").apply { isDaemon = true; start() }
     fun step(value: String) {
-        check(value in setOf("ENTRY","PHOTO_BASELINE","VIDEO_BIND","START","ZOOM","FOCUS","PAUSE","RESUME","STOP","INSPECT","COMPOSITION","FRAME_DECODE","PENDING_QUERY","SWITCH","REOPEN","PHOTO_RETURN","SECOND_VIDEO","CLEANUP"))
+        check(value in setOf("ENTRY","PHOTO_BASELINE","VIDEO_BIND","START","ZOOM","FOCUS","TURN","PAUSE","RESUME","STOP","INSPECT","COMPOSITION","FRAME_DECODE","PENDING_QUERY","SWITCH","REOPEN","PHOTO_RETURN","SECOND_VIDEO","CLEANUP"))
         phase = value
         instrument.sendStatus(2, Bundle().apply { putString("p25_video_step", value) })
     }

@@ -4,8 +4,8 @@ on:
   push:
     branches: [p0/codex-foundation, p1/codex-camera-runtime, integration/p0, main]
     paths-ignore: ['docs/**', 'site/**', 'README.md', '.github/workflows/site.yml']
+  # Every pull request, whatever it changes: main only takes one when this has passed, and a check that never starts would hold it back for good.
   pull_request:
-    paths-ignore: ['docs/**', 'site/**', 'README.md', '.github/workflows/site.yml']
   workflow_dispatch:
     inputs:
       emulator_tests:

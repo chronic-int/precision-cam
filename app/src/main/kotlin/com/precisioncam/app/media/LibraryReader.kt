@@ -10,6 +10,8 @@ import android.util.AtomicFile
 import androidx.core.content.edit
 import androidx.core.graphics.scale
 import androidx.core.net.toUri
+import org.json.JSONArray
+import org.json.JSONObject
 import com.precisioncam.core.library.*
 import kotlinx.coroutines.runBlocking
 import java.io.DataInputStream
@@ -32,6 +34,9 @@ class LibraryReader private constructor(context: Context) {
     private val seen = HashMap<String, Seen>(); private var people = People(); private var loaded = false; private var running = false; private val listeners = LinkedHashSet<(ReadingState) -> Unit>()
     @Volatile var state = ReadingState(); private set
     /** Only while somebody is looking at the gallery: the viewfinder and the shutter need the phone for themselves. */ @Volatile var watched = false
+    /** The phone is being charged and nobody uses it: the best time of all, and the only one for the photos of other apps. */ @Volatile private var resting = false; private val may get() = watched || resting
+    /** Main thread. */ fun rest(on: Boolean) { resting = on; if (on) start() }
+    val busy get() = running
     @Volatile private var wanted: List<Pair<String, LibraryItem>> = emptyList()
     val on: Boolean get() = store.getBoolean(ON, true)
     fun turn(on: Boolean) { store.edit { putBoolean(ON, on) }; if (!on) synchronized(this) { load(); seen.clear(); people = People(); file.delete() }; changed(0) }
@@ -60,8 +65,18 @@ class LibraryReader private constructor(context: Context) {
         val roots = items.associate { it.id to Library.root(it.id, sources.filterValues(known::contains)) }
         val told = synchronized(this) { load(); val groups = people.faces.groupBy({ it.item }, { it.person }); items.map { item -> val root = roots.getValue(item.id); val what = seen[root]; if (what == null) item else item.copy(scenes = what.scenes, faces = what.faces, people = groups[root].orEmpty().toSet()) } }
         val first = LinkedHashMap<String, LibraryItem>(); for (item in items) { val root = roots.getValue(item.id); if (item.tag !in SKIPPED && (root !in first || item.id == root)) first[root] = item }
-        wanted = synchronized(this) { first.filter { (root, item) -> seen[root].let { it == null || it.look == null && !item.video } }.toList() }; main.post { start() }; return told
+        wanted = synchronized(this) { roots.values.toSet().forEach(::introduce); first.filter { (root, item) -> seen[root].let { it == null || it.look == null && !item.video } }.toList() }; main.post { start() }; return told
     }
+    /** Names out of a kept copy, each with the photo and the place of a face that has it. They wait until that photo has been looked at. */
+    class Introduced(val photo: String, val x: Float, val y: Float, val name: String)
+    private val introduced: MutableList<Introduced> by lazy { runCatching { val all = JSONArray(store.getString(INTRODUCED, "[]")); MutableList(all.length()) { all.getJSONObject(it).let { one -> Introduced(one.getString("photo"), one.getDouble("x").toFloat(), one.getDouble("y").toFloat(), one.getString("name")) } } }.getOrDefault(mutableListOf()) }
+    fun introduce(all: List<Introduced>) { synchronized(this) { load(); introduced += all; keepIntroduced(); all.map { it.photo }.distinct().forEach(::introduce); save() }; changed(state.left) }
+    private fun keepIntroduced() = store.edit { putString(INTRODUCED, JSONArray(introduced.map { JSONObject().put("photo", it.photo).put("x", it.x.toDouble()).put("y", it.y.toDouble()).put("name", it.name) }).toString()) }
+    @Synchronized private fun introduce(root: String) { if (introduced.none { it.photo == root } || root !in seen) return
+        for (one in introduced.filter { it.photo == root }) people.faces.filter { it.item == root }.firstOrNull { one.x in it.face.left..it.face.right && one.y in it.face.top..it.face.bottom }?.let { if (people.person(it.person).name == null) people.name(it.person, one.name) }
+        introduced.removeAll { it.photo == root }; keepIntroduced() }
+    /** Everybody who has a name, with up to three faces to know them by. */
+    @Synchronized fun named(): List<Introduced> { load(); return people.persons.filter { it.name != null }.flatMap { one -> people.faces.filter { it.person == one.id }.sortedByDescending { it.face.size }.take(3).map { Introduced(it.item, (it.face.left + it.face.right) / 2, (it.face.top + it.face.bottom) / 2, one.name!!) } } + introduced }
     /** Everybody with a group of their own, and where to find a face for them. */
     @Synchronized fun shown(): List<Portrayed> { load(); return people.shown().map { (person, faces) -> Portrayed(person, faces.map { it.item }, faces.maxBy { it.face.size * if (it.item.startsWith(PHOTOS)) 1f else 0.3f }) } }
     @Synchronized fun boxes(root: String): List<Face> { load(); return people.faces.filter { it.item == root }.map { it.face } }
@@ -73,20 +88,21 @@ class LibraryReader private constructor(context: Context) {
     fun forget(ids: Collection<Uri>) { worker.execute { synchronized(this) { load(); val gone = ids.mapTo(HashSet()) { it.toString() }; if (gone.any(seen::containsKey)) { seen.keys.removeAll(gone); people.forget(gone); save() } } } }
     private fun change(what: (People) -> Unit) { synchronized(this) { load(); what(people); }; worker.execute { save() }; changed(state.left) }
 
-    private fun start() { if (running || wanted.isEmpty() || !on || !watched || broken) return; running = true
-        worker.execute { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); try { work() } finally { main.post { running = false; if (watched && !broken) start() } } } }
+    private fun start() { if (running || next() == null || !on || !may || broken) return; running = true
+        worker.execute { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); try { work() } finally { main.post { running = false; if (may && !broken) start() } } } }
     @Volatile private var broken = false
+    private fun next() = wanted.firstOrNull { resting || !it.second.foreign }
     private fun waiting() = PhotoFinishQueue.of(app).state.active != null || PhotoWorkers.burst.availablePermits() == 0 || Processing.hot(app)
     private fun work() {
         var recognizer: Recognizer? = null; var since = 0
-        try { while (on && watched) {
+        try { while (on && may) {
             // Whatever the owner is waiting for comes first, and a phone at rest is not kept awake for this.
-            while (watched && waiting()) { recognizer = null; Thread.sleep(700) }
-            if (!watched) break; val (root, item) = wanted.firstOrNull() ?: break
+            while (may && waiting()) { recognizer = null; Thread.sleep(700) }
+            if (!may) break; val (root, item) = next() ?: break
             val before = synchronized(this) { seen[root] }; val still = runCatching { still(item) }.getOrNull(); val look = still?.let(Ideas::look) ?: Look(0, 0f)
             if (before != null) { synchronized(this) { if (on) seen[root] = Seen(before.scenes, before.faces, look) }; wanted = wanted.filterNot { it.first == root }; if (++since >= 24 || wanted.isEmpty()) { since = 0; save(); changed(wanted.size) }; continue }
             val known = recognizer ?: Recognizer().also { recognizer = it }; val faces = still?.let(known::faces).orEmpty(); val scenes = still?.let(known::scenes).orEmpty()
-            synchronized(this) { if (on) { seen[root] = Seen(scenes, faces.size, look); people.learn(root, faces.filter { it.look != null }) } }
+            synchronized(this) { if (on) { seen[root] = Seen(scenes, faces.size, look); people.learn(root, faces.filter { it.look != null }); introduce(root) } }
             wanted = wanted.filterNot { it.first == root }; if (++since >= 6 || wanted.isEmpty()) { since = 0; save(); changed(wanted.size) }
             Thread.sleep(30)
         }; if (since > 0) save() } catch (_: OutOfMemoryError) { broken = true; save() } catch (_: InterruptedException) { }
@@ -96,7 +112,7 @@ class LibraryReader private constructor(context: Context) {
         val side = maxOf(plain.width, plain.height); val small = if (side <= SIDE * 5 / 4) plain else plain.scale((plain.width.toLong() * SIDE / side).toInt().coerceAtLeast(1), (plain.height.toLong() * SIDE / side).toInt().coerceAtLeast(1))
         return Still(small.width, small.height, IntArray(small.width * small.height).also { small.getPixels(it, 0, small.width, 0, 0, small.width, small.height) }) }
     companion object {
-        private const val ON = "on"; private const val FIRST = 0x50434c31; private const val FORMAT = 0x50434c32; private const val SCALE = 32_000f; private const val SIDE = 1024; private const val PHOTOS = "content://media/external/images"
+        private const val ON = "on"; private const val INTRODUCED = "introduced"; private const val FIRST = 0x50434c31; private const val FORMAT = 0x50434c32; private const val SCALE = 32_000f; private const val SIDE = 1024; private const val PHOTOS = "content://media/external/images"
         /** What the app itself put together from photos that were already looked at. */ private val SKIPPED = setOf("collage")
         @android.annotation.SuppressLint("StaticFieldLeak") private var instance: LibraryReader? = null
         fun of(context: Context): LibraryReader = synchronized(this) { instance ?: LibraryReader(context.applicationContext).also { instance = it } }

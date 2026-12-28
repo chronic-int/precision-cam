@@ -35,7 +35,7 @@ private object VideoPublishedReceipts {
         if(values.size==MOST) values.remove(values.first())
         values.add(key)
     }
-    private const val MOST=80
+    private const val MOST=4_000 // Two short names each; a gallery of every film ever made fits.
     @Synchronized fun contains(appId:String,uri:String)=appId to uri in values
 }
 private object VideoProcess { val nonce = UUID.randomUUID().toString() }
@@ -94,6 +94,8 @@ class VideoRepository(context: Context) {
         write(read(token).put("audioRequested", measured.hasAudio).put("finalized", true).put("valid", true))
         return finish(token, null)
     }
+    /** Takes back a [prepare] into which nothing was recorded. */
+    fun discardEmpty(token: String) { worker(); if (file(token).length() == 0L) { file(token).delete(); record(token).delete() } }
     /** An unfinished product is worth nothing, because the recording is still there. */
     fun discardFinished(token: String) { worker(); if (read(token).let { it.finish() != null && !it.has("published") }) { file(token).delete(); record(token).delete() } }
     /** Which recording each finished video was made from. */
@@ -175,14 +177,13 @@ class VideoRepository(context: Context) {
     private fun publishValidated(token: String, measured: VideoMeasurement, trace: VideoStorageRecorder): VideoWriteResult {
         var pending: Uri? = null
         return try {
-            // Legacy MediaStore lacks pending-row isolation. Keep the original and offer explicit SAF export.
-            check(Build.VERSION.SDK_INT >= 29)
             val entry = read(token); val source = file(token)
             check(entry.optBoolean("finalized"))
             if (entry.getBoolean("audioRequested") != measured.hasAudio)
                 return VideoWriteResult(RecordingResult.Failed(RecordingError.AUDIO_CAPTURE_FAILED, MediaOutput.Recoverable(retained(token, true))), measured)
             check(availableBytes() > measured.bytes + VideoAdmissionPolicy.DISK_RESERVE)
             val expected = trace.measure(VideoStorageStage.SOURCE_HASH) { digest(FileInputStream(source)) }
+            if (Build.VERSION.SDK_INT < 29) return publishLegacy(token, entry, measured, expected)
             entry.optString("pending").takeIf { it.isNotEmpty() }?.toUri()?.let { old ->
                 val state = rowState(old)
                 if (state == RowState.PUBLISHED && trace.measure(VideoStorageStage.READBACK_HASH) { digest(requireNotNull(resolver.openInputStream(old))) } == expected) {
@@ -224,6 +225,28 @@ class VideoRepository(context: Context) {
             pending?.let { uri -> runCatching { if (rowState(uri) == RowState.PENDING) resolver.delete(uri, "${MediaStore.Video.Media.IS_PENDING}=1", null) } }
             VideoWriteResult(RecordingResult.Failed(RecordingError.PUBLICATION_FAILED, MediaOutput.Recoverable(retained(token, true))), measured)
         }
+    }
+    /**
+     * Before Android 10 a film is copied into the album's folder under a name that no gallery shows, compared with the original, and only
+     * then given its own name. Without the storage permission this fails, and the original stays in the app as it always did.
+     */
+    @Suppress("DEPRECATION")
+    private fun publishLegacy(token: String, entry: JSONObject, measured: VideoMeasurement, expected: Pair<Long, String>): VideoWriteResult {
+        check(listOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE, android.Manifest.permission.READ_EXTERNAL_STORAGE).all { androidx.core.content.ContextCompat.checkSelfPermission(app, it) == android.content.pm.PackageManager.PERMISSION_GRANTED })
+        check(android.os.Environment.getExternalStorageState() == android.os.Environment.MEDIA_MOUNTED)
+        val album = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_MOVIES), BuildConfig.MEDIA_ALBUM); check(album.isDirectory || album.mkdirs())
+        val source = file(token); val target = File(album, name(token, entry.finish()))
+        if (!target.exists()) { val waiting = File(album, ".$token.pending")
+            try {
+                FileOutputStream(waiting).use { output -> FileInputStream(source).use { it.copyTo(output, 64 * 1024) }; output.fd.sync() }
+                check(digest(FileInputStream(waiting)) == expected && !target.exists() && waiting.renameTo(target))
+            } finally { waiting.delete() } }
+        check(digest(FileInputStream(target)) == expected)
+        val done = java.util.concurrent.CountDownLatch(1); var scanned: Uri? = null
+        android.media.MediaScannerConnection.scanFile(app, arrayOf(target.absolutePath), arrayOf("video/mp4")) { _, uri -> scanned = uri; done.countDown() }
+        check(done.await(20, java.util.concurrent.TimeUnit.SECONDS)); val uri = checkNotNull(scanned)
+        write(entry.put("published", uri.toString()).removeAndReturn("pending")); source.delete()
+        return VideoWriteResult(RecordingResult.Published(PublishedMedia(MediaUri(uri.toString()), MediaKind.VIDEO), measured.hasAudio), measured)
     }
     fun export(token: String, destination: Uri): VideoWriteResult {
         worker()
@@ -277,4 +300,5 @@ class VideoRepository(context: Context) {
         .filter { it.has("published") }.maxByOrNull { it.optLong("created") }?.getString("published")?.toUri()?.also {VideoPublishedReceipts.remember(app.packageName,it.toString())} }
     fun privateViewUri(token: String): Uri = FileProvider.getUriForFile(app, "${app.packageName}.retained", file(token))
     private fun JSONObject.removeAndReturn(key: String): JSONObject { remove(key); return this }
+    companion object { /** Films that Android itself lists in the album's folder are this app's own. */ fun recognise(app: Context, uris: List<String>) = uris.forEach { VideoPublishedReceipts.remember(app.packageName, it) } }
 }

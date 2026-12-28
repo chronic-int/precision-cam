@@ -71,7 +71,7 @@ internal fun torchAvailable(model: CameraUiState) =
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer); manager?.unregisterListener(listener) }
     }
-    Canvas(modifier.size(160.dp, 80.dp)) {
+    Canvas(modifier.size(160.dp, 80.dp).upright()) {
         val value = tilt ?: return@Canvas
         val color = if (HorizonLevel.isLevel(value)) CamColors.Sage else CamColors.Ink
         fun stroke(from: Float, to: Float) {
@@ -86,7 +86,7 @@ internal fun torchAvailable(model: CameraUiState) =
 
 @Composable internal fun CountdownOverlay(seconds: Int, modifier: Modifier = Modifier) {
     val label = pluralStringResource(R.plurals.timer_remaining, seconds, seconds)
-    Box(modifier.size(112.dp).background(CamColors.Glass, CircleShape)
+    Box(modifier.size(112.dp).upright().background(CamColors.Glass, CircleShape)
         .clearAndSetSemantics { contentDescription = label; liveRegion = LiveRegionMode.Assertive }, contentAlignment = Alignment.Center) {
         Text("$seconds", color = CamColors.Ink, style = CamTelemetry.copy(fontSize = 52.sp, fontWeight = FontWeight.Bold))
     }

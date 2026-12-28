@@ -89,8 +89,10 @@ class CameraRuntimeTest {
                 val recreated = await("Surface recreation") { it.camera.preview == PreviewLifecycle.ACTIVE && !it.controlsBusy }
                 assertNotEquals(resumed.camera.generation, recreated.camera.generation)
                 scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
-                val landscape = await("Landscape rebind") { it.camera.preview == PreviewLifecycle.ACTIVE && it.camera.generation != recreated.camera.generation && !it.controlsBusy }
-                assertNotEquals(recreated.camera.generation, landscape.camera.generation)
+                awaitLandscape(scenario)
+                val landscape = await("Landscape") { it.camera.preview == PreviewLifecycle.ACTIVE && !it.controlsBusy }
+                scenario.onActivity { assertEquals(android.content.res.Configuration.ORIENTATION_LANDSCAPE, it.resources.configuration.orientation) }
+                assertEquals("Turning the phone keeps the camera open", recreated.camera.generation, landscape.camera.generation)
                 scenario.onActivity { ViewModelProvider(it)[CameraViewModel::class.java].camera.takePhoto() }
                 val rotatedPhoto = await("Landscape JPEG") { !it.captureInFlight && it.notice in setOf(CameraNotice.SAVED, CameraNotice.RETAINED) }
                 rotatedPhoto.lastPublished?.let { published += it }
@@ -107,5 +109,10 @@ class CameraRuntimeTest {
                 }
             }
         }
+    }
+    private fun awaitLandscape(scenario: ActivityScenario<MainActivity>) {
+        val end = android.os.SystemClock.elapsedRealtime() + 15_000; var there = false
+        while (!there && android.os.SystemClock.elapsedRealtime() < end) { scenario.onActivity { there = it.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE }; if (!there) Thread.sleep(100) }
+        assertTrue("The screen turned", there); Thread.sleep(800)
     }
 }

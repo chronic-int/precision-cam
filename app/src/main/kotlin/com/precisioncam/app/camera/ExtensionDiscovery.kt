@@ -31,6 +31,7 @@ class ExtensionDiscovery(context: Context) {
         /** The answers do not change while the app runs, and a maker's own library may take long to give them. */
         private val answered = java.util.concurrent.ConcurrentHashMap<String, Map<OemExtension, ExtensionAvailability>>()
         /** The viewfinder comes first: the maker's library is only loaded when it has been running for a while. */ private const val LATER_MILLIS = 2_500L
+        /** The maker's library stays loaded once it has answered. */ @android.annotation.SuppressLint("StaticFieldLeak") private var loaded: ExtensionsManager? = null
         private val worker = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue(1), ThreadPoolExecutor.DiscardOldestPolicy())
     }
     private fun selector(id: String) = CameraSelector.Builder().addCameraFilter { infos ->
@@ -48,14 +49,14 @@ class ExtensionDiscovery(context: Context) {
         fun finish(values: Map<OemExtension, ExtensionAvailability>, runtime: ExtensionsManager? = null) {
             main.execute {
                 if (version != revision || !completed.compareAndSet(false, true)) return@execute
-                manager = runtime
+                manager = runtime; if (runtime != null) loaded = runtime
                 val value = ExtensionInventory(generation, values.mapValues { (kind, status) ->
                     ExtensionObservation(generation, kind, status, EvidenceOrigin.DEVICE_OBSERVATION)
                 })
                 inventory = value; result(value)
             }
         }
-        answered[generation.cameraId]?.let { finish(it); return }
+        answered[generation.cameraId]?.let { finish(it, loaded); return }
         handler.postDelayed({ if (version == revision) ask(provider, generation, { completed.get() || version != revision }, ::finish) }, LATER_MILLIS)
     }
     private fun ask(provider: ProcessCameraProvider, generation: SessionGeneration, over: () -> Boolean, finish: (Map<OemExtension, ExtensionAvailability>, ExtensionsManager?) -> Unit) {
@@ -86,6 +87,9 @@ class ExtensionDiscovery(context: Context) {
         } catch (_: LinkageError) { unavailable() }
         catch (_: Exception) { unavailable() }
     }
+    /** The maker's own mode on this camera, for one photo in a session of its own, or null when it is not offered. */
+    fun selectorFor(kind: OemExtension, observed: SessionGeneration): CameraSelector? =
+        if (inventory?.observation(kind, observed)?.availability != ExtensionAvailability.ADVERTISED_BIND_REQUIRED) null else runCatching { manager?.getExtensionEnabledCameraSelector(selector(observed.cameraId), native(kind)) }.getOrNull()
     /** Produces an OEM selector for a separately generated plan, never an ordinary-JPEG substitution. */
     fun selectorFor(plan: ExtensionBindingPlan, observed: SessionGeneration): CameraSelector? {
         val entry = inventory?.observation(plan.extension, observed) ?: return null

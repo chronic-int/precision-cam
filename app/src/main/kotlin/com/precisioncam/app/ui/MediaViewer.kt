@@ -23,6 +23,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -43,13 +45,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
+import android.text.format.Formatter
+import androidx.compose.ui.platform.LocalContext
 import com.precisioncam.app.R
 import com.precisioncam.app.camera.CameraUiState
+import com.precisioncam.app.media.EditStart
+import com.precisioncam.app.media.MediaNotes
+import com.precisioncam.app.media.Moments
 import com.precisioncam.app.media.PhotoImprover
+import com.precisioncam.app.media.SharedCopies
+import com.precisioncam.core.camera.MomentFile
 import com.precisioncam.core.library.LibraryItem
 import com.precisioncam.core.video.VideoFinish
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /** What the video on the screen is doing. */
@@ -57,18 +68,29 @@ private class Playback { var player by mutableStateOf<VideoView?>(null); var pla
     fun toggle() { val view = player ?: return; if (view.isPlaying) { view.pause(); playing = false } else if (length > 0) { view.start(); playing = true } }
     fun pause() { player?.pause(); playing = false } }
 
+/** What somebody asked for and waits to see: the photo that was on the screen, the one that is worked on, and the results that were there before. */
+private class Asked(val shown: Uri, val source: Uri, val known: Set<Uri>)
+
 /** One photo or video over the whole screen. A tap takes everything else away, a pull downwards leads back; holding the finger on a photo shows what it was before. */
-@Composable internal fun MediaViewer(items: List<LibraryItem>, all: List<LibraryItem>, start: String, model: CameraUiState, actions: GalleryActions, what: (LibraryItem) -> List<String>, like: (LibraryItem) -> Unit, delete: (LibraryItem) -> Unit, album: (LibraryItem) -> Unit, leave: (LibraryItem, Float, Float) -> Unit, close: () -> Unit) {
+@Composable internal fun MediaViewer(items: List<LibraryItem>, all: List<LibraryItem>, start: String, model: CameraUiState, actions: GalleryActions, what: (LibraryItem) -> List<String>, like: (LibraryItem) -> Unit, delete: (LibraryItem) -> Unit, begin: suspend (LibraryItem) -> EditStart, own: suspend (LibraryItem) -> Uri, more: (LibraryItem) -> List<Pair<Int, () -> Unit>>, /** The video editor has made something. */ made: (Uri, Boolean) -> Unit, leave: (LibraryItem, Float, Float) -> Unit, close: () -> Unit) {
     val improvement = model.improvement; val finishing = model.finishing; val pager = rememberPagerState(items.indexOfFirst { it.id == start }.coerceAtLeast(0)) { items.size }; val scope = rememberCoroutineScope()
-    var requested by remember { mutableStateOf<Uri?>(null) }; var comparing by remember { mutableStateOf(false) }; var editing by remember { mutableStateOf<Uri?>(null) }; var split by remember { mutableFloatStateOf(0.5f) }; var chrome by remember { mutableStateOf(false) }; var facts by remember { mutableStateOf(false) }
+    var asked by remember { mutableStateOf<Asked?>(null) }; var comparing by remember { mutableStateOf(false) }; var editing by remember { mutableStateOf<EditStart?>(null) }; var split by remember { mutableFloatStateOf(0.5f) }; var chrome by remember { mutableStateOf(false) }; var facts by remember { mutableStateOf(false) }
     // The improved photo opens by itself, already set to be compared.
-    LaunchedEffect(items, improvement.pairs) { val finished = improvement.pairs.entries.firstOrNull { it.value == requested && requested != null }?.key?.toString() ?: return@LaunchedEffect
-        val index = items.indexOfFirst { it.id == finished }; if (index >= 0) { requested = null; pager.scrollToPage(index); comparing = true; split = 0.5f } }
+    LaunchedEffect(items, improvement.pairs) { val finished = asked?.let { ask -> improvement.pairs.entries.firstOrNull { it.value == ask.source && it.key !in ask.known } }?.key?.toString() ?: return@LaunchedEffect
+        val index = items.indexOfFirst { it.id == finished }; if (index >= 0) { asked = null; pager.scrollToPage(index); comparing = true; split = 0.5f } }
+    fun request(photo: Uri, source: Uri = photo) { asked = Asked(photo, source, improvement.pairs.keys) }
     val current = items[pager.currentPage.coerceIn(items.indices)]; val uri = current.id.toUri(); val ids = remember(all) { all.mapTo(HashSet()) { it.id } }
+    val requested = asked?.shown; val source = asked?.takeIf { it.shown == uri }?.source ?: uri
     fun before(item: LibraryItem) = item.source?.takeIf { !item.video && it in ids }?.toUri()
     val before = before(current); val play = remember(current.id) { Playback() }
     LaunchedEffect(current.id) { if (before == null) comparing = false; facts = false; chrome = true }
-    editing?.let { photo -> Box(Modifier.fillMaxSize().background(CamColors.Base).windowInsetsPadding(WindowInsets.safeDrawing)) { PhotoEditor(photo, actions.threads, { look, blur, backdrop -> editing = null; requested = photo; actions.edit(photo, look, blur, backdrop) }) { editing = null } }; return }
+    editing?.let { from -> Box(Modifier.fillMaxSize().background(CamColors.Base).windowInsetsPadding(WindowInsets.safeDrawing)) { PhotoEditor(from.photo, from.edit, actions.threads, from.instead != null, { edit -> editing = null; if (edit != from.edit || from.instead == null) { request(from.instead ?: from.photo, from.photo); actions.edit(from.copy(edit = edit)) } }) { editing = null } }; return }
+    var cutting by remember { mutableStateOf<LibraryItem?>(null) }
+    cutting?.let { item -> if (Build.VERSION.SDK_INT >= 29) Box(Modifier.fillMaxSize().background(CamColors.Base)) { VideoEditor(item, { uri, photo -> if (!photo) cutting = null; made(uri, photo) }) { cutting = null } }; return }
+    var moving by remember { mutableStateOf<MomentFile?>(null) }; val places = LocalContext.current.applicationContext
+    // Only what is really there is offered: the oldest moments go, and a photo may be looked at before its own is written.
+    val moment by produceState<String?>(null, current.id, moving == null) { value = null; if (!current.video) { repeat(3) { value = withContext(Dispatchers.IO) { MediaNotes.of(places).moment(uri)?.takeIf(Moments(places)::has) }; if (value != null) return@produceState; delay(900) } } }
+    moving?.let { now -> Box(Modifier.fillMaxSize().background(CamColors.Void)) { MomentPage(now, uri, { found, photo -> moving = null; made(found, photo) }) { moving = null } }; return }
     LaunchedEffect(play.player, play.playing) { while (play.playing) { play.player?.let { play.at = it.currentPosition }; delay(100) } }
     // A film that runs is looked at, not operated.
     LaunchedEffect(play.playing, chrome) { if (play.playing && chrome) { delay(2_500); chrome = false } else if (current.video && !play.playing && play.at > 0) chrome = true }
@@ -86,36 +108,38 @@ private class Playback { var player by mutableStateOf<VideoView?>(null); var pla
                 CamIconButton(stringResource(R.string.gallery_grid), CameraGlyph.BACK, action = grid); Spacer(Modifier.width(6.dp)); CamIconButton(stringResource(R.string.library_camera), CameraGlyph.CAMERA, action = close)
                 Column(Modifier.weight(1f).padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text(stringResource(kind(current)), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, textAlign = TextAlign.Center); Text(clock(current.millis), color = CamColors.Secondary, fontSize = 12.sp) }
                 CamIconButton(stringResource(if (current.liked) R.string.library_unlike else R.string.library_like), if (current.liked) CameraGlyph.HEART_FULL else CameraGlyph.HEART, color = if (current.liked) CamColors.Alert else CamColors.Ink) { like(current) }
-                Spacer(Modifier.width(6.dp)); CamIconButton(stringResource(R.string.album_add_title), CameraGlyph.ALBUMS) { play.pause(); album(current) }
+                Spacer(Modifier.width(6.dp)); MoreMenu(more(current))
             }
         }
         if (current.video && !play.failed && (chrome || !play.playing) && !pager.isScrollInProgress) CamIconButton(stringResource(if (play.playing) R.string.video_pause else R.string.video_play), if (play.playing) CameraGlyph.PAUSE else CameraGlyph.PLAY, Modifier.align(Alignment.Center).size(68.dp)) { play.toggle() }
         AnimatedVisibility(chrome, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
             Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, CamColors.Void.copy(alpha = 0.85f), CamColors.Void))).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))) {
-                if (facts && !current.video) { val on = remember(current) { what(current) }; if (on.isNotEmpty()) Text(on.joinToString(", "), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = CamColors.Gold, fontSize = 14.sp, fontWeight = FontWeight.Medium); PhotoFacts(uri, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { actions.open(uri) } }
+                if (!comparing) moment?.let { id -> Row(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button) { scope.launch { moving = withContext(Dispatchers.IO) { Moments(places).read(id) } } }.background(CamColors.Container.copy(alpha = 0.85f)).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    CamIcon(CameraGlyph.SLOW, Modifier.size(20.dp), CamColors.Gold); Text(stringResource(R.string.moment_open), fontSize = 14.sp, fontWeight = FontWeight.SemiBold) } }
+                if (facts) ItemFacts(current, remember(current) { what(current) }, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { play.pause(); actions.open(uri) }
                 if (current.video && play.length > 1) { val seek = stringResource(R.string.video_position); Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                     Text(length(play.at.toLong()), style = CamTelemetry.copy(fontSize = 12.sp)); Slider(play.at.toFloat().coerceAtMost(play.length.toFloat()), { play.at = it.toInt(); play.player?.seekTo(play.at) }, Modifier.weight(1f).semantics { contentDescription = seek }, valueRange = 0f..play.length.toFloat()); Text(length(play.length.toLong()), style = CamTelemetry.copy(fontSize = 12.sp)) } }
                 if (comparing) Text(stringResource(R.string.gallery_compare_hint), Modifier.fillMaxWidth().padding(8.dp), color = CamColors.Secondary, fontSize = 12.sp, textAlign = TextAlign.Center) else Filmstrip(items, pager.currentPage) { scope.launch { pager.scrollToPage(it) } }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     val slot = Modifier.weight(1f)
-                    ViewerAction(stringResource(R.string.gallery_share), CameraGlyph.SHARE, slot) { play.pause(); actions.share(listOf(uri)) }
+                    ShareAction(slot, true, listOf(current), actions) { play.pause() }
                     if (current.video) {
                         if (finishing.active == uri) ViewerAction("${(finishing.progress * 100).roundToInt()}%", CameraGlyph.SPARK, slot, false, CamColors.Gold, finishing.progress, finishingText(finishing.kind)) {}
                         // Steadying always makes a new video, and doing it twice would only cost sharpness.
-                        else if (Build.VERSION.SDK_INT >= 29 && current.finish == null && all.none { it.finish == VideoFinish.STEADY && it.source == current.id }) ViewerAction(stringResource(if (requested == uri) R.string.video_waiting else R.string.video_make_steady), CameraGlyph.SPARK, slot, requested != uri, CamColors.Gold) { requested = uri; actions.steady(uri) }
-                        ViewerAction(stringResource(R.string.gallery_open_short), CameraGlyph.GALLERY, slot, spoken = stringResource(R.string.gallery_open)) { play.pause(); actions.open(uri) }
+                        else if (Build.VERSION.SDK_INT >= 29 && current.finish == null && !current.foreign && all.none { it.finish == VideoFinish.STEADY && it.source == current.id }) ViewerAction(stringResource(if (requested == uri) R.string.video_waiting else R.string.video_make_steady), CameraGlyph.SPARK, slot, requested != uri, CamColors.Gold) { request(uri); actions.steady(uri) }
+                        if (Build.VERSION.SDK_INT >= 29) ViewerAction(stringResource(R.string.cut_action), CameraGlyph.CUT, slot, finishing.active != uri) { play.pause(); cutting = current }
                     } else {
-                        ViewerAction(stringResource(R.string.gallery_edit), CameraGlyph.ADJUST, slot, enabled = requested == null || improvement.failed != null) { comparing = false; editing = uri }
+                        ViewerAction(stringResource(R.string.gallery_edit), CameraGlyph.ADJUST, slot, enabled = requested == null || improvement.failed != null) { comparing = false; scope.launch { runCatching { begin(current) }.onSuccess { editing = it } } }
                         when {
-                            improvement.active == uri -> ViewerAction("${(improvement.progress * 100).roundToInt()}%", CameraGlyph.SPARK, slot, false, CamColors.Gold, improvement.progress, stringResource(R.string.gallery_improving, (improvement.progress * 100).roundToInt())) {}
-                            requested == uri && improvement.failed != uri -> ViewerAction(stringResource(R.string.gallery_waiting), CameraGlyph.SPARK, slot, false) {}
+                            improvement.active == source -> ViewerAction("${(improvement.progress * 100).roundToInt()}%", CameraGlyph.SPARK, slot, false, CamColors.Gold, improvement.progress, stringResource(R.string.gallery_improving, (improvement.progress * 100).roundToInt())) {}
+                            requested == uri && improvement.failed != source -> ViewerAction(stringResource(R.string.gallery_waiting), CameraGlyph.SPARK, slot, false) {}
                             before != null -> ViewerAction(stringResource(R.string.gallery_action_compare), CameraGlyph.COMPARE, slot, color = CamColors.Gold, spoken = stringResource(if (comparing) R.string.gallery_compare_stop else R.string.gallery_compare)) { comparing = !comparing; split = 0.5f }
                             current.tag == PhotoImprover.TAG -> ViewerAction(stringResource(R.string.gallery_action_improved), CameraGlyph.SPARK, slot, false) {}
-                            else -> ViewerAction(stringResource(if (improvement.failed == uri) R.string.gallery_action_again else R.string.gallery_improve), CameraGlyph.SPARK, slot, color = CamColors.Gold, spoken = if (improvement.failed == uri) stringResource(R.string.gallery_improve_retry) else null) { requested = uri; actions.improve(uri) }
+                            else -> ViewerAction(stringResource(if (improvement.failed == uri) R.string.gallery_action_again else R.string.gallery_improve), CameraGlyph.SPARK, slot, color = CamColors.Gold, spoken = if (improvement.failed == uri) stringResource(R.string.gallery_improve_retry) else null) { scope.launch { runCatching { own(current) }.onSuccess { from -> request(uri, from); actions.improve(from) } } }
                         }
-                        ViewerAction(stringResource(R.string.gallery_info), CameraGlyph.INFO, slot, color = if (facts) CamColors.Gold else CamColors.Ink) { facts = !facts }
                     }
-                    ViewerAction(stringResource(R.string.gallery_delete), CameraGlyph.TRASH, slot, enabled = improvement.active != uri && finishing.active != uri && (requested != uri || improvement.failed == uri)) { play.pause(); delete(current) }
+                    ViewerAction(stringResource(R.string.gallery_info), CameraGlyph.INFO, slot, color = if (facts) CamColors.Gold else CamColors.Ink) { facts = !facts }
+                    ViewerAction(stringResource(R.string.gallery_delete), CameraGlyph.TRASH, slot, enabled = improvement.active != uri && finishing.active != uri && (requested != uri || improvement.failed == source)) { play.pause(); delete(current) }
                 }
             }
         }
@@ -147,3 +171,14 @@ private class Playback { var player by mutableStateOf<VideoView?>(null); var pla
         }
     }
 }
+/** The whole file, or a light copy for those who pay for every megabyte. Videos and files that are light already are simply shared. */
+@Composable internal fun ShareAction(modifier: Modifier, enabled: Boolean, items: List<LibraryItem>, actions: GalleryActions, before: () -> Unit = {}) {
+    val context = LocalContext.current; val scope = rememberCoroutineScope(); var open by remember { mutableStateOf(false) }; var working by remember { mutableStateOf(false) }
+    val bytes by produceState(0L, items, open) { if (open) value = withContext(Dispatchers.IO) { items.sumOf { item -> runCatching { context.contentResolver.openFileDescriptor(item.id.toUri(), "r")?.use { it.statSize } }.getOrNull() ?: 0L } } }
+    Box(modifier) { ViewerAction(stringResource(R.string.gallery_share), CameraGlyph.SHARE, Modifier.fillMaxWidth(), enabled && !working) { before(); if (items.none { !it.video }) actions.share(items.map { it.id.toUri() }) else open = true }
+        DropdownMenu(open, { open = false }, containerColor = CamColors.Container) {
+            DropdownMenuItem({ ShareChoice(R.string.share_full, if (bytes > 0) Formatter.formatShortFileSize(context, bytes) else "…") }, { open = false; actions.share(items.map { it.id.toUri() }) })
+            DropdownMenuItem({ ShareChoice(R.string.share_light, stringResource(R.string.share_light_note)) }, { open = false; working = true; scope.launch { try { val photos = items.filterNot { it.video }; val copies = withContext(Dispatchers.IO) { SharedCopies.of(context, photos.map { it.id.toUri() }) }
+                actions.share(copies + items.filter { it.video }.map { it.id.toUri() }) } finally { working = false } } }) } }
+}
+@Composable private fun ShareChoice(name: Int, note: String) = Column(Modifier.padding(vertical = 4.dp)) { Text(stringResource(name), fontSize = 15.sp); Text(note, color = CamColors.Secondary, fontSize = 12.sp, lineHeight = 16.sp) }

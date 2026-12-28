@@ -7,6 +7,8 @@ The [Precision Cam Proprietary License](LICENSE) applies within the scope stated
 | Android app font, JetBrains Mono | [SIL Open Font License 1.1](app/src/main/assets/licenses/JetBrainsMono-OFL.txt) |
 | Website font, National Park | [SIL Open Font License 1.1](site/assets/fonts/OFL.txt) |
 | Website photos derived from the HDR+ Burst Photography Dataset | Hasinoff et al. The project processes these images and credits the dataset in the [website documentation](site/README.md). [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| Two pictures of the app's introduction | Derived from the HDR+ Burst Photography Dataset, [CC BY-SA 4.0 notice](app/src/main/assets/licenses/welcome-photos-CC-BY-SA.txt) |
+| Reader of codes, ZXing core | [Apache-2.0 notice](app/src/main/assets/licenses/zxing-APACHE-2.0.txt) |
 | Portrait outline weights | MediaPipe Selfie Segmentation [Apache-2.0 notice](core/contracts/src/main/resources/person-outline.LICENSE.txt) |
 | Gallery face detection, scene classification, and face recognition weights | [Gallery model notices](core/contracts/src/main/resources/gallery-networks.LICENSE.txt) cover the Apache-2.0 MediaPipe and TensorFlow materials and the dlib public-domain model as packed by @vladmandic/face-api under MIT |
 | Optional DnCNN experimental model | [MIT notice](lab/denoise/src/main/assets/denoise/LICENSE-DNCNN.txt) and [model provenance](experiments/denoise/MODEL_REVIEW.md) |

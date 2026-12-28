@@ -8,6 +8,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.precisioncam.app.camera.CameraUiState
+import com.precisioncam.app.camera.testPhone
 import com.precisioncam.core.camera.*
 import com.precisioncam.core.device.Facing
 import com.precisioncam.core.device.Feature
@@ -101,6 +102,73 @@ class CompositionToolsRuntimeTest {
                 scenario.onActivity { controller(it).setMirrorSelfies(false) }
                 assertTrue(shoot(Facing.FRONT) in setOf(1, 3, 6, 8))
             } finally { scenario.onActivity { controller(it).setMirrorSelfies(original) } }
+        }
+    }
+    @Test fun aVolumeKeyTakesThePhotoAndCanBeGivenBackToThePhone() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val before = await(scenario, "Ready", ::idle).camera.photo.id
+            fun key(activity: MainActivity, action: Int, again: Int = 0) = android.view.KeyEvent(0, 0, action, android.view.KeyEvent.KEYCODE_VOLUME_DOWN, again).let { event ->
+                if (action == android.view.KeyEvent.ACTION_DOWN) activity.onKeyDown(event.keyCode, event) else activity.onKeyUp(event.keyCode, event) }
+            try {
+                scenario.onActivity { val c = controller(it); c.selectProfile(com.precisioncam.core.processing.PhotoProfile.NATURAL); c.setVolumeKeys(com.precisioncam.app.camera.VolumeKeys.SHUTTER)
+                    assertTrue(key(it, android.view.KeyEvent.ACTION_DOWN)); assertTrue(key(it, android.view.KeyEvent.ACTION_DOWN, 1)); assertTrue(key(it, android.view.KeyEvent.ACTION_UP)) }
+                val taken = await(scenario, "Photo by key") { it.camera.photo.id != before && idle(it) && it.camera.photo.outcome != null }
+                assertFalse("${taken.camera.photo.outcome}", taken.camera.photo.outcome is CaptureOutcome.Failed)
+                scenario.onActivity { val c = controller(it); c.setVolumeKeys(com.precisioncam.app.camera.VolumeKeys.SOUND); assertFalse(c.volumeKey(true, false)) }
+            } finally { scenario.onActivity { controller(it).setVolumeKeys(com.precisioncam.app.camera.VolumeKeys.SHUTTER) } }
+        }
+    }
+    @Test fun aShortcutOpensItsModeAndKeptChoicesComeBack() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val night = android.content.Intent(context, MainActivity::class.java).putExtra(Shortcuts.MODE, CameraMode.NIGHT.name)
+        ActivityScenario.launch<MainActivity>(night).use { scenario ->
+            await(scenario, "Night") { idle(it) && it.shownMode == CameraMode.NIGHT }
+            scenario.onActivity { val c = controller(it); c.setSelfTimer(SelfTimer.TEN); c.setKeepSetup(true) }
+        }
+        try { ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val back = await(scenario, "As it was left") { idle(it) && it.shownMode == CameraMode.NIGHT }
+            assertEquals(SelfTimer.TEN, back.selfTimer); scenario.onActivity { controller(it).setSelfTimer(SelfTimer.OFF); controller(it).setKeepSetup(false) }
+        } } finally { context.getSharedPreferences("capture", android.content.Context.MODE_PRIVATE).edit().remove("keep_setup").remove("kept_mode").remove("kept_timer").commit() }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario -> val plain = await(scenario, "Ready", ::idle); assertEquals(CameraMode.PHOTO, plain.shownMode); assertEquals(SelfTimer.OFF, plain.selfTimer) }
+    }
+    @Test fun aHeldShutterTakesASeriesAndNamesTheBest() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            await(scenario, "Ready", ::idle)
+            scenario.onActivity { controller(it).selectProfile(com.precisioncam.core.processing.PhotoProfile.NATURAL) }
+            val instrumentation = InstrumentationRegistry.getInstrumentation(); val label = instrumentation.targetContext.getString(R.string.take_photo); val place = android.graphics.Rect()
+            fun find(node: android.view.accessibility.AccessibilityNodeInfo?): Boolean = node != null && (node.contentDescription?.toString() == label && node.isEnabled && run { node.getBoundsInScreen(place); true } || (0 until node.childCount).any { find(node.getChild(it)) })
+            val until = SystemClock.elapsedRealtime() + 20_000; while (!find(instrumentation.uiAutomation.rootInActiveWindow)) { assertTrue("No shutter on the screen", SystemClock.elapsedRealtime() < until); Thread.sleep(150) }
+            val down = SystemClock.uptimeMillis(); var held = 0
+            fun finger(action: Int) { val event = android.view.MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, place.exactCenterX(), place.exactCenterY(), 0); event.source = android.view.InputDevice.SOURCE_TOUCHSCREEN; assertTrue(instrumentation.uiAutomation.injectInputEvent(event, true)); event.recycle() }
+            finger(android.view.MotionEvent.ACTION_DOWN)
+            try { await(scenario, "Photos while the finger stays") { held = maxOf(held, it.exposures?.done ?: 0); held >= 3 } } finally { finger(android.view.MotionEvent.ACTION_UP) }
+            val done = await(scenario, "Series stored") { it.lastSeries != null && idle(it) && !it.series }.lastSeries!!
+            assertTrue("${done.photos.size} photos", done.photos.size >= 3); assertEquals("Each is its own photo", done.photos.size, done.photos.toSet().size); assertTrue(done.best in done.photos.indices)
+            scenario.onActivity { activity -> done.photos.forEach { uri -> activity.contentResolver.openInputStream(uri).use { assertNotNull("$uri", it) } } }
+        }
+    }
+    @Test fun theTestOfThePhoneEndsWithAReportThatNamesNeitherMakerNorModel() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val before = await(scenario, "Ready", ::idle).lastPublished
+            scenario.onActivity { controller(it).testPhone(); assertTrue(controller(it).ui.phoneTest!!.running) }
+            val end = await(scenario, "Test of the phone") { it.phoneTest?.running == false && idle(it) }
+            assertEquals(com.precisioncam.app.feedback.PhoneTest.Step.DONE, end.phoneTest!!.step); assertTrue(end.phoneTest.shutter!! > 0); assertTrue(end.phoneTest.engine!! > 0)
+            assertEquals("No photo is kept", before, end.lastPublished)
+            val report = org.json.JSONObject(end.phoneTest.report!!); assertEquals(1, report.getInt("schema")); assertTrue(report.getJSONArray("cameras").length() > 0)
+            for (word in listOf(android.os.Build.MODEL, android.os.Build.MANUFACTURER, android.os.Build.FINGERPRINT)) if (word.length > 3) assertFalse("$word is in the report", end.phoneTest.report.contains(word, ignoreCase = true))
+            scenario.onActivity { controller(it).closePhoneTest(); assertNull(controller(it).ui.phoneTest) }
+        }
+    }
+    @Test fun aMakersModeIsOnlyOfferedWhereThePhoneHasOneAndNeverStopsAPhoto() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val before = await(scenario, "Ready", ::idle)
+            try {
+                scenario.onActivity { val c = controller(it); c.selectProfile(com.precisioncam.core.processing.PhotoProfile.NATURAL); c.setMaker(CameraMode.NIGHT, true); assertTrue(CameraMode.NIGHT in c.ui.makers); c.selectMode(CameraMode.NIGHT) }
+                await(scenario, "Night") { idle(it) && it.shownMode == CameraMode.NIGHT }
+                scenario.onActivity { controller(it).pressShutter() }
+                val taken = await(scenario, "Night photo") { idle(it) && it.sensor == null && it.lastPublished != null && it.lastPublished != before.lastPublished }
+                assertFalse("${taken.camera.photo.outcome}", taken.camera.photo.outcome is CaptureOutcome.Failed)
+            } finally { scenario.onActivity { controller(it).setMaker(CameraMode.NIGHT, false) } }
         }
     }
 }

@@ -79,7 +79,7 @@ def manifest_policy(badging, xmltree, variant, phase="p0"):
     if phase == "p2" and not neural:
         allowed.add("android.permission.RECORD_AUDIO")
         # Photos and videos are finished on the phone after the app is closed. Networking stays forbidden.
-        allowed |= {"android.permission." + name for name in ("FOREGROUND_SERVICE", "FOREGROUND_SERVICE_DATA_SYNC", "FOREGROUND_SERVICE_MEDIA_PROCESSING", "WAKE_LOCK", "POST_NOTIFICATIONS", "INTERNET")}
+        allowed |= {"android.permission." + name for name in ("FOREGROUND_SERVICE", "FOREGROUND_SERVICE_DATA_SYNC", "FOREGROUND_SERVICE_MEDIA_PROCESSING", "WAKE_LOCK", "POST_NOTIFICATIONS", "INTERNET", "READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO", "READ_MEDIA_VISUAL_USER_SELECTED", "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "REQUEST_INSTALL_PACKAGES")}
     require(permissions <= allowed, "Unexpected camera foundation permission")
     if phase == "p2" and not neural:
         require("-p2" in version_name and int(version_code) >= 6, "P2 requires its own preview version/code")
@@ -90,7 +90,9 @@ def manifest_policy(badging, xmltree, variant, phase="p0"):
         if "android.permission.WRITE_EXTERNAL_STORAGE" in permissions:
             require(re.search(r"^uses-permission[^:]*: name='android.permission.WRITE_EXTERNAL_STORAGE' maxSdkVersion='28'$", badging, re.M),
                     "Legacy write permission must end at API 28")
-        if "android.permission.READ_EXTERNAL_STORAGE" in permissions:
+        # The gallery may show the photos of the whole phone, but only once the owner has asked for it. Up to Android 12 that is this permission.
+        whole_phone = phase == "p2" and re.findall(r"^uses-permission[^:]*: name='android.permission.READ_EXTERNAL_STORAGE'(.*)$", badging, re.M) == [" maxSdkVersion='32'"]
+        if "android.permission.READ_EXTERNAL_STORAGE" in permissions and not whole_phone:
             require("android.permission.WRITE_EXTERNAL_STORAGE" in permissions and
                     re.search(r"^uses-permission: name='android.permission.READ_EXTERNAL_STORAGE' maxSdkVersion='28'$", badging, re.M) and
                     re.search(r"^uses-implied-permission: name='android.permission.READ_EXTERNAL_STORAGE' maxSdkVersion='28' reason='requested WRITE_EXTERNAL_STORAGE'$", badging, re.M) and

@@ -13,12 +13,13 @@ import threading
 import time
 from apk_bundle import BUILD_TOOLS, manifest_policy, payload_policy, run, source_context
 
-VIDEO_STEPS={'ENTRY','PHOTO_BASELINE','VIDEO_BIND','START','ZOOM','FOCUS','PAUSE','RESUME','STOP','INSPECT','COMPOSITION','FRAME_DECODE','PENDING_QUERY','SWITCH','REOPEN','PHOTO_RETURN','SECOND_VIDEO','CLEANUP'}
+VIDEO_STEPS={'ENTRY','PHOTO_BASELINE','VIDEO_BIND','START','ZOOM','FOCUS','TURN','PAUSE','RESUME','STOP','INSPECT','COMPOSITION','FRAME_DECODE','PENDING_QUERY','SWITCH','REOPEN','PHOTO_RETURN','SECOND_VIDEO','CLEANUP'}
 PROBE_CASES={'immediateStopAndRepeatedTapsNeverStartAfterCancellation','silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions','lifecycleInterruptsRecordingAndPreservesRecoverableOutputWithoutFalseSuccess','deniedMicrophoneDoesNotActivateAudioOrStartRecording','zzExplicitAudioOptInRecordsAnActualAudioTrack','carouselCapsuleRecordingAndSheetsStayTruthfulInBothOrientations','doubleFontScaleKeepsShutterAndSheetDismissAccessible'}
 
 # Fixed vocabulary: test progress only, never screen text.
 UI_STEP = re.compile(r'(portrait|landscape):(layout|photo|settings|video_bind|recording|pause|resume|finalize|photo_return|catalog|every_mode'
-                     r'|lab_open|lab_enable|lab_telemetry|lab_blocked|lab_switched|lab_overlay(?:_(?:closed|awaiting_permission|discovering|binding|active|suspended|error))?)')
+                     r'|lab_open|lab_enable|lab_telemetry|lab_blocked|lab_switched|lab_kept|lab_overlay(?:_(?:closed|awaiting_permission|discovering|binding|active|suspended|error))?'
+                     r'|lab_missing_(?:closed|awaiting_permission|discovering|binding|active|suspended|error|negotiating))|gallery:[0-9]{1,3}')
 
 
 def controlled_thread_probe(raw):

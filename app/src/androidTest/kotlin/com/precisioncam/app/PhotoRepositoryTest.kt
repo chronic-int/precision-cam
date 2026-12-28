@@ -66,6 +66,27 @@ class PhotoRepositoryTest {
         file.writeText(JSONObject(file.readText()).put("complete", false).toString())
         derived(token).delete()
     }
+    /**
+     * An Ultra HDR photo is a JPEG with a second small one behind it. An index near the front (MPF) says how far behind itself that one begins.
+     * Writing the facts of the photo anew moves both, so this looks whether the second picture still stands where the index says.
+     */
+    @Test fun theSecondPictureOfAnUltraHdrPhotoStaysWhereItsIndexSays() {
+        val first = fixture(); val second = ByteArrayOutputStream().also { out -> Bitmap.createBitmap(16, 12, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GRAY); compress(Bitmap.CompressFormat.JPEG, 80, out); recycle() } }.toByteArray()
+        val words = "http://ns.adobe.com/xap/1.0/\u0000<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description xmlns:hdrgm=\"http://ns.adobe.com/hdr-gain-map/1.0/\" hdrgm:Version=\"1.0\"/></rdf:RDF></x:xmpmeta>".toByteArray()
+        fun segment(marker: Int, body: ByteArray) = byteArrayOf(0xff.toByte(), marker.toByte(), ((body.size + 2) shr 8).toByte(), (body.size + 2).toByte()) + body
+        // Behind the photo's own facts stand the words, then the index: "MPF", a TIFF head, and one entry of sixteen bytes for each picture.
+        val exifEnd = 4 + ((first[4].toInt() and 255) shl 8) + (first[5].toInt() and 255); val front = first.copyOf(exifEnd) + segment(0xe1, words)
+        val index = java.nio.ByteBuffer.allocate(4 + 8 + 2 + 12 + 4 + 32).put("MPF\u0000".toByteArray()).put("MM".toByteArray()).putShort(42).putInt(8).putShort(1).putShort(0xb002.toShort()).putShort(7).putInt(32).putInt(26).putInt(0)
+        val whole = front.size + 4 + index.capacity() + first.size - exifEnd; val head = front.size + 4 + 4
+        index.putInt(0x030000).putInt(whole).putInt(0).putInt(0).putInt(0).putInt(second.size).putInt(whole - head).putInt(0)
+        val photo = front + segment(0xe2, index.array()) + first.copyOfRange(exifEnd, first.size) + second
+        val token = (repository.save(photo, 90, publish = false).outcome as CaptureOutcome.Retained).media.token.also { ownedTokens += it }
+        val kept = derived(token).readBytes(); val text = String(kept, Charsets.ISO_8859_1); val at = text.indexOf("MPF\u0000"); assertTrue("The index is there", at > 0); assertEquals(at, text.lastIndexOf("MPF\u0000"))
+        val told = java.nio.ByteBuffer.wrap(kept, at + 4 + 26 + 16 + 8, 4).int; val begins = at + 4 + told
+        assertArrayEquals("The second picture begins where the index says and is whole", second, kept.copyOfRange(begins, kept.size))
+        assertTrue("The words that make it Ultra HDR are there", text.contains("hdr-gain-map/1.0/")); assertEquals(ExifInterface.ORIENTATION_ROTATE_90, ExifInterface(derived(token)).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0))
+        assertNull(ExifInterface(derived(token)).latLong)
+    }
     @After fun cleanup() {
         ownedUris.forEach { uri ->
             val exists = context.contentResolver.query(uri, arrayOf(MediaStore.Images.Media._ID), null, null, null)?.use { it.moveToFirst() } == true

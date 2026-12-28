@@ -69,7 +69,7 @@ private enum class ThumbnailState { EMPTY, LOADING, READY, FAILED }
             }, contentAlignment = Alignment.Center) {
             val frame = image
             if (frame != null && !busy) Image(frame.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else CamIcon(CameraGlyph.GALLERY, Modifier.size(24.dp), CamColors.Secondary)
+            else CamIcon(CameraGlyph.GALLERY, Modifier.size(24.dp).upright(), CamColors.Secondary)
             if (busy || state == ThumbnailState.LOADING) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = CamColors.Amber)
         }
         if (model.recording.retained.isNotEmpty()) CamIconButton(stringResource(R.string.video_recovery), CameraGlyph.ARCHIVE,

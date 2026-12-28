@@ -48,7 +48,7 @@ object Processing {
     internal fun finished(context: Context, well: Boolean, video: Boolean) { if (well && away) { if (video) videosDone++ else photosDone++ }; changed(context) }
     fun changed(context: Context) {
         if (!away) return
-        if (!working(context)) { main.removeCallbacks(refresh); due = false; service?.end(); announce(context); context.getSystemService(JobScheduler::class.java)?.cancel(RESUME); return }
+        if (!working(context)) { main.removeCallbacks(refresh); due = false; service?.end(); announce(context); context.getSystemService(JobScheduler::class.java)?.cancel(RESUME); rest(context); return }
         if (service == null) { if (!refused) start(context); return }
         // A notification that changes more often is only dropped by Android.
         val now = SystemClock.elapsedRealtime(); if (now - shownAt >= 1_000) { shownAt = now; service?.show() } else if (!due) { due = true; main.postDelayed(refresh, 1_000 - (now - shownAt)) }
@@ -56,7 +56,7 @@ object Processing {
     private val refresh = Runnable { due = false; shownAt = SystemClock.elapsedRealtime(); service?.show() }
     /** The app is on the screen again and shows everything itself. */
     fun seen(context: Context) { away = false; refused = false; photosDone = 0; videosDone = 0; service?.end(); context.getSystemService(NotificationManager::class.java)?.cancel(READY); context.getSystemService(JobScheduler::class.java)?.cancel(RESUME) }
-    fun leaving(context: Context) { away = true; refused = false; if (working(context)) { schedule(context); start(context) } }
+    fun leaving(context: Context) { away = true; refused = false; if (working(context)) { schedule(context); start(context) } else rest(context) }
     /** Android lets an app start this only while it is seen or has just left; afterwards the scheduled job has to do. */
     private fun start(context: Context) { if (!starting) { starting = true; runCatching { ContextCompat.startForegroundService(context, Intent(context, ProcessingService::class.java)) }.onFailure { starting = false; refused = true } } }
     internal fun started(by: ProcessingService?) { starting = false; service = by }
@@ -69,6 +69,9 @@ object Processing {
         // A quarter of an hour later at the earliest: until then the service is at work, or the owner is back.
         runCatching { context.getSystemService(JobScheduler::class.java)?.schedule(JobInfo.Builder(RESUME, ComponentName(context, ResumeJob::class.java)).setMinimumLatency(15 * 60_000L).setOverrideDeadline(3 * 3_600_000L).build()) }
     }
+    /** Long videos that wait for the charger are taken up as soon as Android sees one, also when the app is closed. */
+    private fun rest(context: Context) { runCatching { val jobs = context.getSystemService(JobScheduler::class.java) ?: return; if (VideoFinishQueue.of(context).state.resting == 0) jobs.cancel(CHARGED)
+        else if (jobs.allPendingJobs.none { it.id == CHARGED }) jobs.schedule(JobInfo.Builder(CHARGED, ComponentName(context, ResumeJob::class.java)).setRequiresCharging(true).build()) } }
     internal fun resume(context: Context) { PhotoFinishQueue.of(context).resume(); VideoFinishQueue.of(context).resume() }
 
     private fun open(context: Context): PendingIntent = PendingIntent.getActivity(context, 1, Intent(context, MainActivity::class.java).putExtra(MainActivity.LIBRARY, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -97,7 +100,7 @@ object Processing {
         channels(context); val text = listOfNotNull(if (photos > 0) context.resources.getQuantityString(R.plurals.ready_photos, photos, photos) else null, if (videos > 0) context.resources.getQuantityString(R.plurals.ready_videos, videos, videos) else null).joinToString(", ")
         context.getSystemService(NotificationManager::class.java)?.notify(READY, NotificationCompat.Builder(context, READY_CHANNEL).setSmallIcon(R.drawable.ic_working).setContentTitle(context.getString(R.string.ready_title)).setContentText(text).setAutoCancel(true).setContentIntent(open(context)).build())
     }
-    internal const val WORKING = 41; private const val READY = 42; private const val RESUME = 43; private const val WORKING_CHANNEL = "working"; private const val READY_CHANNEL = "ready"
+    internal const val WORKING = 41; private const val READY = 42; private const val RESUME = 43; private const val CHARGED = 47; private const val WORKING_CHANNEL = "working"; private const val READY_CHANNEL = "ready"
 }
 
 /** Holds the process and the processor while the app is out of sight. The work itself belongs to the queues. */

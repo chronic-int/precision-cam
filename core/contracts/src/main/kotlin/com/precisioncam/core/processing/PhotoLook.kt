@@ -21,6 +21,8 @@ data class PhotoLook(
         fun of(v: FloatArray): PhotoLook { require(v.size == 14); return PhotoLook(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12], v[13]) }
         /** Ordinary single photo: the phone already finished it once, so every step is moderate. */
         val AUTOMATIC = PhotoLook()
+        /** Nothing at all: a merged picture that something else still finishes. */
+        val PLAIN = PhotoLook(denoise = 0f, detail = 0f, light = 0f, whiteBalance = 0f, clarity = 0f, vibrance = 0f)
         /** Merged burst: little noise is left, so real detail can be brought out further. */
         val MERGED = PhotoLook(denoise = 0.8f, detail = 1.35f, light = 1.15f, clarity = 0.32f, vibrance = 0.22f)
         /** Dark scene from many frames. It must stay a night, with open shadows and quiet colour noise. */

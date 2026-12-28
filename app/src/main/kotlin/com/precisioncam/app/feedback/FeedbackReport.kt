@@ -60,6 +60,7 @@ object FeedbackReport {
         }
         if (includeMeasurements && model.recording.timings != null)
             report.put("last_video_measurements", VideoDiagnostics.create(model.recording))
+        if (includeMeasurements) Trail.report().takeIf { it.length() > 0 }?.let { report.put("recent_problems", it) }
         return report.toString(2)
     }
 

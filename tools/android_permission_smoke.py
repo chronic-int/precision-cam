@@ -58,6 +58,8 @@ def main():
     try:
         # This workflow owns this fresh emulator and its installation only.
         launch()
+        # The very first start begins with a short introduction.
+        tap(node("Skip"))
         node("Camera access required")
         if args.capture_permission_ui:
             # Opt-in only, after owner consent. No live camera frames on this page.

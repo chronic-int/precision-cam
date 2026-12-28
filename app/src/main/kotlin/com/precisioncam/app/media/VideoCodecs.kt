@@ -82,18 +82,21 @@ internal class FrameReader(context: Context, uri: Uri, surface: android.view.Sur
  * The compressed pictures of a video that is still being made. Each one is in its file as soon as the encoder gives it away, so
  * that work which was interrupted, even by the end of the process, goes on behind the last of them.
  */
-internal class EncodedFilm(folder: File) : AutoCloseable {
+internal class EncodedFilm(folder: File, /** For pictures that are still to be made; what the folder already holds keeps its own. */ mime: String = MediaFormat.MIMETYPE_VIDEO_AVC) : AutoCloseable {
     private val pictures = RandomAccessFile(File(folder, "pictures"), "rw"); private val index = RandomAccessFile(File(folder, "index"), "rw"); private val setup = File(folder, "setup")
     private val times = ArrayList<Long>(); private val sizes = ArrayList<Int>(); private val flags = ArrayList<Int>(); private var length = 0L
     private val entry = ByteBuffer.allocate(ENTRY)
+    var mime = mime; private set
     init {
         val known = index.length() / ENTRY
         for (i in 0 until known) { index.readFully(entry.array()); entry.rewind(); val time = entry.long; val size = entry.int; val flag = entry.int
             // Pictures out of order could only be continued at a frame that stands alone; the app's encoder gives none.
             if (size <= 0 || length + size > pictures.length() || times.isNotEmpty() && time <= times.last()) break
             times += time; sizes += size; flags += flag; length += size }
-        if (!setup.exists() || times.isEmpty()) clear() else { index.setLength(times.size.toLong() * ENTRY); pictures.setLength(length); index.seek(index.length()); pictures.seek(length) }
+        if (!setup.exists() || times.isEmpty()) clear() else { index.setLength(times.size.toLong() * ENTRY); pictures.setLength(length); index.seek(index.length()); pictures.seek(length); this.mime = format().getString(MediaFormat.KEY_MIME) ?: MediaFormat.MIMETYPE_VIDEO_AVC }
     }
+    /** This phone cannot make the wanted kind after all. Nothing has been written yet. */
+    fun settle(kind: String) { check(count == 0); mime = kind }
     val count get() = times.size
     val last: Long? get() = times.lastOrNull()
     fun clear() { times.clear(); sizes.clear(); flags.clear(); length = 0; index.setLength(0); pictures.setLength(0); index.seek(0); pictures.seek(0); setup.delete() }
@@ -102,14 +105,17 @@ internal class EncodedFilm(folder: File) : AutoCloseable {
         val out = java.io.ByteArrayOutputStream(); java.io.DataOutputStream(out).use { data ->
             data.writeInt(format.getInteger(MediaFormat.KEY_WIDTH)); data.writeInt(format.getInteger(MediaFormat.KEY_HEIGHT))
             for (key in PARTS) { val bytes = format.getByteBuffer(key)?.duplicate()?.let { b -> ByteArray(b.remaining()).also(b::get) } ?: ByteArray(0); data.writeInt(bytes.size); data.write(bytes) }
-            for (key in COLOURS) data.writeInt(if (Build.VERSION.SDK_INT >= 24 && format.containsKey(key)) format.getInteger(key) else -1) }
+            for (key in COLOURS) data.writeInt(if (Build.VERSION.SDK_INT >= 24 && format.containsKey(key)) format.getInteger(key) else -1)
+            // Films begun before there was a choice say nothing here.
+            if (mime != MediaFormat.MIMETYPE_VIDEO_AVC) data.writeUTF(mime) }
         val now = out.toByteArray(); if (setup.exists() && count > 0) return setup.readBytes().contentEquals(now)
         val fresh = File(setup.path + ".new"); fresh.writeBytes(now); check(fresh.renameTo(setup)); return true
     }
     private fun format(): MediaFormat = java.io.DataInputStream(setup.inputStream()).use { data ->
         MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, data.readInt(), data.readInt()).apply {
             for (key in PARTS) { val bytes = ByteArray(data.readInt()); data.readFully(bytes); if (bytes.isNotEmpty()) setByteBuffer(key, ByteBuffer.wrap(bytes)) }
-            for (key in COLOURS) { val value = data.readInt(); if (value >= 0) setInteger(key, value) } } }
+            for (key in COLOURS) { val value = data.readInt(); if (value >= 0) setInteger(key, value) }
+            if (data.available() > 0) setString(MediaFormat.KEY_MIME, data.readUTF()) } }
     fun add(data: ByteBuffer, info: MediaCodec.BufferInfo) {
         if (times.isNotEmpty() && info.presentationTimeUs <= times.last()) throw IOException("Pictures out of order")
         data.position(info.offset); data.limit(info.offset + info.size); while (data.hasRemaining()) pictures.channel.write(data)
@@ -120,7 +126,7 @@ internal class EncodedFilm(folder: File) : AutoCloseable {
     fun store(context: Context, source: Uri, file: File, rotation: Int, sound: Boolean, soundOffset: Long, checkpoint: () -> Unit) {
         check(count > 0); val muxer = MediaMuxer(file.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4); val speech = MediaExtractor(); val packet = MediaCodec.BufferInfo()
         try {
-            muxer.setOrientationHint(rotation); val track = muxer.addTrack(format()); var speechTrack = -1; var speechBuffer = ByteBuffer.allocate(0)
+            muxer.setOrientationHint(rotation); carryPlace(context, source, muxer); val track = muxer.addTrack(format()); var speechTrack = -1; var speechBuffer = ByteBuffer.allocate(0)
             if (sound) { context.contentResolver.openFileDescriptor(source, "r").use { speech.setDataSource(checkNotNull(it).fileDescriptor) }
                 (0 until speech.trackCount).firstOrNull { speech.getTrackFormat(it).getString(MediaFormat.KEY_MIME).orEmpty().startsWith("audio/") }?.let { at -> speech.selectTrack(at); val found = speech.getTrackFormat(at); speechTrack = muxer.addTrack(found)
                     speechBuffer = ByteBuffer.allocateDirect(if (found.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) max(65_536, found.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE)) else 262_144) } }
@@ -147,22 +153,23 @@ internal class FrameWriter(private val film: EncodedFilm, recorded: Recorded, fr
     private val info = MediaCodec.BufferInfo()
     val surface: android.view.Surface
     init {
-        fun open(fast: Boolean): MediaCodec { val made = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+        fun open(fast: Boolean): MediaCodec { val made = MediaCodec.createEncoderByType(film.mime); val lean = film.mime == MediaFormat.MIMETYPE_VIDEO_HEVC
             try {
-                val able = made.codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities
-                made.configure(MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, recorded.width, recorded.height).apply {
+                val able = made.codecInfo.getCapabilitiesForType(film.mime).videoCapabilities
+                made.configure(MediaFormat.createVideoFormat(film.mime, recorded.width, recorded.height).apply {
                     setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
                     // The times of the frames count in the end. A phone that would not promise this speed while recording may take longer here.
                     val promised = runCatching { able?.areSizeAndRateSupported(recorded.width, recorded.height, frameRate.toDouble()) }.getOrNull() != false
                     setInteger(MediaFormat.KEY_FRAME_RATE, if (promised) frameRate else min(frameRate, 30)); setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1); if (Build.VERSION.SDK_INT >= 29) setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
                     // Everything is compressed a second time, so a little more keeps the detail.
-                    val rate = VideoStreamPolicy.bitRate(recorded.width, recorded.height, frameRate) * 5 / 4; setInteger(MediaFormat.KEY_BIT_RATE, able?.bitrateRange?.clamp(rate) ?: rate)
+                    val rate = VideoStreamPolicy.bitRate(recorded.width, recorded.height, frameRate) * (if (lean) 3 else 5) / 4; setInteger(MediaFormat.KEY_BIT_RATE, able?.bitrateRange?.clamp(rate) ?: rate)
                     // Colours keep the meaning that they had in the recording.
                     if (Build.VERSION.SDK_INT >= 24) for (key in listOf(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.KEY_COLOR_RANGE, MediaFormat.KEY_COLOR_TRANSFER)) if (recorded.format.containsKey(key)) setInteger(key, recorded.format.getInteger(key))
                     if (fast) CodecPace.encoder(this)
                 }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE); return made
             } catch (error: Exception) { made.release(); throw error } }
-        codec = try { open(true) } catch (_: Exception) { open(false) }
+        fun any() = try { open(true) } catch (_: Exception) { open(false) }
+        codec = try { any() } catch (error: Exception) { if (film.mime == MediaFormat.MIMETYPE_VIDEO_AVC || film.count > 0) throw error; film.settle(MediaFormat.MIMETYPE_VIDEO_AVC); any() }
         try { surface = codec.createInputSurface(); codec.start() } catch (error: Exception) { codec.release(); throw error }
     }
     fun drain(end: Boolean) {

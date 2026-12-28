@@ -4,7 +4,7 @@ This directory contains the self-contained, static development-preview and distr
 
 - **Source Android Repository:** `chronic-int/precision-cam` (**PRIVATE**)
 - **Proposed Public Distribution Repository:** `chronic-int/precision-cam-downloads` (**NOT YET CREATED / NOT DEPLOYED IN P0**)
-- **Design System Alignment:** Field-Grade Optical Instrument (`docs/ux/DESIGN_SYSTEM.md` v1.3)
+- **Design System Alignment:** Field-Grade Optical Instrument (`docs/archive/ux/DESIGN_SYSTEM.md` v1.3)
 - **Contract Alignment:** Contract Schema `v0.2` (`:app` & `:core:contracts` — packages `device`, `camera`, `processing`, `neural`, `performance`, `video`, `media`)
 - **APK Identity Alignment:** Default development build `0.0.1-p0-dev` (`versionCode 1`), optional internal candidate `0.0.1-p0-internal` (`versionCode 1`), Website Preview Revision `0.2-preview`
 
@@ -39,11 +39,11 @@ This directory contains the self-contained, static development-preview and distr
 | File | Purpose |
 | :--- | :--- |
 | [`index.html`](./index.html) | Main responsive single-page portal containing all 10 required sections and the illustrative Contract v0.2 policy & state simulator. |
-| [`styles.css`](./styles.css) | Field-Grade Optical Instrument stylesheet using surface, ink, and semantic tokens from `docs/ux/DESIGN_SYSTEM.md`. |
+| [`styles.css`](./styles.css) | Field-Grade Optical Instrument stylesheet using surface, ink, and semantic tokens from `docs/archive/ux/DESIGN_SYSTEM.md`. |
 | [`app.js`](./app.js) | Release configuration loader, URL/SHA-256 validator, illustrative JavaScript simulation of `PhotoPolicy.select(...)` and `CameraReducer.reduce(...)`, mobile menu toggle, and clipboard copy helpers. |
 | [`release-config.json`](./release-config.json) | Single source of truth for release status, separated version metadata (`0.2-preview` vs `0.0.1-p0-dev`), commit-pinned historical internal debug artifacts, and future public release fields. |
 | [`favicon.svg`](./favicon.svg) | Optical aperture & deterministic reticle SVG icon. |
-| [`.nojekyll`](./.nojekyll) | Disables Jekyll processing when published to GitHub Pages. |
+| [`.nojekyll`](.nojekyll) | Disables Jekyll processing when published to GitHub Pages. |
 | [`validate-site.ps1`](./validate-site.ps1) | Automated PowerShell **static text and JSON-shape validation script** verifying required files, JSON schema, internal links, APK button safety, simulator disclaimers, and absence of deprecated/nonexistent API tokens across `index.html`, `app.js`, `release-config.json`, and `README.md`. |
 
 ---

@@ -61,5 +61,5 @@ abort/process isolation. GPU/NPU, Android runtime/API compatibility, thermal/ene
 camera input conversion, EXIF/JPEG processing and trained-model quality are NOT RUN.
 
 The production policy/metadata/JPEG tests are separate. See
-[NEURAL_RUNTIME_ADR.md](../../docs/architecture/NEURAL_RUNTIME_ADR.md) and
-[ADAPTIVE_PROCESSING_ENGINE.md](../../docs/architecture/ADAPTIVE_PROCESSING_ENGINE.md).
+[NEURAL_RUNTIME_ADR.md](../../docs/archive/architecture/NEURAL_RUNTIME_ADR.md) and
+[ADAPTIVE_PROCESSING_ENGINE.md](../../docs/archive/architecture/ADAPTIVE_PROCESSING_ENGINE.md).

@@ -70,7 +70,9 @@ class GalleryUiTest {
         checkNotNull(context.contentResolver.openOutputStream(uri)).use { out -> content().use { it.copyTo(out) } }
         context.contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null); return uri
     }
-    private fun find(what: String, press: Int = AccessibilityNodeInfo.ACTION_CLICK, match: (String) -> Boolean): AccessibilityNodeInfo {
+    /** Counts what the test asked of the screen. The harness keeps the number, which leads back to the line. */ private var asked = 0
+    private fun next() { asked++; instrument.sendStatus(2, Bundle().apply { putString("p24_step", "gallery:$asked") }) }
+    private fun find(what: String, press: Int = AccessibilityNodeInfo.ACTION_CLICK, match: (String) -> Boolean): AccessibilityNodeInfo { next()
         val end = SystemClock.elapsedRealtime() + 12_000
         while (SystemClock.elapsedRealtime() < end) {
             for (node in instrument.uiAutomation.liveNodes()) { if (!node.isVisibleToUser || listOf(node.contentDescription, node.text).none { it != null && match(it.toString()) }) continue
@@ -81,15 +83,15 @@ class GalleryUiTest {
     }
     private fun press(label: String) { assertTrue(find(label) { it == label }.performAction(AccessibilityNodeInfo.ACTION_CLICK)); UiSettle.briefly() }
     private fun press(label: Int) = press(context.getString(label))
-    private fun shown(what: String, match: (String) -> Boolean) { val end = SystemClock.elapsedRealtime() + 12_000
+    private fun shown(what: String, match: (String) -> Boolean) { next(); val end = SystemClock.elapsedRealtime() + 12_000
         while (SystemClock.elapsedRealtime() < end) { if (instrument.uiAutomation.liveNodes().any { node -> node.isVisibleToUser && listOf(node.contentDescription, node.text).any { it != null && match(it.toString()) } }) return; Thread.sleep(80) }
         throw AssertionError("Not on the screen: $what") }
     private fun shown(label: String) = shown(label) { it == label }
-    private fun write(words: String) { val end = SystemClock.elapsedRealtime() + 12_000
+    private fun write(words: String) { next(); val end = SystemClock.elapsedRealtime() + 12_000
         while (SystemClock.elapsedRealtime() < end) { val field = instrument.uiAutomation.liveNodes().firstOrNull { it.isEditable && it.isVisibleToUser }
             if (field != null && field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, words) })) { UiSettle.briefly(); return }; Thread.sleep(80) }
         throw AssertionError("Nothing to write in") }
-    private fun until(what: String, millis: Long = 12_000, done: () -> Boolean) { val end = SystemClock.elapsedRealtime() + millis; while (!done()) { if (SystemClock.elapsedRealtime() > end) throw AssertionError("Not yet: $what"); Thread.sleep(80) } }
+    private fun until(what: String, millis: Long = 12_000, done: () -> Boolean) { next(); val end = SystemClock.elapsedRealtime() + millis; while (!done()) { if (SystemClock.elapsedRealtime() > end) throw AssertionError("Not yet: $what"); Thread.sleep(80) } }
     private fun many(plural: Int, count: Int) = context.resources.getQuantityString(plural, count, count)
 
     @Test fun albumsFillThemselvesAndEveryPhotoCanBeFoundChosenAndDeleted() {
@@ -104,7 +106,7 @@ class GalleryUiTest {
             val front = Library.front(items); assertFalse(front.any { it.id == plain.toString() }); assertTrue(front.any { it.id == better.toString() }); val shared = AtomicInteger(); val closed = AtomicInteger()
 
             ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
-                scenario.onActivity { activity -> activity.setContent { ObsidianTheme { MediaGallery(CameraUiState(), false, GalleryActions({}, { _, _, _, _ -> }, { 1 }, {}, { shared.addAndGet(it.size) }, {}, { _, _ -> })) { closed.incrementAndGet() } } } }
+                scenario.onActivity { activity -> activity.setContent { ObsidianTheme { MediaGallery(CameraUiState(), false, GalleryActions({}, {}, { 1 }, {}, { shared.addAndGet(it.size) }, {}, { _, _ -> })) { closed.incrementAndGet() } } } }
                 shown(many(R.plurals.library_count, front.size)); EmulatedUiEvidence.capture("gallery-library")
 
                 press(R.string.library_collections)
@@ -121,7 +123,7 @@ class GalleryUiTest {
 
                 // Holding a finger on one starts choosing; the next ones need only a tap.
                 val night2 = context.getString(R.string.gallery_tag_night); assertTrue(find("a night photo", AccessibilityNodeInfo.ACTION_LONG_CLICK) { it.startsWith("$night2, ") }.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK))
-                shown(many(R.plurals.library_selected, 1)); EmulatedUiEvidence.capture("gallery-choosing"); press(R.string.gallery_share); assertEquals(1, shared.get()); press(R.string.library_like)
+                shown(many(R.plurals.library_selected, 1)); EmulatedUiEvidence.capture("gallery-choosing"); press(R.string.gallery_share); press(R.string.share_full); assertEquals(1, shared.get()); press(R.string.library_like)
                 val end = SystemClock.elapsedRealtime() + 5_000; while (night !in notes.liked() && SystemClock.elapsedRealtime() < end) Thread.sleep(50); assertTrue(night in notes.liked())
 
                 find("the photo itself") { it.startsWith("$night2, ") }.performAction(AccessibilityNodeInfo.ACTION_CLICK); shown(context.getString(R.string.library_unlike)); EmulatedUiEvidence.capture("gallery-photo")
@@ -136,15 +138,17 @@ class GalleryUiTest {
         assumeTrue(Build.VERSION.SDK_INT >= 29); val library = MediaLibrary(context); val notes = MediaNotes.of(context); val reader = LibraryReader.of(context); var collage: Uri? = null; val before = notes.albums().map { it.id }.toSet()
         try {
             val macro = photo("macro", 3, Color.rgb(200, 90, 40)); val night = photo("night", 4, Color.rgb(50, 40, 90)); val front = Library.front(library.load()); val filmed = AtomicReference<Pair<List<Chosen>, String>>()
-            fun name(tag: Int) = "${context.getString(tag)}, "
+            // Other tests leave photos of the same kinds behind, and newer ones stand first. The time belongs to this photo alone.
+            fun name(tag: Int, photo: Uri) = "${context.getString(tag)}, ${DateUtils.formatDateTime(context, library.load().first { it.id == photo.toString() }.millis, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_ALL)}"
+            val macroName = name(R.string.gallery_tag_macro, macro); val nightName = name(R.string.gallery_tag_night, night)
             ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
-                scenario.onActivity { activity -> activity.setContent { ObsidianTheme { MediaGallery(CameraUiState(), false, GalleryActions({}, { _, _, _, _ -> }, { 1 }, {}, {}, {}, { photos, title -> filmed.set(photos to title) })) { } } } }
+                scenario.onActivity { activity -> activity.setContent { ObsidianTheme { MediaGallery(CameraUiState(), false, GalleryActions({}, {}, { 1 }, {}, {}, {}, { photos, title -> filmed.set(photos to title) })) { } } } }
                 shown(many(R.plurals.library_count, front.size))
                 // Every photo is looked through on the phone itself, by the networks that come with the app.
                 until("photos looked through", 60_000) { reader.state.version > 0 && reader.state.left == 0 }; assertTrue(library.load().filter { it.id == macro.toString() || it.id == night.toString() }.all { it.faces == 0 && it.people.isEmpty() })
 
-                fun choose() { assertTrue(find("a macro photo", AccessibilityNodeInfo.ACTION_LONG_CLICK) { it.startsWith(name(R.string.gallery_tag_macro)) }.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)); shown(many(R.plurals.library_selected, 1))
-                    find("a night photo") { it.startsWith(name(R.string.gallery_tag_night)) }.performAction(AccessibilityNodeInfo.ACTION_CLICK); shown(many(R.plurals.library_selected, 2)) }
+                fun choose() { reach("a macro photo") { it.startsWith(macroName) }; assertTrue(find("a macro photo", AccessibilityNodeInfo.ACTION_LONG_CLICK) { it.startsWith(macroName) }.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)); shown(many(R.plurals.library_selected, 1))
+                    reach("a night photo") { it.startsWith(nightName) }; find("a night photo") { it.startsWith(nightName) }.performAction(AccessibilityNodeInfo.ACTION_CLICK); shown(many(R.plurals.library_selected, 2)) }
                 choose(); press(R.string.album_add_title); press(R.string.album_new); write("Tofo"); press(R.string.album_create)
                 until("an album") { notes.albums().any { it.name == "Tofo" } }; assertEquals(setOf(macro.toString(), night.toString()), notes.albums().first { it.name == "Tofo" }.items.toSet())
 
@@ -171,7 +175,7 @@ class GalleryUiTest {
         try {
             val day = List(8) { photo(null, 40, 0, ::scenery).toString() }.toSet()
             ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
-                scenario.onActivity { activity -> activity.setContent { ObsidianTheme { MediaGallery(CameraUiState(), false, GalleryActions({}, { _, _, _, _ -> }, { 1 }, {}, {}, {}, { _, _ -> })) { } } } }
+                scenario.onActivity { activity -> activity.setContent { ObsidianTheme { MediaGallery(CameraUiState(), false, GalleryActions({}, {}, { 1 }, {}, {}, {}, { _, _ -> })) { } } } }
                 until("photos looked through", 60_000) { reader.state.version > 0 && reader.state.left == 0 && reader.looks().keys.containsAll(day) }
                 val front = Library.front(library.load()); assertEquals(7, Ideas.spare(Ideas.alike(front) { reader.looks()[it.id] }, emptyList()).count { it.id in day })
                 val idea = Ideas.of(front, emptySet(), notes.albums(), answered, System.currentTimeMillis()).first { it.items.map { item -> item.id }.toSet() == day }; val name = ideaName(context, idea, emptyList())
@@ -180,6 +184,13 @@ class GalleryUiTest {
                 until("the album") { notes.albums().any { it.name == name && it.items.toSet() == day } }; assertTrue(idea.key in notes.answered())
             }
         } finally { for (uri in made) runCatching { context.contentResolver.delete(uri, null, null) }; notes.albums().filter { it.id !in before }.forEach { notes.removeAlbum(it.id) }; (notes.answered() - answered).forEach { notes.answer(it, false) }; notes.forget(made) }
+    }
+    /** Wherever the list stands now: what is not on the screen may be above as well as below. Photos of other tests can fill a whole screen by themselves. */
+    private fun reach(what: String, match: (String) -> Boolean) {
+        fun there() = instrument.uiAutomation.liveNodes().any { node -> node.isVisibleToUser && node.contentDescription?.let { match(it.toString()) } == true }
+        UiSettle.briefly(); if (there()) return
+        repeat(40) { if (instrument.uiAutomation.liveNodes().filter { it.isVisibleToUser && it.isScrollable }.none { it.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.id) }) return lower(what, match); UiSettle.briefly() }
+        lower(what, match)
     }
     /** Scrolls down until it is there. */
     private fun lower(what: String, match: (String) -> Boolean) {

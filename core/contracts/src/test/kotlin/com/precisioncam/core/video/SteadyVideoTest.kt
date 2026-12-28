@@ -1,6 +1,7 @@
 package com.precisioncam.core.video
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -110,5 +111,9 @@ class SteadyVideoTest {
         val canvas = PanoramaCanvas(1_000, 200); val strip = IntArray(1_000 * 200) { i -> val x = i % 1_000; val y = i / 1_000; val edge = minOf(x, 999 - x); val missing = if (edge < 30) 200 else (120 - edge).coerceAtLeast(0) / 6
             if (y < missing || y >= 200 - missing) 0 else (255 shl 24) or 0x406080 }
         canvas.add(strip, 1_000, 0); val picture = checkNotNull(canvas.picture(false)); assertTrue("${picture.width} x ${picture.height}", picture.width in 850..940 && picture.height >= 170)
+    }
+    @Test fun onlyTheCopyOfALongRecordingCanWait() {
+        assertTrue(VideoFinishPolicy.canWait(VideoFinish.STEADY, 120_000)); assertFalse(VideoFinishPolicy.canWait(VideoFinish.STEADY, 119_999))
+        for (kind in VideoFinish.entries - VideoFinish.STEADY) assertFalse(VideoFinishPolicy.canWait(kind, 3_600_000))
     }
 }

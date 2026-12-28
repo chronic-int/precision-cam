@@ -38,7 +38,7 @@ class VideoFinishLabTest {
             sum += (grain(gx, gy, k) * (1 - fx) + grain(gx + 1, gy, k) * fx) * (1 - fy) + (grain(gx, gy + 1, k) * (1 - fx) + grain(gx + 1, gy + 1, k) * fx) * fy }
             scene[y * span + x] = (20 + sum / 3 * 0.85f).toInt().toByte() }
     }
-    private fun film(frames: Int, light: Float = 1f, pump: (Int) -> Float = { 1f }, place: (Int) -> Pair<Int, Int>): File {
+    private fun film(frames: Int, light: Float = 1f, gap: Long = 33_333L, pump: (Int) -> Float = { 1f }, place: (Int) -> Pair<Int, Int>): File {
         val file = File.createTempFile("film", ".mp4", context.cacheDir); val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC); val muxer = MediaMuxer(file.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         try {
             codec.configure(MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply { setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
@@ -50,7 +50,7 @@ class VideoFinishLabTest {
                     else { val (left, top) = place(fed); val own = pump(fed); val image = checkNotNull(codec.getInputImage(slot))
                         for ((k, plane) in image.planes.withIndex()) { val w = if (k == 0) width else width / 2; val h = if (k == 0) height else height / 2
                             for (y in 0 until h) for (x in 0 until w) plane.buffer.put(y * plane.rowStride + x * plane.pixelStride, if (k == 0) (16 + (scene[(y + top) * span + x + left].toInt() and 255) * light * own).toInt().coerceAtMost(255).toByte() else 128.toByte()) }
-                        codec.queueInputBuffer(slot, 0, width * height * 3 / 2, fed * 33_333L, 0) }
+                        codec.queueInputBuffer(slot, 0, width * height * 3 / 2, fed * gap, 0) }
                     fed++ } }
                 val ready = codec.dequeueOutputBuffer(info, 1_000)
                 if (ready == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) { track = muxer.addTrack(codec.outputFormat); muxer.start() }
@@ -109,7 +109,7 @@ class VideoFinishLabTest {
     }
     /** The camera suddenly takes more light in the middle of a pan. Afterwards that takes its time, and thirty frames a second have become sixty. */
     @Test fun aPumpingFilmBecomesEvenAndSmooth() {
-        val source = film(80, 0.7f, { if (it < 40) 1f else if (it < 46) 1 + (it - 39) * 0.08f else 1.48f }) { 200 + it * 2 to 45 }; val result = File.createTempFile("even", ".mp4", context.cacheDir)
+        val source = film(80, 0.7f, pump = { if (it < 40) 1f else if (it < 46) 1 + (it - 39) * 0.08f else 1.48f }) { 200 + it * 2 to 45 }; val result = File.createTempFile("even", ".mp4", context.cacheDir)
         try {
             val finisher = VideoFinisher(context); val before = finisher.levels(source); finisher.finish(source.toUri(), VideoFinish.STEADY, SteadyChoice.NORMAL, result, {}, { false }, smooth = true); val after = finisher.levels(result)
             // Over a tenth of a second, which is three frames before and six afterwards.
@@ -146,6 +146,21 @@ class VideoFinishLabTest {
             advancedLabLog(org.json.JSONObject().put("kind", "VIDEO").put("camera_ordinal", 0).put("status", "FINISHED").put("processing_ms", SystemClock.elapsedRealtime() - began).put("service_seen", if (served) 1 else 0).put("jobs_left", left))
             assertEquals(0, left); assertTrue("No service held the app", served); assertTrue(videos.published().any { it.uri !in old && it.finish == VideoFinish.STEADY })
         } finally { keep = false; videos.published().filter { it.uri !in old }.forEach { context.contentResolver.delete(it.uri, null, null) } }
+    }
+    /** The copy of a long recording can wait for the charger. Whatever is short, and whatever the owner asks for, goes on. */
+    @Test fun aLongVideoWaitsForTheCharger() {
+        val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation(); val queue = VideoFinishQueue.of(context); val videos = VideoRepository(context); val old = videos.published().map { it.uri }.toSet()
+        fun battery(words: String) = android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("dumpsys battery $words")).use { it.readBytes() }
+        fun <T> main(read: () -> T): T { var value: T? = null; instrumentation.runOnMainSync { value = read() }; @Suppress("UNCHECKED_CAST") return value as T }
+        fun until(what: String, met: () -> Boolean) { val end = SystemClock.elapsedRealtime() + 60_000; while (!main(met)) { assertTrue("$what: ${main { queue.state }}", SystemClock.elapsedRealtime() < end); Thread.sleep(100) } }
+        val long = film(66, gap = 2_000_000L) { 200 to 45 }; val short = film(40) { 200 to 45 }; val before = main { queue.onlyCharging }
+        try {
+            battery("unplug"); Thread.sleep(2_500); main { queue.onlyCharging = true; queue.add(FinishJob(long.toUri(), VideoFinish.STEADY, SteadyChoice.NORMAL)) }
+            until("It should rest") { queue.state.resting == 1 && queue.left == 0 && queue.state.active == null }
+            val done = main { queue.state.done }; main { queue.add(FinishJob(short.toUri(), VideoFinish.STEADY, SteadyChoice.NORMAL)) }
+            until("The short one should pass it") { queue.state.done > done }; assertEquals(1, main { queue.state.resting }); assertEquals(setOf(long.toUri()), main { queue.sources() })
+            main { queue.hurry() }; until("Now it should be made") { queue.sources().isEmpty() }
+        } finally { battery("reset"); main { queue.onlyCharging = before }; long.delete(); short.delete(); videos.published().filter { it.uri !in old }.forEach { context.contentResolver.delete(it.uri, null, null) } }
     }
     @Test fun timeLapseAndSlowMotionChangeTheLengthOnly() {
         val source = film(60) { 200 + it * 3 to 45 }; val result = File.createTempFile("speed", ".mp4", context.cacheDir)

@@ -48,7 +48,10 @@ class VideoGalleryTest {
                     val action=node(label);val bounds=Rect().also(action::getBoundsInScreen)
                     val minimum=(48*context.resources.displayMetrics.density).toInt()-2
                     assertTrue(bounds.width()>=minimum && bounds.height()>=minimum)
-                    assertTrue(action.performAction(AccessibilityNodeInfo.ACTION_CLICK));instrument.waitForIdleSync()
+                    // The node that was found may be replaced while the thumbnail arrives. The action itself has to take place once.
+                    var done=action.performAction(AccessibilityNodeInfo.ACTION_CLICK);val end=android.os.SystemClock.elapsedRealtime()+10_000
+                    while(!done && android.os.SystemClock.elapsedRealtime()<end) {Thread.sleep(50);done=node(label,true).performAction(AccessibilityNodeInfo.ACTION_CLICK)}
+                    assertTrue(done);instrument.waitForIdleSync()
                 }
                 assertEquals(1,reviews.get());assertEquals(1,recoveries.get())
                 scenario.onActivity {value.value=value.value.copy(camera=value.value.camera.copy(video=VideoState("fixture",RecordingState.RECORDING)))}

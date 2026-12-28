@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="update_channel">Versões novas</string>
-    <string name="update_available">Já saiu a versão %1$s</string>
-    <string name="update_open">Abrir a página para descarregar</string>
-    <string name="update_switch">Avisar de versões novas</string>
-    <string name="update_note">Lê uma vez por dia um pequeno ficheiro do site da Precision Cam. Não envia fotografias, dados pessoais nem o modelo do telemóvel.</string>
-    <string name="update_allow">Permitir notificações</string>
-</resources>

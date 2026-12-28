@@ -22,6 +22,7 @@ class LaboratoryUiTest {
             java.io.FileInputStream(it.fileDescriptor).use { input -> input.readBytes() }
         }
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            var part = "portrait"
             fun nodes(): List<AccessibilityNodeInfo> = instrument.uiAutomation.liveNodes()
             fun awaitNode(label: String, scroll: Boolean = false): AccessibilityNodeInfo {
                 val end = android.os.SystemClock.elapsedRealtime() + 10_000
@@ -33,6 +34,9 @@ class LaboratoryUiTest {
                 }
                 var state: com.precisioncam.app.camera.CameraUiState? = null
                 scenario.onActivity { state = ViewModelProvider(it)[CameraViewModel::class.java].camera.ui }
+                // The harness keeps only this fixed word, so it says what a missing overlay had been waiting for.
+                val gone = if (nodes().any { it.text?.toString() == "JPEG negotiating" }) "negotiating" else state?.camera?.preview.toString().lowercase()
+                instrument.sendStatus(2, android.os.Bundle().apply { putString("p24_step", "$part:lab_missing_$gone") })
                 val visible = nodes().filter { it.isVisibleToUser && it.packageName?.toString() == context.packageName }.mapNotNull { (it.contentDescription ?: it.text)?.toString() }.take(25)
                 throw AssertionError("Missing lab UI state: $label; mode=${state?.camera?.mode}; preview=${state?.camera?.preview}; error=${state?.camera?.recoveryError}; visible=$visible")
             }
@@ -49,26 +53,30 @@ class LaboratoryUiTest {
             }
             for (orientation in listOf(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)) {
                 val direction = if (orientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) "portrait" else "landscape"
+                part = direction
                 fun step(name: String) = instrument.sendStatus(2, android.os.Bundle().apply { putString("p24_step", "$direction:$name") })
                 step("layout")
-                var previous: com.precisioncam.core.device.SessionGeneration? = null
-                var oldOrientation = 0
-                scenario.onActivity { previous = ViewModelProvider(it)[CameraViewModel::class.java].camera.ui.camera.generation; oldOrientation = it.resources.configuration.orientation; it.requestedOrientation = orientation }
+                scenario.onActivity { it.requestedOrientation = orientation }
                 val end = android.os.SystemClock.elapsedRealtime() + 35_000
                 var ready = false
                 while (!ready && android.os.SystemClock.elapsedRealtime() < end) {
                     scenario.onActivity {
                         val state = ViewModelProvider(it)[CameraViewModel::class.java].camera.ui
                         val expected = if (orientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) android.content.res.Configuration.ORIENTATION_PORTRAIT else android.content.res.Configuration.ORIENTATION_LANDSCAPE
-                        ready = it.resources.configuration.orientation == expected && state.camera.preview == PreviewLifecycle.ACTIVE && !state.controlsBusy &&
-                            (oldOrientation == expected || previous == null || state.camera.generation != previous)
+                        ready = it.resources.configuration.orientation == expected && state.camera.preview == PreviewLifecycle.ACTIVE && !state.controlsBusy
                     }
                     if (!ready) Thread.sleep(100)
                 }
                 assertTrue("Lab preview ready in selected orientation", ready)
-                awaitNode(context.getString(R.string.lab_build_label))
+                if (direction == "landscape") {
+                    // Turning keeps what was chosen. It is switched off here, so that this round begins like the first one.
+                    step("lab_kept"); awaitNode("Bound JPEG")
+                    click(context.getString(R.string.quick_settings)); click(context.getString(R.string.part_about)); click(context.getString(R.string.lab_settings), scroll = true)
+                    click(context.getString(R.string.lab_enable), scroll = true); click(context.getString(R.string.close_panel))
+                }
                 step("settings")
                 click(context.getString(R.string.quick_settings))
+                click(context.getString(R.string.part_about))
                 click(context.getString(R.string.lab_settings), scroll = true)
                 step("lab_open")
                 awaitNode(context.getString(R.string.lab_disclosure))

@@ -124,7 +124,7 @@ class SiteTest(unittest.TestCase):
         self.assertEqual(listed, [p.canonical for p in self.pages.values() if p.canonical])
 
     def test_structured_data_names_the_latest_download(self):
-        for name in ("index.html", "descarregar/index.html"):
+        for name in ("index.html", "descarregar/index.html", "en/index.html", "en/download/index.html"):
             app = next(e for e in json.loads(self.pages[name].json)["@graph"] if e["@type"] == "MobileApplication")
             self.assertEqual(app["softwareVersion"], self.data["versions"][0]["name"])
             for address in [app["downloadUrl"], app["image"], *app["screenshot"]]:
@@ -136,8 +136,14 @@ class SiteTest(unittest.TestCase):
         dates = [v["date"] for v in self.data["versions"]]
         self.assertEqual(dates, sorted(dates, reverse=True))
         self.assertGreater(len(dates), 1)
-        self.assertEqual({p.name for p in (SITE / "apk").iterdir()}, {v["file"] for v in self.data["versions"]})
+        self.assertEqual({p.name for p in (SITE / "apk").iterdir()}, {v["file"] for v in self.data["versions"] if "file" in v})
+        # The five newest can be downloaded. What came before is history: its text and checksum stay.
+        self.assertEqual([i < 5 for i in range(len(self.data["versions"]))], ["file" in v for v in self.data["versions"]])
         for v in self.data["versions"]:
+            if "file" not in v:
+                self.assertRegex(v["sha256"], r"^[0-9a-f]{64}$")
+                self.assertIn(v["sha256"], page)
+                continue
             file = self.out / "apk" / v["file"]
             self.assertIn(hashlib.sha256(file.read_bytes()).hexdigest(), page)
             self.assertIn(f'href="{build.BASE}apk/{v["file"]}" download', page)
@@ -147,8 +153,9 @@ class SiteTest(unittest.TestCase):
 
     def test_installed_apps_learn_about_the_latest_version(self):
         text = (self.out / "versao.json").read_text("utf-8")
+        latest = self.data["versions"][0]; apk = (self.out / "apk" / latest["file"]).read_bytes()
         self.assertLess(len(text), 4096)
-        self.assertEqual(json.loads(text), {"version": self.data["versions"][0]["name"], "minimum_sdk": 23})
+        self.assertEqual(json.loads(text), {"version": latest["name"], "minimum_sdk": 23, "bytes": len(apk), "sha256": hashlib.sha256(apk).hexdigest()})
         self.assertRegex(self.data["versions"][0]["name"], r"^\d+\.\d+\.\d+$")
         source = (SITE.parent / "app/src/main/kotlin/com/precisioncam/app/UpdateCheck.kt").read_text("utf-8")
         self.assertIn(f'"{build.URL}"', source)
@@ -173,6 +180,27 @@ class SiteTest(unittest.TestCase):
                 return hashlib.sha256(content[first + 4:first + 4 + struct.unpack_from("<I", content, first)[0]]).hexdigest()
             at += 8 + length
         raise AssertionError("No v2 signature")
+
+    def test_every_page_exists_in_both_languages(self):
+        for name, page in build.PAGES.items():
+            text = (self.out / name).read_text("utf-8")
+            self.assertIn(f'<html lang="{page["lang"]}">', text)
+            twin = build.PAGES[page["twin"]]
+            self.assertNotEqual(twin["lang"], page["lang"])
+            if page["path"] is None:
+                continue
+            self.assertEqual(twin["twin"], name)
+            pairs = dict(re.findall(r'<link rel="alternate" hreflang="([^"]+)" href="([^"]+)">', text))
+            english = page if page["lang"] == "en" else twin
+            self.assertEqual(pairs, {page["lang"]: build.URL + page["path"], twin["lang"]: build.URL + twin["path"], "x-default": build.URL + english["path"]})
+        # Words that only one of the two languages has, to catch a text that was forgotten.
+        for name, page in self.pages.items():
+            words = " ".join(page.text + [page.title, page.meta["description"], page.meta["og:image:alt"]] + [i["alt"] for i in page.images])
+            other = r"\b(the|with|your|and)\b" if build.PAGES[name]["lang"] == "pt" else r"\b(uma|fotografias?|não|dos|das?|para|com|telemóve\w+)\b"
+            self.assertEqual(re.findall(other, words.replace("HDR+ Burst Photography Dataset", ""), re.I), [], name)
+        for v in self.data["versions"]:
+            if "file" in v:
+                self.assertEqual(len(v["en"]["changes"]), len(v["changes"]), v["name"])
 
     def test_the_text_keeps_to_one_spelling(self):
         for name, page in self.pages.items():

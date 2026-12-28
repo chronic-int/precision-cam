@@ -37,4 +37,11 @@ object VideoAdmissionPolicy {
         val bytes = minOf((freeDiskBytes - DISK_RESERVE) / 3, MAXIMUM_BYTES)
         return VideoAdmission(VideoLimits(bytes, if (conservative) CAUTIOUS_MILLIS else MAXIMUM_MILLIS), emptySet())
     }
+    /**
+     * What the next file may hold when the last one is full. [freeDiskBytes] is what is left once the full one has its copy in the gallery.
+     * Null ends the recording: a warm phone gets its rest, and a file of a few seconds would help nobody.
+     */
+    fun following(freeDiskBytes: Long, thermal: ThermalState): VideoLimits? =
+        assess(true, true, false, false, false, freeDiskBytes, Long.MAX_VALUE, thermal).limits?.takeIf { it.maximumDurationMillis == MAXIMUM_MILLIS && it.maximumBytes >= WORTHWHILE_BYTES }
+    /** About a minute and a half in Full HD. */ const val WORTHWHILE_BYTES = 256L * 1024 * 1024
 }
