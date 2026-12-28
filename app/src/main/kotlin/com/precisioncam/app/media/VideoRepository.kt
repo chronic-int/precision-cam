@@ -94,6 +94,8 @@ class VideoRepository(context: Context) {
         write(read(token).put("audioRequested", measured.hasAudio).put("finalized", true).put("valid", true))
         return finish(token, null)
     }
+    /** Takes back a [prepare] into which nothing was recorded. */
+    fun discardEmpty(token: String) { worker(); if (file(token).length() == 0L) { file(token).delete(); record(token).delete() } }
     /** An unfinished product is worth nothing, because the recording is still there. */
     fun discardFinished(token: String) { worker(); if (read(token).let { it.finish() != null && !it.has("published") }) { file(token).delete(); record(token).delete() } }
     /** Which recording each finished video was made from. */

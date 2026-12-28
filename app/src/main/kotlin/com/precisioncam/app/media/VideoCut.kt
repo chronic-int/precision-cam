@@ -47,7 +47,7 @@ data class CutPlan(val fromMicros: Long, val toMicros: Long, val speed: Float = 
     internal fun write(uri: Uri, plan: CutPlan, file: File, progress: (Float) -> Unit, stopped: () -> Boolean) {
         val lanes = ArrayList<Lane>(); val muxer = MediaMuxer(file.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         try { val (pictures, track) = open(uri, "video/") ?: throw IOException("No pictures"); pictures.seekTo(plan.fromMicros, MediaExtractor.SEEK_TO_PREVIOUS_SYNC); val start = pictures.sampleTime.coerceAtLeast(0); lanes += Lane(pictures, start); val format = pictures.getTrackFormat(track)
-            if (format.containsKey(MediaFormat.KEY_ROTATION)) muxer.setOrientationHint(format.getInteger(MediaFormat.KEY_ROTATION)); lanes[0].track = muxer.addTrack(format)
+            if (format.containsKey(MediaFormat.KEY_ROTATION)) muxer.setOrientationHint(format.getInteger(MediaFormat.KEY_ROTATION)); carryPlace(context, uri, muxer); lanes[0].track = muxer.addTrack(format)
             // Sound at another speed would also change its pitch, so it is left out then.
             if (plan.sound && plan.speed == 1f) open(uri, "audio/")?.let { (sound, at) -> sound.seekTo(start, MediaExtractor.SEEK_TO_CLOSEST_SYNC); lanes += Lane(sound, start).apply { this.track = muxer.addTrack(sound.getTrackFormat(at)) } }
             muxer.start(); var buffer = ByteBuffer.allocateDirect(1 shl 20); val info = MediaCodec.BufferInfo(); var count = 0; val open = lanes.toMutableList(); val length = (plan.toMicros - start).coerceAtLeast(1)

@@ -71,11 +71,12 @@ class LaboratoryUiTest {
                 if (direction == "landscape") {
                     // Turning keeps what was chosen. It is switched off here, so that this round begins like the first one.
                     step("lab_kept"); awaitNode("Bound JPEG")
-                    click(context.getString(R.string.quick_settings)); click(context.getString(R.string.lab_settings), scroll = true)
+                    click(context.getString(R.string.quick_settings)); click(context.getString(R.string.part_about)); click(context.getString(R.string.lab_settings), scroll = true)
                     click(context.getString(R.string.lab_enable), scroll = true); click(context.getString(R.string.close_panel))
                 }
                 step("settings")
                 click(context.getString(R.string.quick_settings))
+                click(context.getString(R.string.part_about))
                 click(context.getString(R.string.lab_settings), scroll = true)
                 step("lab_open")
                 awaitNode(context.getString(R.string.lab_disclosure))

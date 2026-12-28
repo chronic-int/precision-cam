@@ -45,6 +45,7 @@ import com.precisioncam.app.UpdateCheck
 import com.precisioncam.app.camera.CameraUiState
 import com.precisioncam.core.video.SteadyChoice
 import com.precisioncam.core.video.FrameRate
+import com.precisioncam.core.video.Steadiness
 import com.precisioncam.core.camera.*
 import com.precisioncam.core.processing.PhotoProfile
 import com.precisioncam.core.video.RecordingState
@@ -60,8 +61,8 @@ internal fun flashDescription(value: FlashSetting) = when (value) {
 }
 
 @Composable internal fun TopInstrumentCapsule(model: CameraUiState, interactive: Boolean, flash: Boolean,
-    toggleFlash: () -> Unit, cycleTimer: () -> Unit, cycleResolution: () -> Unit, cycleFormat: () -> Unit, filming: FilmChoices, settings: () -> Unit) {
-    if (model.camera.mode == CameraMode.VIDEO && model.camera.video.busy && model.camera.preview != PreviewLifecycle.ERROR) { VideoRecordingHud(model); return }
+    toggleFlash: () -> Unit, cycleTimer: () -> Unit, cycleResolution: () -> Unit, cycleFormat: () -> Unit, filming: FilmChoices, level: () -> Float, /** Null where there is nothing to be set. */ settings: (() -> Unit)?) {
+    if (model.camera.mode == CameraMode.VIDEO && model.camera.video.busy && model.camera.preview != PreviewLifecycle.ERROR) { VideoRecordingHud(model, level); return }
     val active = model.camera.preview == PreviewLifecycle.ACTIVE
     val telemetry = when {
         model.sensor != null -> "${model.sensor.megapixels} MP"
@@ -79,8 +80,9 @@ internal fun flashDescription(value: FlashSetting) = when (value) {
             if (flash) CamIconButton(stringResource(flashDescription(model.flash)),
                 when (model.flash) { FlashSetting.OFF -> CameraGlyph.FLASH_OFF; FlashSetting.AUTO -> CameraGlyph.FLASH_AUTO; FlashSetting.ON -> CameraGlyph.FLASH },
                 enabled = interactive, color = if (model.flash == FlashSetting.OFF) CamColors.Ink else CamColors.Gold, action = toggleFlash)
-            if (active && model.camera.mode == CameraMode.PHOTO) TimerButton(model.selfTimer, interactive, cycleTimer)
-            if (choosing) SoundButton(model.recording.audioRequested, interactive, filming.sound)
+            // Only what differs from the usual stands here. The bar that a swipe upwards opens has all of it.
+            if (active && model.camera.mode == CameraMode.PHOTO && model.selfTimer != SelfTimer.OFF) TimerButton(model.selfTimer, interactive, cycleTimer)
+            if (choosing && !model.recording.audioRequested) SoundButton(model.recording.audioRequested, interactive, filming.sound)
         }
         Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             if (active && model.camera.mode == CameraMode.PHOTO) ResolutionChip(model, interactive, cycleResolution)
@@ -88,10 +90,10 @@ internal fun flashDescription(value: FlashSetting) = when (value) {
             else Text(telemetry, color = CamColors.Secondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-            if (active && model.camera.mode == CameraMode.PHOTO && model.shownMode != CameraMode.DOCUMENT) FormatButton(model, !model.captureInFlight && model.countdown == null, cycleFormat)
+            if (active && model.camera.mode == CameraMode.PHOTO && model.shownMode != CameraMode.DOCUMENT && model.format != PhotoFormat.CLASSIC) FormatButton(model, !model.captureInFlight && model.countdown == null, cycleFormat)
             // A dot says that something waits in the settings: there is a newer version.
             val news = UpdateCheck.available?.let { stringResource(R.string.update_available, it) }
-            Box { CamIconButton(stringResource(R.string.quick_settings), CameraGlyph.ADJUST, if (news == null) Modifier else Modifier.semantics { stateDescription = news },
+            if (settings != null) Box { CamIconButton(stringResource(R.string.quick_settings), CameraGlyph.ADJUST, if (news == null) Modifier else Modifier.semantics { stateDescription = news },
                 enabled = !model.camera.video.busy && !model.captureInFlight && model.countdown == null, action = settings)
                 if (news != null) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(8.dp).background(CamColors.Gold, CircleShape)) }
         }
@@ -207,10 +209,12 @@ internal val photoProfiles = listOf(PhotoProfile.NATURAL to R.string.profile_nat
     } else Box(Modifier.size(10.dp).background(CamColors.Amber, CircleShape))
 }
 
-@Composable private fun VideoRecordingHud(model: CameraUiState) {
+@Composable private fun VideoRecordingHud(model: CameraUiState, level: () -> Float) {
     val phase = model.camera.video.phase
     val seconds = model.recording.elapsedNanos / 1_000_000_000
-    val time = String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60)
+    val time = if (seconds >= 3600) String.format(Locale.ROOT, "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60) else String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60)
+    // What the app itself adds afterwards is not promised for a recording that it leaves as it is.
+    val asRecorded = model.recording.radiantOn; val rate = if (asRecorded && model.recording.smoothMade) FrameRate.STEADY else model.recording.rate
     val title = when (phase) {
         RecordingState.STARTING -> stringResource(R.string.video_word_preparing)
         RecordingState.FINALIZING -> stringResource(R.string.video_word_finalizing)
@@ -225,21 +229,20 @@ internal val photoProfiles = listOf(PhotoProfile.NATURAL to R.string.profile_nat
             RecordingDot(phase == RecordingState.RECORDING)
             Column(Modifier.weight(1f, fill = false)) {
                 Text(title, style = CamTelemetry.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), color = CamColors.Ink)
-                Text(listOfNotNull(model.recording.selectedQuality?.let(::qualityName), if (ownSpeed(model.shownMode)) model.recording.fast?.toString() else "${model.recording.rate.fps} fps").joinToString("  "), color = CamColors.Secondary, fontSize = 11.sp, lineHeight = 14.sp)
+                Text(listOfNotNull(model.recording.selectedQuality?.let(::qualityName), if (ownSpeed(model.shownMode)) model.recording.fast?.toString() else "${rate.fps} fps", if (model.recording.radiantOn) "HDR" else null, if (model.recording.part > 1) stringResource(R.string.video_part, model.recording.part) else null).joinToString("  "), color = CamColors.Secondary, fontSize = 11.sp, lineHeight = 14.sp)
             }
-            if (!ownSpeed(model.shownMode) && model.recording.steady != SteadyChoice.OFF) { val steady = stringResource(R.string.video_steady_on); CamIcon(CameraGlyph.STEADY, Modifier.size(20.dp).semantics { contentDescription = steady }, CamColors.Gold) }
+            if (!ownSpeed(model.shownMode) && model.recording.steady != SteadyChoice.OFF && (!asRecorded || (model.recording.stream?.steadiness ?: Steadiness.NONE) != Steadiness.NONE)) { val steady = stringResource(R.string.video_steady_on); CamIcon(CameraGlyph.STEADY, Modifier.size(20.dp).semantics { contentDescription = steady }, CamColors.Gold) }
             val sound = stringResource(if (model.recording.audioRequested) R.string.video_word_audio else R.string.video_word_silent)
             CamIcon(if (model.recording.audioRequested) CameraGlyph.MIC else CameraGlyph.MIC_OFF, Modifier.size(20.dp).semantics { contentDescription = sound }, if (model.recording.audioRequested) CamColors.Ink else CamColors.Amber)
+            if (model.recording.audioRequested && !ownSpeed(model.shownMode)) SoundMeter(level)
             // Keep the disabled action discoverable without allowing a sheet to cover Stop.
             CamIconButton(stringResource(R.string.quick_settings), CameraGlyph.CHEVRON, enabled = false) {}
         }
     }
 }
 
-/** Modes that take pictures, in the order in which a swipe goes through them. */
-private val carouselCore = listOf(CameraMode.NIGHT, CameraMode.PORTRAIT, CameraMode.PHOTO, CameraMode.VIDEO, CameraMode.PRO_PHOTO)
-/** A mode from the catalogue stands between Photo and Video while it is in use, so that both always stay one touch away. */
-internal fun carouselModes(shown: CameraMode): List<CameraMode> = if (shown in carouselCore) carouselCore else carouselCore.toMutableList().apply { add(indexOf(CameraMode.VIDEO), shown) }
+/** The modes in the order in which a swipe goes through them. */
+internal fun carouselModes(model: CameraUiState): List<CameraMode> = ModeBand.shown(model.wishes.band, model.shownMode)
 /** Names that fit under the viewfinder; screen readers get the full one. */
 @Composable private fun modeShort(mode: CameraMode) = when (mode) {
     CameraMode.DOCUMENT -> stringResource(R.string.mode_short_document); CameraMode.TIME_LAPSE -> stringResource(R.string.mode_short_time_lapse); CameraMode.SLOW_MOTION -> stringResource(R.string.mode_short_slow_motion)
@@ -255,7 +258,7 @@ internal fun carouselModes(shown: CameraMode): List<CameraMode> = if (shown in c
 
 /** Modes snap to the middle, above the shutter. The full list always has its own complete target beside them. */
 @Composable internal fun ModeCarousel(model: CameraUiState, select: (CameraMode) -> Unit, library: () -> Unit) {
-    val enabled = navigationEnabled(model); val carouselModes = remember(model.shownMode) { carouselModes(model.shownMode) }; val modesLatest by rememberUpdatedState(carouselModes)
+    val enabled = navigationEnabled(model); val carouselModes = remember(model.shownMode, model.wishes.band) { carouselModes(model) }; val modesLatest by rememberUpdatedState(carouselModes)
     val libraryEnabled = model.countdown == null && !model.camera.video.busy && !model.camera.photo.busy && !model.captureInFlight && !model.ioBusy && !model.recording.storageBusy
     val state = rememberLazyListState(carouselModes.indexOf(model.shownMode).coerceAtLeast(0))
     val view = LocalView.current
@@ -344,10 +347,11 @@ private fun modeNote(mode: CameraMode) = when (mode) {
     CameraMode.PRO_VIDEO -> R.string.mode_pro_video_note; CameraMode.PANORAMA -> R.string.mode_panorama_note; CameraMode.TIME_LAPSE -> R.string.mode_time_lapse_note; CameraMode.SLOW_MOTION -> R.string.mode_slow_motion_note
     CameraMode.MACRO -> R.string.mode_macro_note; CameraMode.RAW_DNG -> R.string.mode_raw_note; CameraMode.HIGH_RESOLUTION -> R.string.mode_high_resolution_note; CameraMode.DOCUMENT -> R.string.mode_document_note
 }
-@Composable internal fun ModeLibrarySheet(model: CameraUiState, select: (CameraMode) -> Unit, dismiss: () -> Unit) {
+@Composable internal fun ModeLibrarySheet(model: CameraUiState, select: (CameraMode) -> Unit, arrange: () -> Unit, dismiss: () -> Unit) {
     var explanation by remember { mutableStateOf<CameraMode?>(null) }
     TacticalSheet(stringResource(R.string.mode_library), dismiss) {
         Text(stringResource(R.string.mode_library_note), color = CamColors.Secondary)
+        SettingLink(stringResource(R.string.band_title), CameraGlyph.GRID, arrange)
         CameraMode.entries.sortedBy { !model.offered(it) }.chunked(2).forEach { pair ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 pair.forEach { mode ->

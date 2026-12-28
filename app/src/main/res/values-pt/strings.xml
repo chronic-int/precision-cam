@@ -52,7 +52,7 @@
     <string name="export_photo">Guardar como…</string>
     <string name="close_panel">Fechar</string>
     <string name="cannot_open_photo">Nenhuma aplicação conseguiu abrir este ficheiro. Exporte uma cópia para outro destino.</string>
-    <string name="quick_settings">Definições rápidas</string>
+    <string name="quick_settings">Definições</string>
     <string name="technical_info">Informações e medições</string>
     <string name="feedback_title">Comentários voluntários</string>
     <string name="feedback_privacy">Nada é enviado automaticamente. Não escreva nomes, caminhos privados ou outros dados pessoais. Reveja o texto antes de escolher um destino. Não são anexadas fotografias nem registos brutos.</string>

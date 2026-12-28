@@ -34,6 +34,7 @@ import com.precisioncam.app.feedback.PhoneTest
     Result(stringResource(R.string.phone_test_flow), test.flow?.let { stringResource(R.string.phone_test_flow_value, Math.round(it).toInt()) } ?: if (test.step == PhoneTest.Step.VIEWFINDER) "" else none)
     if (test.step > PhoneTest.Step.SHUTTER) { Result(stringResource(R.string.phone_test_first), seconds(test.shutter)); Result(stringResource(R.string.phone_test_next), seconds(test.shutterNext)) }
     if (test.step > PhoneTest.Step.ENGINE) Result(stringResource(R.string.phone_test_work), seconds(test.engine))
+    test.started?.let { (profile, rate) -> Text(stringResource(R.string.phone_test_start_with, stringResource(photoProfiles.first { it.first == profile }.second), rate.fps), fontSize = 14.sp, lineHeight = 20.sp) }
     test.report?.let { report ->
         Text(stringResource(R.string.phone_test_privacy), color = CamColors.Secondary, fontSize = 13.sp, lineHeight = 18.sp)
         var shown by remember { mutableStateOf(false) }

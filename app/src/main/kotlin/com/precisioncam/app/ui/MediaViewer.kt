@@ -50,8 +50,11 @@ import androidx.compose.ui.platform.LocalContext
 import com.precisioncam.app.R
 import com.precisioncam.app.camera.CameraUiState
 import com.precisioncam.app.media.EditStart
+import com.precisioncam.app.media.MediaNotes
+import com.precisioncam.app.media.Moments
 import com.precisioncam.app.media.PhotoImprover
 import com.precisioncam.app.media.SharedCopies
+import com.precisioncam.core.camera.MomentFile
 import com.precisioncam.core.library.LibraryItem
 import com.precisioncam.core.video.VideoFinish
 import kotlinx.coroutines.Dispatchers
@@ -84,6 +87,10 @@ private class Asked(val shown: Uri, val source: Uri, val known: Set<Uri>)
     editing?.let { from -> Box(Modifier.fillMaxSize().background(CamColors.Base).windowInsetsPadding(WindowInsets.safeDrawing)) { PhotoEditor(from.photo, from.edit, actions.threads, from.instead != null, { edit -> editing = null; if (edit != from.edit || from.instead == null) { request(from.instead ?: from.photo, from.photo); actions.edit(from.copy(edit = edit)) } }) { editing = null } }; return }
     var cutting by remember { mutableStateOf<LibraryItem?>(null) }
     cutting?.let { item -> if (Build.VERSION.SDK_INT >= 29) Box(Modifier.fillMaxSize().background(CamColors.Base)) { VideoEditor(item, { uri, photo -> if (!photo) cutting = null; made(uri, photo) }) { cutting = null } }; return }
+    var moving by remember { mutableStateOf<MomentFile?>(null) }; val places = LocalContext.current.applicationContext
+    // Only what is really there is offered: the oldest moments go, and a photo may be looked at before its own is written.
+    val moment by produceState<String?>(null, current.id, moving == null) { value = null; if (!current.video) { repeat(3) { value = withContext(Dispatchers.IO) { MediaNotes.of(places).moment(uri)?.takeIf(Moments(places)::has) }; if (value != null) return@produceState; delay(900) } } }
+    moving?.let { now -> Box(Modifier.fillMaxSize().background(CamColors.Void)) { MomentPage(now, uri, { found, photo -> moving = null; made(found, photo) }) { moving = null } }; return }
     LaunchedEffect(play.player, play.playing) { while (play.playing) { play.player?.let { play.at = it.currentPosition }; delay(100) } }
     // A film that runs is looked at, not operated.
     LaunchedEffect(play.playing, chrome) { if (play.playing && chrome) { delay(2_500); chrome = false } else if (current.video && !play.playing && play.at > 0) chrome = true }
@@ -107,6 +114,8 @@ private class Asked(val shown: Uri, val source: Uri, val known: Set<Uri>)
         if (current.video && !play.failed && (chrome || !play.playing) && !pager.isScrollInProgress) CamIconButton(stringResource(if (play.playing) R.string.video_pause else R.string.video_play), if (play.playing) CameraGlyph.PAUSE else CameraGlyph.PLAY, Modifier.align(Alignment.Center).size(68.dp)) { play.toggle() }
         AnimatedVisibility(chrome, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
             Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, CamColors.Void.copy(alpha = 0.85f), CamColors.Void))).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))) {
+                if (!comparing) moment?.let { id -> Row(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button) { scope.launch { moving = withContext(Dispatchers.IO) { Moments(places).read(id) } } }.background(CamColors.Container.copy(alpha = 0.85f)).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    CamIcon(CameraGlyph.SLOW, Modifier.size(20.dp), CamColors.Gold); Text(stringResource(R.string.moment_open), fontSize = 14.sp, fontWeight = FontWeight.SemiBold) } }
                 if (facts) ItemFacts(current, remember(current) { what(current) }, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { play.pause(); actions.open(uri) }
                 if (current.video && play.length > 1) { val seek = stringResource(R.string.video_position); Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                     Text(length(play.at.toLong()), style = CamTelemetry.copy(fontSize = 12.sp)); Slider(play.at.toFloat().coerceAtMost(play.length.toFloat()), { play.at = it.toInt(); play.player?.seekTo(play.at) }, Modifier.weight(1f).semantics { contentDescription = seek }, valueRange = 0f..play.length.toFloat()); Text(length(play.length.toLong()), style = CamTelemetry.copy(fontSize = 12.sp)) } }

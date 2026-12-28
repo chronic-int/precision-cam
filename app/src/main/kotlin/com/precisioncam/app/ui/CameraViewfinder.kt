@@ -165,9 +165,10 @@ private data class MeteringPointUi(val generation: com.precisioncam.core.device.
                     }
                     controller.attach(owner, this)
                 }
-            }, modifier = Modifier.fillMaxSize().clipToBounds(), update = { it.contentDescription = description }, onRelease = { controller.detach(it) })
+            }, modifier = Modifier.fillMaxSize().clipToBounds(), update = { it.contentDescription = description; wear(it, shownStyle(model)) }, onRelease = { controller.detach(it) })
             // The other lens needs a moment to open. Until then its predecessor's last view stays, darkened.
-            if (!ready) model.crossing?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.6f) }
+            if (!ready) model.crossing?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.6f, colorFilter = styleFilter(shownStyle(model))) }
+            if (ready) AidMarks(controller.extras.aids)
             Canvas(Modifier.fillMaxSize()) {
                 if (pulse) drawRect(CamColors.Void.copy(alpha = 0.7f)) // The blink of a shutter.
                 if (grid && gridCross) {

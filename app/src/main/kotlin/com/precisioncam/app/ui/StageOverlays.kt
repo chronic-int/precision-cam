@@ -96,11 +96,11 @@ internal fun zoomStops(range: ZoomCapability): List<Float> = buildList {
 }
 
 /** Keeps the last view on screen while another session owns the camera, and says what is happening. */
-@Composable internal fun SensorOverlay(work: SensorWork, live: Boolean, modifier: Modifier = Modifier) {
+@Composable internal fun SensorOverlay(work: SensorWork, live: Boolean, modifier: Modifier = Modifier, colours: androidx.compose.ui.graphics.ColorFilter? = null) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         if (!live) {
             Box(Modifier.fillMaxSize().background(CamColors.Void))
-            work.frozen?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, alpha = 0.6f) }
+            work.frozen?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, alpha = 0.6f, colorFilter = colours) }
         }
         Column(Modifier.padding(24.dp).background(CamColors.Void.copy(alpha = 0.62f), RoundedCornerShape(20.dp)).padding(horizontal = 22.dp, vertical = 18.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {

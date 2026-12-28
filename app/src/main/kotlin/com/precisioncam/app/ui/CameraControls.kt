@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.sp
 import com.precisioncam.app.R
 
 enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON, ARCHIVE, INFO, SUN, CLOSE, PAUSE, PLAY, TORCH, TIMER, SHARE, ADJUST, GRID, TRASH, SPARK, COMPARE,
-    BACK, CHECK, SELECT, FILTER, ALBUMS, CAMERA, HEART, HEART_FULL, PERSON, MOON, FLOWER, PAGE, WIDE, SLOW, SEARCH, MORE, PLUS, FILM, COLLAGE, PEOPLE, RESTORE, MINUS, MIC, MIC_OFF, STEADY, STEADY_OFF, MIRROR, FLAG, NEXT, CROP, ERASER, UNDO, REDO, TURN, LEVEL, LOCK, DISK, CUT }
+    BACK, CHECK, SELECT, FILTER, ALBUMS, CAMERA, HEART, HEART_FULL, PERSON, MOON, FLOWER, PAGE, WIDE, SLOW, SEARCH, MORE, PLUS, FILM, COLLAGE, PEOPLE, RESTORE, MINUS, MIC, MIC_OFF, STEADY, STEADY_OFF, MIRROR, FLAG, NEXT, CROP, ERASER, UNDO, REDO, TURN, LEVEL, LOCK, DISK, CUT, BARS, STRIPES, FOCUS, CODE, PLACE }
 
 /** Degrees by which icons turn so that they stand upright however the phone is held. */
 val LocalTilt = staticCompositionLocalOf { 0 }
@@ -137,6 +137,12 @@ val LocalTilt = staticCompositionLocalOf { 0 }
             CameraGlyph.LEVEL -> { line(2.5f, 12f, 7.5f, 12f); line(16.5f, 12f, 21.5f, 12f); drawCircle(color, 4.5f * unit, style = Stroke(1.8f * unit)); line(12f, 2.5f, 12f, 5.5f); drawCircle(color, 1.3f * unit) }
             CameraGlyph.LOCK -> { drawRoundRect(color, point(5f, 10.5f), Size(14 * unit, 10 * unit), androidx.compose.ui.geometry.CornerRadius(2.2f * unit), style = Stroke(1.8f * unit)); drawArc(color, 180f, 180f, false, point(8f, 3.5f), Size(8 * unit, 8 * unit), style = Stroke(1.8f * unit)); line(8f, 7.5f, 8f, 10.5f); line(16f, 7.5f, 16f, 10.5f) }
             CameraGlyph.DISK -> { drawRoundRect(color, point(3f, 4f), Size(18 * unit, 7 * unit), androidx.compose.ui.geometry.CornerRadius(2 * unit), style = Stroke(1.8f * unit)); drawRoundRect(color, point(3f, 13f), Size(18 * unit, 7 * unit), androidx.compose.ui.geometry.CornerRadius(2 * unit), style = Stroke(1.8f * unit)); for (y in listOf(7.5f, 16.5f)) drawCircle(color, 1.2f * unit, point(6.8f, y)) }
+            CameraGlyph.BARS -> { line(4f, 20f, 20f, 20f); line(6f, 16.5f, 6f, 13f); line(10f, 16.5f, 10f, 7f); line(14f, 16.5f, 14f, 4f); line(18f, 16.5f, 18f, 10f) }
+            CameraGlyph.STRIPES -> { drawRoundRect(color, point(4f, 4f), Size(16 * unit, 16 * unit), androidx.compose.ui.geometry.CornerRadius(3 * unit), style = Stroke(1.8f * unit)); line(5f, 12f, 12f, 5f); line(5.5f, 18.5f, 18.5f, 5.5f); line(12f, 19f, 19f, 12f) }
+            CameraGlyph.FOCUS -> { drawCircle(color, 3 * unit, point(12f, 12f), style = Stroke(1.8f * unit)); for (x in listOf(4f, 20f)) for (y in listOf(4f, 20f)) { val inX = if (x == 4f) 4f else -4f; val inY = if (y == 4f) 4f else -4f; line(x, y, x + inX, y); line(x, y, x, y + inY) } }
+            CameraGlyph.CODE -> { for ((x, y) in listOf(4f to 4f, 14f to 4f, 4f to 14f)) drawRoundRect(color, point(x, y), Size(6 * unit, 6 * unit), androidx.compose.ui.geometry.CornerRadius(1.2f * unit), style = Stroke(1.8f * unit)); line(14.5f, 14.5f, 14.5f, 16.5f); line(19.5f, 14.5f, 19.5f, 14.5f); line(17f, 19.5f, 19.5f, 19.5f); line(14.5f, 19.8f, 14.5f, 19.8f) }
+            CameraGlyph.PLACE -> { drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(12f * unit, 21f * unit); cubicTo(7f * unit, 15.5f * unit, 5.2f * unit, 13f * unit, 5.2f * unit, 9.8f * unit); cubicTo(5.2f * unit, 6f * unit, 8.2f * unit, 3f * unit, 12f * unit, 3f * unit)
+                cubicTo(15.8f * unit, 3f * unit, 18.8f * unit, 6f * unit, 18.8f * unit, 9.8f * unit); cubicTo(18.8f * unit, 13f * unit, 17f * unit, 15.5f * unit, 12f * unit, 21f * unit) }, color, style = Stroke(1.8f * unit, join = androidx.compose.ui.graphics.StrokeJoin.Round)); drawCircle(color, 2.4f * unit, point(12f, 9.8f), style = Stroke(1.8f * unit)) }
             CameraGlyph.CUT -> { drawCircle(color, 2.6f * unit, point(6f, 6.5f), style = Stroke(1.8f * unit)); drawCircle(color, 2.6f * unit, point(6f, 17.5f), style = Stroke(1.8f * unit)); line(8.2f, 8f, 20f, 17.5f); line(8.2f, 16f, 20f, 6.5f) }
             CameraGlyph.CLOSE -> { line(6f, 6f, 18f, 18f); line(6f, 18f, 18f, 6f) }
             CameraGlyph.PAUSE -> { line(8f, 5f, 8f, 19f); line(16f, 5f, 16f, 19f) }

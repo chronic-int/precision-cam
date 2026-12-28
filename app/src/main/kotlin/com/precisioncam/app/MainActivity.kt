@@ -16,6 +16,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -53,14 +54,18 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     override fun onCleared() { camera.dispose() }
 }
 
-class MainActivity : ComponentActivity() {
+open class MainActivity : ComponentActivity() {
     private lateinit var model: CameraViewModel
+    internal val camera get() = model.camera
+    /** Read while the screen is composed, so it follows what changes. */ internal open fun arrival() = Visit()
+    /** What was asked for. A [fresh] start is the first one and not the return after the process was ended. */
+    protected open fun begin(intent: Intent, fresh: Boolean) { if (fresh) { model.camera.startAsLeft(); asked(intent) } }
     internal val guard by lazy { WindowGuard(this) }
     private val legacyStoragePermissions = arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         mayTurn(false)
-        model = ViewModelProvider(this)[CameraViewModel::class.java]; if (savedInstanceState == null) { model.camera.startAsLeft(); asked(intent) }
+        model = ViewModelProvider(this)[CameraViewModel::class.java]; begin(intent, savedInstanceState == null)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -118,7 +123,7 @@ class MainActivity : ComponentActivity() {
                     firstMicrophone = { firstMicrophone.launch(Manifest.permission.RECORD_AUDIO) },
                     exportVideo = { video -> model.videoExportToken = video.token; videoExport.launch(video.displayName) },
                     shareAll = ::shareAll, library = model.library, libraryOpened = { model.library = false }, arrived = model.arrived, arrivalSeen = { model.arrived = null },
-                    turnable = ::mayTurn,
+                    turnable = ::mayTurn, visit = arrival(),
                 )
                 }
             }
@@ -133,6 +138,8 @@ class MainActivity : ComponentActivity() {
     /** What a notification or a shortcut on the launcher's icon wants to see. */
     private fun asked(intent: Intent) {
         if (intent.getBooleanExtra(LIBRARY, false)) model.library = true
+        // The button of the phone that opens the camera, and other apps that only want it opened.
+        when (intent.action) { MediaStore.INTENT_ACTION_VIDEO_CAMERA -> { model.library = false; model.camera.startWith(CameraMode.VIDEO) }; MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA -> { model.library = false; if (!model.camera.ui.keepSetup) model.camera.startWith(CameraMode.PHOTO) } }
         // Only addresses of other apps' providers: a plain path could name a file of this app itself.
         val shared = when (intent.action) { Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)); Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty(); else -> emptyList() }.filter { it.scheme == "content" && it.authority?.startsWith(packageName) != true }
         if (shared.isNotEmpty()) model.arrive(shared)

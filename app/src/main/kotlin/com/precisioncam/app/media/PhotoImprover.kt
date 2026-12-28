@@ -95,7 +95,7 @@ class PhotoImprover(private val context: Context, private val repository: PhotoR
         try {
             // A photo that is only turned or mirrored keeps every one of its pixels.
             if (edit != null && edit.onlyTurned) { resolver.openInputStream(uri)?.use { from -> file.outputStream().use { from.copyTo(it) } } ?: throw IOException("Photo unavailable"); val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeFile(file.path, size)
-                return Improved(repository.saveFile(file, TransferReceipt.of(file), mark.first, mark.second, finish.tag), EnhanceReport(size.outWidth, size.outHeight, 1, 0.0, 0.0, 0.0, 0.0, 0, 255, 0)) }
+                return Improved(repository.saveFile(file, TransferReceipt.of(file), mark.first, mark.second, finish.tag, place = Place.of(source)), EnhanceReport(size.outWidth, size.outHeight, 1, 0.0, 0.0, 0.0, 0.0, 0, 255, 0)) }
             var person: Boolean? = null
             val report = resolver.openFileDescriptor(uri, "r")?.use { descriptor ->
                 @Suppress("DEPRECATION") val decoder = BitmapRegionDecoder.newInstance(descriptor.fileDescriptor, false)
@@ -109,7 +109,7 @@ class PhotoImprover(private val context: Context, private val repository: PhotoR
                     PhotoEnhancer(threads, if (page != null) strip / 2 else if (changed != null) strip / 3 else strip).use { engine -> file.outputStream().buffered(256 * 1024).use { engine.enhance(portrait ?: rows, it, look = if (finish.automatic) lit(finish.look, rows.reduced(LOOKING), placed.first) else finish.look, enlarged = finish.enlarged ?: source.getAttributeDouble(ExifInterface.TAG_DIGITAL_ZOOM_RATIO, 0.0).takeIf { ratio -> ratio >= 1 }?.toFloat(), progress = progress, cancelled = cancelled) } }
                 }
             } ?: throw IOException("Photo unavailable")
-            return Improved(store(file, mark.first, mark.second, finish.tag) { exif -> for (tag in COPIED) source.getAttribute(tag)?.let { exif.setAttribute(tag, it) } }, report, person)
+            return Improved(store(file, mark.first, mark.second, finish.tag, Place.of(source)) { exif -> for (tag in COPIED) source.getAttribute(tag)?.let { exif.setAttribute(tag, it) } }, report, person)
         } finally { file.delete() }
     }
     /** The photo without what was erased, and only the part that the frame holds. What was erased is worked out on the same copy that the editor showed, so that the file looks like it. */
@@ -138,7 +138,7 @@ class PhotoImprover(private val context: Context, private val repository: PhotoR
     }
     /** Stores a photo from elsewhere as it is, with everything it knows about itself. */
     fun arrival(file: File, tag: String): Uri { val placed = PhotoDetail.placing(ExifInterface(file).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1))
-        return (repository.saveFile(file, TransferReceipt.of(file), placed.first, placed.second, tag).outcome as? CaptureOutcome.Published)?.media?.uri?.value?.toUri() ?: throw IOException("Not published") }
+        return (repository.saveFile(file, TransferReceipt.of(file), placed.first, placed.second, tag, place = null).outcome as? CaptureOutcome.Published)?.media?.uri?.value?.toUri() ?: throw IOException("Not published") }
     /** Stores the picture of a sweep. It stands upright already. */
     fun panorama(picture: PixelRows, threads: Int, progress: (Float) -> Unit, cancelled: () -> Boolean): Uri {
         val file = File.createTempFile("panorama", ".jpg", context.cacheDir)
@@ -158,16 +158,16 @@ class PhotoImprover(private val context: Context, private val repository: PhotoR
         val file = File.createTempFile("merged", ".jpg", context.cacheDir)
         try {
             PhotoEnhancer(threads, stripPixels()).use { engine -> file.outputStream().buffered(256 * 1024).use { engine.enhance(picture, it, look = lit(look, picture.overview().pixels(), rotation), enlarged = enlarged, progress = progress, cancelled = cancelled) } }
-            return store(file, rotation, mirrored, tag) { BurstImages.describe(it, metadata) }
+            return store(file, rotation, mirrored, tag, repository.here()) { BurstImages.describe(it, metadata) }
         } finally { file.delete() }
     }
     /** Finding a face is an extra. Whatever goes wrong with it must not cost the photo. */
     private fun lit(look: PhotoLook, small: Reduced, turn: Int): PhotoLook = runCatching { PersonFinder().lit(look, small, turn) }.getOrDefault(look)
-    private fun store(file: File, rotation: Int, mirrored: Boolean, tag: String, describe: (ExifInterface) -> Unit): PhotoWriteResult {
+    private fun store(file: File, rotation: Int, mirrored: Boolean, tag: String, place: Place? = null, describe: (ExifInterface) -> Unit): PhotoWriteResult {
         val exif = ExifInterface(file); describe(exif)
         exif.setAttribute(ExifInterface.TAG_COLOR_SPACE, ExifInterface.COLOR_SPACE_S_RGB.toString())
         exif.saveAttributes()
-        return repository.saveFile(file, TransferReceipt.of(file), rotation, mirrored, tag)
+        return repository.saveFile(file, TransferReceipt.of(file), rotation, mirrored, tag, place = place)
     }
     /** The decoder shrinks while it decodes, which is far faster than reading every row. */
     private fun small(uri: Uri, side: Int): Reduced? {

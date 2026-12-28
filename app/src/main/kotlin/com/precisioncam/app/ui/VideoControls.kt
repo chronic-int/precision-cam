@@ -1,5 +1,6 @@
 package com.precisioncam.app.ui
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,7 +44,8 @@ import java.util.Locale
                 enabled = !model.recording.controlPending) { if (phase == RecordingState.PAUSED) controller.resumeVideo() else controller.pauseVideo() }
         } else CamIconButton(stringResource(R.string.video_switch), CameraGlyph.SWITCH, Modifier.size(52.dp).background(CamColors.Elevated, CircleShape), enabled = start && model.choices.size > 1) { controller.switchCamera() }
     }
-    val gallery: @Composable () -> Unit = { VideoGallery(model, owner, review, recovery) }
+    // While recording there is nothing to look at yet, so the gallery gives its place to the photo in between.
+    val gallery: @Composable () -> Unit = { if (recording && Build.VERSION.SDK_INT >= 29) MomentButton(model.recording.stills, phase == RecordingState.RECORDING && !model.recording.controlPending) { controller.stillWhileFilming() } else if (!recording) VideoGallery(model, owner, review, recovery) else Spacer(Modifier.size(56.dp)) }
     if (landscape) Column(Modifier.width(104.dp).fillMaxHeight().padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) { secondary(); button(); gallery() }
     else Row(Modifier.fillMaxWidth().height(96.dp).padding(horizontal = 28.dp),

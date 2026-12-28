@@ -8,6 +8,8 @@ import android.os.Build
 import android.util.Size
 import com.precisioncam.app.BuildConfig
 import com.precisioncam.core.camera.OemExtension
+import com.precisioncam.core.processing.PhotoProfile
+import com.precisioncam.core.video.FrameRate
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -16,6 +18,7 @@ import kotlin.math.roundToInt
 data class PhoneTest(val step: Step, /** Pictures per second in the viewfinder, and the longest wait between two. */ val flow: Double? = null, val longestGap: Double? = null,
     /** From the request until a photo has arrived, in milliseconds. */ val shutter: Long? = null, val shutterNext: Long? = null,
     /** Work of the engine on one twelve-megapixel picture out of four photos, in milliseconds. */ val engine: Long? = null,
+    /** What the app uses from now on, after the measurements and the owner's own choices. */ val started: Pair<PhotoProfile, FrameRate>? = null,
     /** Everything above and what the cameras say about themselves, ready to be shared. */ val report: String? = null) {
     enum class Step { VIEWFINDER, SHUTTER, ENGINE, DONE, FAILED }
     val running: Boolean get() = step != Step.DONE && step != Step.FAILED

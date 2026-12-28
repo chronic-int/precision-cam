@@ -75,7 +75,7 @@ internal fun formatNumbers(format: PhotoFormat): String? = when (format) { Photo
 }
 
 /** What is wanted between two photos, within reach of the thumb. Everything else stays in the settings. */
-@Composable internal fun QuickBar(model: CameraUiState, controller: CameraCoordinator, guides: Guides, openEv: (() -> Unit)?, requestAudio: () -> Unit, settings: () -> Unit, close: () -> Unit, modifier: Modifier = Modifier) {
+@Composable internal fun QuickBar(model: CameraUiState, controller: CameraCoordinator, guides: Guides, openEv: (() -> Unit)?, requestAudio: () -> Unit, settings: (() -> Unit)?, close: () -> Unit, modifier: Modifier = Modifier) {
     val enabled = navigationEnabled(model) && model.camera.preview == PreviewLifecycle.ACTIVE; val photo = model.camera.mode == CameraMode.PHOTO; val video = model.recording
     val label = stringResource(R.string.quick_options)
     val film = if (photo || video.qualities.isEmpty()) emptyList() else buildList {
@@ -92,8 +92,9 @@ internal fun formatNumbers(format: PhotoFormat): String? = when (format) { Photo
     val size = (model.activeResolution?.size ?: model.photoDimensions)?.let(model::kept)
     val sizes = if (!photo || size == null || model.resolutionOptions.isEmpty() || model.scene !in setOf(CameraMode.PHOTO, CameraMode.PRO_PHOTO, CameraMode.HIGH_RESOLUTION)) emptyList() else
         listOf(Tile(stringResource(R.string.resolution_label), stringResource(R.string.resolution_label), "$size MP", model.activeResolution != null, CameraGlyph.WIDE, enabled) { controller.cycleResolution() })
-    val tiles = film + sizes + sharedTiles(model, controller, enabled, guides, openEv?.let { open -> { close(); open() } }) +
-        Tile(stringResource(R.string.quick_settings), stringResource(R.string.quick_more), "", false, CameraGlyph.ADJUST) { close(); settings() }
+    val aids = if (model.shownMode == CameraMode.PRO_PHOTO || model.shownMode == CameraMode.PRO_VIDEO) aidTiles(model, controller) else emptyList()
+    val tiles = film + sizes + aids + sharedTiles(model, controller, enabled, guides, openEv?.let { open -> { close(); open() } }) +
+        listOfNotNull(settings?.let { all -> Tile(stringResource(R.string.quick_settings), stringResource(R.string.quick_more), "", false, CameraGlyph.ADJUST) { close(); all() } })
     Column(modifier.padding(horizontal = 8.dp).widthIn(max = 460.dp).fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(CamColors.Panel).verticalSwipe({}, close)
         .semantics { contentDescription = label; isTraversalGroup = true }.padding(start = 10.dp, end = 10.dp, bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         // The handle says that the panel can be pushed down again, and a touch does the same.
@@ -101,6 +102,7 @@ internal fun formatNumbers(format: PhotoFormat): String? = when (format) { Photo
         Box(Modifier.fillMaxWidth().height(24.dp).clickable(role = Role.Button, onClick = close).semantics { contentDescription = hide }, contentAlignment = Alignment.Center) { Box(Modifier.size(36.dp, 4.dp).background(CamColors.Secondary, CircleShape)) }
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (photo && model.shownMode != CameraMode.DOCUMENT) FormatRow(model.format, model.screenRatio, !model.captureInFlight && model.countdown == null) { controller.selectFormat(it) }
+            if (photo && styled(model.shownMode)) StyleRow(model.wishes.style, !model.captureInFlight) { style -> controller.wish { it.copy(style = style) } }
             SettingTiles(tiles, 4, low = true)
         }
     }

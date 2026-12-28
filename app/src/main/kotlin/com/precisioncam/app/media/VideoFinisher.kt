@@ -165,7 +165,7 @@ class VideoFinisher(private val context: Context) {
         try {
             val seen = File(place, "watched"); val watched = Watched.read(seen) ?: watch(uri, recorded, sparse, { progress(it * WATCHING) }, stopped, people = !lapse, colours = !lapse).also { it.write(seen) }
             val plan = Plan(recorded, watched, kind, choice, smooth)
-            EncodedFilm(place).use { film ->
+            EncodedFilm(place, FilmFormat.mime(context)).use { film ->
                 val share = 1 - WATCHING - STORING
                 try { draw(uri, plan, film, { progress(WATCHING + share * it) }, stopped) } catch (_: FrameWriter.Unlike) { film.clear(); draw(uri, plan, film, { progress(WATCHING + share * it) }, stopped) }
                 if (film.count == 0) throw IOException("Nothing was finished")

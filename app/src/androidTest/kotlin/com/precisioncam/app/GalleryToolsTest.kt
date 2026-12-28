@@ -10,6 +10,8 @@ import android.provider.MediaStore
 import androidx.core.net.toUri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.precisioncam.app.media.Moments
+import com.precisioncam.core.camera.MomentFile
 import com.precisioncam.app.media.*
 import com.precisioncam.core.library.Library
 import com.precisioncam.core.video.VideoFinish
@@ -66,6 +68,16 @@ class GalleryToolsTest {
             resolver.openFileDescriptor(file, "r").use { opened -> android.graphics.pdf.PdfRenderer(checkNotNull(opened)).use { reader -> assertEquals(2, reader.pageCount)
                 for ((at, red) in listOf(0 to true, 1 to false)) reader.openPage(at).use { page -> assertEquals("Upright or on its side like the photo", red, page.width > page.height); val picture = Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888); page.render(picture, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY); val middle = picture.getPixel(50, 50); assertEquals(red, Color.red(middle) > Color.blue(middle)); picture.recycle() } } }
         } finally { pdf?.let { resolver.delete(it, null, null) }; done() } }
+
+    @Test fun theMomentAroundAPhotoBecomesAPhotoAndAVideoAndGoesWithIt() { assumeTrue(Build.VERSION.SDK_INT >= 29); val moments = Moments(context); val notes = MediaNotes.of(context); val id = java.util.UUID.randomUUID().toString()
+        try { val pictures = List(10) { jpeg(Color.rgb(20 * it, 120, 60), 480, 640) }; assertTrue(moments.keep(id, MomentFile(0, false, 6, IntArray(10) { it * 100 }, pictures)))
+            val source = photo(Color.rgb(30, 120, 60), "single"); val better = photo(Color.rgb(40, 130, 70), "improved"); notes.moment(source, id); notes.carry(source, better); val moment = checkNotNull(moments.read(checkNotNull(notes.moment(better)))); assertEquals(6, moment.taken)
+            // The photo was cut to a square, so what is made from its moment is one too.
+            val still = moments.still(moment, 3, 1f); made += still; val picture = checkNotNull(PhotoThumbnail.load(context, still)); assertEquals(picture.width, picture.height)
+            val film = moments.film(moment, 0.75f); made += film; val told = length(film); assertTrue("Three rounds of a second: $told", told in 2_600..3_400)
+            val item = MediaLibrary(context).load().first { it.id == film.toString() }; assertTrue(item.video)
+            notes.forget(listOf(source)); assertTrue("The improved photo still has it", moments.has(id)); notes.forget(listOf(better)); assertFalse(moments.has(id)); assertNull(notes.moment(better))
+        } finally { moments.drop(listOf(id)); done() } }
 
     @Test fun aSharedPhotoIsTakenOverUnchanged() { assumeTrue(Build.VERSION.SDK_INT >= 29)
         try { val from = photo(Color.rgb(20, 90, 200), "macro"); val taken = Arrivals(context).take(from); made += taken; val item = MediaLibrary(context).load().first { it.id == taken.toString() }; assertEquals(Arrivals.TAG, item.tag); assertFalse(item.improved)

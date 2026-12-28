@@ -167,6 +167,7 @@ class CameraPremiumUiTest {
                 }
             }
             click(context.getString(R.string.quick_settings))
+            click(context.getString(R.string.part_about))
             scrollSettingsTo(context.getString(R.string.feedback_title))
             target(context.getString(R.string.close_panel)) // dismiss remains outside the scrolled settings body
             click(context.getString(R.string.feedback_title))

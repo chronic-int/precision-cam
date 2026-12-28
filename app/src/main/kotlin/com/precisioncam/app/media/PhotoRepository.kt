@@ -53,6 +53,8 @@ data class FileFirstResult(val write: PhotoWriteResult, val failure: FileFirstFa
 /** All IO calls run on a serialized worker; private viewing only constructs a granted URI. */
 class PhotoRepository(private val context: Context) {
     private val resolver = context.contentResolver
+    /** Says where the phone is at this moment. Without it, or when it answers null, photos say nothing about their place. */
+    @Volatile var here: () -> Place? = { null }
     // P0 backup/transfer exclusions and allowBackup=false cover both private directories.
     private val images by lazy { File(context.filesDir, "captures").apply { check(isDirectory || mkdirs()) } }
     private val originals by lazy { File(context.filesDir, "capture-originals").apply { check(isDirectory || mkdirs()) } }
@@ -66,6 +68,7 @@ class PhotoRepository(private val context: Context) {
         val capturedLength: Int = 0, val capturedSha256: String? = null,
         val schema: Int = 1, val mirrored: Boolean = false, val tag: String? = null,
         /** Format that the photo is cut to, or null for the whole picture. The untouched one stays private until then. */ val ratio: Double? = null,
+        /** Where it was taken, when the owner wants that in the photo. */ val place: Place? = null,
     ) {
         val name: String get() {
             val format = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
@@ -80,6 +83,7 @@ class PhotoRepository(private val context: Context) {
         val value = JSONObject().put("schema", entry.schema).put("token", entry.token).put("created", entry.created)
             .put("complete", entry.complete).put("pending", entry.pending).put("document", entry.document)
             .put("published", entry.published).put("legacyWritten", entry.legacyWritten).put("rotation", entry.rotation).put("mirrored", entry.mirrored).put("tag", entry.tag).put("ratio", entry.ratio)
+            .put("place", entry.place?.let { JSONObject().put("latitude", it.latitude).put("longitude", it.longitude).put("altitude", it.altitude) })
             .put("capturedLength", entry.capturedLength).put("capturedSha256", entry.capturedSha256)
         val file = record(entry.token)
         val stream = file.startWrite()
@@ -95,7 +99,8 @@ class PhotoRepository(private val context: Context) {
         fun nullable(key: String) = if (json.isNull(key)) null else json.getString(key)
         return Entry(token, json.getLong("created"), json.getBoolean("complete"), nullable("pending"),
             nullable("document"), nullable("published"), json.optBoolean("legacyWritten"), json.optInt("rotation", 0),
-            json.optInt("capturedLength", 0), nullable("capturedSha256"), schema, json.optBoolean("mirrored"), nullable("tag")?.takeIf(tagPattern::matches), json.optDouble("ratio").takeIf { it in 1.0..PhotoFormat.LONGEST })
+            json.optInt("capturedLength", 0), nullable("capturedSha256"), schema, json.optBoolean("mirrored"), nullable("tag")?.takeIf(tagPattern::matches), json.optDouble("ratio").takeIf { it in 1.0..PhotoFormat.LONGEST },
+            json.optJSONObject("place")?.let { at -> runCatching { Place(at.getDouble("latitude"), at.getDouble("longitude"), at.optDouble("altitude").takeIf { it.isFinite() }) }.getOrNull() })
     }
     private fun entries(): List<Entry> = journal.listFiles().orEmpty().map { it.name.removeSuffix(".bak").removeSuffix(".new") }
         .filter { it.endsWith(".json") }.distinct().mapNotNull { runCatching { read(it.removeSuffix(".json")) }.getOrNull() }
@@ -111,9 +116,9 @@ class PhotoRepository(private val context: Context) {
         .mapNotNull { entry -> val uri = entry.published!!.toUri(); if (runCatching { rowExists(uri) }.getOrNull() == false) null else PublishedPhoto(uri, entry.created, entry.tag) }
 
     /** A finished picture that is too large for memory, from a full-sensor capture or from post-processing. */
-    @Synchronized fun saveFile(file: File, receipt: TransferReceipt, rotation: Int, mirrored: Boolean = false, tag: String? = null, ratio: Double? = null): PhotoWriteResult {
+    @Synchronized fun saveFile(file: File, receipt: TransferReceipt, rotation: Int, mirrored: Boolean = false, tag: String? = null, ratio: Double? = null, place: Place? = here()): PhotoWriteResult {
         require(tag == null || tagPattern.matches(tag))
-        val result = transfer({ FileInputStream(file) }, receipt, rotation, true, 180_000, { false }, MAX_FILE_BYTES, mirrored, tag, ratio)
+        val result = transfer({ FileInputStream(file) }, receipt, rotation, true, 180_000, { false }, MAX_FILE_BYTES, mirrored, tag, ratio, place)
         return if (result.failure == FileFirstFailure.DISK) PhotoWriteResult(CaptureOutcome.Failed(CameraError.STORAGE_FULL), CameraError.STORAGE_FULL) else result.write
     }
 
@@ -140,14 +145,14 @@ class PhotoRepository(private val context: Context) {
         entries().filter { it.published != null }.sortedByDescending { it.created }.drop(128).forEach { record(it.token).delete() }
     }
 
-    @Synchronized fun save(bytes: ByteArray, rotation: Int, publish: Boolean = true, mirrored: Boolean = false, tag: String? = null, ratio: Double? = null): PhotoWriteResult {
+    @Synchronized fun save(bytes: ByteArray, rotation: Int, publish: Boolean = true, mirrored: Boolean = false, tag: String? = null, ratio: Double? = null, place: Place? = here()): PhotoWriteResult {
         val started = System.nanoTime()
         var written: Double? = null
         var rendered: Double? = null
         var published: Double? = null
         fun elapsed(since: Long) = (System.nanoTime() - since) / 1_000_000.0
         fun measured(result: PhotoWriteResult) = result.copy(timings = PhotoStorageTimings(written, rendered, published, elapsed(started)))
-        var entry = Entry(UUID.randomUUID().toString().replace("-", ""), System.currentTimeMillis(), rotation = rotation, mirrored = mirrored, tag = tag, ratio = ratio,
+        var entry = Entry(UUID.randomUUID().toString().replace("-", ""), System.currentTimeMillis(), rotation = rotation, mirrored = mirrored, tag = tag, ratio = ratio, place = place,
             capturedLength = bytes.size, capturedSha256 = hex(MessageDigest.getInstance("SHA-256").digest(bytes)))
         try {
             require(rotation in setOf(0, 90, 180, 270) && (tag == null || tagPattern.matches(tag)))
@@ -196,7 +201,7 @@ class PhotoRepository(private val context: Context) {
     }
 
     private fun transfer(openSource: () -> InputStream, receipt: TransferReceipt, rotation: Int, publish: Boolean, deadlineMillis: Long,
-        cancelled: () -> Boolean, limit: Long, mirrored: Boolean, tag: String?, ratio: Double? = null): FileFirstResult {
+        cancelled: () -> Boolean, limit: Long, mirrored: Boolean, tag: String?, ratio: Double? = null, place: Place? = null): FileFirstResult {
         fun rejected(failure: FileFirstFailure) = FileFirstResult(PhotoWriteResult(CaptureOutcome.Failed(CameraError.SAVE_FAILED), CameraError.SAVE_FAILED), failure)
         if (receipt.length !in 4..limit || !receipt.sha256.matches(Regex("[0-9a-f]{64}")) || rotation !in setOf(0, 90, 180, 270))
             return rejected(FileFirstFailure.LIMIT)
@@ -214,7 +219,7 @@ class PhotoRepository(private val context: Context) {
             }
         }
         var entry = Entry(UUID.randomUUID().toString().replace("-", ""), System.currentTimeMillis(), rotation = rotation,
-            capturedLength = receipt.length.toInt(), capturedSha256 = receipt.sha256, schema = 2, mirrored = mirrored, tag = tag, ratio = ratio)
+            capturedLength = receipt.length.toInt(), capturedSha256 = receipt.sha256, schema = 2, mirrored = mirrored, tag = tag, ratio = ratio, place = place)
         try {
             checkpoint(); write(entry)
             val atomic = AtomicFile(original(entry.token))
@@ -415,7 +420,7 @@ class PhotoRepository(private val context: Context) {
         // A photo that cannot be cut is still the photo: it is then kept whole.
         val cut = try { PhotoCutter.of(source, entry.ratio)?.also { cut -> store { PhotoCutter.write(source, cut, it) }; PhotoCutter.describe(source, image(entry.token)) } } catch (_: Exception) { null } catch (_: OutOfMemoryError) { null }
         if (cut == null) store { into -> FileInputStream(source).use { it.copyTo(into) } }
-        sanitize(image(entry.token), PhotoOrientation.exif(entry.rotation, entry.mirrored))
+        sanitize(image(entry.token), PhotoOrientation.exif(entry.rotation, entry.mirrored), entry.place)
         validate { FileInputStream(image(entry.token)) }
         return entry.copy(complete = true).also(::write)
     }
@@ -424,7 +429,7 @@ class PhotoRepository(private val context: Context) {
     private fun permissionGranted(permission: String) = ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
     private fun legacyGranted(): Boolean = permissionGranted(Manifest.permission.WRITE_EXTERNAL_STORAGE) && permissionGranted(Manifest.permission.READ_EXTERNAL_STORAGE)
 
-    private fun sanitize(file: File, orientation: Int) {
+    private fun sanitize(file: File, orientation: Int, place: Place?) {
         val encodedBefore = FileInputStream(file).use(JpegPayload::fingerprint)
         val exif = ExifInterface(file)
         val photographicTags = listOf("ExposureTime", "FNumber", "PhotographicSensitivity", "FocalLength", "DateTimeOriginal", "ColorSpace", "WhiteBalance", "MakerNote", "ExposureBiasValue", "ExposureProgram", "MeteringMode", "ShutterSpeedValue", "ApertureValue", "Flash")
@@ -433,11 +438,12 @@ class PhotoRepository(private val context: Context) {
         // Target known private tags, retaining photographic/color data and opaque MakerNote.
         val privateTags = listOf("GPSVersionID", "GPSLatitudeRef", "GPSLatitude", "GPSLongitudeRef", "GPSLongitude", "GPSAltitudeRef", "GPSAltitude", "GPSTimeStamp", "GPSSatellites", "GPSStatus", "GPSMeasureMode", "GPSDOP", "GPSSpeedRef", "GPSSpeed", "GPSTrackRef", "GPSTrack", "GPSImgDirectionRef", "GPSImgDirection", "GPSMapDatum", "GPSDestLatitudeRef", "GPSDestLatitude", "GPSDestLongitudeRef", "GPSDestLongitude", "GPSDestBearingRef", "GPSDestBearing", "GPSDestDistanceRef", "GPSDestDistance", "GPSProcessingMethod", "GPSAreaInformation", "GPSDateStamp", "GPSDifferential", "GPSHPositioningError", "BodySerialNumber", "CameraOwnerName", "Artist", "LensSerialNumber", "ImageUniqueID")
         privateTags.forEach { exif.setAttribute(it, null) }
+        place?.write(exif)
         exif.saveAttributes()
         FileOutputStream(file, true).use { it.fd.sync() }
         val checked = ExifInterface(file)
         check(checked.getAttributeInt(ExifInterface.TAG_ORIENTATION, 0) == orientation)
-        check(privateTags.all { checked.getAttribute(it) == null })
+        check(if (place == null) privateTags.all { checked.getAttribute(it) == null } else checked.latLong != null)
         check(preserved.all { (tag, value) -> checked.getAttribute(tag) == value })
         check(encodedBefore.contentEquals(FileInputStream(file).use(JpegPayload::fingerprint))) { "JPEG coding changed during metadata preparation" }
     }
