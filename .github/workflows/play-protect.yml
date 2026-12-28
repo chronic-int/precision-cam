@@ -4,6 +4,9 @@ on:
   push:
     branches: [main, claude/zealous-curie-kyh10e]
     paths: ['site/versions.json', 'app/src/main/AndroidManifest.xml', '.github/scripts/ask_play_protect.py', '.github/workflows/play-protect.yml']
+  # Google may judge a file only days after it has first seen it.
+  schedule:
+    - cron: '23 4 * * *'
   workflow_dispatch:
 
 permissions:
@@ -43,6 +46,7 @@ jobs:
           printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
           echo "$sdk/platform-tools" >> "$GITHUB_PATH"
       - name: Build the app the way it is published
+        if: github.event_name != 'schedule'
         shell: bash
         run: |
           set -euo pipefail
@@ -73,9 +77,11 @@ jobs:
           await_boot
           # The Play Store needs a moment to wake up and to fetch what it knows.
           sleep 90
-          python3 .github/scripts/ask_play_protect.py --serial emulator-5554 --out "$RUNNER_TEMP/shots" $(python3 -c "
+          published=$(python3 -c "
           import json
-          print(*[f\"{v['name']}=site/apk/{v['file']}\" for v in json.load(open('site/versions.json'))['versions'] if 'file' in v])") $(for name in now now-new-key installer installer-new-key; do echo "$name=$RUNNER_TEMP/$name.apk"; done)
+          print(*[f\"{v['name']}=site/apk/{v['file']}\" for v in json.load(open('site/versions.json'))['versions'] if 'file' in v])")
+          trials=$(for name in now now-new-key installer installer-new-key; do [ ! -f "$RUNNER_TEMP/$name.apk" ] || echo "$name=$RUNNER_TEMP/$name.apk"; done)
+          python3 .github/scripts/ask_play_protect.py --serial emulator-5554 --out "$RUNNER_TEMP/shots" $(for one in $published; do echo "--must-be-quiet ${one%%=*}"; done) $published $trials
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:

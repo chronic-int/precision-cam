@@ -4,18 +4,26 @@
   "certificate_sha256": "a1a2ac668e37a1428a637a948bd90b9cf9e52886b493b806163706effe5178ec",
   "versions": [
     {
-      "id": "0.12.1",
-      "name": "0.12.1",
+      "id": "0.12.2",
+      "name": "0.12.2",
       "date": "2026-12-28",
-      "file": "precision-cam-0.12.1.apk",
-      "summary": "Correcção de uma falha rara que podia fechar a aplicação ao sair da câmara.",
+      "file": "precision-cam-0.12.2.apk",
+      "summary": "Substitui a 0.12.0, que o Play Protect bloqueava, e trabalha melhor em telemóveis com pouca memória ou que fecham as aplicações.",
       "changes": [
-        "Quando o Android retirava a câmara à aplicação no momento em que ela se estava a fechar, a aplicação podia terminar de repente. Agora continua a trabalhar, e o que estava a ser melhorado em segundo plano não pára."
+        "A aplicação já não instala versões novas por si. Avisa quando há uma e abre esta página no navegador. A autorização para instalar aplicações, que o Play Protect costuma associar a programas maliciosos, desapareceu.",
+        "Alguns telemóveis fecham as aplicações pouco depois de saírem do ecrã. Se isso interromper várias vezes a melhoria de uma fotografia ou de um vídeo, o trabalho já não é abandonado, no Android 11 ou mais recente: continua quando a aplicação voltar a abrir.",
+        "Quando o telemóvel fecha a aplicação a meio do trabalho mais do que uma vez, as definições mostram onde se muda isso.",
+        "O tratamento das fotografias tem em conta a memória que o telemóvel tem livre, e não só a que a aplicação pode usar.",
+        "Se o Android tirava a câmara à aplicação no momento em que ela se estava a fechar, a aplicação podia terminar de repente. Agora continua a trabalhar."
       ],
       "en": {
-        "summary": "Fixes a rare failure that could close the app when leaving the camera.",
+        "summary": "Replaces 0.12.0, which Play Protect blocked, and works better on phones with little memory or that close apps.",
         "changes": [
-          "When Android took the camera away from the app at the very moment it was closing, the app could end suddenly. Now it carries on, and what was being improved in the background does not stop."
+          "The app no longer installs new versions by itself. It tells you when there is one and opens this page in the browser. The permission to install apps, which Play Protect tends to link to malicious programs, is gone.",
+          "Some phones close apps soon after they leave the screen. If that interrupts the improvement of a photo or video several times, the work is no longer given up, on Android 11 or later: it goes on when the app is opened again.",
+          "When the phone closes the app in the middle of its work more than once, the settings show where to change that.",
+          "Photo processing takes into account the memory that the phone has free, and not only what the app may use.",
+          "If Android took the camera away from the app at the very moment it was closing, the app could end suddenly. Now it carries on."
         ]
       }
     },
@@ -23,7 +31,6 @@
       "id": "0.12.0",
       "name": "0.12.0",
       "date": "2026-12-28",
-      "file": "precision-cam-0.12.0.apk",
       "summary": "Actualiza-se a partir da própria aplicação, guarda o momento à volta da fotografia e abre a partir do ecrã bloqueado.",
       "changes": [
         "Quando sair a próxima versão, descarrega-se e instala-se a partir das definições. A aplicação confere se o ficheiro é o publicado e se tem a mesma assinatura, e o Android pede a confirmação antes de instalar.",
@@ -64,8 +71,11 @@
           "The settings have five parts, one per page, and whoever opens the app for the first time sees a short introduction.",
           "“Test this phone” also proposes the profile and frame rate with which the app should start on that phone.",
           "The screens adapt to tablets, foldable phones and large letters."
-        ]
-      }
+        ],
+        "withdrawn": "Withdrawn: Play Protect blocks this version as possibly harmful. If you have it installed, update to the newest one."
+      },
+      "sha256": "2dec117f5f54d3e4fd6e5317ebbaca707cf9326209ba5128b264e6e95f36f4f9",
+      "withdrawn": "Retirada: o Play Protect bloqueia esta versão como possivelmente perigosa. Quem a tem instalada deve actualizar para a mais recente."
     },
     {
       "id": "0.10.0",
@@ -211,7 +221,7 @@
           "The APK went from 3.9 to 8.4 megabytes, because of the recognition of people and scenery."
         ]
       },
-      "sha256": "4c4b1b31234d49c50bb7b3a64ff3059c37a014a27f1156eb98ba042bc206889b"
+      "file": "precision-cam-0.5.0.apk"
     },
     {
       "id": "0.4.1",

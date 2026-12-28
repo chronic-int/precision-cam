@@ -137,8 +137,12 @@ class SiteTest(unittest.TestCase):
         self.assertEqual(dates, sorted(dates, reverse=True))
         self.assertGreater(len(dates), 1)
         self.assertEqual({p.name for p in (SITE / "apk").iterdir()}, {v["file"] for v in self.data["versions"] if "file" in v})
-        # The five newest can be downloaded. What came before is history: its text and checksum stay.
-        self.assertEqual([i < 5 for i in range(len(self.data["versions"]))], ["file" in v for v in self.data["versions"]])
+        # The five newest can be downloaded, except what was withdrawn. What came before is history: its text and checksum stay.
+        offered = [v for v in self.data["versions"] if "withdrawn" not in v]
+        self.assertEqual([i < 5 for i in range(len(offered))], ["file" in v for v in offered])
+        for v in self.data["versions"]:
+            if "withdrawn" in v:
+                self.assertNotIn("file", v); self.assertIn(v["withdrawn"], page); self.assertIn("withdrawn", v.get("en", v))
         for v in self.data["versions"]:
             if "file" not in v:
                 self.assertRegex(v["sha256"], r"^[0-9a-f]{64}$")

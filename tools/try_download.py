@@ -16,8 +16,8 @@ STARTED = ('Take photo', 'Record silent video', 'Record video with audio')
 
 
 def newest(site):
-    """The file names of the newest version and of the one before it."""
-    return [site / 'apk' / version['file'] for version in json.loads((site / 'versions.json').read_text(encoding='utf-8'))['versions'][:2]]
+    """The file names of the newest version and of the one before it that can still be downloaded."""
+    return [site / 'apk' / version['file'] for version in json.loads((site / 'versions.json').read_text(encoding='utf-8'))['versions'] if 'file' in version][:2]
 
 
 def nodes(dump):

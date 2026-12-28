@@ -159,6 +159,7 @@ figcaption{padding:.9rem var(--side) 0;max-width:62em;font-size:1rem;color:var(-
 .version-head p{color:var(--moss)}
 .version summary{cursor:pointer;margin-top:.5rem;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.18em}
 .version details ul{list-style:disc;padding:.7rem 0 0 1.2em}
+.version-body .withdrawn{font-weight:600;margin-bottom:.5rem}
 .hash{margin-top:.8rem}
 code{font:inherit;font-size:1rem;overflow-wrap:anywhere}
 .link-download{font-weight:650;white-space:nowrap}

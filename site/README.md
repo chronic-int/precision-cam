@@ -21,10 +21,15 @@ once, in the repository settings: Pages, Source, GitHub Actions.
    and the same summary and changes in English under `en`.
 4. Run the tests and push. The workflow "Downloadable APK" updates the previous version to this one on
    Android 10 and 15, takes a photo, records a video and looks for both in the gallery.
+   The workflow "What Play Protect says" installs every version of the page on an Android with the Play Store and
+   fails when Google warns about one.
 5. Merge to `main`. Size, checksum, sitemap and structured data are generated.
 
 The five newest versions can be downloaded. When a sixth arrives, delete the file of the oldest one, take `file` out of its
 entry and write its checksum there as `sha256`: its history stays on the page.
+
+A version that turns out to be harmful to its users, or that Play Protect blocks, is withdrawn in the same way, with the
+reason under `withdrawn` in both languages. It does not count among the five.
 
 Each APK adds 4 to 9 MB to the repository for good, also after it has been deleted here. GitHub Pages allows about 1 GB per site.
 
