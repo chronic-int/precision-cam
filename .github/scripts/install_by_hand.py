@@ -40,6 +40,22 @@ def address(phone, api, apk):
     return f'{downloads}/{row[1]}'
 
 
+def refusal(phone, name, where):
+    """What this Android shows for a file it cannot use. Tells apart what people report with the same words."""
+    phone.shell('am', 'start', '-a', 'android.intent.action.VIEW', '-d', where, '-t', KIND, '--grant-read-uri-permission', '-f', '0x10000001', check=False)
+    screens = []
+    end = time.monotonic() + 12
+    while time.monotonic() < end:
+        words = [word[:90] for word, *_ in phone.screen()]
+        if words and words not in screens:
+            screens.append(words)
+        if any(REFUSED.search(word) for word in words):
+            break
+    print(json.dumps({'cannot_use': name, 'screens': screens}), flush=True)
+    phone.shell('input', 'keyevent', 'KEYCODE_BACK')
+    phone.shell('input', 'keyevent', 'KEYCODE_HOME')
+
+
 def install(phone, api, name, apk, out):
     phone.run('uninstall', PACKAGE, check=False)
     where = address(phone, api, apk)
@@ -85,6 +101,13 @@ def main():
     phone.shell('wm', 'dismiss-keyguard', check=False)
     phone.shell('appops', 'set', 'com.android.shell', 'REQUEST_INSTALL_PACKAGES', 'allow', check=False)
     good = [install(phone, api, name, Path(file), options.out) for name, file in (entry.split('=', 1) for entry in options.apks)]
+    if api >= 29:
+        first = Path(options.apks[0].split('=', 1)[1])
+        half = options.out / 'half.apk'
+        half.write_bytes(first.read_bytes()[:first.stat().st_size // 2])
+        refusal(phone, 'half of the file', address(phone, api, half))
+        half.unlink()
+        refusal(phone, 'a file that cannot be read', 'content://media/external/downloads/99999999')
     sys.exit(0 if all(good) else 1)
 
 
