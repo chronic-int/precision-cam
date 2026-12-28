@@ -70,7 +70,9 @@ class GalleryUiTest {
         checkNotNull(context.contentResolver.openOutputStream(uri)).use { out -> content().use { it.copyTo(out) } }
         context.contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null); return uri
     }
-    private fun find(what: String, press: Int = AccessibilityNodeInfo.ACTION_CLICK, match: (String) -> Boolean): AccessibilityNodeInfo {
+    /** Counts what the test asked of the screen. The harness keeps the number, which leads back to the line. */ private var asked = 0
+    private fun next() { asked++; instrument.sendStatus(2, Bundle().apply { putString("p24_step", "gallery:$asked") }) }
+    private fun find(what: String, press: Int = AccessibilityNodeInfo.ACTION_CLICK, match: (String) -> Boolean): AccessibilityNodeInfo { next()
         val end = SystemClock.elapsedRealtime() + 12_000
         while (SystemClock.elapsedRealtime() < end) {
             for (node in instrument.uiAutomation.liveNodes()) { if (!node.isVisibleToUser || listOf(node.contentDescription, node.text).none { it != null && match(it.toString()) }) continue
@@ -81,15 +83,15 @@ class GalleryUiTest {
     }
     private fun press(label: String) { assertTrue(find(label) { it == label }.performAction(AccessibilityNodeInfo.ACTION_CLICK)); UiSettle.briefly() }
     private fun press(label: Int) = press(context.getString(label))
-    private fun shown(what: String, match: (String) -> Boolean) { val end = SystemClock.elapsedRealtime() + 12_000
+    private fun shown(what: String, match: (String) -> Boolean) { next(); val end = SystemClock.elapsedRealtime() + 12_000
         while (SystemClock.elapsedRealtime() < end) { if (instrument.uiAutomation.liveNodes().any { node -> node.isVisibleToUser && listOf(node.contentDescription, node.text).any { it != null && match(it.toString()) } }) return; Thread.sleep(80) }
         throw AssertionError("Not on the screen: $what") }
     private fun shown(label: String) = shown(label) { it == label }
-    private fun write(words: String) { val end = SystemClock.elapsedRealtime() + 12_000
+    private fun write(words: String) { next(); val end = SystemClock.elapsedRealtime() + 12_000
         while (SystemClock.elapsedRealtime() < end) { val field = instrument.uiAutomation.liveNodes().firstOrNull { it.isEditable && it.isVisibleToUser }
             if (field != null && field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, words) })) { UiSettle.briefly(); return }; Thread.sleep(80) }
         throw AssertionError("Nothing to write in") }
-    private fun until(what: String, millis: Long = 12_000, done: () -> Boolean) { val end = SystemClock.elapsedRealtime() + millis; while (!done()) { if (SystemClock.elapsedRealtime() > end) throw AssertionError("Not yet: $what"); Thread.sleep(80) } }
+    private fun until(what: String, millis: Long = 12_000, done: () -> Boolean) { next(); val end = SystemClock.elapsedRealtime() + millis; while (!done()) { if (SystemClock.elapsedRealtime() > end) throw AssertionError("Not yet: $what"); Thread.sleep(80) } }
     private fun many(plural: Int, count: Int) = context.resources.getQuantityString(plural, count, count)
 
     @Test fun albumsFillThemselvesAndEveryPhotoCanBeFoundChosenAndDeleted() {

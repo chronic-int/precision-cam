@@ -51,8 +51,8 @@ class LaboratoryHarnessTest(unittest.TestCase):
 
     def test_ui_steps_are_a_fixed_vocabulary(self):
         from run_android_laboratories import UI_STEP
-        for good in ['portrait:layout','landscape:lab_enable','landscape:lab_overlay']: self.assertTrue(UI_STEP.fullmatch(good))
-        for bad in ['lab_enable','landscape:lab_enable\n','portrait:private text','portrait:lab']: self.assertIsNone(UI_STEP.fullmatch(bad))
+        for good in ['portrait:layout','landscape:lab_enable','landscape:lab_overlay','landscape:lab_missing_negotiating','gallery:27']: self.assertTrue(UI_STEP.fullmatch(good))
+        for bad in ['lab_enable','landscape:lab_enable\n','portrait:private text','portrait:lab','gallery:Tofo','landscape:lab_missing_x']: self.assertIsNone(UI_STEP.fullmatch(bad))
 
     def test_zoom_diagnostics_only_retain_bounded_numeric_aggregates(self):
         from run_android_laboratories import controlled_zoom

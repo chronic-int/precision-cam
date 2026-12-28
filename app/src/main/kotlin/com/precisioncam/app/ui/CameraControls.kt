@@ -23,6 +23,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
@@ -31,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
@@ -48,7 +50,8 @@ val LocalTilt = staticCompositionLocalOf { 0 }
 @Composable fun Modifier.upright(): Modifier {
     val tilt = LocalTilt.current; val angle = remember { Animatable(tilt.toFloat()) }
     LaunchedEffect(tilt) { val way = Math.floorMod(Math.round(tilt - angle.value) + 180, 360) - 180; if (way != 0) angle.animateTo(angle.value + way, tween(240)) }
-    return graphicsLayer { rotationZ = angle.value }
+    // Turned while it is drawn. A layer of its own would count as something to read out, and would take the name of the button around it.
+    return drawWithContent { rotate(angle.value) { this@drawWithContent.drawContent() } }
 }
 
 /** Small vector strokes, no icon font or bitmap assets. Labels live on the accessible parent. */

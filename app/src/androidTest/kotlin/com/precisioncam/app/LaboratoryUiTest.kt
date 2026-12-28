@@ -22,6 +22,7 @@ class LaboratoryUiTest {
             java.io.FileInputStream(it.fileDescriptor).use { input -> input.readBytes() }
         }
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            var part = "portrait"
             fun nodes(): List<AccessibilityNodeInfo> = instrument.uiAutomation.liveNodes()
             fun awaitNode(label: String, scroll: Boolean = false): AccessibilityNodeInfo {
                 val end = android.os.SystemClock.elapsedRealtime() + 10_000
@@ -33,6 +34,9 @@ class LaboratoryUiTest {
                 }
                 var state: com.precisioncam.app.camera.CameraUiState? = null
                 scenario.onActivity { state = ViewModelProvider(it)[CameraViewModel::class.java].camera.ui }
+                // The harness keeps only this fixed word, so it says what a missing overlay had been waiting for.
+                val gone = if (nodes().any { it.text?.toString() == "JPEG negotiating" }) "negotiating" else state?.camera?.preview.toString().lowercase()
+                instrument.sendStatus(2, android.os.Bundle().apply { putString("p24_step", "$part:lab_missing_$gone") })
                 val visible = nodes().filter { it.isVisibleToUser && it.packageName?.toString() == context.packageName }.mapNotNull { (it.contentDescription ?: it.text)?.toString() }.take(25)
                 throw AssertionError("Missing lab UI state: $label; mode=${state?.camera?.mode}; preview=${state?.camera?.preview}; error=${state?.camera?.recoveryError}; visible=$visible")
             }
@@ -49,6 +53,7 @@ class LaboratoryUiTest {
             }
             for (orientation in listOf(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)) {
                 val direction = if (orientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) "portrait" else "landscape"
+                part = direction
                 fun step(name: String) = instrument.sendStatus(2, android.os.Bundle().apply { putString("p24_step", "$direction:$name") })
                 step("layout")
                 scenario.onActivity { it.requestedOrientation = orientation }
