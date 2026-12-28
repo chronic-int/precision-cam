@@ -26,8 +26,11 @@ FOLDER = '/sdcard/Download'
 
 class Hand:
     def __init__(self, phone, out):
-        self.phone, self.out, self.file = phone, out, None
+        self.phone, self.out, self.file, self.allowed = phone, out, None, False
         self.api = int(phone.shell('getprop', 'ro.build.version.sdk'))
+        # Android keeps who brought a file, and asks whether that app may install. Here it is the browser, as for everybody.
+        self.source = next((app for app in ('com.android.chrome', *FILES) if phone.shell('pm', 'path', app, check=False).strip()), None)
+        print(f'Android {self.api}, files come from {self.source}', flush=True)
 
     def picture(self, name):
         (self.out / f'{name}.png').write_bytes(subprocess.run(['adb', '-s', self.phone.serial, 'exec-out', 'screencap', '-p'], capture_output=True, timeout=30).stdout)
@@ -38,16 +41,23 @@ class Hand:
         # The installer may still say that the last version was installed, over the list.
         for app in INSTALLERS:
             phone.shell('am', 'force-stop', app, check=False)
-        for app in FILES:
+        for app in {*FILES, self.source}:
             phone.shell('am', 'force-stop', app, check=False)
             # The owner has allowed this source, as Android asks the first time.
             phone.shell('appops', 'set', app, 'REQUEST_INSTALL_PACKAGES', 'allow', check=False)
         phone.shell(f'rm -f {FOLDER}/cam*.apk', check=False)
         file = f'cam{time.time_ns() % 1_000_000}.apk'
-        phone.run('push', apk, f'{FOLDER}/{file}', timeout=120)
         if self.api >= 29:
-            phone.shell('content', 'call', '--uri', 'content://media', '--method', 'scan_file', '--arg', f'/storage/emulated/0/Download/{file}', check=False)
-        phone.shell('am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE', '-d', f'file:///storage/emulated/0/Download/{file}', check=False)
+            downloads = 'content://media/external/downloads'
+            phone.shell('content', 'insert', '--uri', downloads, '--bind', f'_display_name:s:{file}', '--bind', 'mime_type:s:application/vnd.android.package-archive', '--bind', f'owner_package_name:s:{self.source}')
+            rows = phone.shell('content', 'query', '--uri', downloads, '--projection', '_id:_display_name:owner_package_name')
+            row = next((line for line in rows.splitlines() if file in line), '')
+            print('   ', row.strip()[:200], flush=True)
+            with apk.open('rb') as content:
+                subprocess.run(['adb', '-s', phone.serial, 'exec-in', 'content', 'write', '--uri', f"{downloads}/{re.search(r'_id=([0-9]+)', row)[1]}"], stdin=content, check=True, timeout=120)
+        else:
+            phone.run('push', apk, f'{FOLDER}/{file}', timeout=120)
+            phone.shell('am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE', '-d', f'file:///storage/emulated/0/Download/{file}', check=False)
         phone.shell('logcat', '-c', check=False)
         phone.shell('am', 'start', '-a', 'android.intent.action.VIEW_DOWNLOADS')
         try:
@@ -60,7 +70,7 @@ class Hand:
 
     def follow(self, label, seconds, installs):
         """Reads each screen that comes and presses Install. Returns the screens and what went wrong."""
-        phone, screens, pressed = self.phone, [], time.monotonic()
+        phone, screens, pressed, touches = self.phone, [], time.monotonic(), 0
         end = time.monotonic() + seconds
         while time.monotonic() < end:
             found = phone.screen()
@@ -75,14 +85,18 @@ class Hand:
                 return screens, None
             go = next(((x, y) for word, x, y, enabled in found if enabled and word.lower() in GO), None)
             asked = any('allowed to install unknown apps' in word for word in words)
-            allow = next(((x, y) for word, x, y, _ in found if word == 'Allow from this source'), None)
+            allow = None if self.allowed else next(((x, y) for word, x, y, _ in found if word == 'Allow from this source'), None)
             again = next(((x, y) for word, x, y, _ in found if self.file and word.split(',')[0].strip() in (self.file, self.file[:-4])), None)
             go = next(((x, y) for word, x, y, _ in found if word == 'Settings'), None) if asked else allow or go or again
             # The list may still have been moving when it was touched first. Android asks once whether this source may install.
             if go and (installs or go == again or asked or allow) and time.monotonic() > pressed + 6:
-                phone.shell('input', 'tap', *go)
+                touches += go == again
+                # Some versions of the Files app react only in their other view.
+                other = next(((x, y) for word, x, y, _ in found if word == 'List view'), None) if touches == 2 else None
+                phone.shell('input', 'tap', *(other or go))
                 pressed = time.monotonic()
                 if go == allow:
+                    self.allowed = True
                     time.sleep(2)
                     phone.shell('input', 'keyevent', 'KEYCODE_BACK')
             time.sleep(0.5)
