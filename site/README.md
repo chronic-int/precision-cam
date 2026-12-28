@@ -22,7 +22,7 @@ once, in the repository settings: Pages, Source, GitHub Actions.
 4. Run the tests and push. The workflow "Downloadable APK" updates the previous version to this one on
    Android 10 and 15, takes a photo, records a video and looks for both in the gallery.
    The workflow "What Play Protect says" installs every version of the page on an Android with the Play Store and
-   fails when Google warns about one.
+   fails when Google warns about one. "Installing by hand" opens the file on ten Androids, from 8 to 16, as a person does.
 5. Merge to `main`. Size, checksum, sitemap and structured data are generated.
 
 The five newest versions can be downloaded. When a sixth arrives, delete the file of the oldest one, take `file` out of its

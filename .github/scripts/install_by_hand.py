@@ -20,6 +20,7 @@ from try_download import PACKAGE, Phone  # noqa: E402
 GO = {'install', 'update', 'install anyway', 'continue'}
 REFUSED = re.compile(r'problem parsing|not installed|isn.t compatible|can.t be installed|invalid|harmful|blocked', re.I)
 FILES = ('com.google.android.documentsui', 'com.android.documentsui')
+INSTALLERS = ('com.google.android.packageinstaller', 'com.android.packageinstaller')
 FOLDER = '/sdcard/Download'
 
 
@@ -34,6 +35,9 @@ class Hand:
     def open(self, label, apk):
         """Puts the file where a browser puts it and touches it in the list."""
         phone = self.phone
+        # The installer may still say that the last version was installed, over the list.
+        for app in INSTALLERS:
+            phone.shell('am', 'force-stop', app, check=False)
         for app in FILES:
             phone.shell('am', 'force-stop', app, check=False)
             # The owner has allowed this source, as Android asks the first time.
