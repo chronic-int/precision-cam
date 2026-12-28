@@ -147,8 +147,8 @@ class GalleryUiTest {
                 // Every photo is looked through on the phone itself, by the networks that come with the app.
                 until("photos looked through", 60_000) { reader.state.version > 0 && reader.state.left == 0 }; assertTrue(library.load().filter { it.id == macro.toString() || it.id == night.toString() }.all { it.faces == 0 && it.people.isEmpty() })
 
-                fun choose() { assertTrue(find("a macro photo", AccessibilityNodeInfo.ACTION_LONG_CLICK) { it.startsWith(macroName) }.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)); shown(many(R.plurals.library_selected, 1))
-                    find("a night photo") { it.startsWith(nightName) }.performAction(AccessibilityNodeInfo.ACTION_CLICK); shown(many(R.plurals.library_selected, 2)) }
+                fun choose() { reach("a macro photo") { it.startsWith(macroName) }; assertTrue(find("a macro photo", AccessibilityNodeInfo.ACTION_LONG_CLICK) { it.startsWith(macroName) }.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)); shown(many(R.plurals.library_selected, 1))
+                    reach("a night photo") { it.startsWith(nightName) }; find("a night photo") { it.startsWith(nightName) }.performAction(AccessibilityNodeInfo.ACTION_CLICK); shown(many(R.plurals.library_selected, 2)) }
                 choose(); press(R.string.album_add_title); press(R.string.album_new); write("Tofo"); press(R.string.album_create)
                 until("an album") { notes.albums().any { it.name == "Tofo" } }; assertEquals(setOf(macro.toString(), night.toString()), notes.albums().first { it.name == "Tofo" }.items.toSet())
 
@@ -184,6 +184,13 @@ class GalleryUiTest {
                 until("the album") { notes.albums().any { it.name == name && it.items.toSet() == day } }; assertTrue(idea.key in notes.answered())
             }
         } finally { for (uri in made) runCatching { context.contentResolver.delete(uri, null, null) }; notes.albums().filter { it.id !in before }.forEach { notes.removeAlbum(it.id) }; (notes.answered() - answered).forEach { notes.answer(it, false) }; notes.forget(made) }
+    }
+    /** Wherever the list stands now: what is not on the screen may be above as well as below. Photos of other tests can fill a whole screen by themselves. */
+    private fun reach(what: String, match: (String) -> Boolean) {
+        fun there() = instrument.uiAutomation.liveNodes().any { node -> node.isVisibleToUser && node.contentDescription?.let { match(it.toString()) } == true }
+        UiSettle.briefly(); if (there()) return
+        repeat(40) { if (instrument.uiAutomation.liveNodes().filter { it.isVisibleToUser && it.isScrollable }.none { it.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.id) }) return lower(what, match); UiSettle.briefly() }
+        lower(what, match)
     }
     /** Scrolls down until it is there. */
     private fun lower(what: String, match: (String) -> Boolean) {
