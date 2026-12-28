@@ -1,0 +1,101 @@
+<section class="hero">
+  <div class="hero-text">
+    <h1>Precision Cam for Android</h1>
+    <div class="hero-side">
+      <p>Precision Cam is a free camera app for Android. It merges several photos into one, takes care of light and noise on the phone itself, and adapts to what each device can do.</p>
+      <p class="hero-get"><a class="button" href="${base}en/download/">Download for Android</a> <span>Version $version, Android $android or later</span></p>
+    </div>
+  </div>
+  <div class="shelf" id="shelf" tabindex="0" role="group" aria-label="The app on five devices of different sizes, all framing the same sunset between palm trees">
+    <div class="row">
+      <div class="device device-a"><div class="screen"><div class="view"><img class="scene" src="${base}assets/img/cena-1600.webp" srcset="${base}assets/img/cena-1600.webp 1600w, ${base}assets/img/cena-2880.webp 2880w" sizes="(max-width: 900px) 1500px, 100vw" alt="" width="2880" height="986" fetchpriority="high"></div><img class="ui" src="${base}assets/img/ui-a-1.webp" alt="" width="540" height="960"></div></div>
+      <div class="device device-d"><div class="screen"><div class="view"><img class="scene" src="${base}assets/img/cena-1600.webp" srcset="${base}assets/img/cena-1600.webp 1600w, ${base}assets/img/cena-2880.webp 2880w" sizes="(max-width: 900px) 1500px, 100vw" alt="" width="2880" height="986"></div><img class="ui" src="${base}assets/img/ui-d-1.webp" alt="" width="576" height="1248"></div></div>
+      <div class="device device-c"><div class="screen"><div class="view"><img class="scene" src="${base}assets/img/cena-1600.webp" srcset="${base}assets/img/cena-1600.webp 1600w, ${base}assets/img/cena-2880.webp 2880w" sizes="(max-width: 900px) 1500px, 100vw" alt="" width="2880" height="986"></div><img class="ui" src="${base}assets/img/ui-c-1.webp" alt="" width="616" height="1335"></div></div>
+      <div class="device device-b"><div class="screen"><div class="view"><img class="scene" src="${base}assets/img/cena-1600.webp" srcset="${base}assets/img/cena-1600.webp 1600w, ${base}assets/img/cena-2880.webp 2880w" sizes="(max-width: 900px) 1500px, 100vw" alt="" width="2880" height="986"></div><img class="ui" src="${base}assets/img/ui-b-1.webp" alt="" width="540" height="1170"></div></div>
+      <div class="device device-e"><div class="screen"><div class="view"><img class="scene" src="${base}assets/img/cena-1600.webp" srcset="${base}assets/img/cena-1600.webp 1600w, ${base}assets/img/cena-2880.webp 2880w" sizes="(max-width: 900px) 1500px, 100vw" alt="" width="2880" height="986"></div><img class="ui" src="${base}assets/img/ui-e-1.webp" alt="" width="900" height="1125"></div></div>
+    </div>
+  </div>
+</section>
+<section class="ring" aria-label="Zoom of the five devices">
+  <div class="barrel" id="barrel"><svg viewBox="-600 0 1200 96" aria-hidden="true"><g id="ticks"></g><path class="index" d="M0 0 L9 14 L-9 14 Z"/></svg>
+    <button type="button" data-zoom="1" aria-pressed="true">1×</button><button type="button" data-zoom="2" aria-pressed="false">2×</button><button type="button" data-zoom="5" aria-pressed="false">5×</button></div>
+  <p>Five screen sizes, one scene. Turn the ring or touch a number: the picture travels all the way there, as it does in the app.</p>
+</section>
+
+<section class="merge" aria-labelledby="merge-title">
+  <div class="merge-text">
+    <h2 id="merge-title">Eight weak exposures make one clean photo</h2>
+    <p>A phone camera catches little light, so every exposure comes with grain. Precision Cam takes several in a row, aligns them closely and merges them. Whatever moved in between is taken from only one, so that it leaves no ghosts.</p>
+  </div>
+  <figure class="compare" id="compare">
+    <img src="${base}assets/img/depois.avif" alt="The same detail after merging eight exposures: smooth brass, readable engravings and almost no grain" width="1480" height="832" loading="lazy" decoding="async">
+    <div class="before"><img src="${base}assets/img/antes.avif" alt="Detail of a brass instrument in a single exposure, with a lot of grain" width="1480" height="832" loading="lazy" decoding="async"></div>
+    <span class="tag tag-before">One exposure</span><span class="tag tag-after">Eight merged</span>
+    <input type="range" min="0" max="100" value="50" aria-label="Position of the divider between one exposure and eight merged">
+    <figcaption>Crop of a 13-megapixel photo, taken by the light of a home. On the left, one untreated exposure. On the right, the result of the app's engine, run on a computer with data from the same sensor.</figcaption>
+  </figure>
+  <ol class="steps">
+    <li><h3>Measure</h3><p>Before you press, the app already knows the light of the scene. If something moves fast, it shortens the exposure.</p></li>
+    <li><h3>Capture</h3><p>It takes up to 8 photos in a row, or up to 12 in Night mode.</p></li>
+    <li><h3>Merge</h3><p>It aligns them area by area and averages only what matches. No detail is made up.</p></li>
+    <li><h3>Finish</h3><p>It balances bright and dark areas, colour and detail, while you can already take the next one.</p></li>
+  </ol>
+</section>
+
+<section class="modes" id="camera-modes" aria-labelledby="modes-title">
+  <h2 id="modes-title">Thirteen camera modes</h2>
+  <ul class="mode-list" id="modes">
+$modes
+  </ul>
+</section>
+
+<section class="after" aria-labelledby="after-title">
+  <div class="after-text">
+    <h2 id="after-title">A photo goes on after the shutter</h2>
+    <p>The gallery sorts what you take by itself, suggests new albums and takes in the ones you create. It groups photos of the same person and tells food, animals, nature, vehicles and cities apart. Then you only have to type what you are looking for.</p>
+    <p>One touch improves a photo that you already have. Compare before and after with your finger, set light, contrast and colour, and choose the background of a portrait: blurred, black and white or studio. Several photos can become a collage or a film.</p>
+    <p>Every change is stored as a new photo. The original stays as it was.</p>
+  </div>
+  <div class="after-devices">
+    <div class="device device-d"><img class="full" src="${base}assets/img/galeria.webp" alt="Collections in Precision Cam with albums suggested by the app and albums made by the owner" width="576" height="1248" loading="lazy" decoding="async"></div>
+    <div class="device device-d"><img class="full" src="${base}assets/img/colagem.webp" alt="Collage of four photos in Precision Cam, with a choice of layout, shape, margin and colour" width="576" height="1248" loading="lazy" decoding="async"></div>
+  </div>
+</section>
+
+<section class="phones" id="phones" aria-labelledby="phones-title">
+  <div class="phones-text">
+    <h2 id="phones-title">What to expect from your phone</h2>
+    <p>The app does not ask which model it is. It reads what the camera offers to apps and shows only what works on that device. This is what differs:</p>
+  </div>
+  <dl>
+    <div><dt>Megapixels</dt><dd>You see every size that the maker opens to apps. From these, Precision Cam builds larger photos out of several exposures: from 8 megapixels, for example, it makes 18 or 32.</dd></div>
+    <div><dt>Steady video</dt><dd>If the phone does not stabilise, the app does it after the recording, on Android 10 or later. It follows the scenery and not the person, with the front camera too. In return, the picture loses part of its edges.</dd></div>
+    <div><dt>60 frames per second</dt><dd>They are recorded where the phone delivers them. Elsewhere the frames in between are calculated, and the app says so.</dd></div>
+    <div><dt>RAW</dt><dd>It only exists when the maker hands over the sensor data. No app can get around that.</dd></div>
+    <div><dt>Speed</dt><dd>A modest phone merges fewer photos or takes longer to finish each one. The work goes on in the background, so you can keep taking photos or close the app. If the viewfinder becomes slow, the app eases the camera's work until it runs well again.</dd></div>
+  </dl>
+  <p class="state">Precision Cam is still experimental. If something fails on your phone, <a href="$repository/issues">describe what happened</a>.</p>
+</section>
+
+<section class="privacy" id="privacy" aria-labelledby="privacy-title">
+  <h2 id="privacy-title">Your photos stay on the phone</h2>
+  <div class="privacy-text">
+    <p>Photos and videos are processed and stored on the phone, and only leave it when you share them.</p>
+    <p>The app uses the Internet for one thing only: its own new versions. Once a day it reads the number of the newest one from this site, to tell you when there is one, and it downloads it only when you ask. It sends no photos, no personal data and not even the phone's model. As with any visit, the site's server sees the Internet address. You can switch this check off in the settings.</p>
+    <p>People and scenery are recognised on the phone as well. You can switch that off in the gallery, and the app erases what it had recognised.</p>
+    <p>There is no account, no advertising and no usage statistics. The app asks for permission for these seven things only, and almost all of them are optional:</p>
+    <div><h3>Camera</h3><p>To see and take photos.</p></div>
+    <div><h3>Microphone</h3><p>Only if you want sound in your videos.</p></div>
+    <div><h3>Photos on the phone</h3><p>Only if you want the gallery to show what other apps have stored too.</p></div>
+    <div><h3>Storage</h3><p>Only up to Android 9, to store in the gallery.</p></div>
+    <div><h3>Notifications</h3><p>Only if you want to know when a job is done or when there is a new version.</p></div>
+    <div><h3>Location</h3><p>Only if you want photos to say where they were taken, and only while the camera is open. It is left out when you share in the lighter size.</p></div>
+    <div><h3>Installing updates</h3><p>Only if you want to install a new version from inside the app. Android always asks you to confirm.</p></div>
+  </div>
+</section>
+
+<section class="last">
+  <h2>Version $version, $version_date</h2>
+  <p>$version_summary</p>
+  <p><a class="button" href="${base}en/download/">Download for Android</a> <a href="${base}en/download/#versions">See earlier versions</a></p>
+</section>

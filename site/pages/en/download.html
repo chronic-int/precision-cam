@@ -1,0 +1,43 @@
+<section class="get">
+  <div class="get-main">
+    <h1>Download Precision Cam</h1>
+    <p class="get-version">Version $version, <time datetime="$version_iso">$version_date</time></p>
+    <p><a class="button button-big" href="$version_url" download>Download the APK ($version_size)</a></p>
+    <p>Free. Needs Android $android or later. Installs over an earlier version without losing photos.</p>
+  </div>
+  <div class="get-news">
+    <h2>What is new</h2>
+    <ul>$version_changes</ul>
+  </div>
+</section>
+
+<section class="install" aria-labelledby="install-title">
+  <h2 id="install-title">Install</h2>
+  <ol>
+    <li><h3>Download on the phone</h3><p>Open this page on the phone itself and touch the button. The browser may warn that files of this kind need care, which it does for any APK.</p></li>
+    <li><h3>Allow the browser</h3><p>When you open the file, Android asks whether apps from this source may be installed. Switch it on and go back.</p></li>
+    <li><h3>Install</h3><p>Google's Play Protect may want to scan the app, because it is not in the Play Store. Accept, and keep the Internet on until the scan is over.</p></li>
+    <li><h3>Open it and allow the camera</h3><p>On the phone, the app is called “Precision Cam Lab” while it is experimental. The permission that you gave the browser can be switched off again.</p></li>
+  </ol>
+</section>
+
+<section class="versions" id="versions" aria-labelledby="versions-title">
+  <div class="versions-text">
+    <h2 id="versions-title">Earlier versions</h2>
+    <p>In case something new does not run well on your phone. Android does not install an old version over a newer one: uninstall the current one first. The photos in the gallery stay there, but those in the private album are inside the app and go with it, so take them out first. The history before these versions is on the <a href="${base}descarregar/#versoes" hreflang="pt" lang="pt">página em português</a>.</p>
+  </div>
+  <ol class="version-list">
+$older
+  </ol>
+</section>
+
+<section class="check" aria-labelledby="check-title">
+  <h2 id="check-title">Make sure that the file is ours</h2>
+  <div>
+    <p>Compare these codes if somebody else gave you the APK. A file that was changed gives another code.</p>
+    <dl>
+      <dt>SHA-256 of version $version</dt><dd><code>$version_sha</code> <button type="button" class="copy" data-copy="$version_sha">Copy</button></dd>
+      <dt>SHA-256 of the certificate, the same in all versions</dt><dd><code>$certificate</code> <button type="button" class="copy" data-copy="$certificate">Copy</button></dd>
+    </dl>
+  </div>
+</section>

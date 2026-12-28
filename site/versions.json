@@ -4,6 +4,54 @@
   "certificate_sha256": "a1a2ac668e37a1428a637a948bd90b9cf9e52886b493b806163706effe5178ec",
   "versions": [
     {
+      "id": "0.12.0",
+      "name": "0.12.0",
+      "date": "2026-12-28",
+      "file": "precision-cam-0.12.0.apk",
+      "summary": "Actualiza-se a partir da própria aplicação, guarda o momento à volta da fotografia e abre a partir do ecrã bloqueado.",
+      "changes": [
+        "Quando sair a próxima versão, descarrega-se e instala-se a partir das definições. A aplicação confere se o ficheiro é o publicado e se tem a mesma assinatura, e o Android pede a confirmação antes de instalar.",
+        "Momentos: uma fotografia pode guardar o segundo à volta do disparo. Na galeria veja-o em movimento, escolha outro instante ou faça dele um pequeno filme. Está desligado até o activar.",
+        "A Precision Cam abre nos atalhos do telemóvel para a câmara, também com o ecrã bloqueado. Até ao Android 10 pode ainda ser a câmara de outras aplicações. Com o telemóvel bloqueado, as fotografias anteriores e as definições continuam protegidas.",
+        "Fotografias em Ultra HDR, com o brilho de lâmpadas, céu e reflexos, nos telemóveis e ecrãs que o permitem.",
+        "Escolha um estilo de cor e veja-o no visor antes de fotografar.",
+        "O visor lê códigos QR e mostra para onde levam. Nada abre sem a sua autorização.",
+        "O Pro e o Vídeo Pro têm histograma, aviso de zonas queimadas e realce do foco.",
+        "Se quiser, as fotografias e os vídeos ficam com o local onde foram feitos. Está desligado até o activar.",
+        "Durante uma gravação pode tirar fotografias e ver o nível do som. Um microfone ligado ao telemóvel é usado, se quiser.",
+        "Quando um vídeo enche o tamanho que o telemóvel aceita, a gravação segue noutro ficheiro.",
+        "Os vídeos tratados podem ocupar cerca de 40% menos espaço (HEVC), e nos telemóveis que o permitem grava-se em HDR.",
+        "Os vídeos de dois minutos ou mais podem esperar pelo carregador para serem melhorados, e poupar bateria.",
+        "No Android 13 e mais recentes, a aplicação volta a recuperar sozinha quando a imagem do ecrã congela num telemóvel muito ocupado.",
+        "Escolha que modos aparecem por baixo do visor e por que ordem.",
+        "As definições têm cinco partes, uma por página, e quem abre a aplicação pela primeira vez vê uma pequena introdução.",
+        "«Testar este telemóvel» propõe também com que perfil e fluidez a aplicação deve começar nesse aparelho.",
+        "Os ecrãs adaptam-se a tablets, telemóveis dobráveis e letra grande."
+      ],
+      "en": {
+        "summary": "Updates from inside the app, keeps the moment around a photo, and opens from the lock screen.",
+        "changes": [
+          "When the next version comes out, you can download and install it from the settings. The app checks that the file is the published one and has the same signature, and Android asks you before it installs.",
+          "Moments: a photo can keep the second around the shutter. In the gallery, watch it move, choose another instant or make a short film of it. It is off until you switch it on.",
+          "Precision Cam opens from the phone's own shortcuts to the camera, over the lock screen too. Up to Android 10 it can also be the camera of other apps. While the phone is locked, earlier photos and the settings stay protected.",
+          "Ultra HDR photos, with the brightness of lamps, sky and reflections, on phones and screens that allow it.",
+          "Choose a colour style and see it in the viewfinder before you take the photo.",
+          "The viewfinder reads QR codes and shows where they lead. Nothing opens without your permission.",
+          "Pro and Pro video have a histogram, a warning for burnt-out areas and marks for what is in focus.",
+          "If you like, photos and videos keep the place where they were made. It is off until you switch it on.",
+          "During a recording you can take photos and see the level of the sound. A microphone that is plugged into the phone is used, if you want.",
+          "When a video reaches the size that the phone accepts, the recording goes on in another file.",
+          "Processed videos can take about 40% less room (HEVC), and phones that allow it can record in HDR.",
+          "Videos of two minutes or more can wait for the charger before they are improved, which saves battery.",
+          "On Android 13 and later, the app recovers by itself again when the picture on the screen freezes on a very busy phone.",
+          "Choose which modes appear below the viewfinder, and in which order.",
+          "The settings have five parts, one per page, and whoever opens the app for the first time sees a short introduction.",
+          "“Test this phone” also proposes the profile and frame rate with which the app should start on that phone.",
+          "The screens adapt to tablets, foldable phones and large letters."
+        ]
+      }
+    },
+    {
       "id": "0.10.0",
       "name": "0.10.0",
       "date": "2026-12-28",
@@ -34,7 +82,36 @@
         "Na galeria, arraste o dedo para o lado para seleccionar várias fotografias de uma vez.",
         "No Android 6 a 9, a galeria mostra todas as fotografias do álbum, os vídeos têm imagem e aparecem também na galeria do telemóvel.",
         "Quem usa letra grande vê os textos inteiros, e o português aparece em todos os países de língua portuguesa."
-      ]
+      ],
+      "en": {
+        "summary": "A complete editor and a tidier gallery, cleaner photos in low light, and series with the best one picked out.",
+        "changes": [
+          "In the gallery you can crop, straighten, rotate and flip photos, and erase people or objects from the background. Undo and redo as you like: the edit is stored, and you can change it later or copy it to other photos.",
+          "Cut videos, remove their sound, change their speed or keep one frame as a photo.",
+          "The gallery can show every photo on the phone, if you allow it, and receives those that other apps share.",
+          "The private album only opens with your fingerprint, your face or the phone's code. The photos in it exist only inside the app: take them out before you uninstall it.",
+          "Turn photographed pages into one PDF, and share photos in full size or lighter, to save data.",
+          "The storage page shows how much room photos and videos take, and clears what already has a better version. It always asks before it deletes.",
+          "You can store the albums, the favourites and people's names in a file, and get them back after installing the app again.",
+          "When you zoom in, the part that you are looking at shows all the detail of the photo, also at 50 or 200 MP.",
+          "In low light, the Adaptive profile merges three or four photos into one with less noise. Portrait also merges several before it blurs the background.",
+          "Hold the shutter to take a series. All photos are kept, and the app improves the sharpest one with open eyes.",
+          "In Night mode, with the phone propped up and still, the exposure is longer and the photo has less noise, on phones that allow it.",
+          "If the phone has its own night, HDR or portrait modes, you can use them inside Precision Cam. The app compares both ways and keeps the better one.",
+          "“Test this phone”, in the settings, measures the viewfinder, the shutter and the processing. The report only leaves the phone if you share it, and has no photos and no model name in it.",
+          "In portraits, lines in the background that begin at the head no longer stay sharp beside it.",
+          "Turning the phone no longer interrupts a recording or closes an edit. The camera's icons turn to the way you hold the phone, and the whole gallery turns.",
+          "The screen stays on during a recording, the countdown and a panorama. In a long time-lapse it dims by itself to save battery; a touch wakes it up.",
+          "Videos now have sound. The app asks for the microphone the first time you film, and you can switch the sound off whenever you like.",
+          "The volume keys take the photo or, if you prefer, change the zoom. Choose in the settings.",
+          "For selfies with flash, the screen turns white and lights the face, on phones without a flash at the front.",
+          "Hold the app's icon to open Selfie, Video, Night or Gallery directly.",
+          "The app can remember the mode, the timer and the flash from last time.",
+          "In the gallery, drag your finger sideways to select several photos at once.",
+          "On Android 6 to 9, the gallery shows every photo of the album, and videos have a picture and also appear in the phone's gallery.",
+          "With large letters, the texts are shown in full."
+        ]
+      }
     },
     {
       "id": "0.7.0",
@@ -48,7 +125,17 @@
         "A grande angular (0,5× ou o valor que o telemóvel tiver) aparece em Foto e em Vídeo, também nos telemóveis que a apresentam como uma câmara à parte. Se o fabricante não a abre às aplicações, as definições dizem-no.",
         "Deslize para cima no visor para abrir uma barra com as opções mais usadas. Deslize para baixo para a fechar.",
         "Uma vez por dia, a aplicação lê deste site o número da versão mais recente e avisa se houver uma nova. Para isso passa a usar a Internet, sem enviar fotografias, dados pessoais nem o modelo do telemóvel. Pode desligar o aviso nas definições. No Android 6 e 7.0 o aviso não chega, porque esses sistemas não reconhecem o certificado do site."
-      ]
+      ],
+      "en": {
+        "summary": "A viewfinder without borders, four photo shapes, 0.5× in Photo and Video, and a message when a new version is out.",
+        "changes": [
+          "The viewfinder takes the whole width of the screen, without borders at the sides, and the controls are closer to the thumb.",
+          "Choose the shape of the photo: 4:3, 16:9, 1:1 or full, like the screen. The viewfinder shows exactly what is stored.",
+          "The ultrawide lens (0.5×, or whatever the phone has) is there in Photo and in Video, also on phones that list it as a separate camera. If the maker does not open it to apps, the settings say so.",
+          "Swipe up on the viewfinder for a bar with the options that are used most. Swipe down to close it.",
+          "Once a day, the app reads the number of the newest version from this site and tells you when there is a new one. For this it now uses the Internet, without sending photos, personal data or the phone's model. You can switch it off in the settings. On Android 6 and 7.0 the message does not arrive, because those systems do not recognise the site's certificate."
+        ]
+      }
     },
     {
       "id": "0.6.0",
@@ -64,7 +151,19 @@
         "As definições têm botões rápidos no topo e as escolhas arrumadas por baixo, com menos texto.",
         "A galeria sugere álbuns: dias com muitas fotografias, pessoas que aparecem juntas, o melhor de um mês e as mesmas datas de anos anteriores.",
         "«Fotografias parecidas» junta as repetidas do mesmo momento e deixa de fora a melhor, para libertar espaço."
-      ]
+      ],
+      "en": {
+        "summary": "A camera that shows what is switched on, no lamp stripes in moving scenes, and a gallery that suggests albums.",
+        "changes": [
+          "Under lamps, the exposure of photos with movement no longer drops to where stripes appear. The viewfinder also stops using the phone's fast mode in that light.",
+          "The app measures whether the viewfinder runs well. When it becomes slow, it eases the camera's work step by step and remembers what helped on that phone.",
+          "In video, a bar shows quality, frames per second and stabilisation. A touch changes each one, and the screen answers at once.",
+          "During a recording you can see its quality and stabilisation, and whether sound is being recorded.",
+          "The settings have quick buttons at the top and the choices in order below, with less text.",
+          "The gallery suggests albums: days with many photos, people who appear together, the best of a month and the same dates in earlier years.",
+          "“Similar photos” gathers the repeated ones of a moment and leaves out the best, to free some room."
+        ]
+      }
     },
     {
       "id": "0.5.0",
@@ -82,19 +181,33 @@
         "A partir do Android 11, o que apaga fica até 30 dias em «Eliminadas recentemente» e pode ser recuperado.",
         "Várias fotografias podem dar uma colagem ou um filme. Um retrato pode ficar com o fundo a preto e branco ou de estúdio.",
         "O APK passou de 3,9 para 8,4 megabytes, por causa do reconhecimento de pessoas e de cenários."
-      ]
+      ],
+      "en": {
+        "summary": "Video that follows the scenery, and a gallery with people, albums of your own, search, collages and films.",
+        "changes": [
+          "Video stabilisation follows the scenery and no longer the person, with the front camera too. Sudden movements no longer bend the picture.",
+          "Processed video no longer shows repeated outlines of whoever moves.",
+          "The light on the person and on the background is set separately, and skin keeps its colour. During a recording, light changes gradually.",
+          "The gallery has three panels that slide, with a bar that stays in place: Library, Collections and Search.",
+          "You can make your own albums and put the same photo into several.",
+          "Photos of the same person form a group that you can name. Food, animals, nature, vehicles and cities are recognised too. All of it happens on the phone and can be switched off.",
+          "From Android 11 on, what you delete stays for up to 30 days in “Recently deleted” and can be brought back.",
+          "Several photos can become a collage or a film. A portrait can have a black and white or a studio background.",
+          "The APK went from 3.9 to 8.4 megabytes, because of the recognition of people and scenery."
+        ]
+      }
     },
     {
       "id": "0.4.1",
       "name": "0.4.1",
       "date": "2026-12-27",
-      "file": "precision-cam-0.4.1.apk",
       "summary": "A mesma aplicação num ficheiro três vezes mais pequeno.",
       "changes": [
         "O APK passou de 13,7 para 3,9 megabytes. Descarrega-se mais depressa e gasta menos dados.",
         "Há menos código para o Android e o Play Protect analisarem durante a instalação.",
         "Nenhuma função foi retirada: saíram apenas partes de bibliotecas que a aplicação não usava."
-      ]
+      ],
+      "sha256": "8d4dab163d8010836afa3479bd2336b091ddbc52dca623009c8f50df47fd9b7d"
     },
     {
       "id": "0.4.0",

@@ -1,7 +1,8 @@
 # Website
 
 The public site at <https://chronic-int.github.io/precision-cam/>, in European Portuguese with the
-spelling used in Mozambique. Python's standard library builds it; there is nothing to install.
+spelling used in Mozambique, and in English under `/en/`. Every page has its pair in the other language
+(`pages/` and `pages/en/`), and the words around them are in `build.py`. Python's standard library builds it; there is nothing to install.
 
     python3 site/build.py --serve                # http://localhost:8000/precision-cam/
     python3 -m unittest discover -s site         # links, SEO, spelling, checksums and signatures
@@ -16,7 +17,8 @@ once, in the repository settings: Pages, Source, GitHub Actions.
    The first property shrinks the file to what the app uses. With another key, Android refuses to
    update the installed application. The tests compare the certificate.
 2. Copy it to `site/apk/precision-cam-<version>.apk`.
-3. Add an entry at the top of `versions.json`: name, date, file, one-line summary and what changed.
+3. Add an entry at the top of `versions.json`: name, date, file, one-line summary and what changed,
+   and the same summary and changes in English under `en`.
 4. Run the tests and push. The workflow "Downloadable APK" updates the previous version to this one on
    Android 10 and 15, takes a photo, records a video and looks for both in the gallery.
 5. Merge to `main`. Size, checksum, sitemap and structured data are generated.

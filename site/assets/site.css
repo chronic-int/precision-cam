@@ -27,6 +27,7 @@ a:hover{text-decoration-thickness:2px}
 .top nav{display:flex;gap:clamp(1rem,2.4vw,2.2rem)}
 .top nav a{text-decoration:none;font-weight:550;padding:.4rem 0}
 .top nav a:hover{text-decoration:underline}
+.top nav .nav-lang{font-weight:400}
 
 /* Hero. Every length inside the row is in the phones' own dp, times --u. */
 .hero{background:var(--sage);overflow:hidden}
@@ -138,7 +139,9 @@ figcaption{padding:.9rem var(--side) 0;max-width:62em;font-size:1rem;color:var(-
 .credits{margin-top:2.2rem;max-width:58em;font-size:1rem;color:#a9c3b2}
 
 /* Downloads */
-.get{background:var(--sage);display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:2.4rem clamp(2rem,6vw,6rem);align-items:end;padding:clamp(1.6rem,4vw,3.6rem) var(--side) clamp(3rem,6vw,5rem)}
+.get{background:var(--sage);display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:2.4rem clamp(2rem,6vw,6rem);align-items:start;padding:clamp(1.6rem,4vw,3.6rem) var(--side) clamp(3rem,6vw,5rem)}
+/* The list of what is new can be long. The button stays in sight beside it. */
+@media (min-width:901px){.get-main{position:sticky;top:2rem}}
 .get-version{margin:1.2rem 0 1.6rem;font-size:1.35rem}
 .get-main p:last-child{margin-top:1.4rem;max-width:34em}
 .get-news h2,.install h2,.versions h2,.check h2{font-size:clamp(1.7rem,3vw,2.6rem)}
@@ -197,6 +200,8 @@ code{font:inherit;font-size:1rem;overflow-wrap:anywhere}
   .top{flex-wrap:wrap;gap:.1rem 1rem;padding-bottom:.6rem}
   .top nav{width:100%;justify-content:space-between;gap:.6rem}
   .top nav a{font-size:1rem}
+  .top{position:relative}
+  .top nav .nav-lang{position:absolute;top:1.05rem;right:var(--side)}
   .steps,.privacy-text{grid-template-columns:minmax(0,1fr)}
   .privacy-text>p{grid-column:auto}
   .phones dl div{grid-template-columns:minmax(0,1fr)}
