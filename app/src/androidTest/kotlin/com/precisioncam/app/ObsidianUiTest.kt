@@ -264,7 +264,7 @@ class ObsidianUiTest {
                 for ((name, ratio) in listOf("1:1" to 1.0, "16:9" to 16.0 / 9)) {
                     click(context.getString(R.string.quick_options)); target(name); click(name)
                     assertEquals("A format needs no other session", first.camera.generation, snapshot(scenario).camera.generation)
-                    EmulatedUiEvidence.capture("quick-options-${name.replace(':', '-')}")
+                    EmulatedUiEvidence.capture(if (name == "1:1") "quick-options-square" else "quick-options-wide")
                     click(context.getString(R.string.quick_close))
                     val preview = Rect().also(find(context.getString(R.string.live_viewfinder))::getBoundsInScreen)
                     if (name == "1:1") assertEquals("Square viewfinder", preview.width().toDouble(), preview.height().toDouble(), 3.0)
