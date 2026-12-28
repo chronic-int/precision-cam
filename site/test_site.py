@@ -153,8 +153,9 @@ class SiteTest(unittest.TestCase):
 
     def test_installed_apps_learn_about_the_latest_version(self):
         text = (self.out / "versao.json").read_text("utf-8")
+        latest = self.data["versions"][0]; apk = (self.out / "apk" / latest["file"]).read_bytes()
         self.assertLess(len(text), 4096)
-        self.assertEqual(json.loads(text), {"version": self.data["versions"][0]["name"], "minimum_sdk": 23})
+        self.assertEqual(json.loads(text), {"version": latest["name"], "minimum_sdk": 23, "bytes": len(apk), "sha256": hashlib.sha256(apk).hexdigest()})
         self.assertRegex(self.data["versions"][0]["name"], r"^\d+\.\d+\.\d+$")
         source = (SITE.parent / "app/src/main/kotlin/com/precisioncam/app/UpdateCheck.kt").read_text("utf-8")
         self.assertIn(f'"{build.URL}"', source)

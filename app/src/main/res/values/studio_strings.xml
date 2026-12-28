@@ -226,4 +226,8 @@
     <string name="moment_film">Save as video</string>
     <string name="moment_size">These pictures come from the viewfinder and are smaller than the photo.</string>
     <string name="moment_failed">That did not work. The photo and its moment are still there.</string>
+    <string name="charging_switch">Improve long videos only while charging</string>
+    <string name="charging_note">Videos of two minutes or more wait for the charger. The recording itself is stored at once, and photos and short videos are improved right away.</string>
+    <string name="work_do_now">Do it now</string>
+    <plurals name="work_resting"><item quantity="one">%1$d long video waits for the charger</item><item quantity="other">%1$d long videos wait for the charger</item></plurals>
 </resources>

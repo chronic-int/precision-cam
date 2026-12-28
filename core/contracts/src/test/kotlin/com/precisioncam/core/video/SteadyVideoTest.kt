@@ -111,4 +111,8 @@ class SteadyVideoTest {
             if (y < missing || y >= 200 - missing) 0 else (255 shl 24) or 0x406080 }
         canvas.add(strip, 1_000, 0); val picture = checkNotNull(canvas.picture(false)); assertTrue("${picture.width} x ${picture.height}", picture.width in 850..940 && picture.height >= 170)
     }
+    @Test fun onlyTheCopyOfALongRecordingCanWait() {
+        assertTrue(VideoFinishPolicy.canWait(VideoFinish.STEADY, 120_000)); assertFalse(VideoFinishPolicy.canWait(VideoFinish.STEADY, 119_999))
+        for (kind in VideoFinish.entries - VideoFinish.STEADY) assertFalse(VideoFinishPolicy.canWait(kind, 3_600_000))
+    }
 }

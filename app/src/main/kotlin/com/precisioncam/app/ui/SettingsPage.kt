@@ -41,8 +41,10 @@ import androidx.compose.ui.zIndex
 import com.precisioncam.app.BuildConfig
 import com.precisioncam.app.media.LibraryReader
 import com.precisioncam.app.media.MediaNotes
+import com.precisioncam.app.media.VideoFinishQueue
 import com.precisioncam.app.R
 import com.precisioncam.app.UpdateCheck
+import com.precisioncam.app.UpdateInstall
 import com.precisioncam.app.camera.CameraCoordinator
 import com.precisioncam.app.camera.CameraUiState
 import com.precisioncam.app.camera.ProAid
@@ -52,6 +54,7 @@ import com.precisioncam.app.camera.VolumeKeys
 import com.precisioncam.core.device.Facing
 import com.precisioncam.core.device.Feature
 import com.precisioncam.core.processing.PhotoProfile
+import com.precisioncam.core.release.ReleaseFile
 import com.precisioncam.core.video.QualitySelectionReason
 import com.precisioncam.core.video.Steadiness
 import com.precisioncam.core.video.SteadyChoice
@@ -109,9 +112,24 @@ private fun widelyMissing(model: CameraUiState): Boolean { val token = model.cam
     else if (model.makersOffered.any { it != CameraMode.PORTRAIT }) SettingNote(stringResource(R.string.maker_where))
 }
 
-/** There is a newer version: the page to download it is one touch away. */
-@Composable private fun UpdateCard(version: String) {
+/** There is a newer version: it can be fetched right here, and what is new in it is one touch away. */
+@Composable internal fun UpdateCard(version: String, file: ReleaseFile? = UpdateCheck.file, state: UpdateInstall.State = UpdateInstall.state) {
     val context = LocalContext.current; val title = stringResource(R.string.update_available, version); val open = { runCatching { context.startActivity(UpdateCheck.page()) }; Unit }
+    if (file != null) {
+        val said = when (state) { UpdateInstall.State.Idle -> stringResource(R.string.update_how); is UpdateInstall.State.Loading -> if (state.share < 1f) stringResource(R.string.update_loading, (state.share * 100).toInt()) else stringResource(R.string.update_checking)
+            UpdateInstall.State.Asking -> stringResource(R.string.update_asking); is UpdateInstall.State.Failed -> stringResource(when (state.why) { UpdateInstall.Trouble.CONNECTION -> R.string.update_failed_connection; UpdateInstall.Trouble.WRONG_FILE -> R.string.update_failed_file; UpdateInstall.Trouble.ROOM -> R.string.update_failed_room; UpdateInstall.Trouble.REFUSED -> R.string.update_failed_refused }) }
+        val (act, tap) = when (state) { is UpdateInstall.State.Loading -> stringResource(R.string.update_stop) to UpdateInstall::stop; UpdateInstall.State.Asking -> stringResource(R.string.update_confirm) to { UpdateInstall.ask(context) }
+            is UpdateInstall.State.Failed -> stringResource(R.string.update_again) to { UpdateInstall.start(context, file) }; UpdateInstall.State.Idle -> stringResource(R.string.update_install, android.text.format.Formatter.formatShortFileSize(context, file.bytes)) to { UpdateInstall.start(context, file) } }
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(CamMetrics.CardRadius)).background(CamColors.Gold).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) { Text(title, color = CamColors.Void, fontSize = 15.sp, fontWeight = FontWeight.SemiBold); Text(said, color = CamColors.Void.copy(alpha = 0.78f), fontSize = 13.sp, lineHeight = 18.sp) }
+            if (state is UpdateInstall.State.Loading) LinearProgressIndicator({ state.share }, Modifier.fillMaxWidth(), color = CamColors.Void, trackColor = CamColors.Void.copy(alpha = 0.2f), drawStopIndicator = {})
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(tap, Modifier.heightIn(min = 48.dp), colors = ButtonDefaults.buttonColors(containerColor = CamColors.Void, contentColor = CamColors.Ink)) { Text(act) }
+                TextButton(open, Modifier.heightIn(min = 48.dp), colors = ButtonDefaults.textButtonColors(contentColor = CamColors.Void)) { Text(stringResource(R.string.about_site)) }
+            }
+        }
+        return
+    }
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(CamMetrics.CardRadius)).background(CamColors.Gold).clickable(role = Role.Button, onClick = open).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { Text(title, color = CamColors.Void, fontSize = 15.sp, fontWeight = FontWeight.SemiBold); Text(stringResource(R.string.update_open), color = CamColors.Void.copy(alpha = 0.72f), fontSize = 13.sp) }
         CamIcon(CameraGlyph.NEXT, color = CamColors.Void)
@@ -188,8 +206,11 @@ internal class SettingsWays(val requestAudio: () -> Unit = {}, val info: () -> U
     if (video) SettingTiles(sharedTiles(model, controller, enabled, guides, openEv))
     else SettingsCard { SettingNote(stringResource(R.string.part_video_note)); if (navigationEnabled(model)) SettingLink(stringResource(R.string.part_video_open), CameraGlyph.FILM, leave { controller.selectMode(CameraMode.VIDEO) }) }
     if (video) VideoCard(model, controller, enabled, ways.requestAudio)
+    if (android.os.Build.VERSION.SDK_INT >= 29) BatteryCard()
     ControlsCard(model, controller, ways)
 }
+@Composable private fun BatteryCard() = SettingsCard { val context = LocalContext.current; val queue = remember { VideoFinishQueue.of(context) }; var on by remember { mutableStateOf(queue.onlyCharging) }
+    SettingSwitch(stringResource(R.string.charging_switch), on, glyph = CameraGlyph.FILM) { on = it; queue.onlyCharging = it }; SettingNote(stringResource(R.string.charging_note)) }
 @Composable private fun AidsCard(model: CameraUiState, controller: CameraCoordinator) = SettingsCard { SettingTitle(stringResource(R.string.aids_title)); SettingNote(stringResource(R.string.aids_note))
     for (aid in ProAid.entries) SettingSwitch(stringResource(aidName(aid)), aid in model.wishes.aids) { controller.wish { it.copy(aids = turned(it.aids, aid)) } } }
 /** The same in every mode, so it stands in both parts. */

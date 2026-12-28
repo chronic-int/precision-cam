@@ -138,6 +138,7 @@ open class MainActivity : ComponentActivity() {
     /** What a notification or a shortcut on the launcher's icon wants to see. */
     private fun asked(intent: Intent) {
         if (intent.getBooleanExtra(LIBRARY, false)) model.library = true
+        if (intent.getBooleanExtra(NEWS, false)) UpdateCheck.opening = true
         // The button of the phone that opens the camera, and other apps that only want it opened.
         when (intent.action) { MediaStore.INTENT_ACTION_VIDEO_CAMERA -> { model.library = false; model.camera.startWith(CameraMode.VIDEO) }; MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA -> { model.library = false; if (!model.camera.ui.keepSetup) model.camera.startWith(CameraMode.PHOTO) } }
         // Only addresses of other apps' providers: a plain path could name a file of this app itself.
@@ -173,5 +174,5 @@ open class MainActivity : ComponentActivity() {
         try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, contentResolver.getType(uri) ?: "image/jpeg").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
         catch (_: Exception) { Toast.makeText(this, R.string.cannot_open_photo, Toast.LENGTH_LONG).show() }
     }
-    companion object { const val LIBRARY = "library" }
+    companion object { const val LIBRARY = "library"; const val NEWS = "news" }
 }

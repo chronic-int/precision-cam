@@ -2074,7 +2074,8 @@ class CameraCoordinator(context: Context) : CaptureSession {
         return FinishJob(uri, kind, choice, angle, removeSource = kind == VideoFinish.TIME_LAPSE || kind == VideoFinish.PANORAMA || !ui.keepOriginals, smooth = smooth && kind == VideoFinish.STEADY)
     }
     /** Steadies a stored video again or for the first time. It always becomes a new video. */
-    fun steadyVideo(uri: Uri) = finishing.add(FinishJob(uri, VideoFinish.STEADY, SteadyChoice.STRONG, smooth = ui.recording.rate == FrameRate.SMOOTH))
+    fun steadyVideo(uri: Uri) = finishing.add(FinishJob(uri, VideoFinish.STEADY, SteadyChoice.STRONG, smooth = ui.recording.rate == FrameRate.SMOOTH, asked = true))
+    /** What waits for the charger is made now. */ fun hurryVideos() = finishing.hurry()
     fun retryVideo(token: String) { if (!state.video.busy && !state.photo.busy && !ui.ioBusy) video.retry(token) }
     fun exportVideo(token: String, destination: Uri) { if (!state.video.busy && !state.photo.busy && !ui.ioBusy) video.retry(token, destination) }
     fun privateVideoUri(token: String): Uri = video.privateUri(token)

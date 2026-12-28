@@ -234,4 +234,8 @@
     <string name="moment_film">Guardar como vídeo</string>
     <string name="moment_size">Estas imagens vêm do visor e são mais pequenas do que a fotografia.</string>
     <string name="moment_failed">Não foi possível. A fotografia e o seu momento continuam guardados.</string>
+    <string name="charging_switch">Melhorar vídeos longos só a carregar</string>
+    <string name="charging_note">Os vídeos de dois minutos ou mais esperam pelo carregador. A gravação fica logo guardada, e as fotografias e os vídeos curtos são melhorados de seguida.</string>
+    <string name="work_do_now">Fazer agora</string>
+    <plurals name="work_resting"><item quantity="one">%1$d vídeo longo espera pelo carregador</item><item quantity="many">%1$d vídeos longos esperam pelo carregador</item><item quantity="other">%1$d vídeos longos esperam pelo carregador</item></plurals>
 </resources>

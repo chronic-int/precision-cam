@@ -139,12 +139,12 @@ internal fun length(millis: Long): String { val seconds = (millis + 500) / 1_000
 }
 
 /** The owner's own albums, and those that fill themselves: what was done to a photo or video, who and what is on it, the days it was taken on, and the mode. */
-@Composable internal fun CollectionList(items: List<LibraryItem>, front: List<LibraryItem>, own: List<OwnAlbum>, ideas: List<Idea>, spare: Int, accept: (Idea) -> Unit, refuse: (Idea) -> Unit, people: List<Portrayed>, reads: Boolean, reading: ReadingState, thrownAway: Int?, hidden: Int?, room: String, model: CameraUiState, state: LazyListState, top: Dp, bottom: Dp, new: () -> Unit, open: (GalleryPlace) -> Unit) {
+@Composable internal fun CollectionList(items: List<LibraryItem>, front: List<LibraryItem>, own: List<OwnAlbum>, ideas: List<Idea>, spare: Int, accept: (Idea) -> Unit, refuse: (Idea) -> Unit, people: List<Portrayed>, reads: Boolean, reading: ReadingState, thrownAway: Int?, hidden: Int?, room: String, model: CameraUiState, state: LazyListState, top: Dp, bottom: Dp, new: () -> Unit, hurry: () -> Unit, open: (GalleryPlace) -> Unit) {
     val albums = remember(items) { Album.entries.associateWith { album -> items.filter(album::holds) } }; val days = remember(front) { Library.days(front).take(12) }; val known = remember(items) { items.associateBy { it.id } }
     val others = Album.entries.filter { !it.main && albums.getValue(it).isNotEmpty() }; val scenes = remember(front) { Scene.entries.associateWith { scene -> front.filter { scene in it.scenes } }.filterValues { it.isNotEmpty() } }
     BoxWithConstraints(Modifier.fillMaxSize()) { val beside = if (maxWidth >= 600.dp) 4 else 2
         LazyColumn(Modifier.fillMaxSize(), state, PaddingValues(top = top, bottom = bottom), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (working(model)) item(key = "work") { WorkCard(model, false, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)) }
+            if (working(model)) item(key = "work") { WorkCard(model, false, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp), hurry) }
             items(Album.entries.filter { it.main }.chunked(beside), key = { it.first().name }) { row ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) { for (album in row) AlbumCard(stringResource(albumName(album)), albumGlyph(album), albums.getValue(album), album == Album.IMPROVED_PHOTOS || album == Album.IMPROVED_VIDEOS, Modifier.weight(1f)) { open(GalleryPlace.OfAlbum(album)) } } }
             if (ideas.isNotEmpty()) item(key = "ideas") { Column(Modifier.animateItem()) { Heading(R.string.ideas_title)
@@ -208,15 +208,17 @@ private fun albumGlyph(album: Album) = when (album) { Album.IMPROVED_PHOTOS, Alb
     Album.NIGHT -> CameraGlyph.MOON; Album.MACRO -> CameraGlyph.FLOWER; Album.DOCUMENT -> CameraGlyph.PAGE; Album.PANORAMA -> CameraGlyph.WIDE; Album.RAW -> CameraGlyph.GRID; Album.EDITED -> CameraGlyph.ADJUST; Album.SLOW_MOTION -> CameraGlyph.SLOW; Album.TIME_LAPSE -> CameraGlyph.TIMER; Album.COLLAGE -> CameraGlyph.COLLAGE; Album.GROUPS -> CameraGlyph.PEOPLE; Album.FILM -> CameraGlyph.FILM; Album.CUT_VIDEOS -> CameraGlyph.CUT; Album.SHARED -> CameraGlyph.SHARE; Album.OTHERS -> CameraGlyph.GRID }
 
 /** What is being made at this moment, how far it is and how long it will still take. */
-@Composable internal fun WorkCard(model: CameraUiState, brief: Boolean, modifier: Modifier) {
-    val context = LocalContext.current; val photo = model.improvement; val film = model.finishing; val waiting = photo.waiting + film.waiting
+@Composable internal fun WorkCard(model: CameraUiState, brief: Boolean, modifier: Modifier, hurry: () -> Unit) {
+    val context = LocalContext.current; val photo = model.improvement; val film = model.finishing; val resting = film.resting; val waiting = photo.waiting + film.waiting - resting
     var allowed by remember { mutableStateOf(Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it }
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(CamColors.Elevated).padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
         val more = if (waiting > 0) pluralStringResource(R.plurals.working_more, waiting, waiting) else null
         if (photo.active != null) Work(stringResource(R.string.improving_status), photo.progress, more.takeIf { brief && film.active == null })
         if (film.active != null) Work(finishingText(film.kind), film.progress, listOfNotNull(film.millisLeft?.let { Processing.timeLeft(context, it) }, more.takeIf { brief }).joinToString(", ").ifEmpty { null })
-        if (photo.active == null && film.active == null) Text(stringResource(R.string.work_waits), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        if (photo.active == null && film.active == null && waiting > 0) Text(stringResource(R.string.work_waits), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        if (resting > 0) Row(verticalAlignment = Alignment.CenterVertically) { Text(pluralStringResource(R.plurals.work_resting, resting, resting), Modifier.weight(1f), fontSize = 14.sp, lineHeight = 19.sp)
+            TextButton(hurry, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.work_do_now)) } }
         if (!brief) Text(listOfNotNull(more?.replaceFirstChar { it.uppercaseChar() }, stringResource(R.string.work_goes_on)).joinToString(". "), color = CamColors.Secondary, fontSize = 13.sp, lineHeight = 18.sp)
         if (!brief && !allowed && Build.VERSION.SDK_INT >= 33) TextButton({ ask.launch(Manifest.permission.POST_NOTIFICATIONS) }, contentPadding = PaddingValues(0.dp), shape = RoundedCornerShape(4.dp)) { Text(stringResource(R.string.work_tell_me)) }
     }

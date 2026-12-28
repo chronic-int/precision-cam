@@ -1,12 +1,18 @@
 package com.precisioncam.app.media
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
+import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import com.precisioncam.core.performance.TimeLeft
@@ -22,9 +28,9 @@ import java.util.concurrent.Executors
 
 /** What the app still has to do with a recording. [viewAngle] is only needed for a panorama. */
 data class FinishJob(val source: Uri, val kind: VideoFinish, val choice: SteadyChoice, val viewAngle: Double = 65.0, /** The recording was only the means and goes when the result is safe. */ val removeSource: Boolean = false, val attempts: Int = 0, /** How many finished pictures an earlier attempt left behind. */ val reached: Int = 0, /** Sixty frames a second, calculated where there are fewer. */ val smooth: Boolean = false,
-    /** Only for a film made of photos; [source] is then the first of them. */ val photos: List<Chosen> = emptyList(), val title: String = "")
+    /** Only for a film made of photos; [source] is then the first of them. */ val photos: List<Chosen> = emptyList(), val title: String = "", /** The owner asked for exactly this and should not wait for the charger. */ val asked: Boolean = false)
 data class FinishingState(val active: Uri? = null, val kind: VideoFinish? = null, val progress: Float = 0f, val waiting: Int = 0, /** Counts finished work, so that lists know when to look again. */ val done: Int = 0,
-    val result: Uri? = null, val resultKind: VideoFinish? = null, val failed: VideoFinish? = null, /** Null as long as nobody can tell. */ val millisLeft: Long? = null)
+    val result: Uri? = null, val resultKind: VideoFinish? = null, val failed: VideoFinish? = null, /** Long recordings that the owner wants to leave until the phone is being charged. */ val resting: Int = 0, /** Null as long as nobody can tell. */ val millisLeft: Long? = null)
 
 /**
  * Finishes recordings one after the other. The list survives the end of the process and every job keeps what it has made so far, so that
@@ -43,22 +49,36 @@ class VideoFinishQueue private constructor(context: Context) {
     /** The camera needs the phone for itself. */ @Volatile var busy = false
     init { runCatching { val list = JSONArray(store.getString(JOBS, "[]")); for (i in 0 until list.length()) { val item = list.getJSONObject(i)
         jobs += FinishJob(item.getString("source").toUri(), VideoFinish.valueOf(item.getString("kind")), SteadyChoice.valueOf(item.getString("choice")), item.getDouble("angle"), item.getBoolean("remove"), item.getInt("attempts"), item.optInt("reached"), item.optBoolean("smooth"),
-            item.optJSONArray("photos")?.let { all -> List(all.length()) { k -> val one = all.getJSONObject(k); Chosen(one.getString("id"), one.getDouble("x").toFloat(), one.getDouble("y").toFloat()) } }.orEmpty(), item.optString("title")) } } }
+            item.optJSONArray("photos")?.let { all -> List(all.length()) { k -> val one = all.getJSONObject(k); Chosen(one.getString("id"), one.getDouble("x").toFloat(), one.getDouble("y").toFloat()) } }.orEmpty(), item.optString("title"), item.optBoolean("asked")) } } }
+    init { ContextCompat.registerReceiver(app, object : BroadcastReceiver() { override fun onReceive(context: Context, intent: Intent) { if (synchronized(jobs) { jobs.isNotEmpty() }) charged() } },
+        IntentFilter(Intent.ACTION_POWER_CONNECTED).apply { addAction(Intent.ACTION_POWER_DISCONNECTED) }, ContextCompat.RECEIVER_NOT_EXPORTED) }
     /** Main thread, like every other public function here. */
     fun listen(listener: ((FinishingState) -> Unit)?) { this.listener = listener; if (listener != null) { show(state.copy(waiting = waiting())); start() } }
     fun resume() = start()
     /** Recordings that are still needed. */ fun sources(): Set<Uri> = synchronized(jobs) { jobs.mapTo(HashSet()) { it.source } }
-    val left: Int get() = synchronized(jobs) { jobs.size }
+    /** Work that can go on now. */ val left: Int get() = synchronized(jobs) { jobs.count { !resting(it) } }
+    /** The steadied copies of long recordings wait until the phone is being charged. */
+    var onlyCharging: Boolean get() = store.getBoolean(CHARGING, false); set(value) { store.edit { putBoolean(CHARGING, value) }; hurried = false; charged() }
+    /** Not this time: what waits for the charger is made now. */ fun hurry() { hurried = true; charged() }
+    @Volatile private var hurried = false; private val lengths = java.util.concurrent.ConcurrentHashMap<Uri, Long>(); private var looked = 0L; private var power = false
+    /** A charger came or went, or the owner decided anew. */ private fun charged() { synchronized(this) { looked = 0 }; show(state.copy(waiting = waiting())); start() }
+    @Synchronized private fun charging(): Boolean { val now = SystemClock.elapsedRealtime(); if (looked == 0L || now - looked > 2_000) { looked = now; power = (app.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 1) != 0 }; return power }
+    /** A length that is not known yet does not hold anything up; [measured] finds it out before the work begins. */
+    private fun resting(job: FinishJob) = !job.asked && !hurried && onlyCharging && VideoFinishPolicy.canWait(job.kind, lengths[job.source] ?: 0) && !charging()
+    private fun measured(job: FinishJob): FinishJob { if (onlyCharging && job.kind == VideoFinish.STEADY) lengths.getOrPut(job.source) { MediaMetadataRetriever().let { read -> try { read.setDataSource(app, job.source); read.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong() ?: 0 } catch (_: Exception) { 0L } finally { runCatching { read.release() } } } }; return job }
+    /** The next work that does not wait for the charger, moved to the front. */
+    private fun next(): FinishJob? { while (true) { val job = synchronized(jobs) { jobs.firstOrNull { !resting(it) } } ?: return null; if (resting(measured(job))) continue
+        synchronized(jobs) { if (jobs.firstOrNull() !== job && jobs.remove(job)) jobs.addFirst(job) }; return job } }
     fun add(job: FinishJob) {
         if (Build.VERSION.SDK_INT < 29 || synchronized(jobs) { jobs.any { it.source == job.source && it.kind == job.kind && it.photos == job.photos && it.title == job.title } }) return
         synchronized(jobs) { jobs += job; save() }; show(state.copy(waiting = waiting(), failed = null)); start()
     }
     private fun waiting() = synchronized(jobs) { jobs.size - if (state.active != null) 1 else 0 }.coerceAtLeast(0)
-    private fun show(next: FinishingState) { state = next; listener?.invoke(next); Processing.changed(app) }
+    private fun show(next: FinishingState) { state = next.copy(resting = synchronized(jobs) { jobs.count { resting(it) } }); if (synchronized(jobs) { jobs.isEmpty() }) hurried = false; listener?.invoke(state); Processing.changed(app) }
     private fun save() { store.edit { putString(JOBS, JSONArray(jobs.map { JSONObject().put("source", it.source.toString()).put("kind", it.kind.name).put("choice", it.choice.name).put("angle", it.viewAngle).put("remove", it.removeSource).put("attempts", it.attempts).put("reached", it.reached).put("smooth", it.smooth)
-        .put("photos", JSONArray(it.photos.map { one -> JSONObject().put("id", one.id).put("x", one.x.toDouble()).put("y", one.y.toDouble()) })).put("title", it.title) }).toString()) } }
+        .put("photos", JSONArray(it.photos.map { one -> JSONObject().put("id", one.id).put("x", one.x.toDouble()).put("y", one.y.toDouble()) })).put("title", it.title).put("asked", it.asked) }).toString()) } }
     private fun start() {
-        if (running || synchronized(jobs) { jobs.isEmpty() }) return
+        if (running || left == 0) return
         running = true
         worker.execute { Process.setThreadPriority(VideoFinisher.GIVE_WAY); try { work() } finally { main.post { running = false; start() } } }
     }
@@ -66,7 +86,7 @@ class VideoFinishQueue private constructor(context: Context) {
     private fun work() {
         while (true) {
             while (busy || hot()) Thread.sleep(500)
-            val job = synchronized(jobs) { jobs.firstOrNull() } ?: return
+            val job = next() ?: run { main.post { show(FinishingState(waiting = waiting(), done = state.done, result = state.result)) }; return }
             // Counted before the work, because a codec that takes the process down with it must not do so at every start.
             // Whoever got further than last time may try again.
             val reached = made(job); val tried = job.copy(attempts = if (reached > job.reached) 1 else job.attempts + 1, reached = reached)
@@ -90,7 +110,7 @@ class VideoFinishQueue private constructor(context: Context) {
     private fun made(job: FinishJob): Int = (File(folder(job), "index").length() / 16).toInt() + if (File(folder(job), "watched").exists()) 1 else 0
     private fun run(job: FinishJob, progress: (Float) -> Unit): Uri {
         // Photos are done in seconds and are looked at first, so a film stands still for them instead of slowing them down.
-        val stopped = { while (PhotoFinishQueue.of(app).state.active != null && !busy && !hot()) Thread.sleep(50); busy || hot() }
+        val stopped = { while (PhotoFinishQueue.of(app).state.active != null && !busy && !hot()) Thread.sleep(50); busy || hot() || resting(job) }
         if (job.kind == VideoFinish.PANORAMA) return panorama(finisher, job, progress, stopped).also { removeSource(job) }
         if (job.kind == VideoFinish.FILM) return film(job, progress, stopped)
         val repository = VideoRepository(app); val size = app.contentResolver.openFileDescriptor(job.source, "r")?.use { it.statSize } ?: throw IOException("Recording unavailable")
@@ -120,7 +140,7 @@ class VideoFinishQueue private constructor(context: Context) {
     /** Only ever after the result was read back from the gallery. */
     private fun removeSource(job: FinishJob) { if (job.removeSource) runCatching { app.contentResolver.delete(job.source, null, null) } }
     companion object {
-        private const val JOBS = "jobs"; private const val MOST_ATTEMPTS = 5
+        private const val JOBS = "jobs"; private const val CHARGING = "onlyCharging"; private const val MOST_ATTEMPTS = 5
         @android.annotation.SuppressLint("StaticFieldLeak") private var instance: VideoFinishQueue? = null // Holds the application, never an activity.
         fun of(context: Context): VideoFinishQueue = synchronized(this) { instance ?: VideoFinishQueue(context.applicationContext).also { instance = it } }
     }

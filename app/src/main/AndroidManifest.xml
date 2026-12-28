@@ -20,8 +20,10 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-feature android:name="android.hardware.location" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
-    <!-- Only UpdateCheck uses it: one small file from this project's site, once a day, unless it is switched off. -->
+    <!-- UpdateCheck reads one small file from this project's site once a day, unless it is switched off. UpdateInstall fetches a new version when the owner asks for it. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android asks the owner before it installs what UpdateInstall has fetched and checked. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Unused Media3/CameraX controller transitives must not add networking access. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
@@ -87,5 +89,6 @@
         <service android:name=".media.ResumeJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".media.RestJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".UpdateJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver android:name=".UpdateAnswer" android:exported="false" />
     </application>
 </manifest>

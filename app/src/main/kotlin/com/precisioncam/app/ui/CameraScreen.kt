@@ -39,6 +39,7 @@ import androidx.lifecycle.LifecycleOwner
 import com.precisioncam.app.BuildConfig
 import com.precisioncam.app.Visit
 import com.precisioncam.app.R
+import com.precisioncam.app.UpdateCheck
 import com.precisioncam.app.camera.*
 import com.precisioncam.app.feedback.FeedbackReport
 import com.precisioncam.app.media.PhotoThumbnail
@@ -127,6 +128,7 @@ import kotlin.math.roundToInt
         if (levelAvailable) ({ level = it; composition.write(CompositionPreferences.LEVEL, it) }) else null)
     // Another app wants one photo. How the camera is set in general is not its business.
     val openSettings: (() -> Unit)? = if (visit.asked) null else { { if (!model.camera.video.busy) { quickOpen = false; trayOpen = true; zoomOpen = false; evOpen = false } } }
+    LaunchedEffect(UpdateCheck.opening) { if (UpdateCheck.opening) { UpdateCheck.opening = false; openSettings?.invoke() } }
     val openQuick = { if (navigationEnabled(model) && !quickOpen) { haptic(); zoomOpen = false; evOpen = false; quickOpen = true } }
     val openEv: (() -> Unit)? = if (ev == null) null else ({ evOpen = true; zoomOpen = false })
     // The zoom as people know it: 1 is the main camera, whichever lens is open.
@@ -262,7 +264,7 @@ import kotlin.math.roundToInt
     if (visit.narrow) { if (modesOpen && !visit.asked) ModeLibrarySheet(model, controller::selectMode, { modesOpen = false }) { modesOpen = false }; return }
     if (trayOpen) SettingsPage(model, controller, guides, openEv, SettingsWays(requestAudioPermission, { infoOpen = true }, { feedbackOpen = true }, { labOpen = true }, recoverMedia, { testOpen = true }, { bandOpen = true }, { storageOpen = true; libraryOpen = true }, { welcome = true }, settings)) { trayOpen = false }
     if (retainedOpen) RetainedMediaPanel(controller, model, review, save, export) { retainedOpen = false }
-    if (galleryOpen || libraryOpen) MediaGallery(model, !libraryOpen, remember(controller) { GalleryActions(controller::improve, { controller.edit(it.photo, it.edit, it.instead) }, controller::processingThreads, controller::steadyVideo, shareAll, review, controller::film) }, arrived, arrivalSeen, storageOpen) {
+    if (galleryOpen || libraryOpen) MediaGallery(model, !libraryOpen, remember(controller) { GalleryActions(controller::improve, { controller.edit(it.photo, it.edit, it.instead) }, controller::processingThreads, controller::steadyVideo, shareAll, review, controller::film, controller::hurryVideos) }, arrived, arrivalSeen, storageOpen) {
         galleryOpen = false; libraryOpen = false; storageOpen = false }
     if (modesOpen) ModeLibrarySheet(model, controller::selectMode, { modesOpen = false; bandOpen = true }) { modesOpen = false }
     if (bandOpen) ModeBandSheet(model, { band -> controller.wish { it.copy(band = band) } }) { bandOpen = false }

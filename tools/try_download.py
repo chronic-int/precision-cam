@@ -9,6 +9,8 @@ import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
 PACKAGE = 'com.precisioncam.app.lab'
+# Android's own button when the app asks for the microphone, on old and on recent versions.
+GRANT = ('ALLOW', 'Allow', 'WHILE USING THE APP', 'While using the app')
 STARTED = ('Take photo', 'Record silent video', 'Record video with audio')
 
 
@@ -124,7 +126,9 @@ def use(phone, new, old):
 
     began = time.monotonic(); phone.tap(STARTED[0]); phone.new_media('images', photos, lambda name: name.endswith('.jpg'), 90); step('photo in the gallery', began)
 
-    began = time.monotonic(); phone.tap('Video'); phone.tap(*STARTED[1:], seconds=60); phone.wait(lambda name: name == 'Stop recording', 'a recording', 40); time.sleep(4); phone.tap('Stop recording')
+    began = time.monotonic(); phone.tap('Video')
+    # The first time in Video the app asks whether films may have sound.
+    phone.tap(*GRANT, seconds=40); phone.tap(*STARTED[1:], seconds=60); phone.wait(lambda name: name == 'Stop recording', 'a recording', 40); time.sleep(4); phone.tap('Stop recording')
     phone.new_media('video', videos, lambda name: name.endswith('.mp4'), 90); step('video in the gallery', began)
     # A person leaves the app here. The work has to go on without a window.
     began = time.monotonic(); phone.shell('input', 'keyevent', 'KEYCODE_HOME')

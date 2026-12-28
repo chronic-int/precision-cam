@@ -167,8 +167,8 @@ def build(out):
         target.write_text(re.sub(r"\n\s*\n+", "\n", text), "utf-8")
     entries = "".join(f"<url><loc>{URL}{p['path']}</loc><lastmod>{latest['date']}</lastmod></url>" for p in PAGES.values() if p["path"] is not None)
     (out / "sitemap.xml").write_text(f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{entries}</urlset>\n', "utf-8")
-    # Installed apps read this once a day to tell their owners about a new version.
-    (out / "versao.json").write_text(json.dumps({"version": latest["name"], "minimum_sdk": data["minimum_sdk"]}) + "\n", "utf-8")
+    # Installed apps read this once a day to tell their owners about a new version, and compare the file with it when they fetch it.
+    (out / "versao.json").write_text(json.dumps({"version": latest["name"], "minimum_sdk": data["minimum_sdk"], "bytes": latest["size"], "sha256": latest["sha256"]}) + "\n", "utf-8")
     (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {URL}sitemap.xml\n", "utf-8")
     return out
 

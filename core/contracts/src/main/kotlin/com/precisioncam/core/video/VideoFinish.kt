@@ -14,6 +14,9 @@ data class FinishedFrame(/** Frames that are averaged, or the later one of the p
     /** Place between the source before and this one; 1 is the source itself. */ val part: Float, val timeMicros: Long)
 
 object VideoFinishPolicy {
+    /** A steadied copy of a long recording is worth having but not urgent, and costs the most battery. The other kinds are what the owner wanted in the first place. */
+    fun canWait(kind: VideoFinish, durationMillis: Long) = kind == VideoFinish.STEADY && durationMillis >= LONG
+    private const val LONG = 120_000L
     /** Largest margin on each side that the app's own stabilisation may use. A face at arm's length fills the picture already, so a [selfie] gives up less. */
     fun margin(choice: SteadyChoice, selfie: Boolean = false): Double = (if (selfie) 0.85 else 1.0) * when (choice) { SteadyChoice.OFF -> 0.0; SteadyChoice.NORMAL -> 0.09; SteadyChoice.STRONG -> 0.15 }
     /** A finished time-lapse lasts about half a minute, whatever was recorded. Short recordings stay slow enough to follow. */
