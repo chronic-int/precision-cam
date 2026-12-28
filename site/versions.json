@@ -4,6 +4,22 @@
   "certificate_sha256": "a1a2ac668e37a1428a637a948bd90b9cf9e52886b493b806163706effe5178ec",
   "versions": [
     {
+      "id": "0.12.1",
+      "name": "0.12.1",
+      "date": "2026-12-28",
+      "file": "precision-cam-0.12.1.apk",
+      "summary": "Correcção de uma falha rara que podia fechar a aplicação ao sair da câmara.",
+      "changes": [
+        "Quando o Android retirava a câmara à aplicação no momento em que ela se estava a fechar, a aplicação podia terminar de repente. Agora continua a trabalhar, e o que estava a ser melhorado em segundo plano não pára."
+      ],
+      "en": {
+        "summary": "Fixes a rare failure that could close the app when leaving the camera.",
+        "changes": [
+          "When Android took the camera away from the app at the very moment it was closing, the app could end suddenly. Now it carries on, and what was being improved in the background does not stop."
+        ]
+      }
+    },
+    {
       "id": "0.12.0",
       "name": "0.12.0",
       "date": "2026-12-28",
@@ -169,7 +185,6 @@
       "id": "0.5.0",
       "name": "0.5.0",
       "date": "2026-12-27",
-      "file": "precision-cam-0.5.0.apk",
       "summary": "Vídeo que se guia pelo cenário, e uma galeria com pessoas, álbuns próprios, procura, colagens e filmes.",
       "changes": [
         "A estabilização de vídeo guia-se pelo cenário e já não segue a pessoa, também com a câmara frontal. Os movimentos bruscos deixam de deformar a imagem.",
@@ -195,7 +210,8 @@
           "Several photos can become a collage or a film. A portrait can have a black and white or a studio background.",
           "The APK went from 3.9 to 8.4 megabytes, because of the recognition of people and scenery."
         ]
-      }
+      },
+      "sha256": "4c4b1b31234d49c50bb7b3a64ff3059c37a014a27f1156eb98ba042bc206889b"
     },
     {
       "id": "0.4.1",
