@@ -62,7 +62,7 @@ internal fun zoomStops(range: ZoomCapability): List<Float> = buildList {
             Box(Modifier.size(48.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button) { if (isActive) more() else select(stop) }
                 .clearAndSetSemantics { contentDescription = title; stateDescription = state; role = Role.Button; selected = isActive
                     if (enabled) onClick { if (isActive) more() else select(stop); true } else disabled() }, contentAlignment = Alignment.Center) {
-                Box(Modifier.size(size).background(CamColors.Glass, CircleShape), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(size).upright().background(CamColors.Glass, CircleShape), contentAlignment = Alignment.Center) {
                     Text(if (isActive) "${number(ratio)}×" else number(stop).removePrefix("0"), color = if (isActive) CamColors.Gold else CamColors.Ink,
                         fontSize = badgeText(if (isActive) 13 else 12, 1.1f), lineHeight = badgeText(16, 1.1f), fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }

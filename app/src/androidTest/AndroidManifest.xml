@@ -1,4 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The lab turns system dialogs away that would stand in the way of every other test. -->
+    <instrumentation android:name="androidx.test.runner.AndroidJUnitRunner">
+        <meta-data android:name="listener" android:value="com.precisioncam.app.FirstUse" />
+    </instrumentation>
     <application>
         <!-- Instrumentation APK only. No fixture provider is included in any camera build. -->
         <provider android:name="com.precisioncam.app.ExportFixtureProvider"

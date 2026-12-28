@@ -37,6 +37,7 @@ import com.precisioncam.app.UpdateCheck
 import com.precisioncam.app.camera.CameraCoordinator
 import com.precisioncam.app.camera.CameraUiState
 import com.precisioncam.core.camera.*
+import com.precisioncam.app.camera.VolumeKeys
 import com.precisioncam.core.device.Facing
 import com.precisioncam.core.device.Feature
 import com.precisioncam.core.processing.PhotoProfile
@@ -119,7 +120,7 @@ internal class Tile(val title: String, val short: String, val state: String, val
     val photo = model.camera.mode == CameraMode.PHOTO
     val on = stringResource(R.string.settings_on); val off = stringResource(R.string.settings_off); val onShe = stringResource(R.string.settings_on_she); val offShe = stringResource(R.string.settings_off_she)
     return buildList {
-        if (photo && model.camera.generation?.let { model.capabilities?.supports(Feature.FLASH, it) } == true)
+        if (model.flashOffered)
             add(Tile(stringResource(R.string.flash_label), stringResource(R.string.flash_label), stringResource(when (model.flash) { FlashSetting.OFF -> R.string.flash_option_off; FlashSetting.AUTO -> R.string.flash_option_auto; FlashSetting.ON -> R.string.flash_option_on }), model.flash != FlashSetting.OFF,
                 when (model.flash) { FlashSetting.OFF -> CameraGlyph.FLASH_OFF; FlashSetting.AUTO -> CameraGlyph.FLASH_AUTO; FlashSetting.ON -> CameraGlyph.FLASH }, enabled && !model.torchOn) { controller.selectFlash(FlashSetting.entries[(model.flash.ordinal + 1) % FlashSetting.entries.size]) })
         if (photo) add(Tile(stringResource(R.string.timer_label), stringResource(R.string.settings_timer), if (model.selfTimer == SelfTimer.OFF) off else stringResource(R.string.timer_seconds, model.selfTimer.seconds), model.selfTimer != SelfTimer.OFF, CameraGlyph.TIMER) {
@@ -203,6 +204,9 @@ private fun widelyMissing(model: CameraUiState): Boolean { val token = model.cam
             if (photo && model.choices.any { it.facing == Facing.FRONT }) SettingSwitch(stringResource(R.string.mirror_selfies_label), model.mirrorSelfies, glyph = CameraGlyph.MIRROR) { controller.setMirrorSelfies(it) }
             if (model.retained.isNotEmpty() || model.recording.retained.isNotEmpty())
                 SettingLink(if (photo && model.retained.isNotEmpty()) pluralStringResource(R.plurals.unexported_count, model.retained.size, model.retained.size) else stringResource(R.string.video_private_media), CameraGlyph.ARCHIVE) { dismiss(); retained() }
+            SettingChoice(stringResource(R.string.volume_keys), VolumeKeys.entries, model.volumeKeys, { stringResource(when (it) { VolumeKeys.SHUTTER -> R.string.volume_keys_shutter; VolumeKeys.ZOOM -> R.string.volume_keys_zoom; VolumeKeys.SOUND -> R.string.volume_keys_sound }) }, true) { controller.setVolumeKeys(it) }
+            SettingSwitch(stringResource(R.string.keep_setup), model.keepSetup, glyph = CameraGlyph.RESTORE) { controller.setKeepSetup(it) }
+            SettingNote(stringResource(R.string.keep_setup_note))
             UpdateSwitch()
             SettingLink(stringResource(R.string.technical_info), CameraGlyph.INFO) { dismiss(); info() }
             SettingLink(stringResource(R.string.feedback_title), CameraGlyph.FLAG) { dismiss(); feedback() }

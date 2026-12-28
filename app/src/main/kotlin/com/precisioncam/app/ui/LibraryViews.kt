@@ -73,7 +73,7 @@ internal fun spot(state: LazyGridState, id: String, left: Float): Rect? { val in
 
 /**
  * Photos and videos without a gap that says nothing. Two fingers make them larger or smaller; a finger that rests starts choosing,
- * and as it moves on, everything it passes is chosen too.
+ * and as it moves on, everything it passes is chosen too. Once something is being chosen, a finger that sets off sideways chooses at once.
  */
 @Composable internal fun LibraryGrid(items: List<LibraryItem>, state: LazyGridState, columns: Int, resize: (Int) -> Unit, top: Dp, bottom: Dp, chosen: Set<String>?, busy: State<Map<String, Float>>, header: (@Composable () -> Unit)?, choose: (Set<String>) -> Unit, tap: (LibraryItem) -> Unit) {
     val step by rememberUpdatedState(resize); val list by rememberUpdatedState(items); val picked by rememberUpdatedState(chosen); val pick by rememberUpdatedState(choose); val extra by rememberUpdatedState(if (header == null) 0 else 1)
@@ -91,6 +91,8 @@ internal fun spot(state: LazyGridState, id: String, left: Float): Rect? { val in
             if (choosing) { val now = event.changes.firstOrNull { it.pressed }; event.changes.forEach { it.consume() }
                 if (now != null) { finger = now.position; val part = finger.y / size.height; push = if (part < EDGE) -(EDGE - part) * 180 else if (part > 1 - EDGE) (part - 1 + EDGE) * 180 else 0f; reach(finger) } }
             else if (event.changes.count { it.pressed } > 1) { resting = false; zoom *= event.calculateZoom(); event.changes.forEach { it.consume() }; if (zoom > 1.35f) { step(-1); zoom = 1f } else if (zoom < 0.74f) { step(1); zoom = 1f } }
+            else if (resting && picked != null && event.changes.size == 1 && (event.changes[0].position - down.position).let { kotlin.math.abs(it.x) > viewConfiguration.touchSlop && kotlin.math.abs(it.x) > 2 * kotlin.math.abs(it.y) }) {
+                resting = false; val at = under(down.position); if (at in list.indices) { choosing = true; from = at; already = picked.orEmpty(); event.changes.forEach { it.consume() }; haptic.performHapticFeedback(HapticFeedbackType.LongPress); finger = event.changes[0].position; reach(finger) } }
             else if (resting && event.changes.any { (it.position - down.position).getDistance() > viewConfiguration.touchSlop }) resting = false
             if (event.changes.none { it.pressed }) break
         } } finally { push = 0f; from = -1 }
@@ -214,10 +216,10 @@ private fun albumGlyph(album: Album) = when (album) { Album.IMPROVED_PHOTOS, Alb
         if (film.active != null) Work(finishingText(film.kind), film.progress, listOfNotNull(film.millisLeft?.let { Processing.timeLeft(context, it) }, more.takeIf { brief }).joinToString(", ").ifEmpty { null })
         if (photo.active == null && film.active == null) Text(stringResource(R.string.work_waits), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         if (!brief) Text(listOfNotNull(more?.replaceFirstChar { it.uppercaseChar() }, stringResource(R.string.work_goes_on)).joinToString(". "), color = CamColors.Secondary, fontSize = 13.sp, lineHeight = 18.sp)
-        if (!brief && !allowed && Build.VERSION.SDK_INT >= 33) TextButton({ ask.launch(Manifest.permission.POST_NOTIFICATIONS) }, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.work_tell_me)) }
+        if (!brief && !allowed && Build.VERSION.SDK_INT >= 33) TextButton({ ask.launch(Manifest.permission.POST_NOTIFICATIONS) }, contentPadding = PaddingValues(0.dp), shape = RoundedCornerShape(4.dp)) { Text(stringResource(R.string.work_tell_me)) }
     }
 }
 @Composable private fun Work(title: String, progress: Float, left: String?) = Column {
-    Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold); if (left != null) Text(left.replaceFirstChar { it.uppercaseChar() }, color = CamColors.Secondary, fontSize = 13.sp) }; Text("${(progress * 100).roundToInt()}%", style = CamTelemetry, color = CamColors.Gold) }
+    Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold); if (left != null) Text(left.replaceFirstChar { it.uppercaseChar() }, color = CamColors.Secondary, fontSize = 13.sp, lineHeight = 18.sp) }; Text("${(progress * 100).roundToInt()}%", style = CamTelemetry, color = CamColors.Gold) }
     LinearProgressIndicator({ progress }, Modifier.fillMaxWidth().padding(top = 8.dp), color = CamColors.Gold, trackColor = CamColors.Container, drawStopIndicator = {})
 }

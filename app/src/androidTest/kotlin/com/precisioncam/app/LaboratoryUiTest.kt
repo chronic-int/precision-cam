@@ -51,22 +51,18 @@ class LaboratoryUiTest {
                 val direction = if (orientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) "portrait" else "landscape"
                 fun step(name: String) = instrument.sendStatus(2, android.os.Bundle().apply { putString("p24_step", "$direction:$name") })
                 step("layout")
-                var previous: com.precisioncam.core.device.SessionGeneration? = null
-                var oldOrientation = 0
-                scenario.onActivity { previous = ViewModelProvider(it)[CameraViewModel::class.java].camera.ui.camera.generation; oldOrientation = it.resources.configuration.orientation; it.requestedOrientation = orientation }
+                scenario.onActivity { it.requestedOrientation = orientation }
                 val end = android.os.SystemClock.elapsedRealtime() + 35_000
                 var ready = false
                 while (!ready && android.os.SystemClock.elapsedRealtime() < end) {
                     scenario.onActivity {
                         val state = ViewModelProvider(it)[CameraViewModel::class.java].camera.ui
                         val expected = if (orientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) android.content.res.Configuration.ORIENTATION_PORTRAIT else android.content.res.Configuration.ORIENTATION_LANDSCAPE
-                        ready = it.resources.configuration.orientation == expected && state.camera.preview == PreviewLifecycle.ACTIVE && !state.controlsBusy &&
-                            (oldOrientation == expected || previous == null || state.camera.generation != previous)
+                        ready = it.resources.configuration.orientation == expected && state.camera.preview == PreviewLifecycle.ACTIVE && !state.controlsBusy
                     }
                     if (!ready) Thread.sleep(100)
                 }
                 assertTrue("Lab preview ready in selected orientation", ready)
-                awaitNode(context.getString(R.string.lab_build_label))
                 step("settings")
                 click(context.getString(R.string.quick_settings))
                 click(context.getString(R.string.lab_settings), scroll = true)

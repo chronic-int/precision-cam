@@ -41,6 +41,15 @@ import com.precisioncam.app.R
 enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON, ARCHIVE, INFO, SUN, CLOSE, PAUSE, PLAY, TORCH, TIMER, SHARE, ADJUST, GRID, TRASH, SPARK, COMPARE,
     BACK, CHECK, SELECT, FILTER, ALBUMS, CAMERA, HEART, HEART_FULL, PERSON, MOON, FLOWER, PAGE, WIDE, SLOW, SEARCH, MORE, PLUS, FILM, COLLAGE, PEOPLE, RESTORE, MINUS, MIC, MIC_OFF, STEADY, STEADY_OFF, MIRROR, FLAG, NEXT }
 
+/** Degrees by which icons turn so that they stand upright however the phone is held. */
+val LocalTilt = staticCompositionLocalOf { 0 }
+/** Turns the shortest way, and only what is drawn: the place that is touched stays. */
+@Composable fun Modifier.upright(): Modifier {
+    val tilt = LocalTilt.current; val angle = remember { Animatable(tilt.toFloat()) }
+    LaunchedEffect(tilt) { val way = Math.floorMod(Math.round(tilt - angle.value) + 180, 360) - 180; if (way != 0) angle.animateTo(angle.value + way, tween(240)) }
+    return graphicsLayer { rotationZ = angle.value }
+}
+
 /** Small vector strokes, no icon font or bitmap assets. Labels live on the accessible parent. */
 @Composable fun CamIcon(glyph: CameraGlyph, modifier: Modifier = Modifier, color: Color = CamColors.Ink) {
     Canvas(modifier.size(24.dp)) {
@@ -131,7 +140,7 @@ enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON,
     Box(modifier.size(48.dp).clip(CircleShape).background(CamColors.Glass)
         .clickable(enabled = enabled, role = Role.Button, onClick = action)
         .semantics { contentDescription = label; if (!enabled) disabled() }, contentAlignment = Alignment.Center) {
-        CamIcon(glyph, color = color.copy(alpha = if (enabled) 1f else 0.4f))
+        CamIcon(glyph, if (glyph == CameraGlyph.CHEVRON) Modifier else Modifier.upright(), color.copy(alpha = if (enabled) 1f else 0.4f))
     }
 }
 
@@ -149,8 +158,8 @@ enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON,
             .border(1.dp, CamColors.HairlineStrong, CircleShape)
             .clickable(enabled = hasMedia, role = Role.Button, onClick = review)
             .semantics { contentDescription = galleryLabel; if (!hasMedia) disabled() }, contentAlignment = Alignment.Center) {
-            if (thumbnail != null) Image(thumbnail.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else CamIcon(CameraGlyph.GALLERY, color = CamColors.Secondary)
+            if (thumbnail != null) Image(thumbnail.asImageBitmap(), null, Modifier.fillMaxSize().upright(), contentScale = ContentScale.Crop)
+            else CamIcon(CameraGlyph.GALLERY, Modifier.upright(), color = CamColors.Secondary)
             if (improving != null) CircularProgressIndicator({ improving }, Modifier.size(50.dp), color = CamColors.Gold, strokeWidth = 3.dp, trackColor = CamColors.Glass)
             else if (saving) CircularProgressIndicator(Modifier.size(50.dp), color = CamColors.Ink, strokeWidth = 3.dp)
             if (retained) Text("!", color = CamColors.Amber, modifier = Modifier.align(Alignment.TopEnd).background(CamColors.Base, CircleShape).padding(horizontal = 4.dp), fontWeight = FontWeight.Bold)

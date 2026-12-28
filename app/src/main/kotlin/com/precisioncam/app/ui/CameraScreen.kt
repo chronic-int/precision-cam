@@ -57,6 +57,7 @@ import kotlin.math.roundToInt
     requestPermission: () -> Unit, settings: () -> Unit, review: (Uri) -> Unit, share: (Uri) -> Unit,
     save: (String) -> Unit, export: (RetainedPhoto) -> Unit, shareFeedback: (String) -> Unit,
     requestAudioPermission: () -> Unit, exportVideo: (RetainedVideo) -> Unit, shareAll: (List<Uri>) -> Unit = { it.firstOrNull()?.let(share) },
+    /** The very first film: ask for the microphone without being told to. */ firstMicrophone: () -> Unit = {}, /** The gallery may turn with the phone; the camera does not need to. */ turnable: (Boolean) -> Unit = {},
     /** A notification asked for the gallery. */ library: Boolean = false, libraryOpened: () -> Unit = {}) {
     val model = controller.ui
     val context = LocalContext.current
@@ -91,7 +92,11 @@ import kotlin.math.roundToInt
     val interactive = canDispatch && desiredEv == null
     val zoom = current?.let { model.capabilities?.controls?.zoom?.availableFor(it) }
     val ev = current?.let { model.capabilities?.controls?.exposureCompensation?.availableFor(it) }
-    val flash = model.camera.mode == CameraMode.PHOTO && current?.let { model.capabilities?.supports(Feature.FLASH, it) } == true
+    val flash = model.flashOffered
+    val filming = model.camera.mode == CameraMode.VIDEO && ready
+    LaunchedEffect(filming) { if (filming && controller.wantsMicrophone()) firstMicrophone() }
+    val shelves = galleryOpen || libraryOpen; var turned by remember { mutableStateOf(false) }
+    LaunchedEffect(shelves) { if (shelves != turned) { turned = shelves; turnable(shelves) } }
     LaunchedEffect(desiredEv, canDispatch) {
         if (canDispatch) {
             val exposure = desiredEv
@@ -123,7 +128,7 @@ import kotlin.math.roundToInt
     val lens = model.lensScale; val wide = model.wideLens.takeIf { !model.camera.video.busy }
     val reach = if (zoom != null && wide != null) ZoomCapability(wide.ratio.toDouble(), maxOf(zoom.maxRatio, 1.0)) else zoom?.let { if (lens == 1f) it else ZoomCapability(it.minRatio * lens, it.maxRatio * lens) }
     val shape = model.cut?.toFloat() ?: model.previewDimensions?.let { maxOf(it.width, it.height).toFloat() / minOf(it.width, it.height) } ?: if (model.camera.mode == CameraMode.VIDEO) 16f / 9 else 4f / 3
-    BoxWithConstraints(Modifier.fillMaxSize().background(CamColors.Void)) {
+    CompositionLocalProvider(LocalTilt provides model.tilt) { BoxWithConstraints(Modifier.fillMaxSize().background(CamColors.Void)) {
         val landscape = maxWidth > maxHeight
         val wideRail = maxHeight < 340.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.4f
         val narrowText = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.4f
@@ -157,9 +162,6 @@ import kotlin.math.roundToInt
                         .background(CamColors.Gold, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite })
                     StageStatus(model, ready, filmNews(model), Modifier)
                 }
-                if (BuildConfig.EXPERIMENTAL_BUILD) { val lab = stringResource(R.string.lab_build_label)
-                    // The laboratory build says what it is without competing with the picture.
-                    Text("LAB", Modifier.align(Alignment.TopStart).padding(12.dp).semantics { contentDescription = lab }, color = CamColors.Ink.copy(alpha = 0.55f), fontSize = badgeText(10), letterSpacing = 0.8.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1) }
                 if (ready) ViewfinderTools(model, canDispatch, { haptic(); controller.toggleTorch() }, Modifier.align(Alignment.TopEnd))
                 if (!ready && !landscape) recovery()
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -181,7 +183,7 @@ import kotlin.math.roundToInt
                 }
             }
         }
-        val stage: @Composable () -> Unit = {
+        val stageNow = rememberUpdatedState<@Composable () -> Unit> {
             CameraViewfinder(controller, owner, model, landscape, ready, interactive, grid, gridCross, level && levelAvailable, zoom, ev, shape,
                 zoomRequest = { if (controlInput) controller.setZoom(it) },
                 beyondLens = { asked -> if (controlInput && wide != null && (if (lens == 1f) asked < 0.88f else asked * lens > 1.08f)) { haptic(); controller.zoomTo(if (lens == 1f) wide.ratio else asked * lens); true } else false },
@@ -193,6 +195,8 @@ import kotlin.math.roundToInt
                 if (landscape) floating()
             }
         }
+        // The same viewfinder goes from one layout to the other, so that turning or folding the phone interrupts neither the picture nor a recording.
+        val stage = remember { movableContentOf { stageNow.value() } }
         // What always stands below the picture. Anything that opens for a moment floats instead, so that the picture stays where it is.
         val choices: @Composable () -> Unit = {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -242,6 +246,9 @@ import kotlin.math.roundToInt
             }
         }
     }
+    }
+    WindowCare(model, (owner as? android.app.Activity)?.window)
+    if (model.screenLight) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFFFFF6EC)).pointerInput(Unit) { detectTapGestures { } })
     if (trayOpen) UnifiedSettingsSheet(model, controller, guides, openEv,
         requestAudioPermission, { infoOpen = true }, { feedbackOpen = true }, { labOpen = true }, recoverMedia, { trayOpen = false })
     if (retainedOpen) RetainedMediaPanel(controller, model, review, save, export) { retainedOpen = false }
@@ -254,6 +261,24 @@ import kotlin.math.roundToInt
     if (BuildConfig.EXPERIMENTAL_BUILD && labOpen) LaboratoryPanel(model, labEnabled, labTelemetry,
         enable = { labEnabled = it; if (!it) labTelemetry = false }, telemetry = { labTelemetry = it }) { labOpen = false }
 }
+
+/**
+ * Keeps the screen on while something runs that nobody touches: a recording, a countdown, a photo out of several exposures. A long time-lapse
+ * goes dark after a while instead of stopping, and a touch brings the picture back. A screen that lights a selfie is as bright as it can be.
+ */
+@Composable private fun WindowCare(model: CameraUiState, window: android.view.Window?) {
+    val view = LocalView.current; val filming = model.camera.video.busy; val awake = filming || model.countdown != null || model.exposures != null || model.sensor != null || model.screenLight
+    DisposableEffect(view, awake) { view.keepScreenOn = awake; onDispose { view.keepScreenOn = false } }
+    val patient = filming && model.shownMode == CameraMode.TIME_LAPSE; var dark by remember(patient) { mutableStateOf(false) }
+    if (patient && !dark) LaunchedEffect(Unit) { delay(DARK_AFTER); dark = true }
+    val bright = if (model.screenLight) 1f else if (patient && dark) 0.01f else android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+    DisposableEffect(window, bright) {
+        fun set(value: Float) { window?.let { it.attributes = it.attributes.apply { screenBrightness = value } } }
+        set(bright); onDispose { set(android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE) }
+    }
+    if (patient && dark) Box(Modifier.fillMaxSize().background(CamColors.Void).clickable(interactionSource = null, indication = null, role = Role.Button) { dark = false }, contentAlignment = Alignment.Center) { Text(stringResource(R.string.time_lapse_dark), color = CamColors.Secondary, fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(32.dp)) }
+}
+private const val DARK_AFTER = 20_000L
 
 /** How strongly the background of a portrait is blurred, in the numbers of lenses. */
 @Composable private fun ApertureSelector(chosen: Float, enabled: Boolean, choose: (Float) -> Unit) {

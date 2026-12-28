@@ -1,8 +1,10 @@
 package com.precisioncam.app
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -20,6 +22,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import android.view.KeyEvent
+import com.precisioncam.core.camera.CameraMode
+import com.precisioncam.core.device.Facing
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -44,16 +49,20 @@ class MainActivity : ComponentActivity() {
     private val legacyStoragePermissions = arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        model = ViewModelProvider(this)[CameraViewModel::class.java]; if (savedInstanceState == null && intent.getBooleanExtra(LIBRARY, false)) model.library = true
+        mayTurn(false)
+        model = ViewModelProvider(this)[CameraViewModel::class.java]; if (savedInstanceState == null) { model.camera.startAsLeft(); asked(intent) }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         setContent {
-            val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+            // Before Android 10 a photo reaches the gallery only with the storage permission, so both are asked for at once.
+            val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
                 model.camera.permissionChanged(shouldShowRequestPermissionRationale(Manifest.permission.CAMERA))
             }
             val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> model.camera.setVideoAudio(granted) }
+            // The app asked by itself, so a no is an answer and not a fault.
+            val firstMicrophone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) model.camera.setVideoAudio(true) }
             val videoExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")) { uri ->
                 val token = model.videoExportToken; model.videoExportToken = null
                 if (uri != null && token != null) {
@@ -77,7 +86,7 @@ class MainActivity : ComponentActivity() {
                 CameraScreen(model.camera, this,
                     requestPermission = {
                         model.camera.permissionRequested()
-                        permission.launch(Manifest.permission.CAMERA)
+                        permission.launch(if (Build.VERSION.SDK_INT < 29) arrayOf(Manifest.permission.CAMERA) + legacyStoragePermissions else arrayOf(Manifest.permission.CAMERA))
                     },
                     settings = { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri())) },
                     review = ::review,
@@ -96,16 +105,35 @@ class MainActivity : ComponentActivity() {
                     },
                     export = { photo -> model.exportToken = photo.token; export.launch(photo.displayName) },
                     requestAudioPermission = { microphone.launch(Manifest.permission.RECORD_AUDIO) },
+                    firstMicrophone = { firstMicrophone.launch(Manifest.permission.RECORD_AUDIO) },
                     exportVideo = { video -> model.videoExportToken = video.token; videoExport.launch(video.displayName) },
                     shareAll = ::shareAll, library = model.library, libraryOpened = { model.library = false },
+                    turnable = ::mayTurn,
                 )
                 }
             }
         }
     }
-    override fun onStart() { super.onStart(); guard.start(); Processing.seen(this); UpdateCheck.opened(this) }
+    /** On a phone the camera stays where it is and only its icons turn, so the picture never jumps while somebody frames it. Tablets are held either way. */
+    @SuppressLint("SourceLockedOrientationActivity") // Only narrow phones, only the camera itself, and every icon follows the hand.
+    private fun mayTurn(free: Boolean) { if (resources.configuration.smallestScreenWidthDp < 600) requestedOrientation = if (free) ActivityInfo.SCREEN_ORIENTATION_USER else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+    override fun onStart() { super.onStart(); guard.start(); Processing.seen(this); UpdateCheck.opened(this); Shortcuts.offer(this) }
     override fun onStop() { guard.stop(); if (!isChangingConfigurations) Processing.leaving(this); UpdateCheck.closed(); super.onStop() }
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.getBooleanExtra(LIBRARY, false)) model.library = true }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); asked(intent) }
+    /** What a notification or a shortcut on the launcher's icon wants to see. */
+    private fun asked(intent: Intent) {
+        if (intent.getBooleanExtra(LIBRARY, false)) model.library = true
+        intent.getStringExtra(Shortcuts.MODE)?.let { name -> CameraMode.entries.firstOrNull { it.name == name } }?.let { model.library = false; model.camera.startWith(it, if (intent.getBooleanExtra(Shortcuts.SELFIE, false)) Facing.FRONT else Facing.BACK) }
+    }
+    /** Only while the camera itself is in front: the gallery and the panels are windows of their own, and there the keys keep their usual meaning. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val up = keyCode == KeyEvent.KEYCODE_VOLUME_UP
+        if (up || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) { keyTaken = (event.repeatCount == 0 || keyTaken) && model.camera.volumeKey(up, event.repeatCount > 0); if (keyTaken) return true }
+        if (keyCode == KeyEvent.KEYCODE_CAMERA) { if (event.repeatCount == 0) model.camera.press(); return true }
+        return super.onKeyDown(keyCode, event)
+    }
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = if (keyTaken && (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)) { keyTaken = false; true } else super.onKeyUp(keyCode, event)
+    private var keyTaken = false
     override fun onResume() {
         super.onResume()
         if (::model.isInitialized) model.camera.permissionChanged(shouldShowRequestPermissionRationale(Manifest.permission.CAMERA))

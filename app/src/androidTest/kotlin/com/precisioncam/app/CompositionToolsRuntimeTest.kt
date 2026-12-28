@@ -103,4 +103,31 @@ class CompositionToolsRuntimeTest {
             } finally { scenario.onActivity { controller(it).setMirrorSelfies(original) } }
         }
     }
+    @Test fun aVolumeKeyTakesThePhotoAndCanBeGivenBackToThePhone() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val before = await(scenario, "Ready", ::idle).camera.photo.id
+            fun key(activity: MainActivity, action: Int, again: Int = 0) = android.view.KeyEvent(0, 0, action, android.view.KeyEvent.KEYCODE_VOLUME_DOWN, again).let { event ->
+                if (action == android.view.KeyEvent.ACTION_DOWN) activity.onKeyDown(event.keyCode, event) else activity.onKeyUp(event.keyCode, event) }
+            try {
+                scenario.onActivity { val c = controller(it); c.selectProfile(com.precisioncam.core.processing.PhotoProfile.NATURAL); c.setVolumeKeys(com.precisioncam.app.camera.VolumeKeys.SHUTTER)
+                    assertTrue(key(it, android.view.KeyEvent.ACTION_DOWN)); assertTrue(key(it, android.view.KeyEvent.ACTION_DOWN, 1)); assertTrue(key(it, android.view.KeyEvent.ACTION_UP)) }
+                val taken = await(scenario, "Photo by key") { it.camera.photo.id != before && idle(it) && it.camera.photo.outcome != null }
+                assertFalse("${taken.camera.photo.outcome}", taken.camera.photo.outcome is CaptureOutcome.Failed)
+                scenario.onActivity { val c = controller(it); c.setVolumeKeys(com.precisioncam.app.camera.VolumeKeys.SOUND); assertFalse(c.volumeKey(true, false)) }
+            } finally { scenario.onActivity { controller(it).setVolumeKeys(com.precisioncam.app.camera.VolumeKeys.SHUTTER) } }
+        }
+    }
+    @Test fun aShortcutOpensItsModeAndKeptChoicesComeBack() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val night = android.content.Intent(context, MainActivity::class.java).putExtra(Shortcuts.MODE, CameraMode.NIGHT.name)
+        ActivityScenario.launch<MainActivity>(night).use { scenario ->
+            await(scenario, "Night") { idle(it) && it.shownMode == CameraMode.NIGHT }
+            scenario.onActivity { val c = controller(it); c.setSelfTimer(SelfTimer.TEN); c.setKeepSetup(true) }
+        }
+        try { ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val back = await(scenario, "As it was left") { idle(it) && it.shownMode == CameraMode.NIGHT }
+            assertEquals(SelfTimer.TEN, back.selfTimer); scenario.onActivity { controller(it).setSelfTimer(SelfTimer.OFF); controller(it).setKeepSetup(false) }
+        } } finally { context.getSharedPreferences("capture", android.content.Context.MODE_PRIVATE).edit().remove("keep_setup").remove("kept_mode").remove("kept_timer").commit() }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario -> val plain = await(scenario, "Ready", ::idle); assertEquals(CameraMode.PHOTO, plain.shownMode); assertEquals(SelfTimer.OFF, plain.selfTimer) }
+    }
 }

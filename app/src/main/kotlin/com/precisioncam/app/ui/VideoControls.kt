@@ -101,7 +101,7 @@ import java.util.Locale
             model.recording.retained.forEach { item ->
                 Text("${item.displayName}\n${item.error ?: interrupted}${if (!item.decodable) " · $broken" else ""}", fontSize = 12.sp)
                 TextButton(onClick = { review(controller.privateVideoUri(item.token)) }, enabled = item.decodable) { Text(stringResource(R.string.video_review)) }
-                TextButton(onClick = { controller.retryVideo(item.token) }, enabled = item.decodable && item.error != RecordingError.AUDIO_CAPTURE_FAILED && !model.recording.storageBusy && android.os.Build.VERSION.SDK_INT >= 29) { Text(stringResource(R.string.video_recovery_retry)) }
+                TextButton(onClick = { controller.retryVideo(item.token) }, enabled = item.decodable && item.error != RecordingError.AUDIO_CAPTURE_FAILED && !model.recording.storageBusy) { Text(stringResource(R.string.video_recovery_retry)) }
                 TextButton(onClick = { export(item); dismiss() }, enabled = item.decodable && !model.recording.storageBusy) { Text(stringResource(R.string.video_recovery_export)) }
             }
         }

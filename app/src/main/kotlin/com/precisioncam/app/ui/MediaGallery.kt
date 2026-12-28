@@ -294,9 +294,10 @@ private fun sameDay(a: Long, b: Long): Boolean { val c = java.util.Calendar.getI
     }
 }
 @Composable private fun GalleryTab(label: String, glyph: CameraGlyph, active: Boolean, modifier: Modifier, dot: Boolean = false, action: () -> Unit) {
-    Column(modifier.widthIn(max = 120.dp).fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(26.dp)).selectable(active, role = Role.Tab, onClick = action).padding(horizontal = 4.dp, vertical = 6.dp), Arrangement.Center, Alignment.CenterHorizontally) { val shade by animateColorAsState(if (active) CamColors.Gold else CamColors.Ink, label = "tab")
+    Column(modifier.widthIn(max = 120.dp).fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(26.dp)).selectable(active, role = Role.Tab, onClick = action).semantics { contentDescription = label }.padding(horizontal = 4.dp, vertical = 6.dp), Arrangement.Center, Alignment.CenterHorizontally) { val shade by animateColorAsState(if (active) CamColors.Gold else CamColors.Ink, label = "tab")
         Box { CamIcon(glyph, Modifier.size(22.dp), shade); if (dot) Box(Modifier.align(Alignment.TopEnd).offset(6.dp, (-2).dp).size(7.dp).background(CamColors.Gold, CircleShape)) }
-        Text(label, Modifier.padding(top = 2.dp), color = shade, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // With very large letters the words would be cut off, and the icon with its spoken name says more.
+        if (androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.4f) Text(label, Modifier.padding(top = 2.dp).clearAndSetSemantics { }, color = shade, fontSize = badgeText(11, 1.15f), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 @Composable private fun SpanTab(label: String, active: Boolean, action: () -> Unit) = Box(Modifier.heightIn(min = 40.dp).widthIn(min = 72.dp).clip(CircleShape).background(if (active) CamColors.Muted else Color.Transparent).selectable(active, role = Role.Tab, onClick = action).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {

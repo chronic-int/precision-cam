@@ -77,7 +77,7 @@ class VideoFeatureController(context: Context, private val main: Executor,
     private var fastRange: android.util.Range<Int>? = null
     private val preferences = app.getSharedPreferences("video", Context.MODE_PRIVATE)
     var ui = VideoUiState(rate = FrameRate.entries.getOrElse(preferences.getInt(RATE, 0)) { FrameRate.STEADY }, steady = SteadyChoice.entries.getOrElse(preferences.getInt(CHOICE, -1)) { if (preferences.getBoolean(STEADY, true)) SteadyChoice.NORMAL else SteadyChoice.OFF },
-        audioRequested = preferences.getBoolean(AUDIO, false) && ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+        audioRequested = preferences.getBoolean(AUDIO, true) && ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
         private set
     private fun update(next: VideoUiState) { ui = next; changed(next) }
     private fun label(quality: Quality) = when (quality) {
@@ -166,6 +166,11 @@ class VideoFeatureController(context: Context, private val main: Executor,
     fun selectQuality(label: String): Boolean {
         if (activeId != null || ui.storageBusy || label !in ui.eligibleQualities || label == ui.selectedQuality) return false
         requestedQuality = label; plainQuality = null; update(ui.copy(selectedQuality = label)); return true
+    }
+    /** Sound belongs to a film, so the microphone is asked for before the first one. Whoever says no is not asked again. */
+    fun wantsMicrophone(): Boolean {
+        if (preferences.contains(AUDIO) || preferences.getBoolean(ASKED, false) || ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) return false
+        preferences.edit { putBoolean(ASKED, true) }; return true
     }
     fun setAudio(requested: Boolean) {
         if (activeId != null || ui.storageBusy) return
@@ -347,7 +352,7 @@ class VideoFeatureController(context: Context, private val main: Executor,
                 mediaNotice = if (result.result is RecordingResult.Published) { if (destination == null) VideoMediaNotice.PUBLISHED else VideoMediaNotice.EXPORTED } else VideoMediaNotice.NONE)) }
         }
     }
-    private companion object { /** From here on every quality is offered, see [VideoQualityPolicy]. */ const val ENOUGH_MEMORY = 96L * 1024 * 1024; const val RATE = "frame_rate"; const val STEADY = "steady"; const val CHOICE = "steady_choice"; val WORKED = setOf(CameraMode.TIME_LAPSE, CameraMode.SLOW_MOTION, CameraMode.PANORAMA); const val AUDIO = "audio" }
+    private companion object { /** From here on every quality is offered, see [VideoQualityPolicy]. */ const val ENOUGH_MEMORY = 96L * 1024 * 1024; const val ASKED = "audio_asked"; const val RATE = "frame_rate"; const val STEADY = "steady"; const val CHOICE = "steady_choice"; val WORKED = setOf(CameraMode.TIME_LAPSE, CameraMode.SLOW_MOTION, CameraMode.PANORAMA); const val AUDIO = "audio" }
     /** This app's videos, newest first. Reads its journal, so call it off the main thread. */
     fun privateUri(token: String): Uri = repository.privateViewUri(token)
     fun diskAndStart(action: (Long) -> Unit) {

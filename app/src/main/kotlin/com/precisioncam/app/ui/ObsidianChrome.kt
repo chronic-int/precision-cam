@@ -104,8 +104,8 @@ internal fun flashDescription(value: FlashSetting) = when (value) {
     Box(Modifier.size(48.dp).clip(CircleShape).background(CamColors.Glass).clickable(enabled = enabled, role = Role.Button, onClick = cycle)
         .semantics(mergeDescendants = true) { contentDescription = title; stateDescription = state; if (!enabled) disabled() }, contentAlignment = Alignment.Center) {
         val shade = if (enabled) 1f else 0.4f
-        if (timer == SelfTimer.OFF) CamIcon(CameraGlyph.TIMER, color = CamColors.Ink.copy(alpha = shade))
-        else Text("${timer.seconds}s", Modifier.clearAndSetSemantics {}, color = CamColors.Gold.copy(alpha = shade), fontSize = badgeText(15), fontWeight = FontWeight.SemiBold, maxLines = 1)
+        if (timer == SelfTimer.OFF) CamIcon(CameraGlyph.TIMER, Modifier.upright(), color = CamColors.Ink.copy(alpha = shade))
+        else Text("${timer.seconds}s", Modifier.upright().clearAndSetSemantics {}, color = CamColors.Gold.copy(alpha = shade), fontSize = badgeText(15), fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -115,7 +115,7 @@ internal fun flashDescription(value: FlashSetting) = when (value) {
     Box(Modifier.size(48.dp).clip(CircleShape).background(CamColors.Glass).clickable(enabled = enabled, role = Role.Button, onClick = next)
         .semantics(mergeDescendants = true) { contentDescription = title; stateDescription = state; if (!enabled) disabled() }, contentAlignment = Alignment.Center) {
         val numbers = formatNumbers(model.format)
-        if (numbers == null) FormatGlyph(model.format.ratio(model.screenRatio), ink) else Text(numbers, Modifier.clearAndSetSemantics {}, color = ink, fontSize = badgeText(13), fontWeight = FontWeight.SemiBold, maxLines = 1)
+        if (numbers == null) FormatGlyph(model.format.ratio(model.screenRatio), ink) else Text(numbers, Modifier.upright().clearAndSetSemantics {}, color = ink, fontSize = badgeText(13), fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 

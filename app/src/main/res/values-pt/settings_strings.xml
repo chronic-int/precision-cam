@@ -20,4 +20,15 @@
     <string name="video_recovery_broken">Não abre</string>
     <string name="video_recovery_retry">Pôr na galeria</string>
     <string name="video_recovery_export">Guardar noutro sítio</string>
+    <string name="volume_keys">Botões de volume</string>
+    <string name="volume_keys_shutter">Disparar</string>
+    <string name="volume_keys_zoom">Zoom</string>
+    <string name="volume_keys_sound">Volume</string>
+    <string name="keep_setup">Guardar modo e escolhas</string>
+    <string name="keep_setup_note">Abre com o último modo, flash e temporizador.</string>
+    <string name="time_lapse_dark">A gravação continua. Toque para ver a imagem.</string>
+    <string name="shortcut_selfie">Selfie</string>
+    <string name="shortcut_video">Vídeo</string>
+    <string name="shortcut_night">Noite</string>
+    <string name="shortcut_gallery">Galeria</string>
 </resources>

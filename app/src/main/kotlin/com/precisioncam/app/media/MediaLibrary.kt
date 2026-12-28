@@ -7,6 +7,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.MediaStore
 import androidx.annotation.RequiresApi
 import androidx.core.net.toUri
@@ -16,15 +17,29 @@ import com.precisioncam.core.library.LibraryItem
 
 /**
  * Every photo and video of this app that is in the phone's gallery. From Android 10 on Android itself is asked, which needs no
- * permission for an app's own files and has no limit; older versions know only what the app's journals still hold. Call it off the main thread.
+ * permission for an app's own files and has no limit; older versions are asked for the album's folder, and the journals add what was exported elsewhere. Call it off the main thread.
  */
 class MediaLibrary(context: Context) {
     private val app = context.applicationContext
     fun load(): List<LibraryItem> {
         val notes = MediaNotes.of(app); val liked = notes.liked(); val selfies = notes.selfies(); val sources = notes.pairs() + runCatching { VideoRepository(app).sources() }.getOrDefault(emptyMap())
-        val found = if (Build.VERSION.SDK_INT >= 29) rows(false) + rows(true) else PhotoRepository(app).published().map { LibraryItem(it.uri.toString(), false, it.createdMillis, it.tag) } + VideoRepository(app).published().map { LibraryItem(it.uri.toString(), true, it.createdMillis, finish = it.finish) }
+        val found = if (Build.VERSION.SDK_INT >= 29) rows(false) + rows(true) else folders()
         val all = Library.arrange(found.map { item -> val uri = item.id.toUri(); item.copy(source = sources[uri]?.toString(), liked = uri in liked, selfie = uri in selfies) })
         return runCatching { LibraryReader.of(app).tell(all) }.getOrDefault(all)
+    }
+    private fun folders(): List<LibraryItem> {
+        val seen = runCatching { folder(false) + folder(true) }.getOrDefault(emptyList()); val ids = seen.mapTo(HashSet()) { it.id }
+        VideoRepository.recognise(app, seen.filter { it.video }.map { it.id })
+        return seen + (PhotoRepository(app).published().map { LibraryItem(it.uri.toString(), false, it.createdMillis, it.tag) } + VideoRepository(app).published().map { LibraryItem(it.uri.toString(), true, it.createdMillis, finish = it.finish) }).filter { it.id !in ids }
+    }
+    /** What lies in the album's folder itself. Without the storage permission Android answers with nothing. */
+    @Suppress("DEPRECATION") private fun folder(video: Boolean): List<LibraryItem> {
+        val base = if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val path = java.io.File(Environment.getExternalStoragePublicDirectory(if (video) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES), BuildConfig.MEDIA_ALBUM).absolutePath
+        val columns = listOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATA, MediaStore.Images.ImageColumns.DATE_TAKEN, MediaStore.MediaColumns.DATE_ADDED) + if (video) listOf(MediaStore.Video.VideoColumns.DURATION) else emptyList()
+        val rows = app.contentResolver.query(base, columns.toTypedArray(), "${MediaStore.MediaColumns.DATA} LIKE ? AND ${MediaStore.MediaColumns.MIME_TYPE} = ?", arrayOf("$path/%", if (video) "video/mp4" else "image/jpeg"), null) ?: return emptyList()
+        return rows.use { row -> buildList { while (row.moveToNext()) { val file = java.io.File(row.getString(1).orEmpty()); if (file.parent != path) continue; val taken = row.getLong(2); val added = row.getLong(3) * 1_000
+            add(LibraryItem(ContentUris.withAppendedId(base, row.getLong(0)).toString(), video, if (taken > 0) taken else added, if (video) null else Library.tag(file.name), if (video) Library.finish(file.name) else null, lengthMillis = if (video) row.getLong(4) else 0)) } } }
     }
     @RequiresApi(29) private fun rows(video: Boolean, thrownAway: Boolean = false): List<LibraryItem> {
         val base = if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI

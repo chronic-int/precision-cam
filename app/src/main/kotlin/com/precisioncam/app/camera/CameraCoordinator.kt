@@ -84,6 +84,11 @@ import kotlin.coroutines.resume
 /** Video modes that share one session and differ only in what may be set by hand. */
 private val LIVE_VIDEO = setOf(CameraMode.VIDEO, CameraMode.PRO_VIDEO)
 private const val MIRROR_SELFIES = "mirror_selfies"
+private const val VOLUME_KEYS = "volume_keys"; private const val KEEP_SETUP = "keep_setup"; private const val KEPT_TIMER = "kept_timer"; private const val KEPT_FLASH = "kept_flash"; private const val KEPT_MODE = "kept_mode"
+/** Modes that open on every phone without another lens or a large picture, so that a start never ends in an error. */
+private val STARTABLE = setOf(CameraMode.PHOTO, CameraMode.PORTRAIT, CameraMode.NIGHT, CameraMode.DOCUMENT, CameraMode.PRO_PHOTO, CameraMode.VIDEO, CameraMode.PRO_VIDEO, CameraMode.TIME_LAPSE)
+/** Milliseconds the white screen needs to be seen, the longest wait for the exposure to follow it, and the longest it may stay. */ private const val SCREEN_LIT = 260L; private const val SCREEN_SETTLES = 1_100L; private const val SCREEN_LONGEST = 6_000L
+/** ISO times seconds: about ISO 500 at 1/25 s, which is a lamp in the evening. */ private const val DIM_LIGHT = 20.0
 private const val PROFILE = "profile"
 private const val KEEP_ORIGINALS = "keep_originals"
 private const val APERTURE = "aperture"
@@ -125,6 +130,7 @@ private const val SILENT_RUNS = "silent_runs_camera_"
 /** How long a touched point keeps focus and light before the phone takes over again. */
 private const val TOUCH_SECONDS = 8L
 
+enum class VolumeKeys { SHUTTER, ZOOM, SOUND }
 enum class CameraNotice { STARTING, READY, SAVED, RETAINED, STORAGE_FULL, SAVE_FAILED, EXPORTED, PERMISSION, NO_CAMERA, CAMERA_FAILED, COOLING, CONTROL_FAILED, FOCUSED, FOCUS_NOT_LOCKED, FOCUS_HELD, METERED, TIMER_MISSED, IMPROVED, IMPROVE_FAILED, SENSOR_FALLBACK, NO_PERSON, VIDEO_FINISHED, VIDEO_UNFINISHED }
 enum class SensorStage { PREPARING, EXPOSING, PROCESSING, SAVING }
 /** A capture that needed the camera for itself. The viewfinder shows [frozen] until it is live again. */
@@ -193,9 +199,17 @@ data class CameraUiState(
     /** Something fast is in the picture and the exposure is short for it: its time in nanoseconds, or 0 when the phone chooses it. */ val freezing: Long? = null,
     /** The whole view is in focus rather than one spot. */ val wide: Boolean = false,
     /** The camera was lost and the app is opening it again by itself. */ val reopening: Boolean = false,
+    /** The screen itself is lighting a selfie at this moment. */ val screenLight: Boolean = false,
+    /** What the volume keys do while the camera is on the screen. */ val volumeKeys: VolumeKeys = VolumeKeys.SHUTTER,
+    /** The next start continues with the mode, flash and timer of this one. */ val keepSetup: Boolean = false,
+    /** Degrees by which icons have to turn to stand upright on a screen that does not turn itself. */ val tilt: Int = 0,
     /** The shutter was pressed while the previous photo was still being stored. */ val queued: Boolean = false,
 ) {
     val shownMode: CameraMode get() = if (camera.mode == CameraMode.PHOTO) scene else videoScene
+    /** A front camera without a lamp of its own: the screen lights the face instead. */
+    val screenFlash: Boolean get() = camera.mode == CameraMode.PHOTO && capabilities?.facing == Facing.FRONT && !capabilities.advertises(Feature.FLASH)
+    /** A flash is possible now, from whatever lights it. */
+    val flashOffered: Boolean get() = camera.mode == CameraMode.PHOTO && (screenFlash || camera.generation?.let { capabilities?.supports(Feature.FLASH, it) } == true)
     /** What the photo is cut to, or null for all of it. A page has its own shape. */
     val cut: Double? get() = if (camera.mode != CameraMode.PHOTO || scene == CameraMode.DOCUMENT || format == PhotoFormat.CLASSIC) null else format.ratio(screenRatio)
     /** Megapixels that are left of [size] in the chosen format. */
@@ -321,8 +335,20 @@ class CameraCoordinator(context: Context) : CaptureSession {
     var ui by mutableStateOf(CameraUiState(mirrorSelfies = capturePreferences.getBoolean(MIRROR_SELFIES, false),
         profile = capturePreferences.getString(PROFILE, null)?.let { saved -> PhotoProfile.entries.firstOrNull { it.name == saved } } ?: PhotoProfile.PRECISION_ADAPTIVE,
         keepOriginals = capturePreferences.getBoolean(KEEP_ORIGINALS, true), aperture = capturePreferences.getFloat(APERTURE, 2.8f),
-        format = capturePreferences.getString(FORMAT, null)?.let { saved -> PhotoFormat.entries.firstOrNull { it.name == saved } } ?: PhotoFormat.CLASSIC))
+        format = capturePreferences.getString(FORMAT, null)?.let { saved -> PhotoFormat.entries.firstOrNull { it.name == saved } } ?: PhotoFormat.CLASSIC,
+        volumeKeys = capturePreferences.getString(VOLUME_KEYS, null)?.let { saved -> VolumeKeys.entries.firstOrNull { it.name == saved } } ?: VolumeKeys.SHUTTER, keepSetup = capturePreferences.getBoolean(KEEP_SETUP, false),
+        selfTimer = SelfTimer.entries.takeIf { capturePreferences.getBoolean(KEEP_SETUP, false) }?.getOrNull(capturePreferences.getInt(KEPT_TIMER, 0)) ?: SelfTimer.OFF))
         private set
+    /** The flash that was chosen, which every newly opened camera gets again as soon as it says that it has one. */
+    private var flashWish = FlashSetting.entries.takeIf { ui.keepSetup }?.getOrNull(capturePreferences.getInt(KEPT_FLASH, 0)) ?: FlashSetting.OFF
+    /** The way the first camera should face, when somebody asked for it from outside. */ private var facingWish: Facing? = null
+    /** How the phone is held, also while its screen does not turn with it. */
+    private var held = Surface.ROTATION_0
+    private val turning = object : android.view.OrientationEventListener(app) { override fun onOrientationChanged(degrees: Int) {
+        // Lying flat says nothing, and a hand is never quite straight: only a clear turn counts.
+        val next = HeldTurn.next(degrees, HeldTurn.of(held)); if (next == HeldTurn.of(held)) return
+        held = HeldTurn.surface(next); updateRotation()
+    } }
     private var reopenings = 0
     /** Somebody else had the camera when this app could not open it. */ private var taken = false
     private val reopen = Runnable {
@@ -382,10 +408,10 @@ class CameraCoordinator(context: Context) : CaptureSession {
         }
     }
     private val lifecycle = object : DefaultLifecycleObserver {
-        override fun onStart(owner: LifecycleOwner) { foreground = true; thermal.foreground(true); reopenings = 0; permissionChanged(); maybeOpen() }
+        override fun onStart(owner: LifecycleOwner) { foreground = true; runCatching { if (turning.canDetectOrientation()) turning.enable() }; thermal.foreground(true); reopenings = 0; permissionChanged(); maybeOpen() }
         override fun onResume(owner: LifecycleOwner) { permissionChanged(); maybeOpen() }
         override fun onStop(owner: LifecycleOwner) {
-            foreground = false; thermal.foreground(false); opening = false; sensorCancelled = true
+            foreground = false; turning.disable(); thermal.foreground(false); opening = false; sensorCancelled = true
             send(CameraEvent.Backgrounded)
         }
     }
@@ -393,7 +419,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         thermal.start()
         display.registerDisplayListener(displayListener, handler)
         runCatching { app.getSystemService(android.hardware.camera2.CameraManager::class.java).registerAvailabilityCallback(availability, handler) }
-        mediaExecutor.execute { runCatching { repository.reconcile() }; refreshInventory() }
+        mediaExecutor.execute { runCatching { repository.reconcile() }; refreshInventory(); runCatching { com.precisioncam.app.media.Leftovers.clear(app) } }
         video.refresh()
         // Unfinished work of an earlier start goes on, but the viewfinder comes first.
         handler.postDelayed({ if (!disposed) { finishing.listen(::finished); photos.listen(::improved) } }, 3_000)
@@ -425,7 +451,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         if (previewView !== view) return
         owner?.lifecycle?.removeObserver(lifecycle)
         if (view != null) send(CameraEvent.SessionInvalidated(InvalidationReason.SURFACE_RECREATED))
-        view = null; owner = null; foreground = false; opening = false
+        view = null; owner = null; foreground = false; opening = false; turning.disable()
         thermal.foreground(false)
     }
     private fun granted() = ContextCompat.checkSelfPermission(app, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -449,7 +475,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
     private fun maybeOpen() {
         if (disposed || sensorActive || !foreground || !granted() || state.thermalBlocked || view == null || opening || binding != null) return
         if (state.preview == PreviewLifecycle.ERROR) return // Only bounded Retry or explicit UserRetry leaves ERROR.
-        opening = true
+        followWish(); opening = true
         val requestVersion = ++openVersion
         handler.postDelayed({
             if (!disposed && opening && openVersion == requestVersion && foreground) fail(CameraError.BIND_FAILED, point = BindingIssuePoint.PROVIDER_TIMEOUT)
@@ -493,7 +519,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         fun best(of: CameraDescription) = of.resolutions.run { (live + frames + maximumSensorMode.orEmpty()).maxOfOrNull { it.pixels } ?: 0 }
         val primary = descriptions.groupBy { it.capabilities.facing }.values.mapNotNull { group -> ResolutionCatalog.mainCamera(group.map { it.capabilities.cameraId to best(it) }) }
         val choices = descriptions.sortedBy { it.capabilities.cameraId !in primary }.map { CameraChoice(it.capabilities.cameraId, it.capabilities.facing, it.logical) }
-        val selected = choices.firstOrNull { it.id == ui.selected } ?: choices.firstOrNull { it.facing == Facing.BACK } ?: choices.firstOrNull()
+        val selected = choices.firstOrNull { it.id == ui.selected } ?: facingWish?.let { way -> choices.firstOrNull { it.facing == way } } ?: choices.firstOrNull { it.facing == Facing.BACK } ?: choices.firstOrNull()
         val selectedDescription = descriptions.firstOrNull { it.capabilities.cameraId == selected?.id }
         known = descriptions
         val ordinary = descriptions.firstOrNull { it.capabilities.cameraId == choices.firstOrNull { choice -> choice.facing == selected?.facing }?.id }
@@ -581,7 +607,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
             ui = ui.copy(resolutionInventory = description!!.resolutions, requestedPhotoDimensions = preferred)
             val captureBuilder = ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                 .setOutputFormat(ImageCapture.OUTPUT_FORMAT_JPEG).setJpegQuality(JpegCapturePolicy.JPEG_QUALITY)
-                .setTargetRotation(rotation()).setResolutionSelector(ResolutionSelector.Builder()
+                .setTargetRotation(turned()).setResolutionSelector(ResolutionSelector.Builder()
                     .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
                     .setResolutionStrategy(ResolutionStrategy(Size(preferred.width, preferred.height), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
                     .setAllowedResolutionMode(if (liveLimit(selected.id) == LiveLimit.FAST_SIZES) ResolutionSelector.PREFER_CAPTURE_RATE_OVER_HIGHER_RESOLUTION else ResolutionSelector.PREFER_HIGHER_RESOLUTION_OVER_CAPTURE_RATE)
@@ -590,7 +616,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
             val capture = captureBuilder.build()
             imageCapture = capture; useCases += capture
             } else {
-                useCases += video.build(checkNotNull(stream), rotation())
+                useCases += video.build(checkNotNull(stream), turned())
                 trace("REQUEST_VIDEO", token, candidate = video.ui.eligibleQualities.indexOf(video.ui.selectedQuality).takeIf { it >= 0 })
                 ui = ui.copy(resolutionInventory = description!!.resolutions, requestedPhotoDimensions = null)
             }
@@ -707,6 +733,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
             handler.postDelayed({ if (usable(token) && state.preview == PreviewLifecycle.ACTIVE) reopenings = 0 }, Reopening.HEALTHY_MILLIS)
             if (!sensorActive) ui = ui.copy(sensor = null)
             ui = ui.copy(professional = description?.professional)
+            if (ui.screenFlash) ui = ui.copy(flash = flashWish)
             provider?.let { currentProvider -> extensionDiscovery.discover(currentProvider, token) { inventory ->
                 if (!disposed && usable(token)) ui = ui.copy(extensions = inventory)
             } }
@@ -753,6 +780,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
             if (camera.cameraInfo.torchState.value == TorchState.OFF) {
                 val capabilities = ui.capabilities ?: return@qualify
                 ui = ui.copy(capabilities = capabilities.copy(features = capabilities.features + (Feature.FLASH to evidence(token, "CameraX flash unit and acknowledged torch OFF command; pulse execution remains per capture"))))
+                if (state.mode == CameraMode.PHOTO && !ui.screenFlash && !ui.torchOn) pulse(flashWish)
             }
         }
         val focus = description?.capabilities?.controls?.focus?.descriptor
@@ -865,7 +893,37 @@ class CameraCoordinator(context: Context) : CaptureSession {
         if (CameraEffect.RELEASE_CAMERA in transition.effects) release()
         return true
     }
-    fun setSelfTimer(value: SelfTimer) { if (ui.countdown == null) ui = ui.copy(selfTimer = value) }
+    fun setSelfTimer(value: SelfTimer) { if (ui.countdown == null) { ui = ui.copy(selfTimer = value); if (ui.keepSetup) capturePreferences.edit { putInt(KEPT_TIMER, value.ordinal) } } }
+    fun setVolumeKeys(value: VolumeKeys) { capturePreferences.edit { putString(VOLUME_KEYS, value.name) }; ui = ui.copy(volumeKeys = value) }
+    fun setKeepSetup(value: Boolean) {
+        capturePreferences.edit { putBoolean(KEEP_SETUP, value); putInt(KEPT_TIMER, ui.selfTimer.ordinal); putInt(KEPT_FLASH, flashWish.ordinal); putString(KEPT_MODE, ui.shownMode.name) }
+        ui = ui.copy(keepSetup = value)
+    }
+    /** A volume key was pressed; false leaves it to the phone. [again] is true while it is being held. */
+    fun volumeKey(up: Boolean, again: Boolean): Boolean {
+        if (ui.volumeKeys == VolumeKeys.SOUND || state.preview != PreviewLifecycle.ACTIVE && !state.video.busy) return false
+        if (ui.volumeKeys == VolumeKeys.ZOOM) { val range = state.generation?.let { ui.capabilities?.controls?.zoom?.availableFor(it) } ?: return true
+            setZoom((ui.zoom * if (up) 1.08f else 1 / 1.08f).coerceIn(range.minRatio.toFloat(), range.maxRatio.toFloat())); return true }
+        if (!again) press()
+        return true
+    }
+    /** The shutter of whichever mode is on the screen. */
+    fun press() { if (state.mode == CameraMode.PHOTO) pressShutter() else if (state.video.busy) stopVideo() else startVideo() }
+    /** Opens the camera the way somebody asked for from outside the app, or as it was left. Before the camera opens this costs nothing. */
+    fun startWith(mode: CameraMode, facing: Facing? = null) {
+        if (state.video.busy || mode !in STARTABLE) return
+        if (state.preview == PreviewLifecycle.ACTIVE) selectMode(mode) else startWish = mode to facing
+    }
+    private var startWish: Pair<CameraMode, Facing?>? = null
+    private fun followWish() { val (mode, facing) = startWish ?: return; startWish = null
+        if (mode.session != state.mode && !send(CameraEvent.ModeRequested(mode.session))) return
+        facingWish = facing; val lens = if (facing == null) ui.selected else ui.choices.firstOrNull { it.facing == facing }?.id
+        ui = if (mode.session == CameraMode.PHOTO) ui.copy(scene = mode, selected = lens) else ui.copy(videoScene = mode, selected = lens)
+    }
+    /** The mode of the last time, if the photographer wants that. */
+    fun startAsLeft() { if (ui.keepSetup) CameraMode.entries.firstOrNull { it.name == capturePreferences.getString(KEPT_MODE, null) }?.let { startWith(it) } }
+    /** True once: the first time somebody opens a video mode, the microphone has to be asked for, or the first film would be silent. */
+    fun wantsMicrophone(): Boolean = !state.video.busy && video.wantsMicrophone()
     /** Matches the mirrored front preview. Applies to later exposures from a front camera only. */
     fun setMirrorSelfies(value: Boolean) {
         capturePreferences.edit { putBoolean(MIRROR_SELFIES, value) }
@@ -921,9 +979,26 @@ class CameraCoordinator(context: Context) : CaptureSession {
 
     /** The photographer's shutter: resolution and processing follow the chosen mode and profile. False means that nothing was requested. */
     fun shoot(): Boolean {
-        if (state.mode != CameraMode.PHOTO) return false
+        if (state.mode != CameraMode.PHOTO || ui.screenLight) return false
+        if (!ui.screenFlash || ui.flash == FlashSetting.OFF || ui.flash == FlashSetting.AUTO && !dim()) return expose()
+        if (!controlsAllowed()) return false
+        val token = state.generation ?: return false
+        // The screen turns white, the exposure follows it, and only then is the photo taken.
+        ui = ui.copy(screenLight = true)
+        scope.launch {
+            try {
+                val from = SystemClock.elapsedRealtime(); delay(SCREEN_LIT)
+                while (usable(token) && SystemClock.elapsedRealtime() - from < SCREEN_SETTLES && frames.newest(token)?.aeState.let { it != null && it != CaptureResult.CONTROL_AE_STATE_CONVERGED && it != CaptureResult.CONTROL_AE_STATE_LOCKED }) delay(30)
+                if (usable(token) && expose()) { delay(50); withTimeoutOrNull(SCREEN_LONGEST) { while (ui.captureInFlight || ui.exposures != null) delay(20) } }
+            } finally { ui = ui.copy(screenLight = false) }
+        }
+        return true
+    }
+    /** So little light that a face would be lost, from what the exposure needs now. */
+    private fun dim(): Boolean { val now = state.generation?.let(frames::latest) ?: return false; return (now.iso ?: return false) * ((now.exposureNanos ?: return false) / 1e9) > DIM_LIGHT }
+    private fun expose(): Boolean {
         // A pulse lights one exposure, not a burst. While one burst is being merged, the next photo is an ordinary one.
-        val quiet = ui.flash != FlashSetting.ON && !ui.torchOn
+        val quiet = (ui.flash != FlashSetting.ON || ui.screenFlash) && !ui.torchOn
         val burst = quiet && PhotoWorkers.burst.availablePermits() > 0 && liveWaiting == 0
         val improved = if (ui.profile == PhotoProfile.NATURAL) null else Finish()
         when (ui.scene) {
@@ -1040,8 +1115,8 @@ class CameraCoordinator(context: Context) : CaptureSession {
         if (!photoAllowed() || zoomController.hasWork() || !usable(current) ||
             ui.capabilities == null || !memoryPermit.tryAcquire()) return false
         if (merging && !PhotoWorkers.burst.tryAcquire()) { memoryPermit.release(); return false }
-        val degrees = when (rotation()) { Surface.ROTATION_90 -> 90; Surface.ROTATION_180 -> 180; Surface.ROTATION_270 -> 270; else -> 0 }
-        val settings = SensorSettings(refusal?.camera ?: id, degrees, zoom, ui.ev + if (ui.ev == 0) governor.index else 0, if (merging) FlashSetting.OFF else ui.flash, ui.torchOn, interest, frames.newest(current)?.subject, ui.zoom)
+        val degrees = when (turned()) { Surface.ROTATION_90 -> 90; Surface.ROTATION_180 -> 180; Surface.ROTATION_270 -> 270; else -> 0 }
+        val settings = SensorSettings(refusal?.camera ?: id, degrees, zoom, ui.ev + if (ui.ev == 0) governor.index else 0, if (merging || ui.screenFlash) FlashSetting.OFF else ui.flash, ui.torchOn, interest, frames.newest(current)?.subject, ui.zoom)
         val mirrored = ui.capabilities?.facing == Facing.FRONT && ui.mirrorSelfies
         val enlarged = if (description?.logical != false) null else zoom
         val instead = finish ?: Finish().takeIf { ui.profile != PhotoProfile.NATURAL }
@@ -1555,6 +1630,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         if (session != state.mode) { if (!send(CameraEvent.ModeRequested(session))) return }
         else if (reopen && !send(CameraEvent.SessionInvalidated(if (lens != ui.selected) InvalidationReason.CAMERA_SWITCH else InvalidationReason.CONFIGURATION_CHANGED))) return
         beforeMacro = if (mode == CameraMode.MACRO) beforeMacro ?: ui.selected else null
+        if (ui.keepSetup) capturePreferences.edit { putString(KEPT_MODE, mode.name) }
         thaw(); distant.reset(); wideScene.reset(); ui = ui.copy(wide = false)
         val manual = before == CameraMode.PRO_PHOTO || before == CameraMode.PRO_VIDEO; val near = before == CameraMode.MACRO
         ui = if (session == CameraMode.PHOTO) ui.copy(scene = mode, selected = lens, pro = ProSettings(), queued = false, largest = null) else ui.copy(videoScene = mode, selected = lens, pro = ProSettings(), queued = false)
@@ -1608,7 +1684,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
     private fun moved(speed: SceneSpeed?, level: Int) {
         val token = state.generation ?: return; val camera = boundCamera ?: return
         if (!usable(token) || !watching()) return
-        if (state.mode != CameraMode.PHOTO || ui.shownMode !in FROZEN || ui.flash == FlashSetting.ON || ui.torchOn || ui.ev != 0) { thaw(); return }
+        if (state.mode != CameraMode.PHOTO || ui.shownMode !in FROZEN || ui.flash == FlashSetting.ON && !ui.screenFlash || ui.torchOn || ui.ev != 0) { thaw(); return }
         val now = SystemClock.elapsedRealtime(); val facts = description?.professional; val frame = frames.latest(token); val range = facts?.manualExposure?.takeIf { facts.aeOff }
         // An exposure that this app asked for itself says nothing about what the phone would choose.
         val own = frame?.takeIf { (it.aeState ?: 0) != 0 }?.let { of -> of.iso?.let { iso -> of.exposureNanos?.let { ShutterGuide.Exposure(iso * (of.boost ?: 100) / 100, it) } } }
@@ -1790,7 +1866,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
                 is RecordingResult.Published -> CameraNotice.SAVED
                 is RecordingResult.Failed -> if (result.output is com.precisioncam.core.media.MediaOutput.Recoverable) CameraNotice.RETAINED else CameraNotice.SAVE_FAILED
             })
-            maybeOpen()
+            updateRotation(); maybeOpen()
         }
     }
     /** What the mode promised happens now, after the recording is safe in the gallery. */
@@ -1831,7 +1907,11 @@ class CameraCoordinator(context: Context) : CaptureSession {
     fun selectFlash(value: FlashSetting) {
         if (state.mode != CameraMode.PHOTO) return
         val token = state.generation ?: return
-        if (ui.torchOn || !controlsAllowed() || ui.capabilities?.supports(Feature.FLASH, token) != true) return
+        if (ui.torchOn || !controlsAllowed() || !ui.screenFlash && ui.capabilities?.supports(Feature.FLASH, token) != true) return
+        flashWish = value; if (ui.keepSetup) capturePreferences.edit { putInt(KEPT_FLASH, value.ordinal) }
+        if (ui.screenFlash) ui = ui.copy(flash = value) else pulse(value)
+    }
+    private fun pulse(value: FlashSetting) {
         imageCapture?.flashMode = when (value) {
             FlashSetting.OFF -> ImageCapture.FLASH_MODE_OFF
             FlashSetting.AUTO -> ImageCapture.FLASH_MODE_AUTO
@@ -1844,7 +1924,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         val camera = boundCamera ?: return
         if (!controlsAllowed() || ui.capabilities?.supports(Feature.FLASH, token) != true) return
         val enabled = !ui.torchOn
-        if (enabled) { imageCapture?.flashMode = ImageCapture.FLASH_MODE_OFF; ui = ui.copy(flash = FlashSetting.OFF) }
+        if (enabled) { flashWish = FlashSetting.OFF; imageCapture?.flashMode = ImageCapture.FLASH_MODE_OFF; ui = ui.copy(flash = FlashSetting.OFF) }
         control(camera.cameraControl.enableTorch(enabled), token) { ui = ui.copy(torchOn = camera.cameraInfo.torchState.value == TorchState.ON) }
     }
     /** [hold] keeps focus and light there until another point is touched; otherwise the phone takes over again after a while. */
@@ -1895,7 +1975,10 @@ class CameraCoordinator(context: Context) : CaptureSession {
         } }, 4_000)
     }
     private fun rotation() = view?.display?.rotation ?: Surface.ROTATION_0
-    fun updateRotation() { imageCapture?.targetRotation = rotation(); preview?.targetRotation = rotation(); if (!state.video.busy) video.useCase?.targetRotation = rotation() }
+    /** Which way up the next photo or video is. A screen that has turned itself already says so; one that stays upright leaves it to the sensor. */
+    private fun turned() = rotation().let { if (it == Surface.ROTATION_0) held else it }
+    fun updateRotation() { imageCapture?.targetRotation = turned(); preview?.targetRotation = rotation(); if (!state.video.busy) video.useCase?.targetRotation = turned()
+        val tilt = if (rotation() == Surface.ROTATION_0) HeldTurn.of(held) else 0; if (tilt != ui.tilt) ui = ui.copy(tilt = tilt) }
     override suspend fun close() { withContext(Dispatchers.Main.immediate) { dispose() } }
     fun dispose() {
         if (disposed) return
