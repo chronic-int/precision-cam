@@ -1,0 +1,84 @@
+name: Installing by hand
+
+on:
+  push:
+    branches: [main, claude/zealous-curie-kyh10e]
+    paths: ['site/apk/**', 'site/versions.json', 'tools/try_download.py', '.github/scripts/install_by_hand.py', '.github/workflows/by-hand.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: by-hand-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # A person opens the downloaded file on the phone. Every Android from 8 on, because each has its own installer.
+  use:
+    if: github.repository == 'chronic-int/precision-cam'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 28, 29, 30, 31, 32, 33, 34, 35, 36]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install a pinned Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="$RUNNER_TEMP/download-sdk"
+          curl --fail --location --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-16111833_latest.zip --output "$RUNNER_TEMP/tools.zip"
+          echo "0877a1d048fe4a24efe2eff536ca4223f7adeb58648bb81909d33c446918cfa8  $RUNNER_TEMP/tools.zip" | sha256sum --check
+          mkdir -p "$sdk/cmdline-tools"
+          unzip -q "$RUNNER_TEMP/tools.zip" -d "$RUNNER_TEMP/tools"
+          mv "$RUNNER_TEMP/tools/cmdline-tools" "$sdk/cmdline-tools/latest"
+          "$sdk/cmdline-tools/latest/bin/android" --no-metrics --sdk "$sdk" sdk install 'platform-tools' 'emulator' 'system-images/android-${{ matrix.api }}/google_apis/x86_64'
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+      # The version that a Samsung could not read. Its file is no longer on the website, but in the history of this repository.
+      - name: Fetch the version in question
+        id: also
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/5a7a5ac/site/apk/precision-cam-0.12.0.apk" --output "$RUNNER_TEMP/0.12.0.apk"
+          echo "2dec117f5f54d3e4fd6e5317ebbaca707cf9326209ba5128b264e6e95f36f4f9  $RUNNER_TEMP/0.12.0.apk" | sha256sum --check
+          echo "apk=0.12.0=$RUNNER_TEMP/0.12.0.apk" >> "$GITHUB_OUTPUT"
+      - name: Open the file and press Install
+        shell: bash
+        env:
+          ALSO: ${{ steps.also.outputs.apk }}
+        run: |
+          set -euo pipefail
+          sudo chmod a+rw /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name download --path "$ANDROID_AVD_HOME/download.avd" --package 'system-images;android-${{ matrix.api }};google_apis;x86_64' --device pixel_2
+          sed -i 's/^disk.dataPartition.size=.*/disk.dataPartition.size=4G/' "$ANDROID_AVD_HOME/download.avd/config.ini"
+          "$ANDROID_HOME/emulator/emulator" -avd download -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -accel on -gpu swiftshader -feature -Vulkan -memory 3072 -cores 3 -camera-back emulated -camera-front emulated -no-metrics > "$RUNNER_TEMP/boot.log" 2>&1 &
+          emulator_pid=$!
+          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          await_boot() { for attempt in $(seq 1 120); do
+            kill -0 "$emulator_pid"; if [ "$(timeout 5s adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then return 0; fi; sleep 2; done; tail -20 "$RUNNER_TEMP/boot.log"; return 1; }
+          await_boot
+          # As in the laboratory: now and then this image gives its apps too little memory on the first start.
+          # The connection may still close for a moment right after the start.
+          for attempt in 1 2 3 4 5; do adb -s emulator-5554 root && break; [ "$attempt" -lt 5 ]; sleep 3; adb -s emulator-5554 wait-for-device; done
+          adb -s emulator-5554 wait-for-device
+          adb -s emulator-5554 shell 'stop; setprop sys.boot_completed 0; start'; await_boot
+          for attempt in 1 2 3 4 5; do adb -s emulator-5554 unroot && break; [ "$attempt" -lt 5 ]; sleep 3; adb -s emulator-5554 wait-for-device; done
+          adb -s emulator-5554 wait-for-device; await_boot; sleep 30
+          python3 .github/scripts/install_by_hand.py --serial emulator-5554 --out "$RUNNER_TEMP/shots" $(python3 -c "
+          import json
+          print(*[f\"{v['name']}=site/apk/{v['file']}\" for v in json.load(open('site/versions.json'))['versions'] if 'file' in v][:3])") $ALSO
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: by-hand-${{ matrix.api }}
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
+          retention-days: 7
