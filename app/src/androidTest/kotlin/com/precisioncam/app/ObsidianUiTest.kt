@@ -131,7 +131,7 @@ class ObsidianUiTest {
         var bounds: Rect
         do {
             bounds = Rect().also(find(label)::getBoundsInScreen)
-            if (bounds.width() >= minimum && bounds.height() >= minimum) break
+            if (bounds.width() >= minimum && bounds.height() >= minimum && instrument.uiAutomation.rootInActiveWindow?.let { Rect().also(it::getBoundsInScreen).contains(bounds) } == true) break
             // A sheet still sliding in is cut by the window edge. Only its resting place is judged.
             Thread.sleep(50)
         } while (android.os.SystemClock.elapsedRealtime() < deadline)

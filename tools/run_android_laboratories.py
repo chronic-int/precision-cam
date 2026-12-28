@@ -13,7 +13,7 @@ import threading
 import time
 from apk_bundle import BUILD_TOOLS, manifest_policy, payload_policy, run, source_context
 
-VIDEO_STEPS={'ENTRY','PHOTO_BASELINE','VIDEO_BIND','START','ZOOM','FOCUS','PAUSE','RESUME','STOP','INSPECT','COMPOSITION','FRAME_DECODE','PENDING_QUERY','SWITCH','REOPEN','PHOTO_RETURN','SECOND_VIDEO','CLEANUP'}
+VIDEO_STEPS={'ENTRY','PHOTO_BASELINE','VIDEO_BIND','START','ZOOM','FOCUS','TURN','PAUSE','RESUME','STOP','INSPECT','COMPOSITION','FRAME_DECODE','PENDING_QUERY','SWITCH','REOPEN','PHOTO_RETURN','SECOND_VIDEO','CLEANUP'}
 PROBE_CASES={'immediateStopAndRepeatedTapsNeverStartAfterCancellation','silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions','lifecycleInterruptsRecordingAndPreservesRecoverableOutputWithoutFalseSuccess','deniedMicrophoneDoesNotActivateAudioOrStartRecording','zzExplicitAudioOptInRecordsAnActualAudioTrack','carouselCapsuleRecordingAndSheetsStayTruthfulInBothOrientations','doubleFontScaleKeepsShutterAndSheetDismissAccessible'}
 
 # Fixed vocabulary: test progress only, never screen text.
