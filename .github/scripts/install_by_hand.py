@@ -30,10 +30,17 @@ class Hand:
         self.api = int(phone.shell('getprop', 'ro.build.version.sdk'))
         # Android keeps who brought a file, and asks whether that app may install. Here it is the browser, as for everybody.
         self.source = next((app for app in ('com.android.chrome', *FILES) if phone.shell('pm', 'path', app, check=False).strip()), None)
+        # From Android 14 on the phone's list of downloads hands the file over, and Android asks about that one instead. Its companions share its identity.
+        number = re.search(r'uid:(\d+)', phone.shell('pm', 'list', 'packages', '-U', 'com.android.providers.downloads', check=False))
+        self.lenders = re.findall(r'package:(\S+)', phone.shell('pm', 'list', 'packages', '--uid', number[1], check=False)) if number else []
         print(f'Android {self.api}, files come from {self.source}', flush=True)
 
     def picture(self, name):
         (self.out / f'{name}.png').write_bytes(subprocess.run(['adb', '-s', self.phone.serial, 'exec-out', 'screencap', '-p'], capture_output=True, timeout=30).stdout)
+
+    def touch(self, x, y):
+        """As long as a finger stays. Android 11's Files app overlooks a touch without any length."""
+        self.phone.shell('input', 'swipe', x, y, x, y, '90')
 
     def open(self, label, apk):
         """Puts the file where a browser puts it and touches it in the list."""
@@ -43,11 +50,12 @@ class Hand:
             phone.shell('am', 'force-stop', app, check=False)
         for app in {*FILES, self.source}:
             phone.shell('am', 'force-stop', app, check=False)
+        for app in {*FILES, self.source, *self.lenders}:
             # The owner has allowed this source, as Android asks the first time.
             phone.shell('appops', 'set', app, 'REQUEST_INSTALL_PACKAGES', 'allow', check=False)
         phone.shell(f'rm -f {FOLDER}/cam*.apk', check=False)
         file = f'cam{time.time_ns() % 1_000_000}.apk'
-        if self.api >= 29:
+        if self.api >= 30:
             downloads = 'content://media/external/downloads'
             phone.shell('content', 'insert', '--uri', downloads, '--bind', f'_display_name:s:{file}', '--bind', 'mime_type:s:application/vnd.android.package-archive', '--bind', f'owner_package_name:s:{self.source}')
             rows = phone.shell('content', 'query', '--uri', downloads, '--projection', '_id:_display_name:owner_package_name')
@@ -57,6 +65,8 @@ class Hand:
                 subprocess.run(['adb', '-s', phone.serial, 'exec-in', 'content', 'write', '--uri', f"{downloads}/{re.search(r'_id=([0-9]+)', row)[1]}"], stdin=content, check=True, timeout=120)
         else:
             phone.run('push', apk, f'{FOLDER}/{file}', timeout=120)
+            if self.api == 29:
+                phone.shell('content', 'call', '--uri', 'content://media', '--method', 'scan_file', '--arg', f'/storage/emulated/0/Download/{file}', check=False)
             phone.shell('am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE', '-d', f'file:///storage/emulated/0/Download/{file}', check=False)
         phone.shell('logcat', '-c', check=False)
         phone.shell('am', 'start', '-a', 'android.intent.action.VIEW_DOWNLOADS')
@@ -66,7 +76,7 @@ class Hand:
             self.picture(f'{label}-list')
             raise
         self.file = file
-        phone.shell('input', 'tap', x, y)
+        self.touch(x, y)
 
     def follow(self, label, seconds, installs):
         """Reads each screen that comes and presses Install. Returns the screens and what went wrong."""
@@ -93,7 +103,7 @@ class Hand:
                 touches += go == again
                 # Some versions of the Files app react only in their other view.
                 other = next(((x, y) for word, x, y, _ in found if word == 'List view'), None) if touches == 2 else None
-                phone.shell('input', 'tap', *(other or go))
+                self.touch(*(other or go))
                 pressed = time.monotonic()
                 if go == allow:
                     self.allowed = True
