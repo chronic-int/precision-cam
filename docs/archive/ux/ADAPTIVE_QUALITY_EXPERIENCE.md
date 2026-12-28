@@ -2,7 +2,7 @@
 
 **Document Status:** Approved P1.10 UX Architecture Specification (Agent B — Antigravity)
 **Version:** 1.1 — 2026-10-20 (Technical Alignment with Codex Reference `5386a88`)
-**Aligned Contracts:** [CAPABILITY_CONTRACT.md](../architecture/CAPABILITY_CONTRACT.md), [PRECISION_ENGINE_CONTRACT.md](../architecture/PRECISION_ENGINE_CONTRACT.md), [IMAGE_QUALITY_PROTOCOL.md](../qa/IMAGE_QUALITY_PROTOCOL.md), `:core:contracts` (`PhotoProfile`, `PhotoPolicy`, `PhotoDecision`, `SingleFrameGovernor`, `SingleFrameSelection`, `CaptureOutcome`, `ProcessingState`, `FallbackReason`, `GovernorFallback`, `CameraError`)
+**Aligned Contracts:** [CAPABILITY_CONTRACT.md](../architecture/CAPABILITY_CONTRACT.md), [PRECISION_ENGINE_CONTRACT.md](../../architecture/PRECISION_ENGINE_CONTRACT.md), [IMAGE_QUALITY_PROTOCOL.md](../qa/IMAGE_QUALITY_PROTOCOL.md), `:core:contracts` (`PhotoProfile`, `PhotoPolicy`, `PhotoDecision`, `SingleFrameGovernor`, `SingleFrameSelection`, `CaptureOutcome`, `ProcessingState`, `FallbackReason`, `GovernorFallback`, `CameraError`)
 **Owner:** Antigravity (UX, QA & Performance Design Lead)
 **Technical Lead:** Codex
 

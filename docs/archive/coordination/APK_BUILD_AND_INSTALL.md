@@ -23,7 +23,7 @@ physical testing is NOT RUN; the prior API28 camera/HAL issue remains OPEN.
 
 Use the pinned wrapper, compatible JDK (verified local Temurin25.0.1), base
 platform37.0, Build Tools36.0.0 and platform-tools. Set JAVA_HOME and ANDROID_HOME;
-the bare java on the development host points to Java8. See [README](../../README.md).
+the bare java on the development host points to Java8. See [README](../../../README.md).
 
 ```powershell
 .\gradlew.bat :app:assembleDebug

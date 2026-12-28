@@ -1,0 +1,72 @@
+name: Tests on recent Android
+
+on:
+  push:
+    branches: [main, claude/zealous-curie-kyh10e]
+    paths: ['app/**', 'core/**', 'gradle/**', 'settings.gradle.kts', 'build.gradle.kts', 'tools/run_app_tests.py', '.github/workflows/recent-android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: recent-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The laboratory works on Android 10. Permissions, storage and the edges of the screen are not the same on the phones of today.
+  tests:
+    if: github.repository == 'chronic-int/precision-cam'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34, 35]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6
+        with:
+          distribution: temurin
+          java-version: '25.0.1'
+          cache: gradle
+      - uses: gradle/actions/wrapper-validation@0723195856401067f7a2779048b490ace7a47d7c # v5
+      - name: Install a pinned Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="$RUNNER_TEMP/recent-sdk"
+          curl --fail --location --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-16111833_latest.zip --output "$RUNNER_TEMP/tools.zip"
+          echo "0877a1d048fe4a24efe2eff536ca4223f7adeb58648bb81909d33c446918cfa8  $RUNNER_TEMP/tools.zip" | sha256sum --check
+          mkdir -p "$sdk/cmdline-tools"
+          unzip -q "$RUNNER_TEMP/tools.zip" -d "$RUNNER_TEMP/tools"
+          mv "$RUNNER_TEMP/tools/cmdline-tools" "$sdk/cmdline-tools/latest"
+          "$sdk/cmdline-tools/latest/bin/android" --no-metrics --sdk "$sdk" sdk install 'platforms/android-37.0' 'build-tools/36.0.0' 'platform-tools' 'emulator' 'system-images/android-${{ matrix.api }}/default/x86_64'
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+      - name: Build the app and its tests
+        run: ./gradlew -PcameraTestBuildType=lab :app:assembleLab :app:assembleLabAndroidTest --console=plain
+      - name: Run the app's own tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo chmod a+rw /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name recent --path "$ANDROID_AVD_HOME/recent.avd" --package 'system-images;android-${{ matrix.api }};default;x86_64' --device pixel_2
+          sed -i 's/^disk.dataPartition.size=.*/disk.dataPartition.size=4G/' "$ANDROID_AVD_HOME/recent.avd/config.ini"
+          "$ANDROID_HOME/emulator/emulator" -avd recent -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -accel on -gpu swiftshader -feature -Vulkan -memory 3072 -cores 3 -camera-back emulated -camera-front emulated -no-metrics > "$RUNNER_TEMP/boot.log" 2>&1 &
+          emulator_pid=$!
+          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          await_boot() { for attempt in $(seq 1 120); do
+            kill -0 "$emulator_pid"; if [ "$(timeout 5s adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then return 0; fi; sleep 2; done; tail -20 "$RUNNER_TEMP/boot.log"; return 1; }
+          await_boot
+          # As in the laboratory: now and then this image gives its apps too little memory on the first start.
+          # The connection may still close for a moment right after the start.
+          for attempt in 1 2 3 4 5; do adb -s emulator-5554 root && break; [ "$attempt" -lt 5 ]; sleep 3; adb -s emulator-5554 wait-for-device; done
+          adb -s emulator-5554 wait-for-device
+          adb -s emulator-5554 shell 'stop; setprop sys.boot_completed 0; start'; await_boot
+          for attempt in 1 2 3 4 5; do adb -s emulator-5554 unroot && break; [ "$attempt" -lt 5 ]; sleep 3; adb -s emulator-5554 wait-for-device; done
+          adb -s emulator-5554 wait-for-device; await_boot; sleep 30
+          python3 tools/run_app_tests.py --serial emulator-5554

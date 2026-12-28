@@ -324,7 +324,7 @@ Text(
 ### Task 4: Zoom Semantics & Formatting (Remediating UX-04)
 
 #### Affected File
-[`app/src/main/kotlin/com/precisioncam/app/ui/CameraScreen.kt`](../../app/src/main/kotlin/com/precisioncam/app/ui/CameraScreen.kt) (Lines 131–146)
+[`app/src/main/kotlin/com/precisioncam/app/ui/CameraScreen.kt`](../../../app/src/main/kotlin/com/precisioncam/app/ui/CameraScreen.kt) (Lines 131–146)
 
 #### Current Problem
 Line 132 sets `contentDescription = "Zoom ${model.zoom}"`, emitting long floats (`2.1000003814697265`) into TalkBack, with no optical lens distinction.
@@ -372,7 +372,7 @@ if (zoom != null && zoom.maxRatio > zoom.minRatio) {
 ### Task 5: Technical Panel Provenance Partition (Remediating UX-06)
 
 #### Affected File
-[`app/src/main/kotlin/com/precisioncam/app/ui/CameraScreen.kt`](../../app/src/main/kotlin/com/precisioncam/app/ui/CameraScreen.kt) (Lines 205–240)
+[`app/src/main/kotlin/com/precisioncam/app/ui/CameraScreen.kt`](../../../app/src/main/kotlin/com/precisioncam/app/ui/CameraScreen.kt) (Lines 205–240)
 
 #### Current Problem
 `model.measurements` (historical capture metrics) is rendered directly below live camera extensions without a clear visual boundary or camera origin label.

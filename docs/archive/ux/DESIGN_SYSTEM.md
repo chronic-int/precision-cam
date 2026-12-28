@@ -127,7 +127,7 @@ The portrait screen is divided into four functional bands that respect `WindowIn
   - The **Primary Capture Deck (Zone 4)** docks to the right (or camera-grip edge, `96.dp` rail width), the **Mode Selector (Zone 3)** docks as an inner vertical column (`56.dp` width) beside Zone 4, and the **Top Status Strip (Zone 1)** docks to the opposite cutout-safe edge.
   - When rotating between portrait and landscape on a fixed-size display, icons and telemetry labels counter-rotate smoothly (`150ms` `FastOutSlowInEasing`) while `DisplayListener` updates `ImageCapture.targetRotation` without dropping the bound camera preview session.
 - **Foldables & Tablets (`WindowSizeClass` + `FoldingFeature` Adaptation — Planned for P1+, TargetSdk 37 Ready, `T-16`):**
-  - *P0 Manifest Note:* In P0 ([AndroidManifest.xml](../../app/src/main/AndroidManifest.xml)), `MainActivity` has **no** portrait orientation lock (`ADR 0003`); however, runtime camera `DisplayListener` / `targetRotation` coordination and adaptive `WindowSizeClass` / `FoldingFeature` layouts are planned P1+ tasks (`compileSdk 37` / `targetSdk 37` in `app/build.gradle.kts` are build configuration properties, not physical hardware compatibility proof).
+  - *P0 Manifest Note:* In P0 ([AndroidManifest.xml](../../../app/src/main/AndroidManifest.xml)), `MainActivity` has **no** portrait orientation lock (`ADR 0003`); however, runtime camera `DisplayListener` / `targetRotation` coordination and adaptive `WindowSizeClass` / `FoldingFeature` layouts are planned P1+ tasks (`compileSdk 37` / `targetSdk 37` in `app/build.gradle.kts` are build configuration properties, not physical hardware compatibility proof).
   - **Tabletop / Half-Opened Horizontal Hinge (`FoldingFeature.State == HALF_OPENED`, `Orientation == HORIZONTAL`):** Viewfinder stage is confined strictly to the upper half above `foldingFeature.bounds`; Zone 1, Zone 3, Zone 4, and Pro sliders arrange into an ergonomic control deck on the flat lower half below the hinge crease.
   - **Book / Unfolded Dual-Pane (`WindowWidthSizeClass.Medium` / `Expanded` with vertical hinge):** Left pane holds quick settings, Pro telemetry, or optional last-shot review; right pane holds the unobstructed 4:3 viewfinder and right-edge thumb capture rail.
   - **Expanded Tablet (`WindowWidthSizeClass.Expanded`, `sw >= 840.dp`):** Uses a **Split Two-Handed Instrument Rail**: Left vertical rail (`72.dp` wide, within left thumb reach) holds Flash, Profile, Lens/Zoom pills, and Settings; Center stage holds the 4:3/16:9 viewfinder; Right vertical rail (`96.dp` wide, within right thumb reach) holds Mode Strip, Shutter (`76.dp`), Camera Switch, and Gallery thumbnail. No interactive control sits stranded in the middle bottom edge of a wide tablet.
@@ -136,7 +136,7 @@ The portrait screen is divided into four functional bands that respect `WindowIn
 
 ## 5. Component Specifications & State Tokens (`Contract v0.2`)
 
-### 5.1 Shutter & Recording Button States ([CameraState.kt](../../core/contracts/src/main/kotlin/com/precisioncam/core/camera/CameraState.kt) Driven)
+### 5.1 Shutter & Recording Button States ([CameraState.kt](../../../core/contracts/src/main/kotlin/com/precisioncam/core/camera/CameraState.kt) Driven)
 
 | `CameraState` Sub-States | Visual Representation | Interactive Behavior | TalkBack / ContentDescription |
 | :--- | :--- | :--- | :--- |
@@ -150,7 +150,7 @@ The portrait screen is divided into four functional bands that respect `WindowIn
 | `video.phase == FINALIZING` | Inner square dims with spinning border arc | Disabled until `CameraEvent.VideoFinalized(id, result)` returns | `"Finalizing video recording"` |
 | `preview == ERROR` or `thermalBlocked == true` (`RecoveryState.COOLING_DOWN`) | Hidden or replaced by explicit error recovery action button inside Zone 2 | Disabled | Announced by error/thermal banner |
 
-### 5.2 Gallery Thumbnail & Save Confirmation Component ([MediaOutcome.kt](../../core/contracts/src/main/kotlin/com/precisioncam/core/media/MediaOutcome.kt))
+### 5.2 Gallery Thumbnail & Save Confirmation Component ([MediaOutcome.kt](../../../core/contracts/src/main/kotlin/com/precisioncam/core/media/MediaOutcome.kt))
 - **Empty State (No session captures yet or permission restricted):** Displays a clean framed photo-stack glyph (`"Open gallery"`).
 - **In-Flight `MediaSavingState.WRITING` State:** Displays the previous thumbnail (or neutral placeholder) wrapped in a `2.dp` animated `CamAccentVerified` circular progress stroke. **Never** pops the new thumbnail into place on `Shutter` or `ExposureCompleted`.
 - **Published `CaptureOutcome.Published(media, applied)` State (`MediaSavingState.PUBLISHED`):** Only after `PublishedMedia(uri: MediaUri, kind = PHOTO)` is confirmed by the repository does the new thumbnail animate in (`180ms` scale + fade) with a brief `CamAccentVerified` checkmark badge (`600ms`) and screen-reader announcement `"Photo saved to gallery"`.

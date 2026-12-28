@@ -6,13 +6,13 @@
 **Owner:** Antigravity (UX Design & Quality Assurance Lead)
 **Technical Lead:** Codex (`P1 — Real Camera Foundation`)
 **Aligned contracts:**
-- [CameraState.kt](../../core/contracts/src/main/kotlin/com/precisioncam/core/camera/CameraState.kt)
-- [CaptureSession.kt](../../core/contracts/src/main/kotlin/com/precisioncam/core/camera/CaptureSession.kt)
-- [PhotoPolicy.kt](../../core/contracts/src/main/kotlin/com/precisioncam/core/camera/PhotoPolicy.kt)
-- [Capabilities.kt](../../core/contracts/src/main/kotlin/com/precisioncam/core/device/Capabilities.kt)
-- [Controls.kt](../../core/contracts/src/main/kotlin/com/precisioncam/core/device/Controls.kt)
-- [MediaOutcome.kt](../../core/contracts/src/main/kotlin/com/precisioncam/core/media/MediaOutcome.kt)
-- [WorkloadBudget.kt](../../core/contracts/src/main/kotlin/com/precisioncam/core/performance/WorkloadBudget.kt)
+- [CameraState.kt](../../../core/contracts/src/main/kotlin/com/precisioncam/core/camera/CameraState.kt)
+- [CaptureSession.kt](../../../core/contracts/src/main/kotlin/com/precisioncam/core/camera/CaptureSession.kt)
+- [PhotoPolicy.kt](../../../core/contracts/src/main/kotlin/com/precisioncam/core/camera/PhotoPolicy.kt)
+- [Capabilities.kt](../../../core/contracts/src/main/kotlin/com/precisioncam/core/device/Capabilities.kt)
+- [Controls.kt](../../../core/contracts/src/main/kotlin/com/precisioncam/core/device/Controls.kt)
+- [MediaOutcome.kt](../../../core/contracts/src/main/kotlin/com/precisioncam/core/media/MediaOutcome.kt)
+- [WorkloadBudget.kt](../../../core/contracts/src/main/kotlin/com/precisioncam/core/performance/WorkloadBudget.kt)
 - [P1_IMPLEMENTATION_PLAN.md](../roadmap/P1_IMPLEMENTATION_PLAN.md), [MASTER_PRODUCT_ROADMAP.md](../roadmap/MASTER_PRODUCT_ROADMAP.md), [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md), [UX_FOUNDATION.md](UX_FOUNDATION.md), [P1_CAMERA_STATES_AND_INTERACTIONS.md](P1_CAMERA_STATES_AND_INTERACTIONS.md)
 
 ---
@@ -251,7 +251,7 @@ When shared publication is unavailable (e.g., `WRITE_EXTERNAL_STORAGE` denied on
 
 ## 6. Adaptive Layouts: Landscape, Tablet, Foldable & Multi-Window
 
-Because `MainActivity` is intentionally unlocked in [AndroidManifest.xml](../../app/src/main/AndroidManifest.xml) (`ADR 0003` / `P1_IMPLEMENTATION_PLAN.md` Task 5), the P1 Compose screen adapts smoothly across all display orientations, window size classes, and foldable postures without activity restarts dropping the camera session:
+Because `MainActivity` is intentionally unlocked in [AndroidManifest.xml](../../../app/src/main/AndroidManifest.xml) (`ADR 0003` / `P1_IMPLEMENTATION_PLAN.md` Task 5), the P1 Compose screen adapts smoothly across all display orientations, window size classes, and foldable postures without activity restarts dropping the camera session:
 
 ### 6.1 Landscape Handset (`90°` or `270°` Display Rotation)
 - **Layout Adaptation:**

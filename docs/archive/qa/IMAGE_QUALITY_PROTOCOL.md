@@ -3,7 +3,7 @@
 **Document status:** P0 Supporting Deliverable — Final Contract v0.2 Alignment (Agent B — Antigravity)
 **Version:** 1.3 — 2026-10-19
 **Owner:** Antigravity (UX, QA & Website Lead)
-**Aligned contracts:** [QUALITY_GATES.md](../architecture/QUALITY_GATES.md), [PRECISION_ENGINE_CONTRACT.md](../architecture/PRECISION_ENGINE_CONTRACT.md), [MEDIA_AND_PRIVACY_CONTRACT.md](../architecture/MEDIA_AND_PRIVACY_CONTRACT.md), [PRODUCT_REQUIREMENTS.md](../product/PRODUCT_REQUIREMENTS.md), [DEVICE_TEST_MATRIX.md](DEVICE_TEST_MATRIX.md), `docs/coordination/P0_TECHNICAL_TRUTH_LEDGER.md`, `:core:contracts` (`v0.2`)
+**Aligned contracts:** [QUALITY_GATES.md](../architecture/QUALITY_GATES.md), [PRECISION_ENGINE_CONTRACT.md](../../architecture/PRECISION_ENGINE_CONTRACT.md), [MEDIA_AND_PRIVACY_CONTRACT.md](../architecture/MEDIA_AND_PRIVACY_CONTRACT.md), [PRODUCT_REQUIREMENTS.md](../product/PRODUCT_REQUIREMENTS.md), [DEVICE_TEST_MATRIX.md](DEVICE_TEST_MATRIX.md), `docs/coordination/P0_TECHNICAL_TRUTH_LEDGER.md`, `:core:contracts` (`v0.2`)
 
 ---
 
@@ -75,7 +75,7 @@ To eliminate confirmation bias when comparing `Precision Cam (Natural)`, `Precis
    - **D4 — Fine Detail vs. Noise Trade-Off:** Pleasant organic grain preferred over watercolor smudging or crunchy oversharpening halos.
    - **D5 — Motion & Multi-Frame Integrity:** Zero double-edges, severed limbs, or ghosted moving objects (`IQ-S05`).
    - **D6 — Optical & Algorithmic Artifact Freedom:** Check for purple fringing, banding, maze demosaicing artifacts, or tone-map haloing.
-   - **D7 — Anti-Hallucination Compliance (Pass/Fail Hard Gate):** Inspect `IQ-S06` (text) and `IQ-S03` (faces/eyes/hair). **Any invented character, fabricated eyelash/iris pattern, or synthetic texture that does not exist in the optical anchor frame triggers an immediate `FAIL` and rejects the candidate `RecipeQualification` (`correctnessPassed = false` per [PRECISION_ENGINE_CONTRACT.md](../architecture/PRECISION_ENGINE_CONTRACT.md)).**
+   - **D7 — Anti-Hallucination Compliance (Pass/Fail Hard Gate):** Inspect `IQ-S06` (text) and `IQ-S03` (faces/eyes/hair). **Any invented character, fabricated eyelash/iris pattern, or synthetic texture that does not exist in the optical anchor frame triggers an immediate `FAIL` and rejects the candidate `RecipeQualification` (`correctnessPassed = false` per [PRECISION_ENGINE_CONTRACT.md](../../architecture/PRECISION_ENGINE_CONTRACT.md)).**
 
 ---
 

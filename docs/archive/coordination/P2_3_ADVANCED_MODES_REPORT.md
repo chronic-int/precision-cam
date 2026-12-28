@@ -89,7 +89,7 @@ single-frame planning contracts keep their qualification rules.
 | Isolation | No camera, gallery, network or other permission; no accounts, automatic input collection, telemetry, download, GPU/NPU or normal-app dependency |
 
 Full model/ONNX/licence/fixture hashes, licensing and tiling considerations are in
-[MODEL_REVIEW.md](../../experiments/denoise/MODEL_REVIEW.md).
+[MODEL_REVIEW.md](../../../experiments/denoise/MODEL_REVIEW.md).
 [Publisher](https://huggingface.co/qualcomm/DnCNN) and
 [pinned MIT licence](https://raw.githubusercontent.com/cszn/KAIR/8c753aee63972ddde041200ca93f4be40213db04/LICENSE)
 are the primary provenance. No pickle or remote training script is executed.

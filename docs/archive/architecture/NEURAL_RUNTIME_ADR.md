@@ -14,7 +14,7 @@ Both have separate minSdk24 packages, explicit build opt-in and no dependency fr
 profile. Android emulator CPU execution now exists; physical, color/full-image,
 thermal and production quality qualification do not. Read the
 [P2.3 report](../coordination/P2_3_ADVANCED_MODES_REPORT.md) and
-[model review](../../experiments/denoise/MODEL_REVIEW.md) for exact hashes,
+[model review](../../../experiments/denoise/MODEL_REVIEW.md) for exact hashes,
 licensing, API/ABI bounds and independent reference results.
 
 ## Portrait outline — 24 December 2026
