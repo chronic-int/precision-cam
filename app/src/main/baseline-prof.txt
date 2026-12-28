@@ -1,0 +1,13 @@
+# What runs between the touch on the icon and a camera that is ready. Android compiles it ahead of time instead of learning it slowly.
+# The libraries bring profiles of their own. tools/measure_start.py says what this one is worth.
+HSPLcom/precisioncam/app/*;->**(**)**
+HSPLcom/precisioncam/app/camera/**;->**(**)**
+HSPLcom/precisioncam/app/ui/**;->**(**)**
+HSPLcom/precisioncam/core/camera/**;->**(**)**
+HSPLcom/precisioncam/core/device/**;->**(**)**
+HSPLcom/precisioncam/core/performance/**;->**(**)**
+Lcom/precisioncam/app/*;
+Lcom/precisioncam/app/camera/**;
+Lcom/precisioncam/app/ui/**;
+Lcom/precisioncam/core/camera/**;
+Lcom/precisioncam/core/device/**;
