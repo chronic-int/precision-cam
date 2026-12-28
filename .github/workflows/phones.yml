@@ -116,7 +116,9 @@ jobs:
       - name: What the phone wrote
         if: failure()
         run: |
-          adb -s emulator-5554 shell dumpsys activity services com.precisioncam.app.lab | head -60 || true
-          adb -s emulator-5554 shell dumpsys jobscheduler com.precisioncam.app.lab | grep -iE -A12 'JOB #|pending|Stopped|reason' | head -80 || true
-          adb -s emulator-5554 shell 'cat /sdcard/Android/data/com.precisioncam.app.lab/files/*.txt 2>/dev/null' | tail -40 || true
-          adb -s emulator-5554 logcat -d -b main,system,crash -v time | grep -E 'precisioncam|PrecisionCam|ForegroundServ|MediaCodec|JobScheduler|ActivityManager|lowmemorykiller|AndroidRuntime' | tail -250 | cut -c1-260 || true
+          # Read first: becoming root restarts the connection.
+          adb -s emulator-5554 logcat -d -b main,system,crash -v time > "$RUNNER_TEMP/phone.log" || true
+          adb -s emulator-5554 root || true; adb -s emulator-5554 wait-for-device
+          echo '--- what the app noted'; adb -s emulator-5554 shell 'cat /data/data/com.precisioncam.app.lab/files/trail.txt /data/data/com.precisioncam.app.lab/shared_prefs/video-*.xml; ls -laR /data/data/com.precisioncam.app.lab/files | head -40' || true
+          echo '--- films and room'; adb -s emulator-5554 shell 'content query --uri content://media/external/video/media --projection _display_name:_size:is_pending; df -h /data; dumpsys activity services com.precisioncam.app.lab | head -30; dumpsys activity exit-info com.precisioncam.app.lab | head -40' || true
+          echo '--- the log'; grep -E 'precisioncam|PrecisionCam|ForegroundServ|MediaCodec|CCodec|Muxer|lowmemorykiller' "$RUNNER_TEMP/phone.log" | grep -vE 'AndroidRuntime|adbd' | tail -250 | cut -c1-260 || true

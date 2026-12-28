@@ -30,10 +30,11 @@ class WindowSurfaceTest {
             var draws = 0
             scenario.onActivity { it.window.decorView.viewTreeObserver.addOnDrawListener { draws++ }; it.guard.stop(); surface(it.window.decorView).release(); it.window.decorView.invalidate() }
             Thread.sleep(300); val frozen = on { draws }; Thread.sleep(3_000)
-            // Android 17 goes on drawing by itself. What counts is the same everywhere: the window lives and the camera opens in it.
-            if (Build.VERSION.SDK_INT < 37) { assertEquals("Without the guard the window stays frozen", frozen, on { draws }); assertFalse(on { surface(it.window.decorView).isValid }) }
+            // Since Android 17 this object is only a copy: the window goes on drawing without it, and gets a new surface by itself when the real one is lost.
+            val real = Build.VERSION.SDK_INT < 37
+            if (real) { assertEquals("Without the guard the window stays frozen", frozen, on { draws }); assertFalse(on { surface(it.window.decorView).isValid }) }
             scenario.onActivity { it.guard.start() }
-            await("The window is drawn again") { draws > frozen && surface(it.window.decorView).isValid }
+            await("The window is drawn again") { draws > frozen && (!real || surface(it.window.decorView).isValid) }
             scenario.onActivity { camera(it).selectMode(CameraMode.VIDEO) }
             await("Video opens in the recovered window") { camera(it).ui.camera.mode == CameraMode.VIDEO && open(it) }
         }
