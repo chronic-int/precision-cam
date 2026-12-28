@@ -81,7 +81,10 @@ class GalleryUiTest {
         }
         throw AssertionError("Not on the screen: $what")
     }
-    private fun press(label: String) { assertTrue(find(label) { it == label }.performAction(AccessibilityNodeInfo.ACTION_CLICK)); UiSettle.briefly() }
+    /** A slow phone may draw the element anew between finding and touching it. Then Android says that nothing was touched, and it is looked for again. */
+    private fun touch(what: String, action: Int = AccessibilityNodeInfo.ACTION_CLICK, match: (String) -> Boolean) { val end = SystemClock.elapsedRealtime() + 12_000
+        while (!find(what, action, match).performAction(action)) { if (SystemClock.elapsedRealtime() > end) throw AssertionError("Could not be touched: $what"); Thread.sleep(80) } }
+    private fun press(label: String) { touch(label) { it == label }; UiSettle.briefly() }
     private fun press(label: Int) = press(context.getString(label))
     private fun shown(what: String, match: (String) -> Boolean) { next(); val end = SystemClock.elapsedRealtime() + 12_000
         while (SystemClock.elapsedRealtime() < end) { if (instrument.uiAutomation.liveNodes().any { node -> node.isVisibleToUser && listOf(node.contentDescription, node.text).any { it != null && match(it.toString()) } }) return; Thread.sleep(80) }
@@ -115,18 +118,20 @@ class GalleryUiTest {
                 val normal = items.count(Album.PLAIN_PHOTOS::holds); shown("${context.getString(R.string.album_plain_photos)}, ${many(R.plurals.library_count, normal)}"); EmulatedUiEvidence.capture("gallery-collections")
 
                 press(R.string.library_title); press(R.string.library_years)
-                val year = Library.years(front).last(); val yearName = SimpleDateFormat("yyyy", Locale.ROOT).format(Date(year.millis)); find("a year") { it.startsWith("$yearName, ") }.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                val year = Library.years(front).last(); val yearName = SimpleDateFormat("yyyy", Locale.ROOT).format(Date(year.millis)); touch("a year") { it.startsWith("$yearName, ") }
                 shown("months of the year") { yearName in it && it.endsWith(many(R.plurals.library_count, Library.months(front).last().items.size)) }
                 // A month leads to its own photos, however many newer ones there are.
                 press(R.string.library_all); press(R.string.library_months); val month = Library.months(front).first { period -> period.items.any { it.id == night.toString() } }
-                val monthName = DateUtils.formatDateTime(context, month.millis, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NO_MONTH_DAY or DateUtils.FORMAT_SHOW_YEAR); assertTrue(find("a month") { it.startsWith("$monthName, ", true) }.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                val monthName = DateUtils.formatDateTime(context, month.millis, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NO_MONTH_DAY or DateUtils.FORMAT_SHOW_YEAR); touch("a month") { it.startsWith("$monthName, ", true) }
 
                 // Holding a finger on one starts choosing; the next ones need only a tap.
-                val night2 = context.getString(R.string.gallery_tag_night); assertTrue(find("a night photo", AccessibilityNodeInfo.ACTION_LONG_CLICK) { it.startsWith("$night2, ") }.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK))
+                // A tall screen also shows the night photos that other tests took today, so this one is known by its day and time.
+                val night2 = "${context.getString(R.string.gallery_tag_night)}, ${DateUtils.formatDateTime(context, own[2].millis, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_ALL)}"
+                touch("a night photo", AccessibilityNodeInfo.ACTION_LONG_CLICK) { it == night2 }
                 shown(many(R.plurals.library_selected, 1)); EmulatedUiEvidence.capture("gallery-choosing"); press(R.string.gallery_share); press(R.string.share_full); assertEquals(1, shared.get()); press(R.string.library_like)
                 val end = SystemClock.elapsedRealtime() + 5_000; while (night !in notes.liked() && SystemClock.elapsedRealtime() < end) Thread.sleep(50); assertTrue(night in notes.liked())
 
-                find("the photo itself") { it.startsWith("$night2, ") }.performAction(AccessibilityNodeInfo.ACTION_CLICK); shown(context.getString(R.string.library_unlike)); EmulatedUiEvidence.capture("gallery-photo")
+                touch("the photo itself") { it == night2 }; shown(context.getString(R.string.library_unlike)); EmulatedUiEvidence.capture("gallery-photo")
                 press(R.string.gallery_delete); if (!library.keepsDeleted) { shown(context.getString(R.string.gallery_delete_question)); press(R.string.gallery_delete) }; val gone = SystemClock.elapsedRealtime() + 8_000
                 while (library.load().any { it.id == night.toString() } && SystemClock.elapsedRealtime() < gone) Thread.sleep(80)
                 val left = library.load(); assertFalse(left.any { it.id == night.toString() }); assertTrue(left.any { it.id == old.toString() } && left.any { it.id == film.toString() } && left.any { it.id == plain.toString() })
@@ -147,8 +152,8 @@ class GalleryUiTest {
                 // Every photo is looked through on the phone itself, by the networks that come with the app.
                 until("photos looked through", 60_000) { reader.state.version > 0 && reader.state.left == 0 }; assertTrue(library.load().filter { it.id == macro.toString() || it.id == night.toString() }.all { it.faces == 0 && it.people.isEmpty() })
 
-                fun choose() { reach("a macro photo") { it.startsWith(macroName) }; assertTrue(find("a macro photo", AccessibilityNodeInfo.ACTION_LONG_CLICK) { it.startsWith(macroName) }.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)); shown(many(R.plurals.library_selected, 1))
-                    reach("a night photo") { it.startsWith(nightName) }; find("a night photo") { it.startsWith(nightName) }.performAction(AccessibilityNodeInfo.ACTION_CLICK); shown(many(R.plurals.library_selected, 2)) }
+                fun choose() { reach("a macro photo") { it.startsWith(macroName) }; touch("a macro photo", AccessibilityNodeInfo.ACTION_LONG_CLICK) { it.startsWith(macroName) }; shown(many(R.plurals.library_selected, 1))
+                    reach("a night photo") { it.startsWith(nightName) }; touch("a night photo") { it.startsWith(nightName) }; shown(many(R.plurals.library_selected, 2)) }
                 choose(); press(R.string.album_add_title); press(R.string.album_new); write("Tofo"); press(R.string.album_create)
                 until("an album") { notes.albums().any { it.name == "Tofo" } }; assertEquals(setOf(macro.toString(), night.toString()), notes.albums().first { it.name == "Tofo" }.items.toSet())
 
@@ -161,7 +166,7 @@ class GalleryUiTest {
                 assertTrue("The first photo is on it", seen.any { Color.red(it) > 160 && Color.blue(it) < 90 }); assertTrue("The second photo is on it", seen.any { Color.blue(it) > 60 && Color.red(it) < 90 })
 
                 press(R.string.search_title); write("Tofo"); shown(many(R.plurals.library_count, 2)); write("no such thing"); shown(context.getString(R.string.search_nothing)); EmulatedUiEvidence.capture("gallery-search")
-                press(R.string.library_collections); find("the album") { it.startsWith("Tofo, ") }.performAction(AccessibilityNodeInfo.ACTION_CLICK); shown(many(R.plurals.library_count, 2)); EmulatedUiEvidence.capture("gallery-own-album")
+                press(R.string.library_collections); touch("the album") { it.startsWith("Tofo, ") }; shown(many(R.plurals.library_count, 2)); EmulatedUiEvidence.capture("gallery-own-album")
                 press(R.string.more_options); press(R.string.album_remove); until("the album gone") { notes.albums().none { it.name == "Tofo" } }; assertTrue("The photos stay", library.load().map { it.id }.containsAll(listOf(macro.toString(), night.toString())))
                 press(R.string.trash_undo); until("the album back") { notes.albums().any { it.name == "Tofo" && it.items.size == 2 } }
             }
@@ -180,7 +185,7 @@ class GalleryUiTest {
                 val front = Library.front(library.load()); assertEquals(7, Ideas.spare(Ideas.alike(front) { reader.looks()[it.id] }, emptyList()).count { it.id in day })
                 val idea = Ideas.of(front, emptySet(), notes.albums(), answered, System.currentTimeMillis()).first { it.items.map { item -> item.id }.toSet() == day }; val name = ideaName(context, idea, emptyList())
                 press(R.string.library_collections); lower("the proposed album") { it.startsWith("$name, ") }; EmulatedUiEvidence.capture("gallery-ideas")
-                find("the proposed album") { it.startsWith("$name, ") }.performAction(AccessibilityNodeInfo.ACTION_CLICK); shown(name); shown(many(R.plurals.library_count, 8)); UiSettle.briefly(); press(R.string.idea_make)
+                touch("the proposed album") { it.startsWith("$name, ") }; shown(name); shown(many(R.plurals.library_count, 8)); UiSettle.briefly(); press(R.string.idea_make)
                 until("the album") { notes.albums().any { it.name == name && it.items.toSet() == day } }; assertTrue(idea.key in notes.answered())
             }
         } finally { for (uri in made) runCatching { context.contentResolver.delete(uri, null, null) }; notes.albums().filter { it.id !in before }.forEach { notes.removeAlbum(it.id) }; (notes.answered() - answered).forEach { notes.answer(it, false) }; notes.forget(made) }

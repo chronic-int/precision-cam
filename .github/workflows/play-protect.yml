@@ -69,6 +69,8 @@ jobs:
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"; mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name recent --path "$ANDROID_AVD_HOME/recent.avd" --package 'system-images;android-35;google_apis_playstore;x86_64' --device pixel_2
           sed -i 's/^disk.dataPartition.size=.*/disk.dataPartition.size=4G/' "$ANDROID_AVD_HOME/recent.avd/config.ini"
+          # The phone trusts the key that is there when it starts. Without one it would refuse every command.
+          mkdir -p "$HOME/.android"; [ -f "$HOME/.android/adbkey" ] || adb keygen "$HOME/.android/adbkey"
           "$ANDROID_HOME/emulator/emulator" -avd recent -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -accel on -gpu swiftshader -feature -Vulkan -memory 3072 -cores 3 -camera-back emulated -camera-front emulated -no-metrics > "$RUNNER_TEMP/boot.log" 2>&1 &
           emulator_pid=$!
           trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
