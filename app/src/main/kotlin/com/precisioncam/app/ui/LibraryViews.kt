@@ -139,7 +139,7 @@ internal fun length(millis: Long): String { val seconds = (millis + 500) / 1_000
 }
 
 /** The owner's own albums, and those that fill themselves: what was done to a photo or video, who and what is on it, the days it was taken on, and the mode. */
-@Composable internal fun CollectionList(items: List<LibraryItem>, front: List<LibraryItem>, own: List<OwnAlbum>, ideas: List<Idea>, spare: Int, accept: (Idea) -> Unit, refuse: (Idea) -> Unit, people: List<Portrayed>, reads: Boolean, reading: ReadingState, thrownAway: Int?, model: CameraUiState, state: LazyListState, top: Dp, bottom: Dp, new: () -> Unit, open: (GalleryPlace) -> Unit) {
+@Composable internal fun CollectionList(items: List<LibraryItem>, front: List<LibraryItem>, own: List<OwnAlbum>, ideas: List<Idea>, spare: Int, accept: (Idea) -> Unit, refuse: (Idea) -> Unit, people: List<Portrayed>, reads: Boolean, reading: ReadingState, thrownAway: Int?, hidden: Int?, room: String, model: CameraUiState, state: LazyListState, top: Dp, bottom: Dp, new: () -> Unit, open: (GalleryPlace) -> Unit) {
     val albums = remember(items) { Album.entries.associateWith { album -> items.filter(album::holds) } }; val days = remember(front) { Library.days(front).take(12) }; val known = remember(items) { items.associateBy { it.id } }
     val others = Album.entries.filter { !it.main && albums.getValue(it).isNotEmpty() }; val scenes = remember(front) { Scene.entries.associateWith { scene -> front.filter { scene in it.scenes } }.filterValues { it.isNotEmpty() } }
     BoxWithConstraints(Modifier.fillMaxSize()) { val beside = if (maxWidth >= 600.dp) 4 else 2
@@ -160,11 +160,13 @@ internal fun length(millis: Long): String { val seconds = (millis + 500) / 1_000
             if (days.isNotEmpty()) item(key = "days") { Heading(R.string.library_recent_days)
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { items(days, key = { it.items.first().id }) { day -> val name = dayName(day.millis)
                     Cover(day.cover, Modifier.size(150.dp, 190.dp), 18.dp, "$name, ${pluralStringResource(R.plurals.library_count, day.items.size, day.items.size)}", { open(GalleryPlace.OfDay(day.millis)) }) { Text(name, Modifier.padding(12.dp), fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold) } } } }
-            if (others.isNotEmpty() || thrownAway != null || spare > 0) item(key = "kinds") { Heading(R.string.library_kinds)
+            item(key = "kinds") { Heading(R.string.library_kinds)
                 Column(Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(18.dp)).background(CamColors.Elevated)) {
                     others.forEachIndexed { at, album -> if (at > 0) RowLine(); AlbumRow(stringResource(albumName(album)), albumGlyph(album), "${albums.getValue(album).size}") { open(GalleryPlace.OfAlbum(album)) } }
                     if (spare > 0) { if (others.isNotEmpty()) RowLine(); AlbumRow(stringResource(R.string.alike_title), CameraGlyph.COMPARE, "$spare") { open(GalleryPlace.Alike) } }
-                    if (thrownAway != null) { if (others.isNotEmpty() || spare > 0) RowLine(); AlbumRow(stringResource(R.string.trash_title), CameraGlyph.TRASH, "$thrownAway") { open(GalleryPlace.Trash) } } } }
+                    if (thrownAway != null) { if (others.isNotEmpty() || spare > 0) RowLine(); AlbumRow(stringResource(R.string.trash_title), CameraGlyph.TRASH, "$thrownAway") { open(GalleryPlace.Trash) } }
+                    if (hidden != null) { if (others.isNotEmpty() || spare > 0 || thrownAway != null) RowLine(); AlbumRow(stringResource(R.string.private_title), CameraGlyph.LOCK, "") { open(GalleryPlace.Private) } }
+                    if (others.isNotEmpty() || spare > 0 || thrownAway != null || hidden != null) RowLine(); AlbumRow(stringResource(R.string.storage_title), CameraGlyph.DISK, room) { open(GalleryPlace.Storage) } } }
         } }
 }
 /** What the app would call a proposed album: who, what or when, whatever says most. */
@@ -201,9 +203,9 @@ internal fun ideaName(context: android.content.Context, idea: Idea, people: List
 }
 internal fun albumName(album: Album) = when (album) { Album.IMPROVED_PHOTOS -> R.string.album_improved_photos; Album.PLAIN_PHOTOS -> R.string.album_plain_photos; Album.IMPROVED_VIDEOS -> R.string.album_improved_videos; Album.PLAIN_VIDEOS -> R.string.album_plain_videos
     Album.LIKED -> R.string.album_liked; Album.SELFIES -> R.string.album_selfies; Album.PORTRAIT -> R.string.album_portrait; Album.NIGHT -> R.string.album_night; Album.MACRO -> R.string.gallery_tag_macro; Album.DOCUMENT -> R.string.album_document; Album.PANORAMA -> R.string.album_panorama
-    Album.RAW -> R.string.album_raw; Album.EDITED -> R.string.album_edited; Album.SLOW_MOTION -> R.string.album_slow; Album.TIME_LAPSE -> R.string.album_lapse; Album.COLLAGE -> R.string.album_collage; Album.GROUPS -> R.string.album_groups; Album.FILM -> R.string.album_film }
+    Album.RAW -> R.string.album_raw; Album.EDITED -> R.string.album_edited; Album.SLOW_MOTION -> R.string.album_slow; Album.TIME_LAPSE -> R.string.album_lapse; Album.COLLAGE -> R.string.album_collage; Album.GROUPS -> R.string.album_groups; Album.FILM -> R.string.album_film; Album.CUT_VIDEOS -> R.string.album_cut; Album.SHARED -> R.string.album_shared; Album.OTHERS -> R.string.album_others }
 private fun albumGlyph(album: Album) = when (album) { Album.IMPROVED_PHOTOS, Album.IMPROVED_VIDEOS -> CameraGlyph.SPARK; Album.PLAIN_PHOTOS -> CameraGlyph.GALLERY; Album.PLAIN_VIDEOS -> CameraGlyph.PLAY; Album.LIKED -> CameraGlyph.HEART; Album.SELFIES -> CameraGlyph.SWITCH; Album.PORTRAIT -> CameraGlyph.PERSON
-    Album.NIGHT -> CameraGlyph.MOON; Album.MACRO -> CameraGlyph.FLOWER; Album.DOCUMENT -> CameraGlyph.PAGE; Album.PANORAMA -> CameraGlyph.WIDE; Album.RAW -> CameraGlyph.GRID; Album.EDITED -> CameraGlyph.ADJUST; Album.SLOW_MOTION -> CameraGlyph.SLOW; Album.TIME_LAPSE -> CameraGlyph.TIMER; Album.COLLAGE -> CameraGlyph.COLLAGE; Album.GROUPS -> CameraGlyph.PEOPLE; Album.FILM -> CameraGlyph.FILM }
+    Album.NIGHT -> CameraGlyph.MOON; Album.MACRO -> CameraGlyph.FLOWER; Album.DOCUMENT -> CameraGlyph.PAGE; Album.PANORAMA -> CameraGlyph.WIDE; Album.RAW -> CameraGlyph.GRID; Album.EDITED -> CameraGlyph.ADJUST; Album.SLOW_MOTION -> CameraGlyph.SLOW; Album.TIME_LAPSE -> CameraGlyph.TIMER; Album.COLLAGE -> CameraGlyph.COLLAGE; Album.GROUPS -> CameraGlyph.PEOPLE; Album.FILM -> CameraGlyph.FILM; Album.CUT_VIDEOS -> CameraGlyph.CUT; Album.SHARED -> CameraGlyph.SHARE; Album.OTHERS -> CameraGlyph.GRID }
 
 /** What is being made at this moment, how far it is and how long it will still take. */
 @Composable internal fun WorkCard(model: CameraUiState, brief: Boolean, modifier: Modifier) {

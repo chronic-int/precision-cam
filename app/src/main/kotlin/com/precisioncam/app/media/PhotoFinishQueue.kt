@@ -31,13 +31,13 @@ internal object PhotoWorkers {
 }
 
 /** One photo that still has to be finished. [keep] leaves its source in the gallery. */
-data class PhotoJob(val source: Uri, val finish: Finish, val keep: Boolean, val attempts: Int = 0) {
+data class PhotoJob(val source: Uri, val finish: Finish, val keep: Boolean, val attempts: Int = 0, /** An earlier version that goes once this one is safe. */ val instead: Uri? = null) {
     fun json(): JSONObject = JSONObject().put("source", source.toString()).put("keep", keep).put("attempts", attempts).put("tag", finish.tag).put("portrait", finish.portrait).put("document", finish.document).put("blur", finish.blur.toDouble()).put("backdrop", finish.backdrop.name)
-        .put("look", JSONArray(finish.look.values().map { it.toDouble() })).also { if (finish.enlarged != null) it.put("enlarged", finish.enlarged.toDouble()) }
+        .put("look", JSONArray(finish.look.values().map { it.toDouble() })).also { if (finish.enlarged != null) it.put("enlarged", finish.enlarged.toDouble()); if (finish.edit != null) it.put("edit", finish.edit.json()); if (instead != null) it.put("instead", instead.toString()) }
     companion object {
         fun of(item: JSONObject): PhotoJob { val look = item.getJSONArray("look")
             return PhotoJob(item.getString("source").toUri(), Finish(PhotoLook.of(FloatArray(look.length()) { look.getDouble(it).toFloat() }), item.getString("tag"), item.getBoolean("portrait"), item.getBoolean("document"),
-                if (item.has("enlarged")) item.getDouble("enlarged").toFloat() else null, item.getDouble("blur").toFloat(), Backdrop.entries.firstOrNull { it.name == item.optString("backdrop") } ?: Backdrop.BLUR), item.getBoolean("keep"), item.getInt("attempts")) }
+                if (item.has("enlarged")) item.getDouble("enlarged").toFloat() else null, item.getDouble("blur").toFloat(), Backdrop.entries.firstOrNull { it.name == item.optString("backdrop") } ?: Backdrop.BLUR, item.optJSONObject("edit")?.let(PhotoEdit::of)), item.getBoolean("keep"), item.getInt("attempts"), item.optString("instead").ifEmpty { null }?.toUri()) }
     }
 }
 /** How one photo ended. [improved] is null when it failed, [kept] says whether the source is still there. */
@@ -57,7 +57,7 @@ class PhotoFinishQueue private constructor(context: Context) {
     init { runCatching { val list = JSONArray(store.getString(JOBS, "[]")); for (i in 0 until list.length()) runCatching { jobs += PhotoJob.of(list.getJSONObject(i)) } }; state = state.copy(waiting = jobs.size) }
     val left: Int get() = jobs.size
     fun listen(listener: ((PhotoQueueState, PhotoEnded?) -> Unit)?) { this.listener = listener; if (listener != null) { listener(state, null); resume() } }
-    fun add(uri: Uri, finish: Finish, keep: Boolean) { jobs += PhotoJob(uri, finish, keep); save(); show(state.copy(waiting = jobs.size - if (state.active != null) 1 else 0)); resume() }
+    fun add(uri: Uri, finish: Finish, keep: Boolean, instead: Uri? = null) { jobs += PhotoJob(uri, finish, keep, instead = instead); save(); show(state.copy(waiting = jobs.size - if (state.active != null) 1 else 0)); resume() }
     private fun save() = store.edit { putString(JOBS, JSONArray(jobs.map { it.json() }).toString()) }
     private fun show(next: PhotoQueueState, ended: PhotoEnded? = null) { state = next; listener?.invoke(next, ended); Processing.changed(app) }
     private val again = Runnable { resume() }
@@ -80,7 +80,10 @@ class PhotoFinishQueue private constructor(context: Context) {
             val improved = (result.getOrNull()?.write?.outcome as? CaptureOutcome.Published)?.media?.uri?.value?.toUri(); val paused = result.exceptionOrNull() is CancellationException
             // Only an automatic step may replace its source, only on request, and only after the new photo is in the gallery.
             val replaced = improved != null && !job.keep && runCatching { app.contentResolver.delete(job.source, null, null) == 1 }.getOrDefault(false)
-            if (improved != null) MediaNotes.of(app).run { carry(job.source, improved); if (replaced) { val first = pairs()[job.source]; forget(listOf(job.source)); if (first != null) pair(improved, first) } else pair(improved, job.source) }
+            if (improved != null) MediaNotes.of(app).run { carry(job.source, improved); if (replaced) { val first = pairs()[job.source]; forget(listOf(job.source)); if (first != null) pair(improved, first) } else pair(improved, job.source)
+                if (job.finish.edit != null) remember(improved, job.finish.edit)
+                // Whoever goes on with an edit wants the new version where the old one was, and not both.
+                if (job.instead != null) { carry(job.instead, improved); MediaLibrary(app).remove(job.instead.toString()) } }
             main.post { running = false
                 if (paused) { jobs[0] = job; save(); show(PhotoQueueState(waiting = jobs.size)) }
                 else { jobs.removeFirst(); save(); Processing.finished(app, improved != null, video = false); show(PhotoQueueState(waiting = jobs.size), PhotoEnded(job.source, improved, !replaced, job.finish, result.getOrNull()?.person)) }

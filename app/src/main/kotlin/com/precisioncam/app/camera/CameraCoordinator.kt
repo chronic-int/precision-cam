@@ -59,6 +59,7 @@ import com.precisioncam.app.media.FinishingState
 import com.precisioncam.app.media.NegativeStore
 import com.precisioncam.app.media.MediaNotes
 import com.precisioncam.app.media.PhotoEnded
+import com.precisioncam.app.media.PhotoEdit
 import com.precisioncam.app.media.PhotoFinishQueue
 import com.precisioncam.app.media.PhotoImprover
 import com.precisioncam.app.media.PhotoQueueState
@@ -155,7 +156,8 @@ data class ProSettings(val iso: Int? = null, val exposureNanos: Long? = null, va
 data class Finish(val look: PhotoLook = PhotoLook.AUTOMATIC, val tag: String = PhotoImprover.TAG, val portrait: Boolean = false, /** Only the sheet of paper is kept, seen from above. */ val document: Boolean = false,
     /** How many times digital zoom stretched the photo, or null when only the photo itself can tell. */ val enlarged: Float? = null,
     /** How strongly a portrait's background is blurred. */ val blur: Float = PortraitRows.USUAL,
-    /** What a portrait's people stand before. */ val backdrop: Backdrop = Backdrop.BLUR) {
+    /** What a portrait's people stand before. */ val backdrop: Backdrop = Backdrop.BLUR,
+    /** What the owner asked for in the editor; the look, the blur and the backdrop above are the same as in here. */ val edit: PhotoEdit? = null) {
     /** Whether the engine may decide about the light itself; the editor's settings are the photographer's own. */ val automatic get() = tag != "edited"
 }
 data class BurstSummary(val size: PhotoDimensions, val plannedFrames: Int, val threads: Int, val report: BurstReport?, val fallback: BurstFallback?, val saved: List<Uri>,
@@ -1543,13 +1545,13 @@ class CameraCoordinator(context: Context) : CaptureSession {
     /** Post-processing of a stored photo, on every usable core and in bounded memory. The camera stays usable. */
     fun improve(uri: Uri) = improvePhoto(uri, automatic = false, Finish())
     /** The gallery's editor. It always writes a new photo. */
-    fun edit(uri: Uri, look: PhotoLook, blur: Float, backdrop: Backdrop = Backdrop.BLUR) = improvePhoto(uri, automatic = false, Finish(look, "edited", portrait = blur > 0, blur = blur, backdrop = backdrop))
+    fun edit(uri: Uri, edit: PhotoEdit, /** An earlier version of the same edit, which this one takes the place of. */ instead: Uri? = null) = improvePhoto(uri, automatic = false, Finish(edit.look, "edited", portrait = edit.blur > 0, blur = if (edit.blur > 0) edit.blur else PortraitRows.USUAL, backdrop = edit.backdrop, edit = edit), instead)
     /** A film out of photos, made like every other film while something else goes on. */
     fun film(photos: List<Chosen>, title: String) { if (photos.isNotEmpty()) finishing.add(FinishJob(photos.first().id.toUri(), VideoFinish.FILM, SteadyChoice.OFF, photos = photos, title = title)) }
     fun processingThreads(): Int = BurstPlanner.threads(engineDevice())
-    private fun improvePhoto(uri: Uri, automatic: Boolean, finish: Finish) {
+    private fun improvePhoto(uri: Uri, automatic: Boolean, finish: Finish, instead: Uri? = null) {
         if (uri in photos.sources && finish.tag == PhotoImprover.TAG || finish.tag == PhotoImprover.TAG && uri in ui.improvement.pairs) return
-        ui = ui.copy(improvement = ui.improvement.copy(failed = null)); photos.add(uri, finish, keep = !automatic || ui.keepOriginals)
+        ui = ui.copy(improvement = ui.improvement.copy(failed = null)); photos.add(uri, finish, keep = !automatic || ui.keepOriginals, instead)
     }
 
     /** The phone's own photo through the live session. False means that no exposure was requested. */

@@ -1,5 +1,12 @@
 package com.precisioncam.app
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import com.precisioncam.app.media.RestJob
+import com.precisioncam.app.media.Arrivals
+import androidx.lifecycle.viewModelScope
+import androidx.core.content.IntentCompat
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Application
@@ -40,6 +47,9 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     var legacyToken: String? = null
     var videoExportToken: String? = null
     /** A notification asked for the gallery. */ var library by mutableStateOf(false)
+    /** The photo that another app has just shared, to be shown first. */ var arrived by mutableStateOf<Uri?>(null)
+    fun arrive(from: List<Uri>) { val app = getApplication<Application>(); viewModelScope.launch { val taken = withContext(Dispatchers.IO) { from.take(Arrivals.AT_ONCE).mapNotNull { runCatching { Arrivals(app).take(it) }.getOrNull() } }
+        if (taken.isEmpty()) Toast.makeText(app, R.string.cannot_open_photo, Toast.LENGTH_LONG).show() else { arrived = taken.first(); library = true } } }
     override fun onCleared() { camera.dispose() }
 }
 
@@ -107,7 +117,7 @@ class MainActivity : ComponentActivity() {
                     requestAudioPermission = { microphone.launch(Manifest.permission.RECORD_AUDIO) },
                     firstMicrophone = { firstMicrophone.launch(Manifest.permission.RECORD_AUDIO) },
                     exportVideo = { video -> model.videoExportToken = video.token; videoExport.launch(video.displayName) },
-                    shareAll = ::shareAll, library = model.library, libraryOpened = { model.library = false },
+                    shareAll = ::shareAll, library = model.library, libraryOpened = { model.library = false }, arrived = model.arrived, arrivalSeen = { model.arrived = null },
                     turnable = ::mayTurn,
                 )
                 }
@@ -117,12 +127,15 @@ class MainActivity : ComponentActivity() {
     /** On a phone the camera stays where it is and only its icons turn, so the picture never jumps while somebody frames it. Tablets are held either way. */
     @SuppressLint("SourceLockedOrientationActivity") // Only narrow phones, only the camera itself, and every icon follows the hand.
     private fun mayTurn(free: Boolean) { if (resources.configuration.smallestScreenWidthDp < 600) requestedOrientation = if (free) ActivityInfo.SCREEN_ORIENTATION_USER else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
-    override fun onStart() { super.onStart(); guard.start(); Processing.seen(this); UpdateCheck.opened(this); Shortcuts.offer(this) }
+    override fun onStart() { super.onStart(); guard.start(); Processing.seen(this); UpdateCheck.opened(this); Shortcuts.offer(this); RestJob.schedule(this) }
     override fun onStop() { guard.stop(); if (!isChangingConfigurations) Processing.leaving(this); UpdateCheck.closed(); super.onStop() }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); asked(intent) }
     /** What a notification or a shortcut on the launcher's icon wants to see. */
     private fun asked(intent: Intent) {
         if (intent.getBooleanExtra(LIBRARY, false)) model.library = true
+        // Only addresses of other apps' providers: a plain path could name a file of this app itself.
+        val shared = when (intent.action) { Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)); Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty(); else -> emptyList() }.filter { it.scheme == "content" && it.authority?.startsWith(packageName) != true }
+        if (shared.isNotEmpty()) model.arrive(shared)
         intent.getStringExtra(Shortcuts.MODE)?.let { name -> CameraMode.entries.firstOrNull { it.name == name } }?.let { model.library = false; model.camera.startWith(it, if (intent.getBooleanExtra(Shortcuts.SELFIE, false)) Facing.FRONT else Facing.BACK) }
     }
     /** Only while the camera itself is in front: the gallery and the panels are windows of their own, and there the keys keep their usual meaning. */

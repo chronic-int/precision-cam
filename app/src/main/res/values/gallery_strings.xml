@@ -13,7 +13,6 @@
     <string name="gallery_delete_question">Delete this for good?</string>
     <string name="gallery_delete_note">It also disappears from the phone’s gallery. This cannot be undone.</string>
     <string name="gallery_delete_failed">Android did not let the app delete this. Use the phone’s gallery.</string>
-    <string name="gallery_open_short">Open in…</string>
     <string name="video_position">Position in the video</string>
     <string name="video_play">Play</string>
     <string name="video_cannot_play">This phone cannot play the video here.</string>

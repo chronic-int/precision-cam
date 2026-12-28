@@ -21,13 +21,17 @@ import com.precisioncam.core.processing.Backdrop
 import com.precisioncam.core.processing.DocumentRows
 import com.precisioncam.core.processing.DocumentScan
 import com.precisioncam.core.processing.EnhanceReport
+import com.precisioncam.core.processing.Eraser
+import com.precisioncam.core.processing.HeldPixels
 import com.precisioncam.core.processing.PersonFinder
 import com.precisioncam.core.processing.PhotoEnhancer
 import com.precisioncam.core.processing.PhotoLook
+import com.precisioncam.core.processing.PixelArea
 import com.precisioncam.core.processing.PixelRows
 import com.precisioncam.core.processing.PlanarRows
 import com.precisioncam.core.processing.PortraitRows
 import com.precisioncam.core.processing.Reduced
+import com.precisioncam.core.processing.ShapedRows
 import com.precisioncam.core.processing.YuvFrame
 import java.io.File
 import java.io.IOException
@@ -59,6 +63,22 @@ internal class JpegRows(private val decoder: BitmapRegionDecoder, bandPixels: In
     override fun close() { band?.recycle(); band = null; decoder.recycle() }
 }
 
+/** Any rectangle of a JPEG. What was announced is decoded once, or in parts when it would be too much at a time. */
+internal class JpegArea(private val decoder: BitmapRegionDecoder, private val small: (Int) -> Reduced) : PixelArea, AutoCloseable {
+    override val width = decoder.width; override val height = decoder.height
+    private val options = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888; if (Build.VERSION.SDK_INT >= 26) inPreferredColorSpace = ColorSpace.get(ColorSpace.Named.SRGB) }
+    private var held: Bitmap? = null; private var place = Rect(); private var wanted = Rect()
+    override fun hold(left: Int, top: Int, width: Int, height: Int) { wanted = Rect(left, top, left + width, top + height); if (width.toLong() * height <= MOST) decode(wanted) }
+    private fun decode(part: Rect) { if (held != null && place.contains(part)) return; held?.recycle(); held = null; held = decoder.decodeRegion(part, options) ?: throw IOException("JPEG region decode failed"); place = Rect(part) }
+    override fun read(left: Int, top: Int, width: Int, height: Int, into: IntArray) { val asked = Rect(left, top, left + width, top + height)
+        if (held == null || !place.contains(asked)) decode(if (!wanted.contains(asked)) asked else { val across = (MOST / height).toInt().coerceIn(width, maxOf(width, wanted.width())); val down = (MOST / across).toInt().coerceIn(height, maxOf(height, wanted.height()))
+            val l = left.coerceAtMost(wanted.right - across); val t = top.coerceAtMost(wanted.bottom - down); Rect(l, t, l + across, t + down) })
+        checkNotNull(held).getPixels(into, 0, width, left - place.left, top - place.top, width, height) }
+    override fun reduced(side: Int) = small(side)
+    override fun close() { held?.recycle(); held = null; decoder.recycle() }
+    private companion object { /** From Android 8 on bitmaps lie outside the app's own memory. */ val MOST = if (Build.VERSION.SDK_INT >= 26) 24_000_000L else 4_000_000L }
+}
+
 /** Post-processing of a finished photo. The source is only read; the improved picture is always a new one. */
 class PhotoImprover(private val context: Context, private val repository: PhotoRepository) {
     /** [person] is null unless a portrait was asked for, and false when nobody was found and the background therefore stayed as it was. */
@@ -70,22 +90,32 @@ class PhotoImprover(private val context: Context, private val repository: PhotoR
         val resolver = context.contentResolver
         val source = resolver.openInputStream(uri)?.use { ExifInterface(it) } ?: throw IOException("Photo unavailable")
         val orientation = source.getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)
-        val placed = listOf(0, 90, 180, 270).flatMap { listOf(it to false, it to true) }.firstOrNull { PhotoOrientation.exif(it.first, it.second) == orientation } ?: (0 to false)
-        val file = File.createTempFile("improved", ".jpg", context.cacheDir)
+        val placed = PhotoDetail.placing(orientation)
+        val file = File.createTempFile("improved", ".jpg", context.cacheDir); val edit = finish.edit; val mark = edit?.shape?.placed(placed.first, placed.second) ?: placed
         try {
+            // A photo that is only turned or mirrored keeps every one of its pixels.
+            if (edit != null && edit.onlyTurned) { resolver.openInputStream(uri)?.use { from -> file.outputStream().use { from.copyTo(it) } } ?: throw IOException("Photo unavailable"); val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeFile(file.path, size)
+                return Improved(repository.saveFile(file, TransferReceipt.of(file), mark.first, mark.second, finish.tag), EnhanceReport(size.outWidth, size.outHeight, 1, 0.0, 0.0, 0.0, 0.0, 0, 255, 0)) }
             var person: Boolean? = null
             val report = resolver.openFileDescriptor(uri, "r")?.use { descriptor ->
                 @Suppress("DEPRECATION") val decoder = BitmapRegionDecoder.newInstance(descriptor.fileDescriptor, false)
                 // From Android 8 decoded bands live outside the app's own memory allowance.
                 val strip = stripPixels()
-                JpegRows(decoder, if (Build.VERSION.SDK_INT >= 26) maxOf(strip, 24_000_000) else strip / 2) { side -> small(uri, side) }.use { rows ->
-                    val page = if (finish.document) document(uri, rows) else null
-                    val portrait = page ?: if (finish.portrait) PortraitRows.of(rows, placed.first, finish.blur).also { person = it != null }?.let { if (finish.backdrop == Backdrop.BLUR) it else it.before(finish.backdrop) } else null
-                    PhotoEnhancer(threads, if (page != null) strip / 2 else strip).use { engine -> file.outputStream().buffered(256 * 1024).use { engine.enhance(portrait ?: rows, it, look = if (finish.automatic) lit(finish.look, rows.reduced(LOOKING), placed.first) else finish.look, enlarged = finish.enlarged ?: source.getAttributeDouble(ExifInterface.TAG_DIGITAL_ZOOM_RATIO, 0.0).takeIf { ratio -> ratio >= 1 }?.toFloat(), progress = progress, cancelled = cancelled) } }
+                val changed = if (edit != null && (edit.shape.cuts || edit.wipes.isNotEmpty())) JpegArea(decoder) { side -> small(uri, side) ?: throw IOException("Photo unavailable") } else null
+                (changed ?: JpegRows(decoder, if (Build.VERSION.SDK_INT >= 26) maxOf(strip, 24_000_000) else strip / 2) { side -> small(uri, side) }).use { pixels ->
+                    val rows = if (changed == null || edit == null) pixels as JpegRows else shaped(uri, changed, edit, placed, cancelled)
+                    val page = if (finish.document && pixels is JpegRows) document(uri, pixels) else null
+                    val portrait = page ?: if (finish.portrait) PortraitRows.of(rows, mark.first, finish.blur).also { person = it != null }?.let { if (finish.backdrop == Backdrop.BLUR) it else it.before(finish.backdrop) } else null
+                    PhotoEnhancer(threads, if (page != null) strip / 2 else if (changed != null) strip / 3 else strip).use { engine -> file.outputStream().buffered(256 * 1024).use { engine.enhance(portrait ?: rows, it, look = if (finish.automatic) lit(finish.look, rows.reduced(LOOKING), placed.first) else finish.look, enlarged = finish.enlarged ?: source.getAttributeDouble(ExifInterface.TAG_DIGITAL_ZOOM_RATIO, 0.0).takeIf { ratio -> ratio >= 1 }?.toFloat(), progress = progress, cancelled = cancelled) } }
                 }
             } ?: throw IOException("Photo unavailable")
-            return Improved(store(file, placed.first, placed.second, finish.tag) { exif -> for (tag in COPIED) source.getAttribute(tag)?.let { exif.setAttribute(tag, it) } }, report, person)
+            return Improved(store(file, mark.first, mark.second, finish.tag) { exif -> for (tag in COPIED) source.getAttribute(tag)?.let { exif.setAttribute(tag, it) } }, report, person)
         } finally { file.delete() }
+    }
+    /** The photo without what was erased, and only the part that the frame holds. What was erased is worked out on the same copy that the editor showed, so that the file looks like it. */
+    private fun shaped(uri: Uri, area: JpegArea, edit: PhotoEdit, placed: Pair<Int, Boolean>, cancelled: () -> Boolean): PixelRows {
+        val whole = if (edit.wipes.isEmpty()) area else Eraser.mend(area, held(PhotoThumbnail.load(context, uri, COPY) ?: throw IOException("Photo unavailable")), placed.first, placed.second, edit.wipes, cancelled)
+        return ShapedRows(whole, edit.shape.inFile(area.width, area.height, placed.first, placed.second))
     }
     /** The page alone, seen from above. The photo is read at the largest size whose pixels fit into memory twice. */
     private fun document(uri: Uri, rows: JpegRows): DocumentRows {
@@ -106,6 +136,9 @@ class PhotoImprover(private val context: Context, private val repository: PhotoR
             return (write.outcome as? CaptureOutcome.Published)?.media?.uri?.value?.toUri() ?: throw IOException("Not published")
         } finally { file.delete() }
     }
+    /** Stores a photo from elsewhere as it is, with everything it knows about itself. */
+    fun arrival(file: File, tag: String): Uri { val placed = PhotoDetail.placing(ExifInterface(file).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1))
+        return (repository.saveFile(file, TransferReceipt.of(file), placed.first, placed.second, tag).outcome as? CaptureOutcome.Published)?.media?.uri?.value?.toUri() ?: throw IOException("Not published") }
     /** Stores the picture of a sweep. It stands upright already. */
     fun panorama(picture: PixelRows, threads: Int, progress: (Float) -> Unit, cancelled: () -> Boolean): Uri {
         val file = File.createTempFile("panorama", ".jpg", context.cacheDir)
@@ -147,6 +180,8 @@ class PhotoImprover(private val context: Context, private val repository: PhotoR
     }
     companion object {
         const val TAG = "improved"
+        /** Long side, at most, of the copy that the editor works on. */ const val COPY = 2048
+        internal fun held(bitmap: Bitmap): HeldPixels { val plain = if (bitmap.config == Bitmap.Config.ARGB_8888) bitmap else bitmap.copy(Bitmap.Config.ARGB_8888, false); return HeldPixels(plain.width, plain.height, IntArray(plain.width * plain.height).also { plain.getPixels(it, 0, plain.width, 0, 0, plain.width, plain.height) }) }
         /** Long side of the picture in which a face is looked for. */ private const val LOOKING = 512
         internal val COPIED = listOf(ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL, ExifInterface.TAG_DATETIME, ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_OFFSET_TIME_ORIGINAL,
             ExifInterface.TAG_SUBSEC_TIME_ORIGINAL, ExifInterface.TAG_EXPOSURE_TIME, ExifInterface.TAG_F_NUMBER, ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, ExifInterface.TAG_FOCAL_LENGTH,

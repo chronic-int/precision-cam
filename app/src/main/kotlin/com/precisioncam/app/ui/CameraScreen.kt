@@ -58,7 +58,7 @@ import kotlin.math.roundToInt
     save: (String) -> Unit, export: (RetainedPhoto) -> Unit, shareFeedback: (String) -> Unit,
     requestAudioPermission: () -> Unit, exportVideo: (RetainedVideo) -> Unit, shareAll: (List<Uri>) -> Unit = { it.firstOrNull()?.let(share) },
     /** The very first film: ask for the microphone without being told to. */ firstMicrophone: () -> Unit = {}, /** The gallery may turn with the phone; the camera does not need to. */ turnable: (Boolean) -> Unit = {},
-    /** A notification asked for the gallery. */ library: Boolean = false, libraryOpened: () -> Unit = {}) {
+    /** A notification asked for the gallery. */ library: Boolean = false, libraryOpened: () -> Unit = {}, /** A photo that another app has shared. */ arrived: android.net.Uri? = null, arrivalSeen: () -> Unit = {}) {
     val model = controller.ui
     val context = LocalContext.current
     val view = LocalView.current
@@ -252,7 +252,7 @@ import kotlin.math.roundToInt
     if (trayOpen) UnifiedSettingsSheet(model, controller, guides, openEv,
         requestAudioPermission, { infoOpen = true }, { feedbackOpen = true }, { labOpen = true }, recoverMedia, { trayOpen = false }, { testOpen = true })
     if (retainedOpen) RetainedMediaPanel(controller, model, review, save, export) { retainedOpen = false }
-    if (galleryOpen || libraryOpen) MediaGallery(model, !libraryOpen, remember(controller) { GalleryActions(controller::improve, controller::edit, controller::processingThreads, controller::steadyVideo, shareAll, review, controller::film) }) {
+    if (galleryOpen || libraryOpen) MediaGallery(model, !libraryOpen, remember(controller) { GalleryActions(controller::improve, { controller.edit(it.photo, it.edit, it.instead) }, controller::processingThreads, controller::steadyVideo, shareAll, review, controller::film) }, arrived, arrivalSeen) {
         galleryOpen = false; libraryOpen = false }
     if (modesOpen) ModeLibrarySheet(model, controller::selectMode) { modesOpen = false }
     if (videosOpen) RetainedVideoPanel(model, controller, review, exportVideo) { videosOpen = false }

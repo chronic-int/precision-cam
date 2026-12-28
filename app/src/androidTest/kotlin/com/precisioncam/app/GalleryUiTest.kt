@@ -106,7 +106,7 @@ class GalleryUiTest {
             val front = Library.front(items); assertFalse(front.any { it.id == plain.toString() }); assertTrue(front.any { it.id == better.toString() }); val shared = AtomicInteger(); val closed = AtomicInteger()
 
             ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
-                scenario.onActivity { activity -> activity.setContent { ObsidianTheme { MediaGallery(CameraUiState(), false, GalleryActions({}, { _, _, _, _ -> }, { 1 }, {}, { shared.addAndGet(it.size) }, {}, { _, _ -> })) { closed.incrementAndGet() } } } }
+                scenario.onActivity { activity -> activity.setContent { ObsidianTheme { MediaGallery(CameraUiState(), false, GalleryActions({}, {}, { 1 }, {}, { shared.addAndGet(it.size) }, {}, { _, _ -> })) { closed.incrementAndGet() } } } }
                 shown(many(R.plurals.library_count, front.size)); EmulatedUiEvidence.capture("gallery-library")
 
                 press(R.string.library_collections)
@@ -123,7 +123,7 @@ class GalleryUiTest {
 
                 // Holding a finger on one starts choosing; the next ones need only a tap.
                 val night2 = context.getString(R.string.gallery_tag_night); assertTrue(find("a night photo", AccessibilityNodeInfo.ACTION_LONG_CLICK) { it.startsWith("$night2, ") }.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK))
-                shown(many(R.plurals.library_selected, 1)); EmulatedUiEvidence.capture("gallery-choosing"); press(R.string.gallery_share); assertEquals(1, shared.get()); press(R.string.library_like)
+                shown(many(R.plurals.library_selected, 1)); EmulatedUiEvidence.capture("gallery-choosing"); press(R.string.gallery_share); press(R.string.share_full); assertEquals(1, shared.get()); press(R.string.library_like)
                 val end = SystemClock.elapsedRealtime() + 5_000; while (night !in notes.liked() && SystemClock.elapsedRealtime() < end) Thread.sleep(50); assertTrue(night in notes.liked())
 
                 find("the photo itself") { it.startsWith("$night2, ") }.performAction(AccessibilityNodeInfo.ACTION_CLICK); shown(context.getString(R.string.library_unlike)); EmulatedUiEvidence.capture("gallery-photo")
@@ -140,7 +140,7 @@ class GalleryUiTest {
             val macro = photo("macro", 3, Color.rgb(200, 90, 40)); val night = photo("night", 4, Color.rgb(50, 40, 90)); val front = Library.front(library.load()); val filmed = AtomicReference<Pair<List<Chosen>, String>>()
             fun name(tag: Int) = "${context.getString(tag)}, "
             ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
-                scenario.onActivity { activity -> activity.setContent { ObsidianTheme { MediaGallery(CameraUiState(), false, GalleryActions({}, { _, _, _, _ -> }, { 1 }, {}, {}, {}, { photos, title -> filmed.set(photos to title) })) { } } } }
+                scenario.onActivity { activity -> activity.setContent { ObsidianTheme { MediaGallery(CameraUiState(), false, GalleryActions({}, {}, { 1 }, {}, {}, {}, { photos, title -> filmed.set(photos to title) })) { } } } }
                 shown(many(R.plurals.library_count, front.size))
                 // Every photo is looked through on the phone itself, by the networks that come with the app.
                 until("photos looked through", 60_000) { reader.state.version > 0 && reader.state.left == 0 }; assertTrue(library.load().filter { it.id == macro.toString() || it.id == night.toString() }.all { it.faces == 0 && it.people.isEmpty() })
@@ -173,7 +173,7 @@ class GalleryUiTest {
         try {
             val day = List(8) { photo(null, 40, 0, ::scenery).toString() }.toSet()
             ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
-                scenario.onActivity { activity -> activity.setContent { ObsidianTheme { MediaGallery(CameraUiState(), false, GalleryActions({}, { _, _, _, _ -> }, { 1 }, {}, {}, {}, { _, _ -> })) { } } } }
+                scenario.onActivity { activity -> activity.setContent { ObsidianTheme { MediaGallery(CameraUiState(), false, GalleryActions({}, {}, { 1 }, {}, {}, {}, { _, _ -> })) { } } } }
                 until("photos looked through", 60_000) { reader.state.version > 0 && reader.state.left == 0 && reader.looks().keys.containsAll(day) }
                 val front = Library.front(library.load()); assertEquals(7, Ideas.spare(Ideas.alike(front) { reader.looks()[it.id] }, emptyList()).count { it.id in day })
                 val idea = Ideas.of(front, emptySet(), notes.albums(), answered, System.currentTimeMillis()).first { it.items.map { item -> item.id }.toSet() == day }; val name = ideaName(context, idea, emptyList())

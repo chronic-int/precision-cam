@@ -28,7 +28,13 @@ class LaboratoryPolicyTest(unittest.TestCase):
         with self.assertRaises(ValueError): manifest_policy(audio, '', 'lab', 'p1')
         # The camera reads the number of the newest version from the project's site, and nothing else.
         manifest_policy(audio + "uses-permission: name='android.permission.INTERNET'\n", '', 'lab', 'p2')
-        for permission in ['ACCESS_NETWORK_STATE','ACCESS_FINE_LOCATION','READ_MEDIA_VIDEO','FOREGROUND_SERVICE_MICROPHONE']:
+        # Photos and videos of the whole phone are read only when the owner turns that on. The files' places stay hidden, and full access to files is never asked for.
+        whole = audio + "".join(f"uses-permission: name='android.permission.{name}'\n" for name in ('READ_MEDIA_IMAGES', 'READ_MEDIA_VIDEO', 'READ_MEDIA_VISUAL_USER_SELECTED'))
+        legacy = "uses-permission: name='android.permission.READ_EXTERNAL_STORAGE' maxSdkVersion='32'\n"; manifest_policy(whole + legacy, 'android.permission.READ_EXTERNAL_STORAGE', 'lab', 'p2')
+        for loose in (legacy.replace(" maxSdkVersion='32'", ''), legacy.replace('32', '36'), legacy + legacy.replace(" maxSdkVersion='32'", '')):
+            with self.subTest(loose=loose), self.assertRaises(ValueError): manifest_policy(whole + loose, 'android.permission.READ_EXTERNAL_STORAGE', 'lab', 'p2')
+        with self.assertRaises(ValueError): manifest_policy(self.camera() + "uses-permission: name='android.permission.READ_MEDIA_VIDEO'\n", '', 'lab', 'p1')
+        for permission in ['ACCESS_NETWORK_STATE','ACCESS_FINE_LOCATION','ACCESS_MEDIA_LOCATION','MANAGE_EXTERNAL_STORAGE','READ_MEDIA_AUDIO','FOREGROUND_SERVICE_MICROPHONE']:
             with self.subTest(permission=permission), self.assertRaises(ValueError):
                 manifest_policy(audio + f"uses-permission: name='android.permission.{permission}'\n", '', 'lab', 'p2')
         for old,new in [("versionCode='6'", "versionCode='5'"), ('0.2.1-p2', '0.1.12-p1'), ("minSdkVersion:'23'", "minSdkVersion:'24'")]:

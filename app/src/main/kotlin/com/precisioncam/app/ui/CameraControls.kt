@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.sp
 import com.precisioncam.app.R
 
 enum class CameraGlyph { SWITCH, GALLERY, FLASH, FLASH_AUTO, FLASH_OFF, CHEVRON, ARCHIVE, INFO, SUN, CLOSE, PAUSE, PLAY, TORCH, TIMER, SHARE, ADJUST, GRID, TRASH, SPARK, COMPARE,
-    BACK, CHECK, SELECT, FILTER, ALBUMS, CAMERA, HEART, HEART_FULL, PERSON, MOON, FLOWER, PAGE, WIDE, SLOW, SEARCH, MORE, PLUS, FILM, COLLAGE, PEOPLE, RESTORE, MINUS, MIC, MIC_OFF, STEADY, STEADY_OFF, MIRROR, FLAG, NEXT }
+    BACK, CHECK, SELECT, FILTER, ALBUMS, CAMERA, HEART, HEART_FULL, PERSON, MOON, FLOWER, PAGE, WIDE, SLOW, SEARCH, MORE, PLUS, FILM, COLLAGE, PEOPLE, RESTORE, MINUS, MIC, MIC_OFF, STEADY, STEADY_OFF, MIRROR, FLAG, NEXT, CROP, ERASER, UNDO, REDO, TURN, LEVEL, LOCK, DISK, CUT }
 
 /** Degrees by which icons turn so that they stand upright however the phone is held. */
 val LocalTilt = staticCompositionLocalOf { 0 }
@@ -129,6 +129,15 @@ val LocalTilt = staticCompositionLocalOf { 0 }
             CameraGlyph.COLLAGE -> { drawRoundRect(color, point(3f, 3f), Size(18 * unit, 18 * unit), androidx.compose.ui.geometry.CornerRadius(3 * unit), style = Stroke(1.8f * unit)); line(12.5f, 3.5f, 12.5f, 20.5f); line(12.5f, 10.5f, 20.5f, 10.5f) }
             CameraGlyph.PEOPLE -> { drawCircle(color, 3.4f * unit, point(9f, 8.5f), style = Stroke(1.8f * unit)); drawArc(color, 180f, 180f, false, point(2.5f, 14f), Size(13 * unit, 12 * unit), style = Stroke(1.8f * unit)); drawArc(color, 230f, 190f, false, point(13f, 5.5f), Size(6 * unit, 6 * unit), style = Stroke(1.8f * unit)); drawArc(color, 270f, 90f, false, point(12f, 14f), Size(9.5f * unit, 12 * unit), style = Stroke(1.8f * unit)) }
             CameraGlyph.RESTORE -> { drawArc(color, 200f, 290f, false, point(4.5f, 4.5f), Size(15 * unit, 15 * unit), style = Stroke(1.8f * unit)); line(4f, 4.5f, 4.7f, 9.5f); line(4.7f, 9.5f, 9.5f, 8.7f) }
+            CameraGlyph.CROP -> { line(7f, 2.5f, 7f, 17f); line(7f, 17f, 21.5f, 17f); line(2.5f, 7f, 17f, 7f); line(17f, 7f, 17f, 21.5f) }
+            CameraGlyph.ERASER -> { val rubber = Path().apply { moveTo(9 * unit, 20 * unit); lineTo(3.5f * unit, 14.5f * unit); lineTo(14 * unit, 4 * unit); lineTo(20.5f * unit, 10.5f * unit); lineTo(11 * unit, 20 * unit); close() }; drawPath(rubber, color, style = Stroke(1.8f * unit, join = androidx.compose.ui.graphics.StrokeJoin.Round)); line(8.5f, 9.5f, 15f, 16f); line(9f, 20f, 20f, 20f) }
+            CameraGlyph.UNDO -> { line(4f, 9f, 8.5f, 4.5f); line(4f, 9f, 8.5f, 13.5f); line(4f, 9f, 14f, 9f); drawArc(color, 270f, 180f, false, point(9f, 9f), Size(10 * unit, 10 * unit), style = Stroke(1.8f * unit)); line(14f, 19f, 9f, 19f) }
+            CameraGlyph.REDO -> { line(20f, 9f, 15.5f, 4.5f); line(20f, 9f, 15.5f, 13.5f); line(20f, 9f, 10f, 9f); drawArc(color, 90f, 180f, false, point(5f, 9f), Size(10 * unit, 10 * unit), style = Stroke(1.8f * unit)); line(10f, 19f, 15f, 19f) }
+            CameraGlyph.TURN -> { drawRoundRect(color, point(4f, 10f), Size(11 * unit, 11 * unit), androidx.compose.ui.geometry.CornerRadius(2 * unit), style = Stroke(1.8f * unit)); drawArc(color, 270f, 90f, false, point(4f, 4f), Size(16 * unit, 16 * unit), style = Stroke(1.8f * unit)); line(12f, 4f, 15f, 1.5f); line(12f, 4f, 15f, 6.5f) }
+            CameraGlyph.LEVEL -> { line(2.5f, 12f, 7.5f, 12f); line(16.5f, 12f, 21.5f, 12f); drawCircle(color, 4.5f * unit, style = Stroke(1.8f * unit)); line(12f, 2.5f, 12f, 5.5f); drawCircle(color, 1.3f * unit) }
+            CameraGlyph.LOCK -> { drawRoundRect(color, point(5f, 10.5f), Size(14 * unit, 10 * unit), androidx.compose.ui.geometry.CornerRadius(2.2f * unit), style = Stroke(1.8f * unit)); drawArc(color, 180f, 180f, false, point(8f, 3.5f), Size(8 * unit, 8 * unit), style = Stroke(1.8f * unit)); line(8f, 7.5f, 8f, 10.5f); line(16f, 7.5f, 16f, 10.5f) }
+            CameraGlyph.DISK -> { drawRoundRect(color, point(3f, 4f), Size(18 * unit, 7 * unit), androidx.compose.ui.geometry.CornerRadius(2 * unit), style = Stroke(1.8f * unit)); drawRoundRect(color, point(3f, 13f), Size(18 * unit, 7 * unit), androidx.compose.ui.geometry.CornerRadius(2 * unit), style = Stroke(1.8f * unit)); for (y in listOf(7.5f, 16.5f)) drawCircle(color, 1.2f * unit, point(6.8f, y)) }
+            CameraGlyph.CUT -> { drawCircle(color, 2.6f * unit, point(6f, 6.5f), style = Stroke(1.8f * unit)); drawCircle(color, 2.6f * unit, point(6f, 17.5f), style = Stroke(1.8f * unit)); line(8.2f, 8f, 20f, 17.5f); line(8.2f, 16f, 20f, 6.5f) }
             CameraGlyph.CLOSE -> { line(6f, 6f, 18f, 18f); line(6f, 18f, 18f, 6f) }
             CameraGlyph.PAUSE -> { line(8f, 5f, 8f, 19f); line(16f, 5f, 16f, 19f) }
             CameraGlyph.PLAY -> {

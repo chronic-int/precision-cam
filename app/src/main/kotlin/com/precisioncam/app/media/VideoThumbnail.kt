@@ -21,7 +21,8 @@ object VideoThumbnail {
     private val worker = ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS, ArrayBlockingQueue<Runnable>(1),
         { runnable -> Thread(runnable, "OwnedVideoThumbnail").apply { isDaemon = true } }, ThreadPoolExecutor.AbortPolicy())
     suspend fun load(context: Context, uri: Uri, /** Its longer side at most. */ side: Int = 128): Bitmap? = suspendCancellableCoroutine { continuation ->
-        if (uri.scheme != "content" || uri.authority != "media" || !uri.path.orEmpty().contains("/video/")) {
+        val hidden = Build.VERSION.SDK_INT >= 29 && uri.scheme == "file" && PrivateAlbum.holds(context, uri)
+        if (!hidden && (uri.scheme != "content" || uri.authority != "media" || !uri.path.orEmpty().contains("/video/"))) {
             continuation.resume(null); return@suspendCancellableCoroutine
         }
         try {
@@ -33,7 +34,7 @@ object VideoThumbnail {
                 try {
                     if (!continuation.isActive) return@submit
                     val runtime = Runtime.getRuntime()
-                    check(VideoRepository(context).ownsPublishedThumbnail(uri))
+                    check(hidden || VideoRepository(context).ownsPublishedThumbnail(uri))
                     check(runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory()) >= 32L * 1024 * 1024)
                     // Explicit FD fails closed on a deleted/revoked URI. The Context/Uri
                     // overload may fall back to native URI handling after a SecurityException.

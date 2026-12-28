@@ -54,7 +54,7 @@ val CamTelemetry = TextStyle(fontSize = 14.sp, fontFamily = JetBrainsMono,
 @Composable fun ObsidianTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = darkColorScheme(background = CamColors.Base, surface = CamColors.Elevated,
         surfaceVariant = CamColors.Container, primary = CamColors.Gold, onPrimary = CamColors.Void,
-        secondaryContainer = CamColors.Gold, onSecondaryContainer = CamColors.Void, onSurfaceVariant = CamColors.Secondary, outline = CamColors.Muted,
+        secondaryContainer = CamColors.Muted, onSecondaryContainer = CamColors.Ink, onSurfaceVariant = CamColors.Secondary, outline = CamColors.Muted,
         onSurface = CamColors.Ink, onBackground = CamColors.Ink, error = CamColors.Alert),
         typography = Typography(
             titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium),

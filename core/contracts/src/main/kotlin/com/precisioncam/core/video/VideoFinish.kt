@@ -5,7 +5,7 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /** What the app does with a recording after it is finished. */
-enum class VideoFinish { STEADY, TIME_LAPSE, SLOW_MOTION, PANORAMA, /** Made from photos. */ FILM }
+enum class VideoFinish { STEADY, TIME_LAPSE, SLOW_MOTION, PANORAMA, /** Made from photos. */ FILM, /** Shortened, silenced or played at another speed by hand. */ CUT }
 /** How a recording is steadied. APP gives up a little of the picture's edge, STRONG more of it. */
 enum class SteadyChoice { OFF, NORMAL, STRONG }
 

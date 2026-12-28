@@ -47,6 +47,7 @@ class VideoFinishQueue private constructor(context: Context) {
     /** Main thread, like every other public function here. */
     fun listen(listener: ((FinishingState) -> Unit)?) { this.listener = listener; if (listener != null) { show(state.copy(waiting = waiting())); start() } }
     fun resume() = start()
+    /** Recordings that are still needed. */ fun sources(): Set<Uri> = synchronized(jobs) { jobs.mapTo(HashSet()) { it.source } }
     val left: Int get() = synchronized(jobs) { jobs.size }
     fun add(job: FinishJob) {
         if (Build.VERSION.SDK_INT < 29 || synchronized(jobs) { jobs.any { it.source == job.source && it.kind == job.kind && it.photos == job.photos && it.title == job.title } }) return
