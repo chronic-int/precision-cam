@@ -3,7 +3,7 @@ name: What Play Protect says
 on:
   push:
     branches: [main, claude/zealous-curie-kyh10e]
-    paths: ['site/versions.json', 'app/src/main/AndroidManifest.xml', '.github/scripts/ask_play_protect.py', '.github/workflows/play-protect.yml']
+    paths: ['site/versions.json', 'site/apk/**', 'app/src/main/AndroidManifest.xml', '.github/scripts/ask_play_protect.py', '.github/workflows/play-protect.yml']
   # Google may judge a file only days after it has first seen it.
   schedule:
     - cron: '23 4 * * *'
