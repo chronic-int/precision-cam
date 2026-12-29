@@ -31,7 +31,7 @@ class CompositionToolsRuntimeTest {
     private fun await(scenario: ActivityScenario<MainActivity>, label: String, predicate: (CameraUiState) -> Boolean): CameraUiState {
         val until = SystemClock.elapsedRealtime() + 35_000
         while (SystemClock.elapsedRealtime() < until) { val s = state(scenario); if (predicate(s)) return s; Thread.sleep(80) }
-        throw AssertionError("$label: ${state(scenario).notice}")
+        val s = state(scenario); throw AssertionError("$label: ${s.notice} preview=${s.camera.preview} photo=${s.camera.photo.exposure} busy=${s.controlsBusy} storing=${s.ioBusy} exposing=${s.captureInFlight} exposures=${s.exposures} series=${s.series} last=${s.lastSeries?.photos?.size} zoom=${s.zoomControl?.pending} countdown=${s.countdown}, the session: ${session(scenario)}")
     }
     private fun session(scenario: ActivityScenario<MainActivity>): String = UiSettle.act(scenario) { controller(it).bindingTrace() }
     private fun idle(s: CameraUiState) = s.camera.preview == PreviewLifecycle.ACTIVE && !s.controlsBusy && !s.ioBusy && !s.captureInFlight && s.zoomControl?.pending != true
