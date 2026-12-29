@@ -25,11 +25,7 @@ class CameraPremiumUiTest {
             java.io.FileInputStream(it.fileDescriptor).use { stream -> stream.readBytes() }
         }
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            fun snapshot(): CameraUiState {
-                var state: CameraUiState? = null
-                scenario.onActivity { state = ViewModelProvider(it)[CameraViewModel::class.java].camera.ui }
-                return state!!
-            }
+            fun snapshot(): CameraUiState = UiSettle.camera(scenario)
             fun ready() {
                 val end = android.os.SystemClock.elapsedRealtime() + 35_000
                 while (android.os.SystemClock.elapsedRealtime() < end) {

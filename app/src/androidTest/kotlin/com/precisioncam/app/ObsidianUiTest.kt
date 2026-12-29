@@ -71,9 +71,7 @@ class ObsidianUiTest {
         java.io.FileInputStream(it.fileDescriptor).use { stream -> stream.readBytes().toString(Charsets.UTF_8).trim() }
     }
     private fun camera(activity: MainActivity) = ViewModelProvider(activity)[CameraViewModel::class.java].camera
-    private fun snapshot(scenario: ActivityScenario<MainActivity>): CameraUiState {
-        var value: CameraUiState? = null; scenario.onActivity { value = camera(it).ui }; return value!!
-    }
+    private fun snapshot(scenario: ActivityScenario<MainActivity>): CameraUiState = UiSettle.camera(scenario)
     private fun await(scenario: ActivityScenario<MainActivity>, check: (CameraUiState) -> Boolean): CameraUiState {
         val end = android.os.SystemClock.elapsedRealtime() + 40_000
         while (android.os.SystemClock.elapsedRealtime() < end) { val value = snapshot(scenario); if (check(value)) return value; Thread.sleep(100) }

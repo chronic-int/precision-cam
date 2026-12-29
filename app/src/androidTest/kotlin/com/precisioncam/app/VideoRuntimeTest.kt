@@ -75,18 +75,16 @@ class VideoRuntimeTest {
     }
     private fun permission(name: String, grant: Boolean) { shell("pm ${if (grant) "grant" else "revoke"} ${context.packageName} $name") }
     private fun controller(activity: MainActivity) = ViewModelProvider(activity)[CameraViewModel::class.java].camera
-    private fun snapshot(scenario: ActivityScenario<MainActivity>): CameraUiState {
-        var ui: CameraUiState? = null; scenario.onActivity { ui = controller(it).ui }; return ui!!
-    }
+    private fun snapshot(scenario: ActivityScenario<MainActivity>): CameraUiState = UiSettle.camera(scenario)
     private fun await(scenario: ActivityScenario<MainActivity>, label: String, predicate: (CameraUiState) -> Boolean): CameraUiState {
         val end = android.os.SystemClock.elapsedRealtime() + 45_000
-        var state = snapshot(scenario)
+        var state = snapshot(scenario); var readings = 0
         while (android.os.SystemClock.elapsedRealtime() < end) {
-            state = snapshot(scenario); if (predicate(state)) return state; Thread.sleep(100)
+            state = snapshot(scenario); readings++; if (predicate(state)) return state; Thread.sleep(100)
         }
-        val runtime = Runtime.getRuntime(); var facts = ""; scenario.onActivity { facts = controller(it).zoomDiagnostics() }
+        val runtime = Runtime.getRuntime(); val facts = UiSettle.act(scenario) { controller(it).zoomDiagnostics() }
         instrumentation.sendStatus(2, android.os.Bundle().apply { putString("p25_zoom", facts) })
-        fail("$label zoom=${state.zoom} asked=${state.zoomControl} busy=${state.controlsBusy} notice=${state.notice} commands=$facts mode=${state.camera.mode} preview=${state.camera.preview} recovery=${state.camera.recoveryError} recording=${state.camera.video.phase} error=${state.recording.error} blockers=${state.recording.blockers} maxHeap=${runtime.maxMemory()} usedHeap=${runtime.totalMemory() - runtime.freeMemory()}"); return state
+        fail("$label readings=$readings zoom=${state.zoom} asked=${state.zoomControl} busy=${state.controlsBusy} notice=${state.notice} commands=$facts mode=${state.camera.mode} preview=${state.camera.preview} recovery=${state.camera.recoveryError} recording=${state.camera.video.phase} error=${state.recording.error} blockers=${state.recording.blockers} maxHeap=${runtime.maxMemory()} usedHeap=${runtime.totalMemory() - runtime.freeMemory()}"); return state
     }
     private fun ready(state: CameraUiState) = state.camera.preview == PreviewLifecycle.ACTIVE && !state.controlsBusy
     private fun clean(tokens: Set<String>, uris: Set<Uri>) {
@@ -121,7 +119,7 @@ class VideoRuntimeTest {
                     probe?.step("ZOOM")
                     val ratio = minOf(range.maxRatio, range.minRatio + 0.25).toFloat()
                     // The screen offers the zoom only while no other control is being set, and the light may be corrected at any time.
-                    var asked = false; await(scenario, "Zoom offered during recording") { asked || !it.controlsBusy && run { scenario.onActivity { activity -> controller(activity).run { if (!ui.controlsBusy) { setZoom(ratio); asked = true } } }; asked } }
+                    var asked = false; await(scenario, "Zoom offered during recording") { asked || !it.controlsBusy && run { UiSettle.act(scenario) { activity -> controller(activity).run { if (!ui.controlsBusy) { setZoom(ratio); asked = true } } }; asked } }
                     val adjusted = await(scenario, "Zoom during recording") { !it.controlsBusy && kotlin.math.abs(it.zoom - ratio) < 0.02f }
                     assertEquals(RecordingState.RECORDING, adjusted.camera.video.phase)
                 }

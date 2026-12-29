@@ -27,13 +27,13 @@ class CompositionToolsRuntimeTest {
             .use { fd -> java.io.FileInputStream(fd.fileDescriptor).use { it.readBytes() } }
     }
     private fun controller(activity: MainActivity) = ViewModelProvider(activity)[CameraViewModel::class.java].camera
-    private fun state(scenario: ActivityScenario<MainActivity>): CameraUiState = UiSettle.between { UiSettle.living<MainActivity>()?.let { controller(it).ui } } ?: run { var value: CameraUiState? = null; scenario.onActivity { value = controller(it).ui }; value!! }
+    private fun state(scenario: ActivityScenario<MainActivity>): CameraUiState = UiSettle.camera(scenario)
     private fun await(scenario: ActivityScenario<MainActivity>, label: String, predicate: (CameraUiState) -> Boolean): CameraUiState {
         val until = SystemClock.elapsedRealtime() + 35_000
         while (SystemClock.elapsedRealtime() < until) { val s = state(scenario); if (predicate(s)) return s; Thread.sleep(80) }
         throw AssertionError("$label: ${state(scenario).notice}")
     }
-    private fun session(scenario: ActivityScenario<MainActivity>): String { var seen = ""; scenario.onActivity { seen = controller(it).bindingTrace() }; return seen }
+    private fun session(scenario: ActivityScenario<MainActivity>): String = UiSettle.act(scenario) { controller(it).bindingTrace() }
     private fun idle(s: CameraUiState) = s.camera.preview == PreviewLifecycle.ACTIVE && !s.controlsBusy && !s.ioBusy && !s.captureInFlight && s.zoomControl?.pending != true
 
     @Test fun countdownCancelsFreezesControlsAndDropsOnBackgroundWithoutExposing() {

@@ -29,11 +29,7 @@ class CameraRuntimeTest {
         val preexistingRetained = com.precisioncam.app.media.PhotoRepository(instrumentation.targetContext).retained().map { it.token }.toSet()
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                fun snapshot(): CameraUiState {
-                    var result: CameraUiState? = null
-                    scenario.onActivity { result = ViewModelProvider(it)[CameraViewModel::class.java].camera.ui }
-                    return result!!
-                }
+                fun snapshot(): CameraUiState = UiSettle.camera(scenario)
                 fun await(description: String, predicate: (CameraUiState) -> Boolean): CameraUiState {
                     val deadline = android.os.SystemClock.elapsedRealtime() + 35_000
                     var latest = snapshot()
