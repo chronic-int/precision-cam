@@ -77,12 +77,19 @@ class Hand:
                 phone.shell('content', 'call', '--uri', 'content://media', '--method', 'scan_file', '--arg', f'/storage/emulated/0/Download/{file}', check=False)
             phone.shell('am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE', '-d', f'file:///storage/emulated/0/Download/{file}', check=False)
         phone.shell('logcat', '-c', check=False)
-        phone.shell('am', 'start', '-a', 'android.intent.action.VIEW_DOWNLOADS')
-        try:
-            _, x, y = phone.wait(lambda name: name.split(',')[0].strip() in (file, file[:-4]), f'{file} in the list', 40)
-        except RuntimeError:
-            self.picture(f'{label}-list')
-            raise
+        # A list that was opened before Android had noticed the new file stays empty. Everybody opens it again then.
+        for again in (True, True, False):
+            phone.shell('am', 'start', '-a', 'android.intent.action.VIEW_DOWNLOADS')
+            try:
+                _, x, y = phone.wait(lambda name: name.split(',')[0].strip() in (file, file[:-4]), f'{file} in the list', 25)
+                break
+            except RuntimeError:
+                self.picture(f'{label}-list')
+                if not again:
+                    raise
+                phone.shell('input', 'keyevent', 'KEYCODE_HOME')
+                for app in FILES:
+                    phone.shell('am', 'force-stop', app, check=False)
         self.file = file
         self.touch(x, y)
 
