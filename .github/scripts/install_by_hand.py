@@ -111,7 +111,11 @@ class Hand:
                 touches += go == again
                 # Some versions of the Files app react only in their other view.
                 other = next(((x, y) for word, x, y, _ in found if word == 'List view'), None) if touches == 2 else None
-                self.touch(*(other or go))
+                if go == again and touches > 2:
+                    # Android 11's Files app does not open what is touched here. A keyboard opens it: into the list, and Enter.
+                    phone.shell('input', 'keyevent', *(['KEYCODE_TAB'] if touches % 2 else []), 'KEYCODE_DPAD_DOWN', 'KEYCODE_ENTER')
+                else:
+                    self.touch(*(other or go))
                 pressed = time.monotonic()
                 if go == allow:
                     self.allowed = True
@@ -129,7 +133,8 @@ class Hand:
             screens, problem = [], str(error)
         print(json.dumps({'android_api': self.api, 'version': version, 'status': 'FAIL' if problem else 'PASS', **({'problem': problem} if problem else {}), 'screens': screens[-4:]}), flush=True)
         if problem:
-            print(self.phone.shell("logcat -d | grep -iE 'packageinstaller|InstallStaging|InstallStart|PackageParser|ParsingPackage|START u0' | grep -v INSTANT_APP | tail -30", check=False)[-4000:], flush=True)
+            print(self.phone.shell("logcat -d | grep -iE 'packageinstaller|InstallStaging|InstallStart|PackageParser|ParsingPackage|START u0|documentsui|mCurrentFocus' | grep -v INSTANT_APP | tail -30", check=False)[-4000:], flush=True)
+            print(self.phone.shell("dumpsys window | grep mCurrentFocus; uiautomator dump /sdcard/x.xml >/dev/null; grep -oE '<node [^>]*cam[0-9]+[^>]*>' /sdcard/x.xml", check=False)[:2500], flush=True)
         self.phone.shell('input', 'keyevent', 'KEYCODE_HOME')
         return problem is None
 
