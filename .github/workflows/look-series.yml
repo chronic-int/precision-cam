@@ -63,6 +63,11 @@ jobs:
           - {name: 'Android 11, turn 3', image: android-30, kind: google_apis, abi: x86, memory: 2048, cores: 2, size: 720x1600, density: 320, letters: '1.0', heap: 256, low: 'true', buttons: 'true'}
           - {name: 'Android 11, turn 4', image: android-30, kind: google_apis, abi: x86, memory: 2048, cores: 2, size: 720x1600, density: 320, letters: '1.0', heap: 256, low: 'true', buttons: 'true'}
           - {name: 'Android 11, turn 5', image: android-30, kind: google_apis, abi: x86, memory: 2048, cores: 2, size: 720x1600, density: 320, letters: '1.0', heap: 256, low: 'true', buttons: 'true'}
+          - {name: 'Android 11, turn 6', image: android-30, kind: google_apis, abi: x86, memory: 2048, cores: 2, size: 720x1600, density: 320, letters: '1.0', heap: 256, low: 'true', buttons: 'true'}
+          - {name: 'Android 11, turn 7', image: android-30, kind: google_apis, abi: x86, memory: 2048, cores: 2, size: 720x1600, density: 320, letters: '1.0', heap: 256, low: 'true', buttons: 'true'}
+          - {name: 'Android 11, turn 8', image: android-30, kind: google_apis, abi: x86, memory: 2048, cores: 2, size: 720x1600, density: 320, letters: '1.0', heap: 256, low: 'true', buttons: 'true'}
+          - {name: 'Android 11, turn 9', image: android-30, kind: google_apis, abi: x86, memory: 2048, cores: 2, size: 720x1600, density: 320, letters: '1.0', heap: 256, low: 'true', buttons: 'true'}
+          - {name: 'Android 11, turn 10', image: android-30, kind: google_apis, abi: x86, memory: 2048, cores: 2, size: 720x1600, density: 320, letters: '1.0', heap: 256, low: 'true', buttons: 'true'}
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -103,14 +108,14 @@ jobs:
           for p in CAMERA READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE; do $A shell pm grant $P android.permission.$p || true; done
           runner=$($A shell pm list instrumentation | grep "$P" | head -1 | sed 's/^instrumentation:\([^ ]*\) .*/\1/')
           $A logcat -G 32M; found=0
-          end=$((SECONDS+1500)); for turn in $(seq 1 45); do
+          end=$((SECONDS+1500)); for turn in $(seq 1 4); do
             [ $SECONDS -lt $end ] || break; $A logcat -c || true; $A shell pm revoke $P android.permission.RECORD_AUDIO || true
             $A shell am instrument -w -r -e class 'com.precisioncam.app.CameraRuntimeTest,com.precisioncam.app.CompositionToolsRuntimeTest#aHeldShutterTakesASeriesAndNamesTheBest' "$runner" > "$RUNNER_TEMP/said.txt" 2>&1 || true
-            grep -hE '^(OK|Tests run)' "$RUNNER_TEMP/said.txt" | sed "s/^/turn $turn: /"
+            grep -hE '^(OK|Tests run)' "$RUNNER_TEMP/said.txt" | sed "s/^/turn $turn: /"; grep -h 'p25_series=' "$RUNNER_TEMP/said.txt" | sed "s/^/turn $turn: /" || true
             if grep -q 'FAILURES' "$RUNNER_TEMP/said.txt"; then
               found=$((found+1)); grep -E '^INSTRUMENTATION_STATUS: stack=' "$RUNNER_TEMP/said.txt" | cut -c1-3500
               $A logcat -d -b main,system,crash -v time > "$RUNNER_TEMP/turn.log"
-              echo "=== log of turn $turn"; grep -iE 'TestRunner|closeCameraDevice|abort|cancel|CameraService|Camera3|Emulated|CXCP|precisioncam|lowmemory|Choreographer|MediaProvider| E/| F/' "$RUNNER_TEMP/turn.log" | grep -vE 'JIT|Unknown camera|Unknown extension' | cut -c1-260 | sed -n '1,700p'
+              echo "=== log of turn $turn"; grep -iE 'TestRunner|closeCameraDevice|abort|cancel|CameraService|Camera3|Emulated|CXCP|precisioncam|lowmemory|Choreographer|MediaProvider| E/| F/' "$RUNNER_TEMP/turn.log" | grep -vE 'JIT|Unknown camera|Unknown extension|\):.{0,3}\s+at |gms|Phenotype|AsyncOperation|angh|Mendel' | cut -c1-260 | sed -n '1,1200p'
               [ "$found" -ge 2 ] && break
             fi
           done

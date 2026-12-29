@@ -34,6 +34,8 @@ class CompositionToolsRuntimeTest {
         val s = state(scenario); throw AssertionError("$label: ${s.notice} preview=${s.camera.preview} photo=${s.camera.photo.exposure} busy=${s.controlsBusy} storing=${s.ioBusy} exposing=${s.captureInFlight} exposures=${s.exposures} series=${s.series} last=${s.lastSeries?.photos?.size} zoom=${s.zoomControl?.pending} countdown=${s.countdown}, the session: ${session(scenario)}")
     }
     private fun session(scenario: ActivityScenario<MainActivity>): String = UiSettle.act(scenario) { controller(it).bindingTrace() }
+    /** Finished photos of this app that Android's gallery knows. */
+    private fun gallery(): Int = runCatching { InstrumentationRegistry.getInstrumentation().targetContext.contentResolver.query(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, arrayOf("_id"), null, null, null)?.use { it.count } }.getOrNull() ?: 0
     private fun idle(s: CameraUiState) = s.camera.preview == PreviewLifecycle.ACTIVE && !s.controlsBusy && !s.ioBusy && !s.captureInFlight && s.zoomControl?.pending != true
 
     @Test fun countdownCancelsFreezesControlsAndDropsOnBackgroundWithoutExposing() {
@@ -159,9 +161,17 @@ class CompositionToolsRuntimeTest {
             val until = SystemClock.elapsedRealtime() + 20_000; while (!find(instrumentation.uiAutomation.rootInActiveWindow)) { assertTrue("No shutter on the screen", SystemClock.elapsedRealtime() < until); Thread.sleep(150) }
             val down = SystemClock.uptimeMillis(); var held = 0
             fun finger(action: Int) { val event = android.view.MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, place.exactCenterX(), place.exactCenterY(), 0); event.source = android.view.InputDevice.SOURCE_TOUCHSCREEN; assertTrue(instrumentation.uiAutomation.injectInputEvent(event, true)); event.recycle() }
-            finger(android.view.MotionEvent.ACTION_DOWN)
+            val before = gallery(); finger(android.view.MotionEvent.ACTION_DOWN)
             try { await(scenario, "Photos while the finger stays") { held = maxOf(held, it.exposures?.done ?: 0); held >= 3 } } finally { finger(android.view.MotionEvent.ACTION_UP) }
-            val done = await(scenario, "Series stored") { it.lastSeries != null && idle(it) && !it.series }.lastSeries!!
+            // A phone that has just been switched on stores slowly. That is allowed for as long as one photo after the other arrives, and not when they stop.
+            val released = SystemClock.elapsedRealtime(); val arrived = mutableListOf<Long>(); var last = released; var s = state(scenario)
+            while (s.lastSeries == null || !idle(s) || s.series) {
+                val now = SystemClock.elapsedRealtime(); val more = gallery() - before - arrived.size
+                if (more > 0) { repeat(more) { arrived += now - released }; last = now }
+                assertTrue("Series stored: no photo for 35 s, arrived after $arrived ms, storing=${s.ioBusy} exposing=${s.captureInFlight} exposures=${s.exposures} ${s.notice}, the session: ${session(scenario)}", now - last < 35_000 && now - released < 240_000)
+                Thread.sleep(500); s = state(scenario)
+            }
+            val done = s.lastSeries!!; instrumentation.sendStatus(2, android.os.Bundle().apply { putString("p25_series", "held $held, ${done.photos.size} photos in ${SystemClock.elapsedRealtime() - released} ms, arrived after $arrived ms") })
             assertTrue("${done.photos.size} photos", done.photos.size >= 3); assertEquals("Each is its own photo", done.photos.size, done.photos.toSet().size); assertTrue(done.best in done.photos.indices)
             scenario.onActivity { activity -> done.photos.forEach { uri -> activity.contentResolver.openInputStream(uri).use { assertNotNull("$uri", it) } } }
         }
