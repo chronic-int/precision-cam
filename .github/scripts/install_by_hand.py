@@ -55,7 +55,7 @@ class Hand:
             phone.shell('appops', 'set', app, 'REQUEST_INSTALL_PACKAGES', 'allow', check=False)
         phone.shell(f'rm -f {FOLDER}/cam*.apk', check=False)
         file = f'cam{time.time_ns() % 1_000_000}.apk'
-        if self.api >= 31:
+        if self.api >= 30:
             downloads = 'content://media/external/downloads'
             row = ''
             # A phone that has just started is not ready to keep files yet.
@@ -69,11 +69,15 @@ class Hand:
             else:
                 raise RuntimeError('The phone keeps no files')
             print('   ', row.strip()[:200], flush=True)
-            with apk.open('rb') as content:
-                subprocess.run(['adb', '-s', phone.serial, 'exec-in', 'content', 'write', '--uri', f"{downloads}/{re.search(r'_id=([0-9]+)', row)[1]}"], stdin=content, check=True, timeout=120)
+            if self.api == 30:
+                # Android 11 makes the entry but loses what is written through it, so the file itself is put in its place.
+                phone.run('push', apk, f'{FOLDER}/{file}', timeout=120)
+            else:
+                with apk.open('rb') as content:
+                    subprocess.run(['adb', '-s', phone.serial, 'exec-in', 'content', 'write', '--uri', f"{downloads}/{re.search(r'_id=([0-9]+)', row)[1]}"], stdin=content, check=True, timeout=120)
         else:
             phone.run('push', apk, f'{FOLDER}/{file}', timeout=120)
-            if self.api in (29, 30):
+            if self.api == 29:
                 phone.shell('content', 'call', '--uri', 'content://media', '--method', 'scan_file', '--arg', f'/storage/emulated/0/Download/{file}', check=False)
             phone.shell('am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE', '-d', f'file:///storage/emulated/0/Download/{file}', check=False)
         phone.shell('logcat', '-c', check=False)
