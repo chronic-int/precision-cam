@@ -102,7 +102,7 @@ jobs:
           for p in CAMERA READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE; do $A shell pm grant $P android.permission.$p || true; done
           runner=$($A shell pm list instrumentation | grep "$P" | head -1 | sed 's/^instrumentation:\([^ ]*\) .*/\1/')
           $A logcat -G 32M; found=0
-          for turn in $(seq 1 14); do
+          for turn in $(seq 1 12); do
             $A logcat -c || true; $A shell pm revoke $P android.permission.RECORD_AUDIO || true
             $A shell am instrument -w -r -e class 'com.precisioncam.app.VideoRuntimeTest' "$runner" > "$RUNNER_TEMP/said.txt" 2>&1 || true
             grep -hE '^(OK|Tests run)' "$RUNNER_TEMP/said.txt" | sed "s/^/turn $turn: /"
