@@ -25,7 +25,7 @@ class ZoomRuntimeTest {
         advancedLabContext()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             fun controller(activity: MainActivity) = ViewModelProvider(activity)[CameraViewModel::class.java].camera
-            fun state(): CameraUiState { var value: CameraUiState? = null; scenario.onActivity { value = controller(it).ui }; return value!! }
+            fun state(): CameraUiState = UiSettle.camera(scenario)
             fun await(label: String, predicate: (CameraUiState) -> Boolean): CameraUiState {
                 val until = SystemClock.elapsedRealtime() + 35_000
                 while (SystemClock.elapsedRealtime() < until) { val s = state(); if (predicate(s)) return s; Thread.sleep(80) }

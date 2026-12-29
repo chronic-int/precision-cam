@@ -21,7 +21,7 @@ class AdvancedDiscoveryTest {
             java.io.FileInputStream(it.fileDescriptor).use { input -> input.readBytes() }
         }
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            fun snapshot(): CameraUiState { var value: CameraUiState? = null; scenario.onActivity { value = ViewModelProvider(it)[CameraViewModel::class.java].camera.ui }; return value!! }
+            fun snapshot(): CameraUiState = UiSettle.camera(scenario)
             fun ready(previous: SessionGeneration? = null): CameraUiState {
                 val end = android.os.SystemClock.elapsedRealtime() + 40_000
                 while (android.os.SystemClock.elapsedRealtime() < end) {

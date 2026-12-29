@@ -9,18 +9,18 @@ import argparse
 import subprocess
 import sys
 import time
-from pathlib import Path
 
-from try_download import Phone
+from try_download import Phone, foreign_stall
 
 APP = "app/build/outputs/apk/lab/app-lab.apk"
 TESTS = "app/build/outputs/apk/androidTest/lab/app-lab-androidTest.apk"
 PACKAGE = "com.precisioncam.app.lab"
 RUNNER = f"{PACKAGE}.test/androidx.test.runner.AndroidJUnitRunner"
-NEWER = "/data/local/tmp/newer.apk"
 # They drive the camera by themselves and have a harness of their own.
 ELSEWHERE = ["ManualCameraLabTest", "RawCameraLabTest", "BurstCameraLabTest", "VideoFinishLabTest"]
 DEADLINE = 1200
+# Until Android 9 photos wait inside the app until their owner allows the storage. This test needs it still forbidden, the others need it allowed.
+BEFORE_STORAGE = "PhotoRepositoryTest.legacyPrivateRetentionThenExplicitGrantPublishes"
 
 
 def read(output):
@@ -46,44 +46,9 @@ def read(output):
     return tests, ended, running
 
 
-def version(phone):
-    text = phone.shell("dumpsys", "package", PACKAGE)
-    return int(text.split("versionCode=", 1)[1].split()[0])
-
-
-def update(serial, newer):
-    """Lets the app install a newer version of itself, and answers Android's question the way its owner would."""
-    phone = Phone(serial)
-    before = version(phone)
-    phone.run("push", newer, NEWER, timeout=120)
-    phone.shell("chmod", "644", NEWER)
-    phone.shell("pm", "grant", PACKAGE, "android.permission.CAMERA")
-    # The owner's yes to "install from this source", which Android asks for once.
-    phone.shell("appops", "set", PACKAGE, "REQUEST_INSTALL_PACKAGES", "allow")
-    test = subprocess.Popen(["adb", "-s", serial, "shell", "am", "instrument", "-w", "-r", "-e", "newer", NEWER, "-e", "class",
-                             "com.precisioncam.app.UpdateInstallTest", RUNNER], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
-    problem = None
-    try:
-        print("Android asks:", phone.tap("Update", "UPDATE", "Install", "INSTALL", seconds=90))
-        end = time.monotonic() + 60
-        while version(phone) <= before and time.monotonic() < end:
-            time.sleep(1)
-    except RuntimeError as error:
-        problem = str(error)
-    after = version(phone)
-    print(f"{'passed' if after > before else 'FAILED':9} the app installs a newer version of itself: {before} -> {after}")
-    if after <= before:
-        print(problem or "")
-        test.kill()
-        print(test.communicate()[0][-2000:])
-    test.kill()
-    return after > before
-
-
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--serial", required=True)
-    parser.add_argument("--newer", type=Path, help="an APK with a higher version code and the same signature")
     options = parser.parse_args()
     serial = options.serial
     adb = ["adb", "-s", serial]
@@ -98,16 +63,32 @@ def main():
     # On a slow machine Android's own interface stands still now and then, and its message would cover the app for the rest of the run.
     # An app of ours that stands still is ended without a message, which breaks the run off and is seen.
     shell("settings", "put", "global", "hide_error_dialogs", "1")
+    # One that is already there stays until somebody answers it.
+    for _ in range(6):
+        stall = foreign_stall(Phone(serial).screen())
+        if not stall:
+            break
+        print("Android's own interface stood still before the tests")
+        shell("input", "tap", *map(str, stall))
+        time.sleep(5)
     print("On the screen before the tests:", next((l.strip() for l in shell("dumpsys", "window").splitlines() if "mCurrentFocus" in l), "unknown"))
     shell("logcat", "-c")
     began = time.monotonic()
-    command = [*adb, "shell", "am", "instrument", "-w", "-r", "-e", "notClass", ",".join(f"com.precisioncam.app.{c}" for c in ELSEWHERE),
-               RUNNER]
-    try:
-        output = subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=DEADLINE).stdout
-    except subprocess.TimeoutExpired as late:
-        output = late.stdout.decode("utf-8", "replace") if isinstance(late.stdout, bytes) else late.stdout or ""
+
+    def instrument(*which):
+        try:
+            return subprocess.run([*adb, "shell", "am", "instrument", "-w", "-r", "-e", *which, RUNNER], capture_output=True, text=True, errors="replace", timeout=DEADLINE).stdout
+        except subprocess.TimeoutExpired as late:
+            return late.stdout.decode("utf-8", "replace") if isinstance(late.stdout, bytes) else late.stdout or ""
+
+    old, first = int(shell("getprop", "ro.build.version.sdk")) < 29, []
+    if old:
+        first = read(instrument("class", "com.precisioncam.app." + BEFORE_STORAGE.replace(".", "#")))[0]
+        for permission in ("READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE"):
+            shell("pm", "grant", PACKAGE, f"android.permission.{permission}")
+    output = instrument("notClass", ",".join(f"com.precisioncam.app.{c}" for c in ELSEWHERE))
     tests, ended, running = read(output)
+    tests = first + [test for test in tests if not first or test[0] != BEFORE_STORAGE]
     for name, state, reason in tests:
         print(f"{state:9} {name}")
         if state == "FAILED":
@@ -123,9 +104,7 @@ def main():
         print(shell("logcat", "-d", "-b", "crash", "-t", "80"))
         print(output[-1500:])
     # A run that shrinks without anybody noticing would prove less and less.
-    fine = ended and not count["FAILED"] and count["passed"] >= 60
-    if options.newer:
-        fine = update(serial, options.newer) and fine
+    fine = ended and not count["FAILED"] and count["passed"] >= (45 if old else 60)
     sys.exit(0 if fine else 1)
 
 

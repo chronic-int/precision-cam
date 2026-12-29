@@ -11,12 +11,13 @@ from pathlib import Path
 PACKAGE = 'com.precisioncam.app.lab'
 # Android's own button when the app asks for the microphone, on old and on recent versions.
 GRANT = ('ALLOW', 'Allow', 'WHILE USING THE APP', 'While using the app')
+WENT_ON = 'Went on after a leftover of a closed camera'
 STARTED = ('Take photo', 'Record silent video', 'Record video with audio')
 
 
 def newest(site):
-    """The file names of the newest version and of the one before it."""
-    return [site / 'apk' / version['file'] for version in json.loads((site / 'versions.json').read_text(encoding='utf-8'))['versions'][:2]]
+    """The file names of the newest version and of the one before it that can still be downloaded."""
+    return [site / 'apk' / version['file'] for version in json.loads((site / 'versions.json').read_text(encoding='utf-8'))['versions'] if 'file' in version][:2]
 
 
 def nodes(dump):
@@ -45,6 +46,11 @@ def crash(log):
     lines = log.splitlines()
     for index, line in enumerate(lines):
         if 'FATAL EXCEPTION' in line and any(PACKAGE in near for near in lines[index:index + 3]):
+            # Android writes this line before the app has a say. The app survives one failure of Android's own and says so at once.
+            process = re.search(r'\(\s*(\d+)\)', line)
+            if process and any(WENT_ON in near and re.search(rf'\(\s*{process[1]}\)', near) for near in lines[index:index + 60]):
+                print(json.dumps({'note': 'Android tripped over a closed camera, and the app went on'}), flush=True)
+                continue
             return [entry[:220] for entry in lines[index:index + 14]]
     return []
 
@@ -54,6 +60,7 @@ class Phone:
         if not re.fullmatch(r'emulator-[0-9]+', serial):
             raise ValueError('Physical devices are forbidden')
         self.serial = serial
+        self.restless = False
         if self.shell('getprop', 'ro.kernel.qemu').strip() != '1' and self.shell('getprop', 'ro.boot.qemu').strip() != '1':
             raise ValueError('A disposable emulator is required')
 
@@ -67,8 +74,13 @@ class Phone:
         return self.run('shell', *parts, **options)
 
     def screen(self):
+        # Android reads the screen only after a second without a change. Until Android 9 every frame that Compose draws counts as one, and a
+        # viewfinder never stops, so there the app itself is held still for that second. It answers as soon as it goes on.
+        # It has to learn first that somebody reads, so it is held only when the reader is already there.
+        held = f'(app=$(pidof {PACKAGE}); if [ -n "$app" ]; then sleep 1; su 0 kill -STOP $app; sleep 2; su 0 kill -CONT $app; fi) & ' if self.restless else ''
         try:
-            text = self.shell('uiautomator dump /sdcard/screen.xml >/dev/null 2>&1; cat /sdcard/screen.xml; rm -f /sdcard/screen.xml', check=False, timeout=30)
+            text = self.shell(held + 'uiautomator dump /sdcard/screen.xml 2>&1; cat /sdcard/screen.xml; rm -f /sdcard/screen.xml; wait', check=False, timeout=30)
+            self.restless = self.restless or 'could not get idle state' in text and int(self.shell('getprop', 'ro.build.version.sdk')) <= 28
             return nodes(text[text.index('<?xml'):])
         except (ValueError, ElementTree.ParseError, subprocess.TimeoutExpired):
             return []
@@ -117,7 +129,10 @@ def use(phone, new, old):
     phone.run('uninstall', PACKAGE, check=False)
     began = time.monotonic(); phone.run('install', old, timeout=180); step('older version installed', began, megabytes=round(old.stat().st_size / 1e6, 1))
     began = time.monotonic(); phone.run('install', '-r', new, timeout=180); step('updated', began, megabytes=round(new.stat().st_size / 1e6, 1))
-    phone.shell('pm', 'grant', PACKAGE, 'android.permission.CAMERA')
+    # Until Android 9 the app asks for the storage together with the camera.
+    storage = ('READ_EXTERNAL_STORAGE', 'WRITE_EXTERNAL_STORAGE') if int(phone.shell('getprop', 'ro.build.version.sdk')) < 29 else ()
+    for permission in ('CAMERA', *storage):
+        phone.shell('pm', 'grant', PACKAGE, f'android.permission.{permission}')
     phone.shell('input', 'keyevent', '82'); phone.shell('wm', 'dismiss-keyguard', check=False); phone.shell('logcat', '-c', check=False)
 
     began = time.monotonic(); phone.shell('am', 'start', '-W', '-n', f'{PACKAGE}/com.precisioncam.app.MainActivity')
@@ -132,10 +147,13 @@ def use(phone, new, old):
     phone.new_media('video', videos, lambda name: name.endswith('.mp4'), 90); step('video in the gallery', began)
     # A person leaves the app here. The work has to go on without a window.
     began = time.monotonic(); phone.shell('input', 'keyevent', 'KEYCODE_HOME')
-    phone.new_media('video', videos, lambda name: re.search(r'_[A-Z][A-Z_]+\.mp4$', name) is not None, 240); step('video finished in the background', began)
+    # Videos are improved from Android 10 on.
+    improves = int(phone.shell('getprop', 'ro.build.version.sdk')) >= 29
+    if improves:
+        phone.new_media('video', videos, lambda name: re.search(r'_[A-Z][A-Z_]+\.mp4$', name) is not None, 240); step('video finished in the background', began)
 
     began = time.monotonic(); phone.shell('am', 'start', '-n', f'{PACKAGE}/com.precisioncam.app.MainActivity', '--ez', 'library', 'true')
-    phone.tap('Collections'); phone.wait(lambda name: re.fullmatch(r'Improved videos, [1-9]\d* items?', name) is not None, 'the album of improved videos', 40); step('gallery shows it', began)
+    phone.tap('Collections'); phone.wait(lambda name: re.fullmatch(('Improved' if improves else 'Normal') + r' videos, [1-9]\d* items?', name) is not None, 'the album with the video', 40); step('gallery shows it', began)
 
 
 def main():

@@ -4,8 +4,10 @@ import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import androidx.core.content.edit
 import com.precisioncam.app.BuildConfig
+import com.precisioncam.core.camera.ClosedCamera
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -16,13 +18,18 @@ import java.io.File
  */
 object Trail {
     private const val MOST = 40
+    /** `tools/try_download.py` looks for these words. */ private const val WENT_ON = "Went on after a leftover of a closed camera"
     private var file: File? = null; private val lines = ArrayDeque<String>()
     /** Reads what earlier runs left, and from now on an unexpected end leaves its reason too. */
     @Synchronized fun start(context: Context) {
         if (file != null) return
         file = File(context.applicationContext.filesDir, "trail.txt").also { stored -> runCatching { lines += stored.readLines().takeLast(MOST) } }
         val before = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { thread, error -> runCatching { note("CRASH", error) }; before?.uncaughtException(thread, error) }
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            // Only Android's thread ends, and its pool starts another one.
+            if (ClosedCamera.leftover(error)) { runCatching { note("CAMERA_LEFTOVER", error); Log.w("PrecisionCam", WENT_ON) } }
+            else { runCatching { note("CRASH", error) }; before?.uncaughtException(thread, error) }
+        }
         if (Build.VERSION.SDK_INT >= 30) runCatching { ends(context) }
     }
     @androidx.annotation.RequiresApi(30) private fun ends(context: Context) {

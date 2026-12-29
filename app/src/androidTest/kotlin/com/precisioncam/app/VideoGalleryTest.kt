@@ -51,12 +51,13 @@ class VideoGalleryTest {
                     // The node that was found may be replaced while the thumbnail arrives. The action itself has to take place once.
                     var done=action.performAction(AccessibilityNodeInfo.ACTION_CLICK);val end=android.os.SystemClock.elapsedRealtime()+10_000
                     while(!done && android.os.SystemClock.elapsedRealtime()<end) {Thread.sleep(50);done=node(label,true).performAction(AccessibilityNodeInfo.ACTION_CLICK)}
-                    assertTrue(done);instrument.waitForIdleSync()
+                    assertTrue(done);UiSettle.briefly()
                 }
                 assertEquals(1,reviews.get());assertEquals(1,recoveries.get())
-                scenario.onActivity {value.value=value.value.copy(camera=value.value.camera.copy(video=VideoState("fixture",RecordingState.RECORDING)))}
-                instrument.waitForIdleSync()
-                assertFalse(node(review,false).isEnabled);assertFalse(node(recovery,false).isEnabled)
+                val calm=value.value
+                // While it records a small wheel turns. A slow phone is then never idle, so nothing here may wait for that.
+                UiSettle.between {value.value=calm.copy(camera=calm.camera.copy(video=VideoState("fixture",RecordingState.RECORDING)))}
+                try {assertFalse(node(review,false).isEnabled);assertFalse(node(recovery,false).isEnabled)} finally {UiSettle.between {value.value=calm}}
             }
         } finally {
             published?.let {context.contentResolver.delete(it,null,null)}

@@ -273,6 +273,7 @@ def failure_digest(result):
             'binding_issues': runtime.get('binding_issues'),
             'last_video_step': case.get('last_video_step') or result.get('last_video_step'),
             'thread_probes': case.get('thread_probes') or result.get('thread_probes'),
+            'zoom_diagnostics': case.get('zoom_diagnostics'),
             'also_failed': [{key: c.get(key) for key in ('test', 'last_test_step', 'last_video_step', 'failure_site')}
                             | {'preview': (c.get('runtime_at_failure') or {}).get('preview')} for c in cases[1:]]}
 

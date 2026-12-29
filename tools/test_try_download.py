@@ -18,6 +18,13 @@ class TryDownloadTests(unittest.TestCase):
         ours = f'I/x: ok\nE/AndroidRuntime( 1): FATAL EXCEPTION: main\nE/AndroidRuntime( 1): Process: {t.PACKAGE}, PID: 1\nE/AndroidRuntime( 1): java.lang.NoSuchMethodError'
         self.assertIn('NoSuchMethodError', t.crash(ours)[-1]); self.assertEqual([], t.crash(ours.replace(t.PACKAGE, 'com.other')))
 
+    def test_a_failure_that_the_app_survives_is_no_crash_of_it(self):
+        trip = f'E/AndroidRuntime( 34): FATAL EXCEPTION: pool-1\nE/AndroidRuntime( 34): Process: {t.PACKAGE}, PID: 34\nE/AndroidRuntime( 34): java.lang.SecurityException\n'
+        self.assertTrue(t.crash(trip)); self.assertEqual([], t.crash(trip + f'W/PrecisionCam( 34): {t.WENT_ON}'))
+        # Another process says it, or a second failure follows.
+        self.assertTrue(t.crash(trip + f'W/PrecisionCam( 35): {t.WENT_ON}'))
+        self.assertIn('Other', t.crash(trip + f'W/PrecisionCam( 34): {t.WENT_ON}\n' + trip.replace('SecurityException', 'Other'))[-1])
+
     def test_waits_for_a_slow_emulator_but_never_hides_a_stall_of_this_app(self):
         def screen(title): return [('Close app', 5, 5, True), (title, 5, 1, True), ('Wait', 7, 9, True)]
         self.assertEqual((7, 9), t.foreign_stall(screen("System UI isn't responding")))

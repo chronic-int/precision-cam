@@ -25,11 +25,7 @@ class CameraPremiumUiTest {
             java.io.FileInputStream(it.fileDescriptor).use { stream -> stream.readBytes() }
         }
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            fun snapshot(): CameraUiState {
-                var state: CameraUiState? = null
-                scenario.onActivity { state = ViewModelProvider(it)[CameraViewModel::class.java].camera.ui }
-                return state!!
-            }
+            fun snapshot(): CameraUiState = UiSettle.camera(scenario)
             fun ready() {
                 val end = android.os.SystemClock.elapsedRealtime() + 35_000
                 while (android.os.SystemClock.elapsedRealtime() < end) {
@@ -82,23 +78,17 @@ class CameraPremiumUiTest {
                 UiSettle.briefly()
             }
             fun scrollSettingsTo(label: String) {
-                val deadline = android.os.SystemClock.elapsedRealtime() + 8_000
+                val deadline = android.os.SystemClock.elapsedRealtime() + 8_000; var words = emptyList<String>()
                 while (android.os.SystemClock.elapsedRealtime() < deadline) {
                     // Expansion and accessible scrolling are asynchronous. Inspect the actual
                     // destination after each movement rather than assuming one page reaches it.
                     Thread.sleep(400)
-                    val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
-                    instrumentation.uiAutomation.rootInActiveWindow?.let(queue::add)
-                    var scroller: AccessibilityNodeInfo? = null
-                    while (queue.isNotEmpty()) {
-                        val node = queue.removeFirst()
-                        if ((node.text?.toString() == label || node.contentDescription?.toString() == label) && node.isVisibleToUser) return
-                        if (node.isScrollable) scroller = node
-                        repeat(node.childCount) { node.getChild(it)?.let(queue::add) }
-                    }
-                    scroller?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+                    // Asks the live screen: the remembered nodes may still be those of the page before.
+                    val nodes = instrumentation.uiAutomation.liveNodes(); words = nodes.filter { it.isVisibleToUser }.mapNotNull { (it.text ?: it.contentDescription)?.toString()?.take(24) }.distinct()
+                    if (nodes.any { (it.text?.toString() == label || it.contentDescription?.toString() == label) && it.isVisibleToUser }) return
+                    nodes.lastOrNull { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
                 }
-                fail("Settings tray must expose its lower options by accessible scrolling")
+                fail("Settings tray must expose its lower options by accessible scrolling. No $label in $words")
             }
             fun partiallyScrollSheet() {
                 val body = instrumentation.uiAutomation.liveNodes().firstOrNull { it.isScrollable && it.isVisibleToUser }

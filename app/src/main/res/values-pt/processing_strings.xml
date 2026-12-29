@@ -113,4 +113,8 @@
     <string name="wb_cloudy">Nublado</string>
     <string name="wb_twilight">Crepúsculo</string>
     <string name="wb_shade">Sombra</string>
+    <string name="stopped_title">Este telemóvel pára a aplicação</string>
+    <string name="stopped_note">Fechou a aplicação enquanto uma fotografia ou um vídeo ainda estava a ser melhorado. Nada se perdeu: o original está na galeria e o trabalho continua com a aplicação aberta. Para que acabe com a aplicação fechada, abra a página da aplicação e escolha Bateria e depois Sem restrições. Num Redmi, ligue também o Início automático.</string>
+    <string name="stopped_open">Abrir a página da aplicação</string>
+    <string name="stopped_done">Não mostrar de novo</string>
 </resources>

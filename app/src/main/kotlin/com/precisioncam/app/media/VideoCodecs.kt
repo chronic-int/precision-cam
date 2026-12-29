@@ -3,6 +3,7 @@ package com.precisioncam.app.media
 import android.content.Context
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
+import android.media.MediaCodecList
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
@@ -37,6 +38,26 @@ internal object CodecPace {
     }
 }
 
+/**
+ * A phone's own decoder can start and then break on its first picture. The next attempt takes another one, usually Android's, which needs no
+ * chip: slower, but the film is made. Known only until the process ends, because the next update of the phone may have mended it.
+ */
+internal object Decoders {
+    private val broken = java.util.concurrent.CopyOnWriteArraySet<String>()
+    fun broke(codec: MediaCodec, error: Exception) {
+        // The camera took the decoder away, or it asked for patience. It is not to blame.
+        if (error is MediaCodec.CodecException && (error.isTransient || error.errorCode == MediaCodec.CodecException.ERROR_RECLAIMED)) return
+        runCatching { avoid(codec.name) }
+    }
+    fun avoid(name: String) { broken += name }
+    fun open(mime: String): MediaCodec {
+        val usual = MediaCodec.createDecoderByType(mime); if (usual.name !in broken) return usual
+        val other = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.firstOrNull { !it.isEncoder && it.name !in broken && it.supportedTypes.any { type -> type.equals(mime, true) } } ?: return usual
+        usual.release(); return MediaCodec.createByCodecName(other.name)
+    }
+    fun forget() = broken.clear()
+}
+
 /** Reads the frames of a recording one after the other onto a surface. [from] starts it later; earlier frames are decoded but not drawn. */
 internal class FrameReader(context: Context, uri: Uri, surface: android.view.Surface, private val keyFramesOnly: Boolean, private val from: Long = Long.MIN_VALUE) : AutoCloseable {
     private val extractor = MediaExtractor()
@@ -49,11 +70,11 @@ internal class FrameReader(context: Context, uri: Uri, surface: android.view.Sur
             val track = (0 until extractor.trackCount).first { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME).orEmpty().startsWith("video/") }
             extractor.selectTrack(track); if (from > 0) extractor.seekTo(from, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             fun open(fast: Boolean): MediaCodec {
-                val format = extractor.getTrackFormat(track); val mime = checkNotNull(format.getString(MediaFormat.KEY_MIME)); val made = MediaCodec.createDecoderByType(mime)
+                val format = extractor.getTrackFormat(track); val mime = checkNotNull(format.getString(MediaFormat.KEY_MIME)); val made = Decoders.open(mime)
                 // The picture is turned by a mark in the file, not here.
                 format.setInteger(MediaFormat.KEY_ROTATION, 0)
                 if (fast) CodecPace.decoder(format, made, mime, format.getInteger(MediaFormat.KEY_WIDTH), format.getInteger(MediaFormat.KEY_HEIGHT))
-                try { made.configure(format, surface, null, 0); made.start(); return made } catch (error: Exception) { made.release(); throw error }
+                try { made.configure(format, surface, null, 0); made.start(); return made } catch (error: Exception) { if (!fast) Decoders.broke(made, error); made.release(); throw error }
             }
             codec = try { open(true) } catch (_: Exception) { open(false) }
         } catch (error: Exception) { extractor.release(); throw error }
@@ -66,7 +87,9 @@ internal class FrameReader(context: Context, uri: Uri, surface: android.view.Sur
             if (count < 0) { codec.queueInputBuffer(slot, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); fed = true } else { codec.queueInputBuffer(slot, 0, count, extractor.sampleTime, 0); extractor.advance() } }
     }
     /** Draws the next frame and returns its time in microseconds, or null after the last one. */
-    fun next(): Long? {
+    fun next(): Long? = try { drawn() } catch (error: IllegalStateException) { Decoders.broke(codec, error); throw error }
+    /** Which decoder does the work. */ val decoder: String get() = codec.name
+    private fun drawn(): Long? {
         var idle = 0
         while (true) {
             feed(); val ready = codec.dequeueOutputBuffer(info, 5_000)

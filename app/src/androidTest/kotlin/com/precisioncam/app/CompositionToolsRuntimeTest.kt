@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.precisioncam.app.camera.BindingIssuePoint
 import com.precisioncam.app.camera.CameraUiState
 import com.precisioncam.app.camera.testPhone
 import com.precisioncam.core.camera.*
@@ -26,12 +27,13 @@ class CompositionToolsRuntimeTest {
             .use { fd -> java.io.FileInputStream(fd.fileDescriptor).use { it.readBytes() } }
     }
     private fun controller(activity: MainActivity) = ViewModelProvider(activity)[CameraViewModel::class.java].camera
-    private fun state(scenario: ActivityScenario<MainActivity>): CameraUiState { var value: CameraUiState? = null; scenario.onActivity { value = controller(it).ui }; return value!! }
+    private fun state(scenario: ActivityScenario<MainActivity>): CameraUiState = UiSettle.camera(scenario)
     private fun await(scenario: ActivityScenario<MainActivity>, label: String, predicate: (CameraUiState) -> Boolean): CameraUiState {
         val until = SystemClock.elapsedRealtime() + 35_000
         while (SystemClock.elapsedRealtime() < until) { val s = state(scenario); if (predicate(s)) return s; Thread.sleep(80) }
         throw AssertionError("$label: ${state(scenario).notice}")
     }
+    private fun session(scenario: ActivityScenario<MainActivity>): String = UiSettle.act(scenario) { controller(it).bindingTrace() }
     private fun idle(s: CameraUiState) = s.camera.preview == PreviewLifecycle.ACTIVE && !s.controlsBusy && !s.ioBusy && !s.captureInFlight && s.zoomControl?.pending != true
 
     @Test fun countdownCancelsFreezesControlsAndDropsOnBackgroundWithoutExposing() {
@@ -44,14 +46,15 @@ class CompositionToolsRuntimeTest {
                 c.pressShutter(); assertNull("Second press cancels", c.ui.countdown) }
             Thread.sleep(3_500)
             assertEquals("A cancelled countdown never exposes", photo, state(scenario).camera.photo.id)
-            scenario.onActivity { controller(it).pressShutter() }
+            // Until Android 9 the test waits some seconds for a screen that never stands still, and the countdown must outlast that.
+            scenario.onActivity { val c = controller(it); c.setSelfTimer(SelfTimer.TEN); c.pressShutter() }
             scenario.moveToState(Lifecycle.State.CREATED)
             assertNull(state(scenario).countdown)
             scenario.moveToState(Lifecycle.State.RESUMED)
             val back = await(scenario, "Foreground", ::idle)
-            Thread.sleep(3_500)
+            Thread.sleep(10_500)
             assertEquals("A backgrounded countdown never exposes later", photo, state(scenario).camera.photo.id)
-            assertEquals(SelfTimer.THREE, back.selfTimer)
+            assertEquals(SelfTimer.TEN, back.selfTimer)
         }
     }
     @Test fun completedCountdownTakesExactlyOnePhoto() {
@@ -59,11 +62,12 @@ class CompositionToolsRuntimeTest {
             val before = await(scenario, "Ready", ::idle).camera.photo.id
             val pressed = SystemClock.elapsedRealtime()
             scenario.onActivity { val c = controller(it); c.selectProfile(com.precisioncam.core.processing.PhotoProfile.NATURAL); c.setSelfTimer(SelfTimer.THREE); c.pressShutter() }
-            val first = await(scenario, "Timed exposure") { it.camera.photo.id != before }
+            await(scenario, "Timed exposure") { it.camera.photo.id != before }
             assertTrue(SystemClock.elapsedRealtime() - pressed >= 3_000)
-            await(scenario, "Timed photo stored") { idle(it) && it.camera.photo.outcome != null && it.camera.photo.outcome !is CaptureOutcome.Failed }
+            // A camera that broke down is asked once more, so the stored photo counts and not the first attempt.
+            val stored = await(scenario, "Timed photo stored") { idle(it) && it.camera.photo.outcome != null && it.camera.photo.outcome !is CaptureOutcome.Failed }
             Thread.sleep(3_500)
-            assertEquals(first.camera.photo.id, state(scenario).camera.photo.id)
+            assertEquals(stored.camera.photo.id, state(scenario).camera.photo.id)
         }
     }
     @Test fun torchFollowsAcknowledgementExcludesFlashAndResetsWithTheSession() {
@@ -113,9 +117,24 @@ class CompositionToolsRuntimeTest {
                 scenario.onActivity { val c = controller(it); c.selectProfile(com.precisioncam.core.processing.PhotoProfile.NATURAL); c.setVolumeKeys(com.precisioncam.app.camera.VolumeKeys.SHUTTER)
                     assertTrue(key(it, android.view.KeyEvent.ACTION_DOWN)); assertTrue(key(it, android.view.KeyEvent.ACTION_DOWN, 1)); assertTrue(key(it, android.view.KeyEvent.ACTION_UP)) }
                 val taken = await(scenario, "Photo by key") { it.camera.photo.id != before && idle(it) && it.camera.photo.outcome != null }
-                assertFalse("${taken.camera.photo.outcome}", taken.camera.photo.outcome is CaptureOutcome.Failed)
+                assertFalse("${taken.camera.photo.outcome}, ${taken.notice}, the session: ${session(scenario)}", taken.camera.photo.outcome is CaptureOutcome.Failed)
                 scenario.onActivity { val c = controller(it); c.setVolumeKeys(com.precisioncam.app.camera.VolumeKeys.SOUND); assertFalse(c.volumeKey(true, false)) }
             } finally { scenario.onActivity { controller(it).setVolumeKeys(com.precisioncam.app.camera.VolumeKeys.SHUTTER) } }
+        }
+    }
+    @Test fun aPhotoIsTakenAgainWhenTheCameraBreaksDownMeanwhile() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val before = await(scenario, "Ready", ::idle).camera.photo.id
+            var lost: String? = null; val main = android.os.Handler(android.os.Looper.getMainLooper())
+            scenario.onActivity { val c = controller(it); c.selectProfile(com.precisioncam.core.processing.PhotoProfile.NATURAL); assertTrue(c.takePhoto())
+                val until = SystemClock.elapsedRealtime() + 10_000
+                main.post(object : Runnable { override fun run() {
+                    if (c.state.photo.id != before && c.state.photo.exposure == ExposureState.EXPOSING) { lost = c.state.photo.id; c.fail(CameraError.CAMERA_DISCONNECTED, point = BindingIssuePoint.NATIVE_ERROR) }
+                    else if (SystemClock.elapsedRealtime() < until) main.postDelayed(this, 2)
+                } }) }
+            val stored = await(scenario, "Taken again") { lost != null && idle(it) && it.camera.photo.id != lost && it.camera.photo.outcome is CaptureOutcome.Published }
+            Thread.sleep(3_500)
+            assertEquals("Once and not more", stored.camera.photo.id, state(scenario).camera.photo.id)
         }
     }
     @Test fun aShortcutOpensItsModeAndKeptChoicesComeBack() {
@@ -167,7 +186,7 @@ class CompositionToolsRuntimeTest {
                 await(scenario, "Night") { idle(it) && it.shownMode == CameraMode.NIGHT }
                 scenario.onActivity { controller(it).pressShutter() }
                 val taken = await(scenario, "Night photo") { idle(it) && it.sensor == null && it.lastPublished != null && it.lastPublished != before.lastPublished }
-                assertFalse("${taken.camera.photo.outcome}", taken.camera.photo.outcome is CaptureOutcome.Failed)
+                assertFalse("${taken.camera.photo.outcome}, ${taken.notice}, the session: ${session(scenario)}", taken.camera.photo.outcome is CaptureOutcome.Failed)
             } finally { scenario.onActivity { controller(it).setMaker(CameraMode.NIGHT, false) } }
         }
     }

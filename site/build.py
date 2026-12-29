@@ -136,10 +136,11 @@ def older(versions, lang):
             continue
         text = told(v, lang)
         download = f"""<a class="link-download" href="{v['url']}" download>{get} <span class="hidden">{of} {html.escape(v['name'])}</span> ({megabytes(v['size'], lang)})</a>""" if "file" in v else f'<p class="link-gone">{gone}</p>'
+        why = f'<p class="withdrawn">{html.escape(text["withdrawn"])}</p>' if "withdrawn" in text else ""
         changes = "".join(f"<li>{html.escape(c)}</li>" for c in text["changes"])
         out.append(f"""<li class="version" id="v{v['id'].replace('.', '-')}">
   <div class="version-head"><h3>{html.escape(v['name'])}</h3><p><time datetime="{v['date']}">{day(v['date'], lang)}</time></p></div>
-  <div class="version-body"><p>{html.escape(text['summary'])}</p>
+  <div class="version-body">{why}<p>{html.escape(text['summary'])}</p>
     <details><summary>{more}</summary><ul>{changes}</ul><p class="hash"><span>SHA-256</span> <code>{v['sha256']}</code></p></details></div>
   {download}
 </li>""")

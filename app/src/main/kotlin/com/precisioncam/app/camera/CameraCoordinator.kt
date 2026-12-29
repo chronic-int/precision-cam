@@ -270,7 +270,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
         thermal.start()
         display.registerDisplayListener(displayListener, handler)
         runCatching { app.getSystemService(android.hardware.camera2.CameraManager::class.java).registerAvailabilityCallback(availability, handler) }
-        Trail.start(app)
+        Trail.start(app); com.precisioncam.app.media.WorkKept.start(app)
         mediaExecutor.execute { runCatching { repository.reconcile() }; refreshInventory(); runCatching { com.precisioncam.app.media.Leftovers.clear(app) } }
         video.refresh()
         // Unfinished work of an earlier start goes on, but the viewfinder comes first.
@@ -692,8 +692,27 @@ class CameraCoordinator(context: Context) : CaptureSession {
         if (state.preview == PreviewLifecycle.ERROR) { if (send(CameraEvent.UserRetry)) maybeOpen() }
         else maybeOpen()
     }
-    private fun fail(error: CameraError, autoRetry: Boolean = true, point: BindingIssuePoint = BindingIssuePoint.UNSPECIFIED, nativeCode: Int? = null) {
+    /** Until when a breakdown does not ask for the photo once more, because it already did. */
+    private var againUntil = 0L
+    /**
+     * The camera itself broke down while it took a photo. Whoever pressed cannot know that, so the photo is taken as soon as the camera is back:
+     * once, in the same mode, with the same lens and zoom, and only while the moment still lasts.
+     */
+    private fun takeAgain(lost: String?, zoom: Float) {
+        val now = SystemClock.elapsedRealtime(); if (now < againUntil) return
+        val until = now + AGAIN_WITHIN; againUntil = until + AGAIN_WITHIN
+        val scene = ui.scene; val lens = ui.selected; val wanted = zoom.takeIf { it > 1.05f }; zoomAfter = wanted
+        scope.launch {
+            while (SystemClock.elapsedRealtime() < until) {
+                delay(30)
+                if (!foreground || state.mode != CameraMode.PHOTO || ui.scene != scene || ui.selected != lens || state.photo.id != lost) return@launch
+                if (photoAllowed() && !zoomController.hasWork() && (wanted == null || kotlin.math.abs(ui.zoom - wanted) < 0.05f) && shoot()) return@launch
+            }
+        }
+    }
+    internal fun fail(error: CameraError, autoRetry: Boolean = true, point: BindingIssuePoint = BindingIssuePoint.UNSPECIFIED, nativeCode: Int? = null) {
         if (disposed) return
+        val lost = point == BindingIssuePoint.NATIVE_ERROR && state.mode == CameraMode.PHOTO && state.photo.exposure == ExposureState.EXPOSING; val zoom = ui.zoom
         noteBinding(point, nativeCode); Trail.note("CAMERA_$error", detail = listOfNotNull(point.name, state.mode.name, nativeCode?.toString()).joinToString(" "))
         trace("FAILURE", code = nativeCode, retry = autoRetry && error != CameraError.PERMISSION_REVOKED && foreground && state.retriesRemaining > 0 && !state.thermalBlocked)
         if (error == CameraError.BIND_FAILED && state.mode == CameraMode.VIDEO && !state.video.busy)
@@ -721,6 +740,7 @@ class CameraCoordinator(context: Context) : CaptureSession {
             val expected = state.generation
             handler.postDelayed({ if (!disposed && foreground && granted() && state.generation == expected) { if (send(CameraEvent.Retry)) maybeOpen() else if (state.preview == PreviewLifecycle.ERROR) reopenLater() } }, 400)
         } else if (error != CameraError.NO_CAMERA && error != CameraError.PERMISSION_REVOKED) reopenLater()
+        if (lost && error != CameraError.PERMISSION_REVOKED) takeAgain(state.photo.id, zoom)
     }
     private fun release() {
         val releasedGeneration = binding ?: state.generation

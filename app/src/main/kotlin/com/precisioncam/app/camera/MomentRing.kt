@@ -36,7 +36,9 @@ internal class MomentRing(context: Context, private val handler: Handler, privat
     private val long = if (Runtime.getRuntime().availableProcessors() >= 8 && Runtime.getRuntime().maxMemory() >= 192L shl 20) LARGE else SMALL
     private val tick = Runnable { if (running) { look(); next() } }
     private fun next() { handler.postDelayed(tick, if (wanted()) max(EVERY, (cost * 10).toLong()) else IDLE) }
-    private fun wanted(): Boolean { val now = model(); return now.wishes.moment && now.camera.mode == CameraMode.PHOTO && now.shownMode in MODES && now.thermal == ThermalState.NOMINAL }
+    private fun wanted(): Boolean { val now = model(); return now.wishes.moment && now.camera.mode == CameraMode.PHOTO && now.shownMode in MODES &&
+        // Until Android 9 no phone says how warm it is. That is no reason to go without.
+        (now.thermal == ThermalState.NOMINAL || now.thermal == ThermalState.UNKNOWN) }
     fun start() { if (running) return; running = true; version++; next() }
     /** What was begun is kept as far as it has come. */
     fun stop() { running = false; version++; handler.removeCallbacks(tick); last.clear(); free.clear(); takes.toList().forEach(::finish) }
