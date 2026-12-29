@@ -55,7 +55,7 @@ class Hand:
             phone.shell('appops', 'set', app, 'REQUEST_INSTALL_PACKAGES', 'allow', check=False)
         phone.shell(f'rm -f {FOLDER}/cam*.apk', check=False)
         file = f'cam{time.time_ns() % 1_000_000}.apk'
-        if self.api >= 30:
+        if self.api >= 31:
             downloads = 'content://media/external/downloads'
             row = ''
             # A phone that has just started is not ready to keep files yet.
@@ -73,7 +73,7 @@ class Hand:
                 subprocess.run(['adb', '-s', phone.serial, 'exec-in', 'content', 'write', '--uri', f"{downloads}/{re.search(r'_id=([0-9]+)', row)[1]}"], stdin=content, check=True, timeout=120)
         else:
             phone.run('push', apk, f'{FOLDER}/{file}', timeout=120)
-            if self.api == 29:
+            if self.api in (29, 30):
                 phone.shell('content', 'call', '--uri', 'content://media', '--method', 'scan_file', '--arg', f'/storage/emulated/0/Download/{file}', check=False)
             phone.shell('am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE', '-d', f'file:///storage/emulated/0/Download/{file}', check=False)
         phone.shell('logcat', '-c', check=False)
