@@ -85,6 +85,8 @@ internal fun CameraCoordinator.testPhone() {
             check(withTimeoutOrNull(12_000) { while (!photoAllowed()) delay(100); true } == true) { "No viewfinder" }
             val token = checkNotNull(state.generation); responsiveness.start(token); delay(3_500)
             val gaps = responsiveness.snapshot()?.previewResultGaps; ui = ui.copy(phoneTest = ui.phoneTest?.copy(step = PhoneTest.Step.SHUTTER, flow = gaps?.medianNanos?.let { 1e9 / it }, longestGap = gaps?.maxNanos?.let { it / 1e6 }))
+            // The light may just be corrected. That passes, and must not cost the measurement.
+            withTimeoutOrNull(6_000) { while (!photoAllowed()) delay(50) }
             val times = mutableListOf<Long>(); val capture = imageCapture
             if (capture != null && usable(token) && photoAllowed() && memoryPermit.tryAcquire()) {
                 val files = List(3) { java.io.File.createTempFile("still", ".jpg", app.cacheDir) }; val flash = capture.flashMode; ui = ui.copy(captureInFlight = true)
