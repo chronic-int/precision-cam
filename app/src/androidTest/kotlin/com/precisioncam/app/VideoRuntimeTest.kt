@@ -85,7 +85,7 @@ class VideoRuntimeTest {
             state = snapshot(scenario); if (predicate(state)) return state; Thread.sleep(100)
         }
         val runtime = Runtime.getRuntime()
-        fail("$label mode=${state.camera.mode} preview=${state.camera.preview} recovery=${state.camera.recoveryError} recording=${state.camera.video.phase} error=${state.recording.error} blockers=${state.recording.blockers} maxHeap=${runtime.maxMemory()} usedHeap=${runtime.totalMemory() - runtime.freeMemory()}"); return state
+        fail("$label zoom=${state.zoom} asked=${state.zoomControl} busy=${state.controlsBusy} notice=${state.notice} mode=${state.camera.mode} preview=${state.camera.preview} recovery=${state.camera.recoveryError} recording=${state.camera.video.phase} error=${state.recording.error} blockers=${state.recording.blockers} maxHeap=${runtime.maxMemory()} usedHeap=${runtime.totalMemory() - runtime.freeMemory()}"); return state
     }
     private fun ready(state: CameraUiState) = state.camera.preview == PreviewLifecycle.ACTIVE && !state.controlsBusy
     private fun clean(tokens: Set<String>, uris: Set<Uri>) {
@@ -119,7 +119,8 @@ class VideoRuntimeTest {
                 current.capabilities?.controls?.zoom?.availableFor(generation!!)?.let { range ->
                     probe?.step("ZOOM")
                     val ratio = minOf(range.maxRatio, range.minRatio + 0.25).toFloat()
-                    scenario.onActivity { controller(it).setZoom(ratio) }
+                    // The screen offers the zoom only while no other control is being set, and the light may be corrected at any time.
+                    var asked = false; await(scenario, "Zoom offered during recording") { asked || !it.controlsBusy && run { scenario.onActivity { activity -> controller(activity).run { if (!ui.controlsBusy) { setZoom(ratio); asked = true } } }; asked } }
                     val adjusted = await(scenario, "Zoom during recording") { !it.controlsBusy && kotlin.math.abs(it.zoom - ratio) < 0.02f }
                     assertEquals(RecordingState.RECORDING, adjusted.camera.video.phase)
                 }
