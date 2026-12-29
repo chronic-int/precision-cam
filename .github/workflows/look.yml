@@ -49,7 +49,7 @@ jobs:
             app/build/outputs/apk/androidTest/lab/app-lab-androidTest.apk
           if-no-files-found: error
           retention-days: 3
-  # What the app does while its screen does not close.
+  # Whether a photo survives a camera that breaks down meanwhile.
   phone:
     needs: build
     runs-on: ubuntu-24.04
@@ -122,7 +122,7 @@ jobs:
             if grep -q 'FAILURES' "$RUNNER_TEMP/said.txt"; then
               found=$((found+1)); mkdir -p "$RUNNER_TEMP/kept"
               $A logcat -d -b main,system,crash,events -v time > "$RUNNER_TEMP/kept/turn$turn.log"; cp "$RUNNER_TEMP/said.txt" "$RUNNER_TEMP/kept/said$turn.txt"; cp "$RUNNER_TEMP/stuck.txt" "$RUNNER_TEMP/kept/stuck$turn.txt" || true
-              [ "$found" -ge 2 ] && break
+              [ "$found" -ge 3 ] && break
             fi
           done
           echo "failed turns: $found"
