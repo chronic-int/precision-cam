@@ -147,10 +147,13 @@ def use(phone, new, old):
     phone.new_media('video', videos, lambda name: name.endswith('.mp4'), 90); step('video in the gallery', began)
     # A person leaves the app here. The work has to go on without a window.
     began = time.monotonic(); phone.shell('input', 'keyevent', 'KEYCODE_HOME')
-    phone.new_media('video', videos, lambda name: re.search(r'_[A-Z][A-Z_]+\.mp4$', name) is not None, 240); step('video finished in the background', began)
+    # Videos are improved from Android 10 on.
+    improves = int(phone.shell('getprop', 'ro.build.version.sdk')) >= 29
+    if improves:
+        phone.new_media('video', videos, lambda name: re.search(r'_[A-Z][A-Z_]+\.mp4$', name) is not None, 240); step('video finished in the background', began)
 
     began = time.monotonic(); phone.shell('am', 'start', '-n', f'{PACKAGE}/com.precisioncam.app.MainActivity', '--ez', 'library', 'true')
-    phone.tap('Collections'); phone.wait(lambda name: re.fullmatch(r'Improved videos, [1-9]\d* items?', name) is not None, 'the album of improved videos', 40); step('gallery shows it', began)
+    phone.tap('Collections'); phone.wait(lambda name: re.fullmatch(('Improved' if improves else 'Normal') + r' videos, [1-9]\d* items?', name) is not None, 'the album with the video', 40); step('gallery shows it', began)
 
 
 def main():
