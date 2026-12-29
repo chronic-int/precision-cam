@@ -76,6 +76,7 @@ def main():
         if item['kind'] in {'BURST','VIDEO'}:print(json.dumps(item))
     for case in result['tests']:
         if case['status']=='FAIL':print(json.dumps({key:case[key] for key in ('test','failure_site') if key in case}))
+    if result.get('reason'):print(json.dumps({'reason':result['reason'],'last_inflight':(result.get('last_inflight') or {}).get('test'),'deadline_seconds':result.get('deadline_seconds')}))
     print(json.dumps({'status':report['status'],'passed':result['passed'],'not_run':result['not_run'],'failed':result['failed']}))
     return 0 if success else 1
 

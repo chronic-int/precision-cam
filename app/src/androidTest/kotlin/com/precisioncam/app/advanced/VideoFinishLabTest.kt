@@ -182,7 +182,7 @@ class VideoFinishLabTest {
     /** Gives up after ninety seconds in which [step] did not change, or four minutes in all: work that goes on slowly is not work that stands still. */
     private fun await(scenario: ActivityScenario<MainActivity>, what: String, step: (CameraUiState) -> Any = {}, check: (CameraUiState) -> Boolean): CameraUiState {
         val latest = SystemClock.elapsedRealtime() + 240_000; var end = SystemClock.elapsedRealtime() + 90_000; var now: CameraUiState? = null; var reached: Any? = null
-        while (SystemClock.elapsedRealtime() < minOf(end, latest)) { scenario.onActivity { now = camera(it).ui }; last = now; if (check(now!!)) return now!!
+        while (SystemClock.elapsedRealtime() < minOf(end, latest)) { now = UiSettle.camera(scenario); last = now; if (check(now!!)) return now!!
             val here = step(now!!); if (here != reached) { reached = here; end = SystemClock.elapsedRealtime() + 90_000 }; Thread.sleep(100) }
         throw AssertionError("$what: preview=${now!!.camera.preview} mode=${now!!.shownMode} notice=${now!!.notice} finishing=${now!!.finishing.kind} recording=${now!!.recording.error}")
     }
@@ -200,7 +200,7 @@ class VideoFinishLabTest {
             if (!offered) { assertEquals("Only RAW depends on the maker", CameraMode.RAW_DNG, mode); continue }
             await(scenario, "$mode chosen") { it.shownMode == mode && idle(it) }; val before = photos(); val negatives = negatives()
             // Macro has just asked for its zoom, and the shutter waits for the lens.
-            await(scenario, "$mode shoots") { var taken = false; scenario.onActivity { taken = camera(it).shoot() }; taken }
+            await(scenario, "$mode shoots") { UiSettle.act(scenario) { camera(it).shoot() } }
             await(scenario, "$mode stored") { idle(it) && photos().size > before.size }
             if (mode == CameraMode.RAW_DNG) { val made = negatives() - negatives; try { assertEquals("A DNG beside the photo", 1, made.size) } finally { made.forEach { context.contentResolver.delete(it, null, null) } } }
         }
@@ -211,7 +211,7 @@ class VideoFinishLabTest {
         scenario.onActivity { camera(it).selectMode(mode) }; await(scenario, "$mode chosen") { it.shownMode == mode && idle(it) }
         // Stopped from the main thread itself. Asked from outside, a busy machine stopped only after up to twenty seconds, and all of them had to be finished.
         val recorded = java.util.concurrent.CountDownLatch(1); val main = android.os.Handler(android.os.Looper.getMainLooper()); val end = SystemClock.elapsedRealtime() + 90_000
-        scenario.onActivity { activity ->
+        UiSettle.act(scenario) { activity ->
             val camera = camera(activity); camera.startVideo()
             main.post(object : Runnable { override fun run() { val now = camera.ui
                 if (now.camera.video.phase == RecordingState.RECORDING && now.recording.elapsedNanos > 1_500_000_000) { camera.stopVideo(); recorded.countDown() } else if (SystemClock.elapsedRealtime() < end) main.postDelayed(this, 50) } })

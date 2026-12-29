@@ -19,7 +19,7 @@ class BurstCameraLabTest {
     private val context = advancedLabContext()
     private val before = com.precisioncam.app.media.PhotoRepository(context).published().map { it.uri }.toSet()
     private fun camera(activity: MainActivity) = ViewModelProvider(activity)[CameraViewModel::class.java].camera
-    private fun state(scenario: ActivityScenario<MainActivity>): CameraUiState { var value: CameraUiState? = null; scenario.onActivity { value = camera(it).ui }; return value!! }
+    private fun state(scenario: ActivityScenario<MainActivity>): CameraUiState = UiSettle.camera(scenario)
     private fun await(scenario: ActivityScenario<MainActivity>, what: String, check: (CameraUiState) -> Boolean): CameraUiState {
         val end = SystemClock.elapsedRealtime() + 150_000
         while (SystemClock.elapsedRealtime() < end) { val now = state(scenario); if (check(now)) return now; Thread.sleep(100) }
