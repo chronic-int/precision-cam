@@ -49,7 +49,7 @@ jobs:
             app/build/outputs/apk/androidTest/lab/app-lab-androidTest.apk
           if-no-files-found: error
           retention-days: 3
-  # Why a photo was once cancelled while it was being taken.
+  # What the app does while its screen does not close.
   phone:
     needs: build
     runs-on: ubuntu-24.04
@@ -61,6 +61,7 @@ jobs:
           - {name: 'Android 9, turn 1', image: android-28, kind: default, abi: x86, memory: 2048, cores: 2, size: 720x1480, density: 320, letters: '1.1', heap: 256, low: 'false', buttons: 'true'}
           - {name: 'Android 9, turn 2', image: android-28, kind: default, abi: x86, memory: 2048, cores: 2, size: 720x1480, density: 320, letters: '1.1', heap: 256, low: 'false', buttons: 'true'}
           - {name: 'Android 9, turn 3', image: android-28, kind: default, abi: x86, memory: 2048, cores: 2, size: 720x1480, density: 320, letters: '1.1', heap: 256, low: 'false', buttons: 'true'}
+          - {name: 'Android 9, turn 4', image: android-28, kind: default, abi: x86, memory: 2048, cores: 2, size: 720x1480, density: 320, letters: '1.1', heap: 256, low: 'false', buttons: 'true'}
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -97,19 +98,34 @@ jobs:
         shell: bash
         run: |
           A="adb -s emulator-5554"; P=com.precisioncam.app.lab
+          $A root; $A wait-for-device; sleep 3
           $A install -r -t app/build/outputs/apk/lab/app-lab.apk; $A install -r -t app/build/outputs/apk/androidTest/lab/app-lab-androidTest.apk
           for p in CAMERA READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE; do $A shell pm grant $P android.permission.$p || true; done
-          runner=$($A shell pm list instrumentation | grep "$P" | head -1 | sed 's/^instrumentation:\([^ ]*\) .*/\1/'); echo "runner $runner"
-          $A logcat -G 16M; found=0
+          runner=$($A shell pm list instrumentation | grep "$P" | head -1 | sed 's/^instrumentation:\([^ ]*\) .*/\1/')
+          $A logcat -G 32M; found=0
           for turn in $(seq 1 14); do
-            $A logcat -c || true
+            $A logcat -c || true; $A shell 'rm -rf /data/anr/*'; rm -f "$RUNNER_TEMP/running" "$RUNNER_TEMP/stuck.txt"; touch "$RUNNER_TEMP/running"
+            # A test that takes longer than half a minute is asked what it is doing.
+            ( last=""; since=$SECONDS; asked=0
+              while [ -e "$RUNNER_TEMP/running" ]; do
+                now=$($A logcat -d -s TestRunner:I 2>/dev/null | grep -E 'started:|finished:' | tail -1)
+                if [ "$now" != "$last" ]; then last="$now"; since=$SECONDS; asked=0; fi
+                if [ $((SECONDS-since)) -ge 32 ] && [ $asked -lt 2 ]; then asked=$((asked+1))
+                  { echo "@@ $last after $((SECONDS-since)) s"; $A shell "dumpsys activity activities | grep -E 'Hist|state=|mResumed|idle=|mLastPaused' | head -30; dumpsys media.camera | head -30"; $A shell 'kill -3 $(pidof com.precisioncam.app.lab)'; sleep 4; $A shell 'cat $(ls -t /data/anr/* | head -1)' | grep -A45 -E '^"(main|CXCP|Instr|CameraX)' | cut -c1-200 | head -220; } >> "$RUNNER_TEMP/stuck.txt" 2>&1; sleep 5
+                fi
+                sleep 3
+              done ) &
+            watcher=$!
             $A shell am instrument -w -r -e class com.precisioncam.app.CompositionToolsRuntimeTest "$runner" > "$RUNNER_TEMP/said.txt" 2>&1 || true
-            grep -hE '^(OK|Tests run|FAILURES|INSTRUMENTATION_CODE)' "$RUNNER_TEMP/said.txt" | sed "s/^/turn $turn: /"
+            rm -f "$RUNNER_TEMP/running"; wait $watcher || true
+            grep -hE '^(OK|Tests run)' "$RUNNER_TEMP/said.txt" | sed "s/^/turn $turn: /"
             if grep -q 'FAILURES' "$RUNNER_TEMP/said.txt"; then
-              found=$((found+1)); grep -E '^INSTRUMENTATION_STATUS: (test|stack)=|^java|^\sat com.precision' "$RUNNER_TEMP/said.txt" | grep -B2 -A6 'stack=' | cut -c1-6000
-              $A logcat -d -b main,system,crash,events -v time > "$RUNNER_TEMP/turn.log"
-              echo "=== log of turn $turn"; grep -E 'TestRunner|precisioncam|PrecisionCam|Camera|CXCP|am_|ActivityManager|WindowManager|AndroidRuntime' "$RUNNER_TEMP/turn.log" | grep -vE 'chatty|JIT allocated' | grep -A260 'started: aVolumeKey' | cut -c1-330
+              found=$((found+1)); mkdir -p "$RUNNER_TEMP/kept"
+              $A logcat -d -b main,system,crash,events -v time > "$RUNNER_TEMP/kept/turn$turn.log"; cp "$RUNNER_TEMP/said.txt" "$RUNNER_TEMP/kept/said$turn.txt"; cp "$RUNNER_TEMP/stuck.txt" "$RUNNER_TEMP/kept/stuck$turn.txt" || true
               [ "$found" -ge 2 ] && break
             fi
           done
           echo "failed turns: $found"
+          cd "$RUNNER_TEMP" && for f in kept/said*.txt; do echo "=== $f"; grep -E 'stack=' "$f" | cut -c1-300; done || true
+          for f in kept/stuck*.txt; do echo "=== $f"; head -c 60000 "$f"; done || true
+          for f in kept/turn*.log; do echo "=== $f"; grep -E 'TestRunner|Emulated|CameraService|Camera3-Device|CameraDeviceClient|am_(create|finish|destroy|stop|on_stop|resume|on_resume|pause)|ActivityManager|FATAL| E/| F/' "$f" | grep -v JIT | cut -c1-260 | head -900; done || true
