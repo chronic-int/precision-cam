@@ -14,7 +14,8 @@
         "Alguns telemóveis fecham as aplicações pouco depois de saírem do ecrã. Se isso interromper várias vezes a melhoria de uma fotografia ou de um vídeo, o trabalho já não é abandonado, no Android 11 ou mais recente: continua quando a aplicação voltar a abrir.",
         "Quando o telemóvel fecha a aplicação a meio do trabalho mais do que uma vez, as definições mostram onde se muda isso.",
         "O tratamento das fotografias tem em conta a memória que o telemóvel tem livre, e não só a que a aplicação pode usar.",
-        "Se o Android tirava a câmara à aplicação no momento em que ela se estava a fechar, a aplicação podia terminar de repente. Agora continua a trabalhar."
+        "Se o Android tirava a câmara à aplicação no momento em que ela se estava a fechar, a aplicação podia terminar de repente. Agora continua a trabalhar.",
+        "Se o descodificador de vídeo do telemóvel avariar a meio, a aplicação tenta outro em vez de desistir do vídeo melhorado."
       ],
       "en": {
         "summary": "Replaces 0.12.0, which Play Protect blocked, and works better on phones with little memory or that close apps.",
@@ -23,7 +24,8 @@
           "Some phones close apps soon after they leave the screen. If that interrupts the improvement of a photo or video several times, the work is no longer given up, on Android 11 or later: it goes on when the app is opened again.",
           "When the phone closes the app in the middle of its work more than once, the settings show where to change that.",
           "Photo processing takes into account the memory that the phone has free, and not only what the app may use.",
-          "If Android took the camera away from the app at the very moment it was closing, the app could end suddenly. Now it carries on."
+          "If Android took the camera away from the app at the very moment it was closing, the app could end suddenly. Now it carries on.",
+          "When the phone's own video decoder breaks halfway, the app tries another one instead of giving up the improved video."
         ]
       }
     },
