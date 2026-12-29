@@ -119,12 +119,20 @@ jobs:
           who() { echo "=== who draws: $1"; $A shell "dumpsys gfxinfo $P reset" > /dev/null; sleep 5; $A shell "dumpsys gfxinfo $P" | grep 'Total frames'; for pid in $($A shell pidof $P); do $A shell "am profile start $pid /data/local/tmp/x.trace"; sleep 2; $A shell "am profile stop $pid"; sleep 4; $A pull /data/local/tmp/x.trace "$RUNNER_TEMP/x.trace" > /dev/null; python3 "$RUNNER_TEMP/trace.py" "$RUNNER_TEMP/x.trace" || true; done; }
           $A install -r -t app/build/outputs/apk/lab/app-lab.apk; $A install -r -t app/build/outputs/apk/androidTest/lab/app-lab-androidTest.apk
           for p in CAMERA READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE; do $A shell pm grant $P android.permission.$p; done
-          # What was found is mended. The rest of the tests, and then a person who uses the app.
-          $A shell am instrument -w -e class com.precisioncam.app.VideoGalleryTest,com.precisioncam.app.CompositionToolsRuntimeTest,com.precisioncam.app.VideoRepositoryTest,com.precisioncam.app.VideoRuntimeTest,com.precisioncam.app.VideoThumbnailTest,com.precisioncam.app.ViewfinderLightTest,com.precisioncam.app.VisitsTest,com.precisioncam.app.WindowSurfaceTest,com.precisioncam.app.WorkKeptTest,com.precisioncam.app.ZoomRuntimeTest,com.precisioncam.app.DecodersTest $P.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | cut -c1-300 | grep -vE '^\s+at (java|android|org.junit|androidx)' | head -150
+          $A shell am instrument -w -e class com.precisioncam.app.VideoRuntimeTest,com.precisioncam.app.VisitsTest $P.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | cut -c1-300 | grep -vE '^\s+at (java|android|org.junit|androidx)' | tail -40
+          $A shell am start -W -n $P/com.precisioncam.app.MainActivity > /dev/null; sleep 15
+          for hold in 4 6 8; do echo "=== held for $hold s"
+            $A shell "rm -f /sdcard/s.xml; app=\$(pidof $P); echo app \$app; s=\$(date +%s%N); (su 0 kill -STOP \$app; echo stop \$?; sleep $hold; su 0 kill -CONT \$app; echo cont \$?) & uiautomator dump /sdcard/s.xml 2>&1; e=\$(date +%s%N); wait; echo took \$(((e-s)/1000000)) ms; grep -c 'Take photo' /sdcard/s.xml" || true; sleep 5; done
           python3 - <<'END'
           import sys; sys.path.insert(0, 'tools')
           from pathlib import Path
           import try_download
           app = Path('app/build/outputs/apk/lab/app-lab.apk'); try_download.newest = lambda site: (app, app)
+          plain = try_download.Phone.shell
+          def loud(self, *parts, **options):
+              said = plain(self, *parts, **options)
+              if 'uiautomator' in str(parts[0]): print('screen', len(said), said[:160].replace(chr(10), ' | '), flush=True)
+              return said
+          try_download.Phone.shell = loud
           sys.argv = ['try', '--serial', 'emulator-5554']; print('result', try_download.main())
           END

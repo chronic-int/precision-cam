@@ -183,7 +183,7 @@ class VideoRepository(context: Context) {
                 return VideoWriteResult(RecordingResult.Failed(RecordingError.AUDIO_CAPTURE_FAILED, MediaOutput.Recoverable(retained(token, true))), measured)
             check(availableBytes() > measured.bytes + VideoAdmissionPolicy.DISK_RESERVE)
             val expected = trace.measure(VideoStorageStage.SOURCE_HASH) { digest(FileInputStream(source)) }
-            if (Build.VERSION.SDK_INT < 29) return publishLegacy(token, entry, measured, expected)
+            if (Build.VERSION.SDK_INT < 29) return publishLegacy(token, entry, measured, expected, trace)
             entry.optString("pending").takeIf { it.isNotEmpty() }?.toUri()?.let { old ->
                 val state = rowState(old)
                 if (state == RowState.PUBLISHED && trace.measure(VideoStorageStage.READBACK_HASH) { digest(requireNotNull(resolver.openInputStream(old))) } == expected) {
@@ -231,7 +231,7 @@ class VideoRepository(context: Context) {
      * then given its own name. Without the storage permission this fails, and the original stays in the app as it always did.
      */
     @Suppress("DEPRECATION")
-    private fun publishLegacy(token: String, entry: JSONObject, measured: VideoMeasurement, expected: Pair<Long, String>): VideoWriteResult {
+    private fun publishLegacy(token: String, entry: JSONObject, measured: VideoMeasurement, expected: Pair<Long, String>, trace: VideoStorageRecorder): VideoWriteResult {
         check(listOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE, android.Manifest.permission.READ_EXTERNAL_STORAGE).all { androidx.core.content.ContextCompat.checkSelfPermission(app, it) == android.content.pm.PackageManager.PERMISSION_GRANTED })
         check(android.os.Environment.getExternalStorageState() == android.os.Environment.MEDIA_MOUNTED)
         val album = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_MOVIES), BuildConfig.MEDIA_ALBUM); check(album.isDirectory || album.mkdirs())
@@ -241,11 +241,14 @@ class VideoRepository(context: Context) {
                 FileOutputStream(waiting).use { output -> FileInputStream(source).use { it.copyTo(output, 64 * 1024) }; output.fd.sync() }
                 check(digest(FileInputStream(waiting)) == expected && !target.exists() && waiting.renameTo(target))
             } finally { waiting.delete() } }
-        check(digest(FileInputStream(target)) == expected)
+        trace.measure(VideoStorageStage.READBACK_HASH) { check(digest(FileInputStream(target)) == expected) }
         val done = java.util.concurrent.CountDownLatch(1); var scanned: Uri? = null
-        android.media.MediaScannerConnection.scanFile(app, arrayOf(target.absolutePath), arrayOf("video/mp4")) { _, uri -> scanned = uri; done.countDown() }
-        check(done.await(20, java.util.concurrent.TimeUnit.SECONDS)); val uri = checkNotNull(scanned)
-        write(entry.put("published", uri.toString()).removeAndReturn("pending")); source.delete()
+        trace.measure(VideoStorageStage.PROVIDER_COMMIT) {
+            android.media.MediaScannerConnection.scanFile(app, arrayOf(target.absolutePath), arrayOf("video/mp4")) { _, uri -> scanned = uri; done.countDown() }
+            check(done.await(20, java.util.concurrent.TimeUnit.SECONDS)) }
+        val uri = checkNotNull(scanned)
+        trace.measure(VideoStorageStage.JOURNAL_ACK) { write(entry.put("published", uri.toString()).removeAndReturn("pending")) }
+        trace.acknowledge(); trace.measure(VideoStorageStage.ORIGINAL_CLEANUP) { source.delete() }
         return VideoWriteResult(RecordingResult.Published(PublishedMedia(MediaUri(uri.toString()), MediaKind.VIDEO), measured.hasAudio), measured)
     }
     fun export(token: String, destination: Uri): VideoWriteResult {

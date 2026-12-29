@@ -159,8 +159,9 @@ class VideoRuntimeTest {
                 val profiled = await(scenario, "Saved result composition") { it.recording.timings?.savedCompositionNanos != null }
                 val stages = profiled.recording.storageProfile!!.stages
                 assertEquals(1, stages.getValue(VideoStorageStage.PRIVATE_INSPECTION).calls)
-                for (stage in listOf(VideoStorageStage.SOURCE_HASH, VideoStorageStage.READBACK_HASH, VideoStorageStage.DESTINATION_INSPECTION,
-                    VideoStorageStage.PROVIDER_COMMIT, VideoStorageStage.JOURNAL_ACK)) assertEquals(1, stages.getValue(stage).calls)
+                for (stage in listOf(VideoStorageStage.SOURCE_HASH, VideoStorageStage.READBACK_HASH, VideoStorageStage.PROVIDER_COMMIT, VideoStorageStage.JOURNAL_ACK)) assertEquals(1, stages.getValue(stage).calls)
+                // Until Android 9 the film becomes public by its name alone, and the comparison of every byte is the whole inspection.
+                if (android.os.Build.VERSION.SDK_INT >= 29) assertEquals(1, stages.getValue(VideoStorageStage.DESTINATION_INSPECTION).calls)
                 assertNotNull(profiled.recording.timings!!.storageQueueMillis)
                 assertNotNull(profiled.recording.timings!!.acknowledgementToCompositionMillis)
                 probe?.step("FRAME_DECODE")
@@ -170,7 +171,9 @@ class VideoRuntimeTest {
                     val frame = decoder.getFrameAtTime(0); assertNotNull("MP4 must actually decode", frame); frame?.recycle()
                 } finally { decoder.release() }
                 probe?.step("PENDING_QUERY")
-                context.contentResolver.query(uri, arrayOf(android.provider.MediaStore.Video.Media.IS_PENDING), null, null, null).use {
+                if (android.os.Build.VERSION.SDK_INT < 29) context.contentResolver.query(uri, arrayOf(android.provider.MediaStore.Video.Media.SIZE), null, null, null).use {
+                    assertNotNull(it); assertTrue(it!!.moveToFirst()); assertEquals(measured.bytes, it.getLong(0))
+                } else context.contentResolver.query(uri, arrayOf(android.provider.MediaStore.Video.Media.IS_PENDING), null, null, null).use {
                     assertNotNull(it); assertTrue(it!!.moveToFirst()); assertEquals(0, it.getInt(0))
                 }
                 android.util.Log.i("P21Video", org.json.JSONObject().put("test", "silent_publish_decode")
