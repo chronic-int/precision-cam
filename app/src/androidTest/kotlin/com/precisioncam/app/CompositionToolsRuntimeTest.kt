@@ -32,6 +32,7 @@ class CompositionToolsRuntimeTest {
         while (SystemClock.elapsedRealtime() < until) { val s = state(scenario); if (predicate(s)) return s; Thread.sleep(80) }
         throw AssertionError("$label: ${state(scenario).notice}")
     }
+    private fun session(scenario: ActivityScenario<MainActivity>): String { var seen = ""; scenario.onActivity { seen = controller(it).bindingTrace() }; return seen }
     private fun idle(s: CameraUiState) = s.camera.preview == PreviewLifecycle.ACTIVE && !s.controlsBusy && !s.ioBusy && !s.captureInFlight && s.zoomControl?.pending != true
 
     @Test fun countdownCancelsFreezesControlsAndDropsOnBackgroundWithoutExposing() {
@@ -113,7 +114,7 @@ class CompositionToolsRuntimeTest {
                 scenario.onActivity { val c = controller(it); c.selectProfile(com.precisioncam.core.processing.PhotoProfile.NATURAL); c.setVolumeKeys(com.precisioncam.app.camera.VolumeKeys.SHUTTER)
                     assertTrue(key(it, android.view.KeyEvent.ACTION_DOWN)); assertTrue(key(it, android.view.KeyEvent.ACTION_DOWN, 1)); assertTrue(key(it, android.view.KeyEvent.ACTION_UP)) }
                 val taken = await(scenario, "Photo by key") { it.camera.photo.id != before && idle(it) && it.camera.photo.outcome != null }
-                assertFalse("${taken.camera.photo.outcome}", taken.camera.photo.outcome is CaptureOutcome.Failed)
+                assertFalse("${taken.camera.photo.outcome}, ${taken.notice}, the session: ${session(scenario)}", taken.camera.photo.outcome is CaptureOutcome.Failed)
                 scenario.onActivity { val c = controller(it); c.setVolumeKeys(com.precisioncam.app.camera.VolumeKeys.SOUND); assertFalse(c.volumeKey(true, false)) }
             } finally { scenario.onActivity { controller(it).setVolumeKeys(com.precisioncam.app.camera.VolumeKeys.SHUTTER) } }
         }
@@ -167,7 +168,7 @@ class CompositionToolsRuntimeTest {
                 await(scenario, "Night") { idle(it) && it.shownMode == CameraMode.NIGHT }
                 scenario.onActivity { controller(it).pressShutter() }
                 val taken = await(scenario, "Night photo") { idle(it) && it.sensor == null && it.lastPublished != null && it.lastPublished != before.lastPublished }
-                assertFalse("${taken.camera.photo.outcome}", taken.camera.photo.outcome is CaptureOutcome.Failed)
+                assertFalse("${taken.camera.photo.outcome}, ${taken.notice}, the session: ${session(scenario)}", taken.camera.photo.outcome is CaptureOutcome.Failed)
             } finally { scenario.onActivity { controller(it).setMaker(CameraMode.NIGHT, false) } }
         }
     }

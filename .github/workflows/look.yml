@@ -106,7 +106,7 @@ jobs:
             $A shell am instrument -w -r -e class com.precisioncam.app.CompositionToolsRuntimeTest "$runner" > "$RUNNER_TEMP/said.txt" 2>&1 || true
             grep -hE '^(OK|Tests run|FAILURES|INSTRUMENTATION_CODE)' "$RUNNER_TEMP/said.txt" | sed "s/^/turn $turn: /"
             if grep -q 'FAILURES' "$RUNNER_TEMP/said.txt"; then
-              found=$((found+1)); grep -E '^INSTRUMENTATION_STATUS: (test|stack)=|^java|^\sat com.precision' "$RUNNER_TEMP/said.txt" | grep -B2 -A6 'stack=' | cut -c1-400
+              found=$((found+1)); grep -E '^INSTRUMENTATION_STATUS: (test|stack)=|^java|^\sat com.precision' "$RUNNER_TEMP/said.txt" | grep -B2 -A6 'stack=' | cut -c1-6000
               $A logcat -d -b main,system,crash,events -v time > "$RUNNER_TEMP/turn.log"
               echo "=== log of turn $turn"; grep -E 'TestRunner|precisioncam|PrecisionCam|Camera|CXCP|am_|ActivityManager|WindowManager|AndroidRuntime' "$RUNNER_TEMP/turn.log" | grep -vE 'chatty|JIT allocated' | grep -A260 'started: aVolumeKey' | cut -c1-330
               [ "$found" -ge 2 ] && break
