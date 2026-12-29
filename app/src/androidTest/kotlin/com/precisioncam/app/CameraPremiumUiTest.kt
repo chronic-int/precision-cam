@@ -82,23 +82,17 @@ class CameraPremiumUiTest {
                 UiSettle.briefly()
             }
             fun scrollSettingsTo(label: String) {
-                val deadline = android.os.SystemClock.elapsedRealtime() + 8_000
+                val deadline = android.os.SystemClock.elapsedRealtime() + 8_000; var words = emptyList<String>()
                 while (android.os.SystemClock.elapsedRealtime() < deadline) {
                     // Expansion and accessible scrolling are asynchronous. Inspect the actual
                     // destination after each movement rather than assuming one page reaches it.
                     Thread.sleep(400)
-                    val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
-                    instrumentation.uiAutomation.rootInActiveWindow?.let(queue::add)
-                    var scroller: AccessibilityNodeInfo? = null
-                    while (queue.isNotEmpty()) {
-                        val node = queue.removeFirst()
-                        if ((node.text?.toString() == label || node.contentDescription?.toString() == label) && node.isVisibleToUser) return
-                        if (node.isScrollable) scroller = node
-                        repeat(node.childCount) { node.getChild(it)?.let(queue::add) }
-                    }
-                    scroller?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+                    // Asks the live screen: the remembered nodes may still be those of the page before.
+                    val nodes = instrumentation.uiAutomation.liveNodes(); words = nodes.filter { it.isVisibleToUser }.mapNotNull { (it.text ?: it.contentDescription)?.toString()?.take(24) }.distinct()
+                    if (nodes.any { (it.text?.toString() == label || it.contentDescription?.toString() == label) && it.isVisibleToUser }) return
+                    nodes.lastOrNull { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
                 }
-                fail("Settings tray must expose its lower options by accessible scrolling")
+                fail("Settings tray must expose its lower options by accessible scrolling. No $label in $words")
             }
             fun partiallyScrollSheet() {
                 val body = instrumentation.uiAutomation.liveNodes().firstOrNull { it.isScrollable && it.isVisibleToUser }
@@ -168,6 +162,10 @@ class CameraPremiumUiTest {
             }
             click(context.getString(R.string.quick_settings))
             click(context.getString(R.string.part_about))
+            val opened = android.os.SystemClock.elapsedRealtime() + 8_000
+            while (instrumentation.uiAutomation.liveNodes().none { it.contentDescription?.toString() == context.getString(R.string.part_about) && it.isSelected }) {
+                assertTrue("The part that was touched must open", android.os.SystemClock.elapsedRealtime() < opened); Thread.sleep(100)
+            }
             scrollSettingsTo(context.getString(R.string.feedback_title))
             target(context.getString(R.string.close_panel)) // dismiss remains outside the scrolled settings body
             click(context.getString(R.string.feedback_title))
