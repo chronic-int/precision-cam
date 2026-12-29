@@ -18,6 +18,13 @@ internal object UiSettle {
         InstrumentationRegistry.getInstrumentation().waitForIdle { idle.countDown() }
         idle.await(LIMIT_SECONDS, TimeUnit.SECONDS)
     }
+    /** What the main thread says between two frames. `ActivityScenario.onActivity` waits for an idle looper first, and a whole series of photos passes meanwhile on a slow phone. */
+    fun <T> between(work: () -> T): T {
+        val task = java.util.concurrent.FutureTask(work); android.os.Handler(android.os.Looper.getMainLooper()).post(task); return task.get(20, TimeUnit.SECONDS)
+    }
+    /** The living activity of this kind, asked on the main thread. */
+    inline fun <reified A : android.app.Activity> living(): A? { val monitor = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+        return androidx.test.runner.lifecycle.Stage.entries.filter { it != androidx.test.runner.lifecycle.Stage.DESTROYED }.flatMap { monitor.getActivitiesInStage(it) }.filterIsInstance<A>().firstOrNull() }
 }
 
 /** Current nodes of the active window, breadth first.

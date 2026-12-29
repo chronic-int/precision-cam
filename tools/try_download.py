@@ -60,6 +60,7 @@ class Phone:
         if not re.fullmatch(r'emulator-[0-9]+', serial):
             raise ValueError('Physical devices are forbidden')
         self.serial = serial
+        self.restless = False
         if self.shell('getprop', 'ro.kernel.qemu').strip() != '1' and self.shell('getprop', 'ro.boot.qemu').strip() != '1':
             raise ValueError('A disposable emulator is required')
 
@@ -73,8 +74,12 @@ class Phone:
         return self.run('shell', *parts, **options)
 
     def screen(self):
+        # Android reads the screen only after a second without a change. Until Android 9 every frame that Compose draws counts as one, and a
+        # viewfinder never stops, so there the app itself is held still for that second. It answers as soon as it goes on.
+        held = f'app=$(pidof {PACKAGE}); [ -n "$app" ] && su 0 kill -STOP $app; (sleep 4; [ -n "$app" ] && su 0 kill -CONT $app) & ' if self.restless else ''
         try:
-            text = self.shell('uiautomator dump /sdcard/screen.xml >/dev/null 2>&1; cat /sdcard/screen.xml; rm -f /sdcard/screen.xml', check=False, timeout=30)
+            text = self.shell(held + 'uiautomator dump /sdcard/screen.xml 2>&1; cat /sdcard/screen.xml; rm -f /sdcard/screen.xml; wait', check=False, timeout=30)
+            self.restless = self.restless or 'could not get idle state' in text and int(self.shell('getprop', 'ro.build.version.sdk')) <= 28
             return nodes(text[text.index('<?xml'):])
         except (ValueError, ElementTree.ParseError, subprocess.TimeoutExpired):
             return []

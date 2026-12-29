@@ -119,21 +119,12 @@ jobs:
           who() { echo "=== who draws: $1"; $A shell "dumpsys gfxinfo $P reset" > /dev/null; sleep 5; $A shell "dumpsys gfxinfo $P" | grep 'Total frames'; for pid in $($A shell pidof $P); do $A shell "am profile start $pid /data/local/tmp/x.trace"; sleep 2; $A shell "am profile stop $pid"; sleep 4; $A pull /data/local/tmp/x.trace "$RUNNER_TEMP/x.trace" > /dev/null; python3 "$RUNNER_TEMP/trace.py" "$RUNNER_TEMP/x.trace" || true; done; }
           $A install -r -t app/build/outputs/apk/lab/app-lab.apk; $A install -r -t app/build/outputs/apk/androidTest/lab/app-lab-androidTest.apk
           for p in CAMERA READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE; do $A shell pm grant $P android.permission.$p; done
-          $A root; $A wait-for-device
-          ($A shell am instrument -w -r -e class com.precisioncam.app.VideoGalleryTest $P.test/androidx.test.runner.AndroidJUnitRunner > "$RUNNER_TEMP/one.txt" 2>&1 &)
-          sleep 40; tail -4 "$RUNNER_TEMP/one.txt"; who 'the test that stands still'; $A shell am force-stop $P
-          $A shell am start -W -n $P/com.precisioncam.app.MainActivity > /dev/null; sleep 25
+          # What was found is mended. The rest of the tests, and then a person who uses the app.
+          $A shell am instrument -w -e class com.precisioncam.app.VideoGalleryTest,com.precisioncam.app.CompositionToolsRuntimeTest,com.precisioncam.app.VideoRepositoryTest,com.precisioncam.app.VideoRuntimeTest,com.precisioncam.app.VideoThumbnailTest,com.precisioncam.app.ViewfinderLightTest,com.precisioncam.app.VisitsTest,com.precisioncam.app.WindowSurfaceTest,com.precisioncam.app.WorkKeptTest,com.precisioncam.app.ZoomRuntimeTest,com.precisioncam.app.DecodersTest $P.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | cut -c1-300 | grep -vE '^\s+at (java|android|org.junit|androidx)' | head -150
           python3 - <<'END'
           import sys; sys.path.insert(0, 'tools')
-          from try_download import Phone
-          phone = Phone('emulator-5554')
-          for _ in range(30):
-              words = phone.screen()
-              if words: break
-          print(sorted({w for w, *_ in words})[:60])
-          for name in ('Settings', 'Open settings', 'Gallery', 'Open gallery', 'Library'):
-              found = next(((x, y) for w, x, y, _ in words if w == name), None)
-              if found: phone.shell('input', 'tap', *found); print('opened', name); break
+          from pathlib import Path
+          import try_download
+          app = Path('app/build/outputs/apk/lab/app-lab.apk'); try_download.newest = lambda site: (app, app)
+          sys.argv = ['try', '--serial', 'emulator-5554']; print('result', try_download.main())
           END
-          sleep 8; who 'another page of the app'
-          python3 -c "import sys; sys.path.insert(0, 'tools'); from try_download import Phone; print(sorted({w for w, *_ in Phone('emulator-5554').screen()})[:40])"
