@@ -97,18 +97,30 @@ jobs:
         run: |
           A="adb -s emulator-5554"; P=com.precisioncam.app.lab
           look() {
-            echo "=== $1"; $A shell dumpsys power | grep -E 'mWakefulness=|Display Power' ; $A shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'
-            for pid in $($A shell pidof $P); do echo "pid $pid"; $A shell "top -H -b -n 1 -p $pid | head -16"; $A shell "debuggerd -j $pid" | grep -A32 '"main"' | cut -c1-170; sleep 2; echo again; $A shell "debuggerd -j $pid" | grep -A22 '"main"' | cut -c1-170; done
-            $A shell 'uiautomator dump /sdcard/x.xml; head -c 700 /sdcard/x.xml'; echo
-            $A logcat -d -v brief | cut -c1-170 | sed 's/([ 0-9]*)//' | sort | uniq -c | sort -rn | head -12
+            echo "=== $1"; $A shell dumpsys window | grep -E 'mCurrentFocus' || true
+            for pid in $($A shell pidof $P); do
+              $A shell "dumpsys gfxinfo $P reset" > /dev/null || true; sleep 5; echo "frames in 5 s"; $A shell "dumpsys gfxinfo $P" | grep -E 'Total frames|Janky frames:' || true
+              $A shell 'rm -f /data/anr/*' || true
+              for n in $(seq 1 25); do $A shell "kill -3 $pid" || true; sleep 0.3; done; sleep 1
+              $A shell 'cat /data/anr/*' > "$RUNNER_TEMP/anr.txt" || true
+              python3 - "$RUNNER_TEMP/anr.txt" <<'END' || true
+          import sys, re, collections
+          text = open(sys.argv[1], errors='replace').read(); seen = collections.Counter()
+          for part in re.findall(r'"main" prio.*?\n\n', text, re.S):
+              seen['\n'.join('   ' + l.strip()[:150] for l in part.splitlines() if l.strip().startswith('at ')][:26])] += 1
+          for stack, times in seen.most_common(9): print(times, 'times'); print(stack)
+          END
+            done
+            $A shell 'uiautomator dump /sdcard/x.xml; head -c 500 /sdcard/x.xml' || true; echo
+            $A logcat -d -v brief | cut -c1-170 | sed 's/([ 0-9]*)//' | sort | uniq -c | sort -rn | head -14 || true
           }
           $A install -r -t app/build/outputs/apk/lab/app-lab.apk; $A install -r -t app/build/outputs/apk/androidTest/lab/app-lab-androidTest.apk
           for p in CAMERA READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE; do $A shell pm grant $P android.permission.$p; done
           $A root; $A wait-for-device
-          for t in 'CompositionToolsRuntimeTest#aHeldShutterTakesASeriesAndNamesTheBest' VideoGalleryTest; do
+          for t in VideoGalleryTest 'CompositionToolsRuntimeTest#aHeldShutterTakesASeriesAndNamesTheBest'; do
             $A logcat -c; ($A shell am instrument -w -r -e class com.precisioncam.app.$t $P.test/androidx.test.runner.AndroidJUnitRunner > "$RUNNER_TEMP/one.txt" 2>&1 &)
-            for i in $(seq 1 20); do sleep 5; grep -q 'INSTRUMENTATION_CODE\|FAILED' "$RUNNER_TEMP/one.txt" && break; done
+            for i in $(seq 1 12); do sleep 5; grep -q 'INSTRUMENTATION_CODE\|FAILED' "$RUNNER_TEMP/one.txt" && break; done
             grep -vE 'INSTRUMENTATION_STATUS: (id|numtests|current)' "$RUNNER_TEMP/one.txt" | cut -c1-200 | head -30
-            [ "$i" -lt 20 ] || look "$t stands still"; $A shell am force-stop $P
+            [ "$i" -lt 12 ] || look "$t stands still"; $A shell am force-stop $P
           done
-          $A shell am start -W -n $P/com.precisioncam.app.MainActivity; sleep 45; look 'the app itself'
+          $A shell am start -W -n $P/com.precisioncam.app.MainActivity; sleep 45; look 'the app itself'; $A shell wm size reset; $A shell wm density reset; $A shell settings put system font_scale 1.0; $A shell am force-stop $P; $A shell am start -W -n $P/com.precisioncam.app.MainActivity; sleep 30; look 'the app itself, as the image is'
