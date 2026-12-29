@@ -84,8 +84,9 @@ class VideoRuntimeTest {
         while (android.os.SystemClock.elapsedRealtime() < end) {
             state = snapshot(scenario); if (predicate(state)) return state; Thread.sleep(100)
         }
-        val runtime = Runtime.getRuntime()
-        fail("$label zoom=${state.zoom} asked=${state.zoomControl} busy=${state.controlsBusy} notice=${state.notice} mode=${state.camera.mode} preview=${state.camera.preview} recovery=${state.camera.recoveryError} recording=${state.camera.video.phase} error=${state.recording.error} blockers=${state.recording.blockers} maxHeap=${runtime.maxMemory()} usedHeap=${runtime.totalMemory() - runtime.freeMemory()}"); return state
+        val runtime = Runtime.getRuntime(); var facts = ""; scenario.onActivity { facts = controller(it).zoomDiagnostics() }
+        instrumentation.sendStatus(2, android.os.Bundle().apply { putString("p25_zoom", facts) })
+        fail("$label zoom=${state.zoom} asked=${state.zoomControl} busy=${state.controlsBusy} notice=${state.notice} commands=$facts mode=${state.camera.mode} preview=${state.camera.preview} recovery=${state.camera.recoveryError} recording=${state.camera.video.phase} error=${state.recording.error} blockers=${state.recording.blockers} maxHeap=${runtime.maxMemory()} usedHeap=${runtime.totalMemory() - runtime.freeMemory()}"); return state
     }
     private fun ready(state: CameraUiState) = state.camera.preview == PreviewLifecycle.ACTIVE && !state.controlsBusy
     private fun clean(tokens: Set<String>, uris: Set<Uri>) {

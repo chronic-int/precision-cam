@@ -12,6 +12,7 @@ internal const val MIRROR_SELFIES = "mirror_selfies"
 internal const val VOLUME_KEYS = "volume_keys"; internal const val KEEP_SETUP = "keep_setup"; internal const val KEPT_TIMER = "kept_timer"; internal const val KEPT_FLASH = "kept_flash"; internal const val KEPT_MODE = "kept_mode"
 /** Modes that open on every phone without another lens or a large picture, so that a start never ends in an error. */
 internal val STARTABLE = setOf(CameraMode.PHOTO, CameraMode.PORTRAIT, CameraMode.NIGHT, CameraMode.DOCUMENT, CameraMode.PRO_PHOTO, CameraMode.VIDEO, CameraMode.PRO_VIDEO, CameraMode.TIME_LAPSE)
+/** A photo that a broken camera lost is taken again within these milliseconds or not at all. */ internal const val AGAIN_WITHIN = 5_000L
 /** Milliseconds the white screen needs to be seen, the longest wait for the exposure to follow it, and the longest it may stay. */ internal const val SCREEN_LIT = 260L; internal const val SCREEN_SETTLES = 1_100L; internal const val SCREEN_LONGEST = 6_000L
 /** ISO times seconds: about ISO 500 at 1/25 s, which is a lamp in the evening. */ internal const val DIM_LIGHT = 20.0
 internal const val PROFILE = "profile"; internal const val START_PROFILE = "start_profile"; internal const val MEASURED_ENGINE = "measured_engine_ms"

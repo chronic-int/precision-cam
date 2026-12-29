@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: look-zoom-${{ github.ref }}
+  group: look-videos-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -99,15 +99,15 @@ jobs:
         run: |
           A="adb -s emulator-5554"; P=com.precisioncam.app.lab
           $A install -r -t app/build/outputs/apk/lab/app-lab.apk; $A install -r -t app/build/outputs/apk/androidTest/lab/app-lab-androidTest.apk
-          $A shell pm grant $P android.permission.CAMERA || true
+          for p in CAMERA READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE; do $A shell pm grant $P android.permission.$p || true; done
           runner=$($A shell pm list instrumentation | grep "$P" | head -1 | sed 's/^instrumentation:\([^ ]*\) .*/\1/')
           $A logcat -G 32M; found=0
-          for turn in $(seq 1 25); do
+          for turn in $(seq 1 9); do
             $A logcat -c || true
-            $A shell am instrument -w -r -e class 'com.precisioncam.app.VideoRuntimeTest#silentVideoPauseResumeFinalizeAndPhotoReturnUseSeparateSessions' "$runner" > "$RUNNER_TEMP/said.txt" 2>&1 || true
+            $A shell am instrument -w -r -e class 'com.precisioncam.app.VideoRuntimeTest' "$runner" > "$RUNNER_TEMP/said.txt" 2>&1 || true
             grep -hE '^(OK|Tests run)' "$RUNNER_TEMP/said.txt" | sed "s/^/turn $turn: /"
             if grep -q 'FAILURES' "$RUNNER_TEMP/said.txt"; then
-              found=$((found+1)); grep -E '^INSTRUMENTATION_STATUS: stack=' "$RUNNER_TEMP/said.txt" | cut -c1-2500
+              found=$((found+1)); grep -E '^INSTRUMENTATION_STATUS: stack=' "$RUNNER_TEMP/said.txt" | cut -c1-3500
               $A logcat -d -b main,system,crash -v time > "$RUNNER_TEMP/turn.log"
               echo "=== log of turn $turn"; grep -iE 'zoom|TestRunner|closeCameraDevice|abort|cancel|setRepeatingRequest|CameraService| E/| F/' "$RUNNER_TEMP/turn.log" | grep -v JIT | cut -c1-260 | head -700
               [ "$found" -ge 2 ] && break

@@ -16,7 +16,8 @@
         "O tratamento das fotografias tem em conta a memória que o telemóvel tem livre, e não só a que a aplicação pode usar.",
         "Se o Android tirava a câmara à aplicação no momento em que ela se estava a fechar, a aplicação podia terminar de repente. Agora continua a trabalhar.",
         "Se o descodificador de vídeo do telemóvel avariar a meio, a aplicação tenta outro em vez de desistir do vídeo melhorado.",
-        "No Android 9 ou anterior, a opção de guardar os segundos à volta de cada fotografia estava nas definições, mas não guardava nada. Agora guarda."
+        "No Android 9 ou anterior, a opção de guardar os segundos à volta de cada fotografia estava nas definições, mas não guardava nada. Agora guarda.",
+        "Se a câmara do telemóvel falhar a meio de uma fotografia, a aplicação volta a tirá-la assim que a câmara regressa, até cinco segundos depois."
       ],
       "en": {
         "summary": "Replaces 0.12.0, which Play Protect blocked, and works better on phones with little memory or that close apps.",
@@ -27,7 +28,8 @@
           "Photo processing takes into account the memory that the phone has free, and not only what the app may use.",
           "If Android took the camera away from the app at the very moment it was closing, the app could end suddenly. Now it carries on.",
           "When the phone's own video decoder breaks halfway, the app tries another one instead of giving up the improved video.",
-          "On Android 9 or earlier, the option to keep the seconds around each photo was in the settings but kept nothing. Now it does."
+          "On Android 9 or earlier, the option to keep the seconds around each photo was in the settings but kept nothing. Now it does.",
+          "If the phone's camera fails halfway through a photo, the app takes it again as soon as the camera is back, up to five seconds later."
         ]
       }
     },
