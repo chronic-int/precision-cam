@@ -34,6 +34,7 @@ class CompositionToolsRuntimeTest {
         val s = state(scenario); throw AssertionError("$label: ${s.notice} preview=${s.camera.preview} photo=${s.camera.photo.exposure} busy=${s.controlsBusy} storing=${s.ioBusy} exposing=${s.captureInFlight} exposures=${s.exposures} series=${s.series} last=${s.lastSeries?.photos?.size} zoom=${s.zoomControl?.pending} countdown=${s.countdown}, the session: ${session(scenario)}")
     }
     private fun session(scenario: ActivityScenario<MainActivity>): String = UiSettle.act(scenario) { controller(it).bindingTrace() }
+    private fun events(scenario: ActivityScenario<MainActivity>): List<org.json.JSONObject> = org.json.JSONArray(session(scenario)).let { all -> List(all.length(), all::getJSONObject) }
     /** Finished photos of this app that Android's gallery knows. */
     private fun gallery(): Int = runCatching { InstrumentationRegistry.getInstrumentation().targetContext.contentResolver.query(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, arrayOf("_id"), null, null, null)?.use { it.count } }.getOrNull() ?: 0
     private fun idle(s: CameraUiState) = s.camera.preview == PreviewLifecycle.ACTIVE && !s.controlsBusy && !s.ioBusy && !s.captureInFlight && s.zoomControl?.pending != true
@@ -126,7 +127,10 @@ class CompositionToolsRuntimeTest {
     }
     @Test fun aPhotoIsTakenAgainWhenTheCameraBreaksDownMeanwhile() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            val before = await(scenario, "Ready", ::idle).camera.photo.id
+            // A photo comes again only while its moment lasts. When the emulator's own camera breaks down once more meanwhile, that moment is over, and another photo has to show it.
+            var stored: CameraUiState? = null; var turn = 0
+            while (stored == null) { turn++
+            val before = await(scenario, "Ready", ::idle).camera.photo.id; val noted = events(scenario).lastOrNull()?.optLong("sequence") ?: 0
             var lost: String? = null; val main = android.os.Handler(android.os.Looper.getMainLooper())
             scenario.onActivity { val c = controller(it); c.selectProfile(com.precisioncam.core.processing.PhotoProfile.NATURAL); assertTrue(c.takePhoto())
                 val until = SystemClock.elapsedRealtime() + 10_000
@@ -134,9 +138,14 @@ class CompositionToolsRuntimeTest {
                     if (c.state.photo.id != before && c.state.photo.exposure == ExposureState.EXPOSING) { lost = c.state.photo.id; c.fail(CameraError.CAMERA_DISCONNECTED, point = BindingIssuePoint.NATIVE_ERROR) }
                     else if (SystemClock.elapsedRealtime() < until) main.postDelayed(this, 2)
                 } }) }
-            val stored = await(scenario, "Taken again") { lost != null && idle(it) && it.camera.photo.id != lost && it.camera.photo.outcome is CaptureOutcome.Published }
+            try { stored = await(scenario, "Taken again") { lost != null && idle(it) && it.camera.photo.id != lost && it.camera.photo.outcome is CaptureOutcome.Published } }
+            catch (missing: AssertionError) {
+                val end = state(scenario); val own = events(scenario).count { it.optLong("sequence") > noted && it.optString("point") == "FAILURE" } - 1 // One of them is this test's.
+                if (turn == 3 || own < 1 || lost == null || !idle(end) || end.camera.photo.id != lost) throw missing
+                InstrumentationRegistry.getInstrumentation().sendStatus(2, android.os.Bundle().apply { putString("p25_again", "turn $turn: the camera broke down $own more times by itself") })
+            } }
             Thread.sleep(3_500)
-            assertEquals("Once and not more", stored.camera.photo.id, state(scenario).camera.photo.id)
+            assertEquals("Once and not more", stored!!.camera.photo.id, state(scenario).camera.photo.id)
         }
     }
     @Test fun aShortcutOpensItsModeAndKeptChoicesComeBack() {
