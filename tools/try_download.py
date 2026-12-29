@@ -76,7 +76,8 @@ class Phone:
     def screen(self):
         # Android reads the screen only after a second without a change. Until Android 9 every frame that Compose draws counts as one, and a
         # viewfinder never stops, so there the app itself is held still for that second. It answers as soon as it goes on.
-        held = f'app=$(pidof {PACKAGE}); [ -n "$app" ] && su 0 kill -STOP $app; (sleep 4; [ -n "$app" ] && su 0 kill -CONT $app) & ' if self.restless else ''
+        # It has to learn first that somebody reads, so it is held only when the reader is already there.
+        held = f'(app=$(pidof {PACKAGE}); if [ -n "$app" ]; then sleep 1; su 0 kill -STOP $app; sleep 2; su 0 kill -CONT $app; fi) & ' if self.restless else ''
         try:
             text = self.shell(held + 'uiautomator dump /sdcard/screen.xml 2>&1; cat /sdcard/screen.xml; rm -f /sdcard/screen.xml; wait', check=False, timeout=30)
             self.restless = self.restless or 'could not get idle state' in text and int(self.shell('getprop', 'ro.build.version.sdk')) <= 28
